@@ -1,9 +1,13 @@
 # Secrets & Private Keys
 .env
 .env*.local
+*.env*.local
+web/.env.local
 *-firebase-adminsdk-*.json
 serviceAccountKey.json
 google-services.json
+**/google-services.json
+android/app/google-services.json
 
 # Operating System Files
 .DS_Store
@@ -16,9 +20,16 @@ Thumbs.db
 
 # Android & Gradle
 .gradle/
+**/.gradle/
+android/.gradle/
 build/
 */build/
+**/build/
+android/build/
+android/app/build/
 local.properties
+**/local.properties
+android/local.properties
 *.jks
 *.keystore
 *.apk
@@ -27,6 +38,9 @@ local.properties
 captures/
 .externalNativeBuild/
 .cxx/
+.kotlin/
+**/.kotlin/
+android/.kotlin/
 
 # IDE & Editor Configuration
 .idea/

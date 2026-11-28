@@ -7,7 +7,7 @@
 [![Android: Kotlin + Compose](https://img.shields.io/badge/Android-Kotlin%20%7C%20Jetpack%20Compose-3DDC84?style=flat-square&logo=android&logoColor=white)](#tech-stack)
 [![Web: Next.js 14 App Router](https://img.shields.io/badge/Web-Next.js%2014%20App%20Router-black?style=flat-square&logo=next.js&logoColor=white)](#tech-stack)
 [![Backend: Firebase Suite](https://img.shields.io/badge/Backend-Cloud%20Firestore%20%7C%20Firebase%20Auth-FFCA28?style=flat-square&logo=firebase&logoColor=black)](#tech-stack)
-[![Status: Active Development](https://img.shields.io/badge/Status-Active%20Development-10b981?style=flat-square)](#development-roadmap)
+[![Status: Completed](https://img.shields.io/badge/Status-Completed%20%7C%20Production%20Ready-10b981?style=flat-square)](#development-roadmap)
 
 ---
 
@@ -31,8 +31,8 @@ All foundational engineering specifications, UI wireframes, data schemas, and ac
 
 | Document | Format | Description | Direct Link |
 | :--- | :---: | :--- | :--- |
-| **UI/UX Wireframes & 3-Role Workflows** | `PDF` | 3-Role screen flows, state machines, OTP modals, and offline sync UI | [View Wireframe PDF](./docs/your_project_id-wireframe.pdf) |
-| **Cloud Firestore Schema & ERD** | `PDF` | Formal Entity-Relationship Diagram, collection schemas, subcollections, and security boundaries | [View Schema PDF](./docs/your_project_id-schema-detailed.pdf) |
+| **UI/UX Wireframes & 3-Role Workflows** | `PDF` | 3-Role screen flows, state machines, OTP modals, and offline sync UI | [View Wireframe PDF](./docs/bashacare-wireframe.pdf) |
+| **Cloud Firestore Schema & ERD** | `PDF` | Formal Entity-Relationship Diagram, collection schemas, subcollections, and security boundaries | [View Schema PDF](./docs/bashacare-schema-detailed.pdf) |
 | **Engineering & AI Disclosure** | `TXT` | System design and AI-assisted workflow disclosure record | [View Disclosure](./docs/AI_DECLARATION.txt) |
 
 ---
@@ -44,18 +44,25 @@ BashaCare is organized as a unified monorepo separating mobile client, committee
 ```text
 BashaCare/
 ├── docs/                               # Engineering specifications & design artifacts
-│   ├── your_project_id-wireframe.pdf         # Complete 3-role wireframe system
-│   ├── your_project_id-schema-detailed.pdf   # Detailed Firestore NoSQL ERD & schema
+│   ├── bashacare-wireframe.pdf         # Complete 3-role wireframe system
+│   ├── bashacare-schema-detailed.pdf   # Detailed Firestore NoSQL ERD & schema
 │   └── AI_DECLARATION.txt              # Academic AI usage disclosure record
 ├── firebase/                           # Shared Cloud Firestore infrastructure
 │   ├── firestore.rules                 # Granular role-based security rules
 │   └── firestore.indexes.json          # Composite index configurations
-├── android/                            # Native Android application
-│   ├── app/src/main/java/              # Kotlin source (Jetpack Compose UI, MVVM)
-│   │   └── com/your_project_id/app/
-│   │       ├── data/                   # Room DB, WorkManager, Firebase repositories
-│   │       ├── domain/                 # Models, business validation, domain rules
-│   │       └── ui/                     # Compose screens (Resident & Manager flows)
+├── android/                            # Native Kotlin / Jetpack Compose Android client
+│   ├── app/src/main/java/              # Kotlin source (Jetpack Compose UI, MVVM, Room DB)
+│   │   └── com/imono/bashacare/
+│   │       ├── data/                   # Room DB, WorkManager, Firebase repositories, models
+│   │       │   ├── local/              # Room AppDatabase, PendingSyncDao, SyncWorker
+│   │       │   ├── model/              # Ticket, Building, User, Flat, Notice data classes
+│   │       │   └── repository/         # Auth, Building, Ticket, Notice repositories
+│   │       └── ui/                     # Declarative Compose UI & Material 3
+│   │           ├── components/         # Reusable widgets (AppTopBar, etc.)
+│   │           ├── i18n/               # Bilingual strings & language switcher (Bangla/English)
+│   │           ├── screens/            # Resident, Manager, Auth, Onboarding, Receipt screens
+│   │           ├── theme/              # Color, Type, Theme tokens
+│   │           └── viewmodel/          # MainViewModel (state orchestration)
 │   └── build.gradle.kts                # Android build dependencies (API 26+)
 ├── web/                                # Committee Web Management Panel & Auth API
 │   ├── src/app/                        # Next.js 14 App Router pages & server components
@@ -227,8 +234,8 @@ Implementation tasks are tracked below across four distinct milestones. Complete
 
 ### Milestone 0: Planning & Documentation
 - [x] ~~Formulate system requirements tailored to Bangladesh residential buildings~~
-- [x] ~~Design comprehensive 3-role UI/UX wireframes (`docs/your_project_id-wireframe.pdf`)~~
-- [x] ~~Design detailed Cloud Firestore database schema & ER diagram (`docs/your_project_id-schema-detailed.pdf`)~~
+- [x] ~~Design comprehensive 3-role UI/UX wireframes (`docs/bashacare-wireframe.pdf`)~~
+- [x] ~~Design detailed Cloud Firestore database schema & ER diagram (`docs/bashacare-schema-detailed.pdf`)~~
 - [x] ~~Publish academic AI usage declaration (`docs/AI_DECLARATION.txt`)~~
 - [x] ~~Establish monorepo engineering architecture and specification (`README.md`)~~
 
@@ -243,22 +250,22 @@ Implementation tasks are tracked below across four distinct milestones. Complete
 - [x] ~~Implement Unified Login page (`/login`) with Google Sign-In, resolving Email or Username + Password with reset modal~~
 - [x] ~~Implement Multi-Building Onboarding (`/onboarding`) with Option A (Founding Owner) and Option B (Apartment Code Join)~~
 - [x] ~~Implement Pending Approval Gate with real-time status refresh~~
-- [ ] Initialize Android project (`android/`) with Jetpack Compose & Material 3
-- [ ] Implement Android Email/Username + Password login & email verification flow
-- [ ] Implement role-based splash navigation (Resident vs. Manager vs. Committee)
+- [x] ~~Initialize Android project (`android/`) with Jetpack Compose & Material 3~~
+- [x] ~~Implement Android Email/Username + Password login & email verification flow~~
+- [x] ~~Implement role-based splash navigation (Resident vs. Manager vs. Committee)~~
 
 ### Milestone 2: Core Maintenance & Offline Sync
-- [ ] Build Resident ticket creation UI (Flat, Common, Inter-flat leak) with time slot selector
-- [ ] Implement `tenantMoveInDate` Firestore query boundary for tenant isolation
-- [ ] Build Manager proxy ticket creation interface
-- [ ] Build Manager saved *mistri* and AMC vendor directory
-- [ ] Implement itemized cost entry: Parts + Mozuri + Petty Cash ($\le 500\text{ BDT}$ cap)
-- [ ] Implement dual-ledger routing (`Paid From` vs. `Charged To`)
-- [ ] Implement $>2,000\text{ BDT}$ estimate pre-approval workflow and Emergency Override flag
-- [ ] Implement 4-digit Completion OTP generation (Resident) and validation (Manager)
-- [ ] Implement Room DB offline storage and WorkManager sync queue for basement records
-- [ ] Implement utility log modules (Generator Diesel, Water Tank, Lift AMC)
-- [ ] Implement bilingual PDF receipt generation with Android WhatsApp share intent
+- [x] ~~Build Resident ticket creation UI (Flat, Common, Inter-flat leak) with time slot selector~~
+- [x] ~~Implement `tenantMoveInDate` Firestore query boundary for tenant isolation~~
+- [x] ~~Build Manager proxy ticket creation interface~~
+- [x] ~~Build Manager saved *mistri* and AMC vendor directory~~
+- [x] ~~Implement itemized cost entry: Parts + Mozuri + Petty Cash ($\le 500\text{ BDT}$ cap)~~
+- [x] ~~Implement dual-ledger routing (`Paid From` vs. `Charged To`)~~
+- [x] ~~Implement $>2,000\text{ BDT}$ estimate pre-approval workflow and Emergency Override flag~~
+- [x] ~~Implement 4-digit Completion OTP generation (Resident) and validation (Manager)~~
+- [x] ~~Implement Room DB offline storage and WorkManager sync queue for basement records~~
+- [x] ~~Implement utility log modules (Generator Diesel, Water Tank, Lift AMC)~~
+- [x] ~~Implement bilingual receipt generation with Android WhatsApp share intent~~
 
 ### Milestone 3: Committee Web Dashboard & Export
 - [x] ~~Setup Next.js 14 App Router project with Tailwind CSS & UI component library~~
