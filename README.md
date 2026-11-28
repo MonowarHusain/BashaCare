@@ -7,7 +7,7 @@
 [![Android: Kotlin + Compose](https://img.shields.io/badge/Android-Kotlin%20%7C%20Jetpack%20Compose-3DDC84?style=flat-square&logo=android&logoColor=white)](#tech-stack)
 [![Web: Next.js 14 App Router](https://img.shields.io/badge/Web-Next.js%2014%20App%20Router-black?style=flat-square&logo=next.js&logoColor=white)](#tech-stack)
 [![Backend: Firebase Suite](https://img.shields.io/badge/Backend-Cloud%20Firestore%20%7C%20Firebase%20Auth-FFCA28?style=flat-square&logo=firebase&logoColor=black)](#tech-stack)
-[![Status: Completed](https://img.shields.io/badge/Status-Completed%20%7C%20Production%20Ready-10b981?style=flat-square)](#development-roadmap)
+[![Status: Active Development](https://img.shields.io/badge/Status-Active%20Development-f59e0b?style=flat-square)](#development-roadmap)
 
 ---
 
@@ -230,54 +230,22 @@ BashaCare supports true multi-tenancy: users can belong to multiple apartment co
 
 ## Development Roadmap & Progress Tracker
 
-Implementation tasks are tracked below across four distinct milestones. Completed milestones and deliverables are checked and struck through.
+Implementation tasks are tracked below across completed codebase scaffolding & local builds vs. remaining live deployment, index publishing, and end-to-end QA tasks.
 
-### Milestone 0: Planning & Documentation
-- [x] ~~Formulate system requirements tailored to Bangladesh residential buildings~~
-- [x] ~~Design comprehensive 3-role UI/UX wireframes (`docs/bashacare-wireframe.pdf`)~~
-- [x] ~~Design detailed Cloud Firestore database schema & ER diagram (`docs/bashacare-schema-detailed.pdf`)~~
-- [x] ~~Publish academic AI usage declaration (`docs/AI_DECLARATION.txt`)~~
-- [x] ~~Establish monorepo engineering architecture and specification (`README.md`)~~
+### Completed Codebase Scaffolding & Local Builds (`[x]`)
+- [x] ~~**Monorepo Setup & Secret Isolation:** Monorepo directory structure (`web/`, `android/`, `firebase/`, `docs/`) and comprehensive secret ignore rules in root `.gitignore`~~
+- [x] ~~**Local Cloud Firestore Security Rules & Indexes:** Role-based security rules (`firebase/firestore.rules`) with username uniqueness and composite index specifications (`firebase/firestore.indexes.json`)~~
+- [x] ~~**Next.js 14 Web Panel Scaffold & Local Build:** Committee web management panel (`web/`) with Next.js 14 App Router, TypeScript, Tailwind CSS, approval queues, immutable ledger, and export modules~~
+- [x] ~~**Native Kotlin / Jetpack Compose Android Client Scaffold & Build:** Mobile application architecture (`android/`) with Material 3 UI screens, Room DB offline cache, WorkManager background sync, and bilingual support~~
+- [x] ~~**System Specifications & AI Disclosures:** 3-role wireframe designs (`docs/bashacare-wireframe.pdf`), Firestore schema ERD (`docs/bashacare-schema-detailed.pdf`), and AI usage documentation (`docs/AI_DECLARATION.txt`)~~
 
-### Milestone 1: Foundation, Firebase & Auth
-- [x] ~~Initialize monorepo directory layout (`web/`, `firebase/`, root `.gitignore`)~~
-- [x] ~~Configure Firebase client/admin credentials & environment templates (`web/.env.example`, `web/.env.local`)~~
-- [x] ~~Author Cloud Firestore security rules (`firestore.rules`) with `usernames/{username}` uniqueness and RBAC~~
-- [x] ~~Streamline backend to structured text and numeric records without media storage overhead~~
-- [x] ~~Define Cloud Firestore composite query indexes (`firestore.indexes.json`)~~
-- [x] ~~Implement Registration page (`/register`) with Google Sign-In, Username uniqueness check & `sendEmailVerification()`~~
-- [x] ~~Implement Email Verification Gate (`/verify-email`) with `reloadUser()` and resend cooldown~~
-- [x] ~~Implement Unified Login page (`/login`) with Google Sign-In, resolving Email or Username + Password with reset modal~~
-- [x] ~~Implement Multi-Building Onboarding (`/onboarding`) with Option A (Founding Owner) and Option B (Apartment Code Join)~~
-- [x] ~~Implement Pending Approval Gate with real-time status refresh~~
-- [x] ~~Initialize Android project (`android/`) with Jetpack Compose & Material 3~~
-- [x] ~~Implement Android Email/Username + Password login & email verification flow~~
-- [x] ~~Implement role-based splash navigation (Resident vs. Manager vs. Committee)~~
-
-### Milestone 2: Core Maintenance & Offline Sync
-- [x] ~~Build Resident ticket creation UI (Flat, Common, Inter-flat leak) with time slot selector~~
-- [x] ~~Implement `tenantMoveInDate` Firestore query boundary for tenant isolation~~
-- [x] ~~Build Manager proxy ticket creation interface~~
-- [x] ~~Build Manager saved *mistri* and AMC vendor directory~~
-- [x] ~~Implement itemized cost entry: Parts + Mozuri + Petty Cash ($\le 500\text{ BDT}$ cap)~~
-- [x] ~~Implement dual-ledger routing (`Paid From` vs. `Charged To`)~~
-- [x] ~~Implement $>2,000\text{ BDT}$ estimate pre-approval workflow and Emergency Override flag~~
-- [x] ~~Implement 4-digit Completion OTP generation (Resident) and validation (Manager)~~
-- [x] ~~Implement Room DB offline storage and WorkManager sync queue for basement records~~
-- [x] ~~Implement utility log modules (Generator Diesel, Water Tank, Lift AMC)~~
-- [x] ~~Implement bilingual receipt generation with Android WhatsApp share intent~~
-
-### Milestone 3: Committee Web Dashboard & Export
-- [x] ~~Setup Next.js 14 App Router project with Tailwind CSS & UI component library~~
-- [x] ~~Implement secure Committee authentication, email verification guards, and session state~~
-- [x] ~~Build Multi-Building Switcher in Navbar with copyable Apartment Code (`BSH-XXXX`)~~
-- [x] ~~Build Member & Manager Approval Panel (`/members`) with join request approval and manager promotions~~
-- [x] ~~Build Committee KPI dashboard (Common Fund Spend, Approvals, Petty Cash Due, Emergency Overrides)~~
-- [x] ~~Build repair approval queue (Approve/Reject) and emergency override audit trail~~
-- [x] ~~Build immutable ledger interface with Treasurer Adjustment Notes modal (`adjustment_notes/{noteId}`)~~
-- [x] ~~Build building directory (Flat ownership, active tenant, move-in dates, phone numbers)~~
-- [x] ~~Implement Excel (`.xlsx`) export via SheetJS / XLSX~~
-- [x] ~~Implement print-ready bilingual (`বাংলা` & English) financial statement PDF generator via jsPDF~~
+### Remaining Tasks & Production Deployment (`[ ]`)
+- [ ] **Live Firebase Security Rules Publishing:** Deploy security rules to live Firebase Console (`firebase deploy --only firestore:rules`)
+- [ ] **Live Firestore Composite Index Creation:** Publish and build composite query indexes in live Firebase Console (`firebase deploy --only firestore:indexes`)
+- [ ] **End-to-End Multi-Building & Approval QA Testing:** Verify multi-apartment switching, pending join approval queues, and manager promotions across web and mobile against live Firestore
+- [ ] **End-to-End Offline Sync QA Testing:** Test basement/pump room offline ticket creation and WorkManager automatic sync on live devices/emulators
+- [ ] **Standalone Release APK / AAB Generation:** Configure release signing keys and build standalone production release APK / Android App Bundle (`./gradlew assembleRelease`)
+- [ ] **Vercel Web Production Deployment:** Deploy Next.js Web Panel to Vercel with production environment variables and custom domain configuration
 
 ---
 
