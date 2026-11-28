@@ -1,1 +1,1 @@
-export { app, auth, db, storage, googleProvider } from "@/lib/firebase";
+export { app, auth, db, googleProvider } from "@/lib/firebase";

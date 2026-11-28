@@ -47,9 +47,8 @@ BashaCare/
 │   ├── your_project_id-wireframe.pdf         # Complete 3-role wireframe system
 │   ├── your_project_id-schema-detailed.pdf   # Detailed Firestore NoSQL ERD & schema
 │   └── AI_DECLARATION.txt              # Academic AI usage disclosure record
-├── firebase/                           # Shared Cloud Firestore & Storage infrastructure
+├── firebase/                           # Shared Cloud Firestore infrastructure
 │   ├── firestore.rules                 # Granular role-based security rules
-│   ├── storage.rules                   # File size (<=200KB) and MIME-type enforcement
 │   └── firestore.indexes.json          # Composite index configurations
 ├── android/                            # Native Android application
 │   ├── app/src/main/java/              # Kotlin source (Jetpack Compose UI, MVVM)
@@ -79,11 +78,10 @@ BashaCare/
 | Layer | Technologies | Key Capabilities & Rationale |
 | :--- | :--- | :--- |
 | **Mobile App (Android)** | **Kotlin**, **Jetpack Compose**, **Material 3** | Declarative modern UI; low-memory footprint; fast rendering across budget Android devices. |
-| **Local Offline Cache** | **Room DB**, **WorkManager** | Persistent SQLite store with background queue for basement/pump room offline photo syncing (`<= 200 KB`). |
+| **Local Offline Cache** | **Room DB**, **WorkManager** | Persistent SQLite store with background queue for basement/pump room offline ticket and routine sync. |
 | **Web Admin Panel** | **Next.js 14 (App Router)**, **TypeScript**, **Tailwind CSS** | Server-side rendering, responsive desktop administration, zero-config API routes. |
 | **Authentication** | **Firebase Auth** | Google OAuth (`signInWithPopup`), Email/Password & Username/Password with built-in Firebase Email Verification (`sendEmailVerification()`). |
-| **Backend & Database** | **Cloud Firestore** | Real-time NoSQL document store with ACID subcollection updates and robust security rules. |
-| **Cloud Storage** | **Firebase Storage** | Structured storage buckets for Before/After repair photos, cash vouchers, and utility logs. |
+| **Backend & Database** | **Cloud Firestore** | Lightweight, structured text & numeric records for zero-latency mobile sync without image storage overhead. |
 | **Reporting & Exports** | **SheetJS / ExcelJS**, **Bilingual PDF Engine** | Instant `.xlsx` spreadsheet generation and print-ready Bengali (`বাংলা`) / English financial statements. |
 
 ---
@@ -133,7 +131,7 @@ BashaCare/
   * `INTER_FLAT_LEAK`: Inter-floor issues (e.g., Flat 5A bathroom leaking into Flat 4A ceiling), linking both flats on a shared ticket.
 * **Preferred Visit Windows:** Select from predefined visiting slots (`9:00 AM – 12:00 PM`, `12:00 PM – 5:00 PM`, `5:00 PM – 9:00 PM`) so work respects resident availability.
 * **Major Repair Pre-Approval:** Any flat repair estimate exceeding **2,000 BDT** requires explicit in-app approval by the Flat Owner before the Manager can initiate work.
-* **Visual Audit & 4-Digit Completion OTP:** Resident inspects mandatory Before, After, and Cash Memo photos uploaded by the Manager. When satisfied, the resident generates a 4-digit Completion OTP that the Manager enters to lock and close the ticket.
+* **Structured Audit & 4-Digit Completion OTP:** Resident reviews itemized vendor, parts, and labor cost entries logged by the Manager. When satisfied, the resident generates a 4-digit Completion OTP that the Manager enters to lock and close the ticket.
 
 ### 2. Building Manager / Caretaker (Android App — *Replaces Technician Logins*)
 * **Zero Technician Overhead:** Daily-wage *mistris* (electricians/plumbers) are not required to log into the system. The Building Manager manages ticket execution, material procurement, and vendor handoffs.
@@ -146,7 +144,7 @@ BashaCare/
   * **Paid From:** `Manager Petty Cash` (reimbursable) vs. `Committee Fund` (direct committee advance/cheque).
   * **Charged To:** `Flat` (invoiced to resident) vs. `Common Fund` (deducted from building maintenance fund).
 * **Emergency Override Protocol:** In critical situations (e.g., burst main water riser pipe, main electrical short circuit), the Manager can activate the `Emergency Override` flag to bypass the $>2,000\text{ BDT}$ pre-approval gate. This immediately flags the ticket for high-priority Committee post-audit.
-* **Basement Offline Photo Sync:** Underground water pump stations and basement generator rooms lack cellular coverage. The app compresses captured photos to $\le 200\text{ KB}$, caches them locally in Room DB, and leverages Android `WorkManager` to automatically upload them when connectivity is restored.
+* **Basement Offline Sync:** Underground water pump stations and basement generator rooms lack cellular coverage. The app caches lightweight structured maintenance records locally in Room DB, and leverages Android `WorkManager` to automatically sync when connectivity is restored.
 * **Preventative Utility Logs:** Routine maintenance tracking for:
   * **Generator Diesel:** Fuel level, refill quantity (liters), cost, and run-hour meter readings.
   * **Water Tank:** Cleaning schedule for underground reservoir and rooftop overhead tanks.
@@ -155,7 +153,7 @@ BashaCare/
 
 ### 3. Building Committee (Next.js Web Admin Panel)
 * **Financial Executive Dashboard:** High-level overview of monthly Common Fund collections, total spend, pending repair approvals, and outstanding Manager petty cash reimbursements.
-* **Approval & Audit Queues:** Review and authorize pending estimates exceeding $2,000\text{ BDT}$ and audit emergency override expenses with attached photo evidence.
+* **Approval & Audit Queues:** Review and authorize pending estimates exceeding $2,000\text{ BDT}$ and audit emergency override expenses with itemized vendor and cost justification.
 * **Immutable Financial Ledger:** Financial records are append-only. Settled tickets cannot be edited or deleted. Corrective adjustments require a formal **Treasurer Adjustment Note** (recording reverse credits or debit adjustments with mandatory audit reasons).
 * **Building Directory & Tenancy History:** Central registry of flats, verified owners, active tenants, move-in dates, and historical turnover logs.
 * **Comprehensive Exporting:**
@@ -238,7 +236,7 @@ Implementation tasks are tracked below across four distinct milestones. Complete
 - [x] ~~Initialize monorepo directory layout (`web/`, `firebase/`, root `.gitignore`)~~
 - [x] ~~Configure Firebase client/admin credentials & environment templates (`web/.env.example`, `web/.env.local`)~~
 - [x] ~~Author Cloud Firestore security rules (`firestore.rules`) with `usernames/{username}` uniqueness and RBAC~~
-- [x] ~~Author Firebase Storage security rules (`storage.rules`) with image size & MIME validation~~
+- [x] ~~Streamline backend to structured text and numeric records without media storage overhead~~
 - [x] ~~Define Cloud Firestore composite query indexes (`firestore.indexes.json`)~~
 - [x] ~~Implement Registration page (`/register`) with Google Sign-In, Username uniqueness check & `sendEmailVerification()`~~
 - [x] ~~Implement Email Verification Gate (`/verify-email`) with `reloadUser()` and resend cooldown~~
@@ -258,7 +256,7 @@ Implementation tasks are tracked below across four distinct milestones. Complete
 - [ ] Implement dual-ledger routing (`Paid From` vs. `Charged To`)
 - [ ] Implement $>2,000\text{ BDT}$ estimate pre-approval workflow and Emergency Override flag
 - [ ] Implement 4-digit Completion OTP generation (Resident) and validation (Manager)
-- [ ] Implement Room DB offline storage and WorkManager sync queue for basement photos
+- [ ] Implement Room DB offline storage and WorkManager sync queue for basement records
 - [ ] Implement utility log modules (Generator Diesel, Water Tank, Lift AMC)
 - [ ] Implement bilingual PDF receipt generation with Android WhatsApp share intent
 
@@ -347,8 +345,8 @@ firebase login
 # Set the active project
 firebase use your_project_id
 
-# Deploy Firestore rules, Storage rules, and database indexes
-firebase deploy --only firestore:rules,storage:rules,firestore:indexes
+# Deploy Firestore rules and database indexes
+firebase deploy --only firestore:rules,firestore:indexes
 ```
 
 ---

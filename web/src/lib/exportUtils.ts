@@ -5,14 +5,16 @@ import autoTable from "jspdf-autotable";
 export interface TicketRecord {
   id: string;
   buildingId?: string;
-  title: string;
   flatId: string;
+  title: string;
+  description?: string;
   category: "FLAT" | "COMMON" | "INTER_FLAT_LEAK";
   scope?: string;
   isInterFlat?: boolean;
   preferredSlot?: string;
   status: "open" | "awaiting_approval" | "pending_approval" | "in_progress" | "completed" | "rejected";
-  isEmergencyOverride: boolean;
+  vendorName?: string;
+  vendorPhone?: string;
   partsCost: number;
   laborCost?: number;
   mozuriCost: number;
@@ -21,9 +23,9 @@ export interface TicketRecord {
   estimatedCost: number;
   paidFrom: "MANAGER_PETTY_CASH" | "COMMITTEE_FUND";
   chargedTo: "FLAT" | "COMMON_FUND";
+  isEmergencyOverride: boolean;
   isLocked: boolean;
   completionOtp?: string;
-  mediaUrls?: string[];
   createdBy?: string;
   createdAt: number;
   completedAt?: number;
@@ -50,13 +52,14 @@ export function exportLedgerToExcel(
   const ticketRows = tickets.map((t) => ({
     "Ticket ID": t.id,
     "Date": new Date(t.createdAt).toLocaleDateString(),
-    "Title / Description": t.title,
+    "Title / Description": t.description ? `${t.title} - ${t.description}` : t.title,
     "Flat / Location": t.flatId,
     "Scope": t.category,
+    "Vendor": t.vendorName ? `${t.vendorName} (${t.vendorPhone || "N/A"})` : "N/A",
     "Status": t.status,
     "Emergency Override": t.isEmergencyOverride ? "YES" : "NO",
     "Parts Cost (BDT)": t.partsCost || 0,
-    "Mozuri / Labor (BDT)": t.mozuriCost || 0,
+    "Labor Cost (BDT)": t.laborCost ?? t.mozuriCost ?? 0,
     "Petty Cash (BDT)": t.pettyCashCost || 0,
     "Total Cost (BDT)": t.totalCost || (t.partsCost || 0) + (t.mozuriCost || 0) + (t.pettyCashCost || 0),
     "Paid From": t.paidFrom,
@@ -124,7 +127,7 @@ export function exportLedgerToPdf(
     t.paidFrom === "MANAGER_PETTY_CASH" ? "Petty Cash" : "Committee",
     t.chargedTo === "COMMON_FUND" ? "Common" : "Flat",
     (t.partsCost || 0).toLocaleString(),
-    (t.mozuriCost || 0).toLocaleString(),
+    (t.laborCost ?? t.mozuriCost ?? 0).toLocaleString(),
     (t.pettyCashCost || 0).toLocaleString(),
     (t.totalCost || (t.partsCost || 0) + (t.mozuriCost || 0) + (t.pettyCashCost || 0)).toLocaleString(),
     t.isLocked ? "Locked" : "Open",
