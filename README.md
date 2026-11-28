@@ -33,7 +33,7 @@ All foundational engineering specifications, UI wireframes, data schemas, and ac
 | :--- | :---: | :--- | :--- |
 | **UI/UX Wireframes & 3-Role Workflows** | `PDF` | 3-Role screen flows, state machines, OTP modals, and offline sync UI | [View Wireframe PDF](./docs/your_project_id-wireframe.pdf) |
 | **Cloud Firestore Schema & ERD** | `PDF` | Formal Entity-Relationship Diagram, collection schemas, subcollections, and security boundaries | [View Schema PDF](./docs/your_project_id-schema-detailed.pdf) |
-| **Academic AI Usage Declaration** | `TXT` | Academic integrity disclosure for CSE489 coursework compliance | [View AI Declaration](./docs/AI_DECLARATION_SIMPLE.txt) |
+| **Academic AI Usage Declaration** | `TXT` | Academic integrity disclosure for CSE489 coursework compliance | [View AI Declaration](./docs/AI_DECLARATION.txt) |
 
 ---
 
@@ -46,8 +46,7 @@ BashaCare/
 ├── docs/                               # Engineering specifications & design artifacts
 │   ├── your_project_id-wireframe.pdf         # Complete 3-role wireframe system
 │   ├── your_project_id-schema-detailed.pdf   # Detailed Firestore NoSQL ERD & schema
-│   ├── AI_DECLARATION_SIMPLE.txt       # Coursework AI disclosure statement
-│   └── AI_DECLARATION.txt              # Standard academic disclosure record
+│   └── AI_DECLARATION.txt              # Academic AI usage disclosure record
 ├── firebase/                           # Shared Cloud Firestore & Storage infrastructure
 │   ├── firestore.rules                 # Granular role-based security rules
 │   ├── storage.rules                   # File size (<=200KB) and MIME-type enforcement
@@ -168,7 +167,7 @@ Implementation tasks are tracked below across four distinct milestones. Complete
 - [x] ~~Formulate system requirements tailored to Bangladesh residential buildings~~
 - [x] ~~Design comprehensive 3-role UI/UX wireframes (`docs/your_project_id-wireframe.pdf`)~~
 - [x] ~~Design detailed Cloud Firestore database schema & ER diagram (`docs/your_project_id-schema-detailed.pdf`)~~
-- [x] ~~Publish academic AI usage declaration (`docs/AI_DECLARATION_SIMPLE.txt`)~~
+- [x] ~~Publish academic AI usage declaration (`docs/AI_DECLARATION.txt`)~~
 - [x] ~~Establish monorepo engineering architecture and specification (`README.md`)~~
 
 ### Milestone 1: Foundation, Firebase & Auth [50% Deadline]
@@ -286,4 +285,4 @@ firebase deploy --only firestore:rules,storage:rules,firestore:indexes
 
 ## Academic Integrity & Compliance
 
-This software is developed by **Monowar Husain** for **CSE489 (Fall 2026)**. All tools, design artifacts, and AI-assisted workflows adhere to institutional academic integrity standards. For detailed disclosures, consult the [AI Declaration Document](./docs/AI_DECLARATION_SIMPLE.txt).
+This software is developed by **Monowar Husain** for **CSE489 (Fall 2026)**. All tools, design artifacts, and AI-assisted workflows adhere to institutional academic integrity standards. For detailed disclosures, consult the [AI Declaration Document](./docs/AI_DECLARATION.txt).
