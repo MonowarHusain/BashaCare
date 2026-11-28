@@ -1,0 +1,651 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import {
+  collection,
+  query,
+  where,
+  onSnapshot,
+  doc,
+  updateDoc,
+  setDoc,
+  getDoc,
+} from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { useAuth, BuildingMembership } from "@/context/AuthContext";
+import { useI18n } from "@/context/I18nContext";
+import Navbar from "@/components/Navbar";
+import {
+  Building2,
+  Copy,
+  Check,
+  ShieldCheck,
+  Shield,
+  Loader2,
+  Phone,
+  Mail,
+  AlertCircle,
+  CheckCircle,
+} from "lucide-react";
+
+interface JoinRequestRecord {
+  id: string;
+  buildingId: string;
+  apartmentCode: string;
+  buildingName: string;
+  uid: string;
+  username: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  requestedRole: "owner" | "tenant";
+  flatId: string;
+  tenantMoveInDate?: string | null;
+  status: "pending" | "approved" | "rejected";
+  createdAt: number;
+}
+
+interface MemberRecord {
+  uid: string;
+  username: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  role: "admin" | "manager" | "owner" | "tenant";
+  flatId: string;
+  isFoundingOwner: boolean;
+  status: "approved";
+  approvedAt?: number;
+}
+
+export default function MembersPage() {
+  const router = useRouter();
+  const { user, activeMembership, loading: authLoading, isEmailVerified } = useAuth();
+  const { t } = useI18n();
+
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [pendingRequests, setPendingRequests] = useState<JoinRequestRecord[]>([]);
+  const [approvedMembers, setApprovedMembers] = useState<MemberRecord[]>([]);
+  const [loadingRequests, setLoadingRequests] = useState(true);
+  const [loadingMembers, setLoadingMembers] = useState(true);
+  const [actionInProgress, setActionInProgress] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  const activeBuildingId = activeMembership?.buildingId;
+  const isAuthorized =
+    activeMembership?.role === "admin" ||
+    activeMembership?.role === "manager" ||
+    activeMembership?.isFoundingOwner;
+
+  // Authentication & Role Gate
+  useEffect(() => {
+    if (!authLoading) {
+      if (!user) {
+        router.push("/login");
+      } else if (!isEmailVerified) {
+        router.push("/verify-email");
+      } else if (!activeMembership || activeMembership.status !== "approved") {
+        router.push("/onboarding");
+      } else if (!isAuthorized) {
+        router.push("/dashboard");
+      }
+    }
+  }, [user, authLoading, isEmailVerified, activeMembership, isAuthorized, router]);
+
+  const showToast = (type: "success" | "error", text: string) => {
+    setToastMsg({ type, text });
+    setTimeout(() => setToastMsg(null), 3500);
+  };
+
+  const handleCopyCode = (code: string) => {
+    navigator.clipboard.writeText(code);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
+  };
+
+  // 1. Real-time listener: Pending Join Requests
+  useEffect(() => {
+    if (!activeBuildingId || !isAuthorized) return;
+
+    setLoadingRequests(true);
+    const q = query(
+      collection(db, "join_requests"),
+      where("buildingId", "==", activeBuildingId),
+      where("status", "==", "pending")
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const list: JoinRequestRecord[] = [];
+        snapshot.forEach((d) => {
+          list.push({ id: d.id, ...d.data() } as JoinRequestRecord);
+        });
+        // Sort descending by createdAt
+        list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        setPendingRequests(list);
+        setLoadingRequests(false);
+      },
+      (err) => {
+        console.warn("Could not listen to join requests:", err);
+        setLoadingRequests(false);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [activeBuildingId, isAuthorized]);
+
+  // 2. Real-time listener: Approved Members
+  useEffect(() => {
+    if (!activeBuildingId || !isAuthorized) return;
+
+    setLoadingMembers(true);
+    const q = query(
+      collection(db, "users"),
+      where(`memberships.${activeBuildingId}.status`, "==", "approved")
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const list: MemberRecord[] = [];
+        snapshot.forEach((d) => {
+          const uData = d.data();
+          const mem = uData.memberships?.[activeBuildingId] as BuildingMembership | undefined;
+          if (mem) {
+            list.push({
+              uid: d.id,
+              username: uData.username || "",
+              fullName: uData.fullName || uData.username || "Resident",
+              email: uData.email || "",
+              phone: uData.phone || "",
+              role: mem.role,
+              flatId: mem.flatId || "OFFICE",
+              isFoundingOwner: Boolean(mem.isFoundingOwner),
+              status: "approved",
+              approvedAt: mem.approvedAt,
+            });
+          }
+        });
+        setApprovedMembers(list);
+        setLoadingMembers(false);
+      },
+      (err) => {
+        console.warn("Could not query approved members:", err);
+        setLoadingMembers(false);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [activeBuildingId, isAuthorized]);
+
+  // Handle Approve Join Request
+  const handleApproveRequest = async (request: JoinRequestRecord) => {
+    if (!activeBuildingId || !user) return;
+    try {
+      setActionInProgress(request.id);
+      const now = Date.now();
+
+      // 1. Update Join Request document
+      await updateDoc(doc(db, "join_requests", request.id), {
+        status: "approved",
+        reviewedAt: now,
+        reviewedBy: user.uid,
+      });
+
+      // 2. Update applicant user profile
+      const userRef = doc(db, "users", request.uid);
+      const userSnap = await getDoc(userRef);
+
+      if (userSnap.exists()) {
+        const updatedMembership: BuildingMembership = {
+          buildingId: activeBuildingId,
+          apartmentCode: request.apartmentCode,
+          buildingName: request.buildingName,
+          role: request.requestedRole,
+          flatId: request.flatId,
+          status: "approved",
+          isFoundingOwner: false,
+          joinedAt: request.createdAt,
+          approvedAt: now,
+        };
+
+        await updateDoc(userRef, {
+          [`memberships.${activeBuildingId}`]: updatedMembership,
+          activeBuildingId: activeBuildingId,
+          role: request.requestedRole,
+          flatId: request.flatId,
+          updatedAt: now,
+        });
+      }
+
+      // 3. Link resident to `flats/{buildingId}_{flatId}`
+      const flatDocId = `${activeBuildingId}_${request.flatId}`;
+      const flatRef = doc(db, "flats", flatDocId);
+
+      const flatPayload: Record<string, unknown> = {
+        id: flatDocId,
+        buildingId: activeBuildingId,
+        flatId: request.flatId,
+        flatNumber: request.flatId,
+        updatedAt: now,
+      };
+
+      if (request.requestedRole === "owner") {
+        flatPayload.ownerId = request.uid;
+        flatPayload.ownerName = request.fullName;
+        flatPayload.ownerPhone = request.phone;
+      } else if (request.requestedRole === "tenant") {
+        flatPayload.activeTenantId = request.uid;
+        flatPayload.tenantName = request.fullName;
+        flatPayload.tenantPhone = request.phone;
+        if (request.tenantMoveInDate) {
+          flatPayload.tenantMoveInDate = request.tenantMoveInDate;
+        }
+      }
+
+      await setDoc(flatRef, flatPayload, { merge: true });
+
+      showToast("success", `Approved ${request.fullName} (${request.flatId}) successfully!`);
+    } catch (err: unknown) {
+      console.error("Failed to approve request:", err);
+      showToast("error", err instanceof Error ? err.message : "Failed to approve request.");
+    } finally {
+      setActionInProgress(null);
+    }
+  };
+
+  // Handle Reject Join Request
+  const handleRejectRequest = async (request: JoinRequestRecord) => {
+    if (!activeBuildingId || !user) return;
+    try {
+      setActionInProgress(request.id);
+      const now = Date.now();
+
+      // 1. Update Join Request document
+      await updateDoc(doc(db, "join_requests", request.id), {
+        status: "rejected",
+        reviewedAt: now,
+        reviewedBy: user.uid,
+      });
+
+      // 2. Update user profile membership status to "rejected"
+      const userRef = doc(db, "users", request.uid);
+      await updateDoc(userRef, {
+        [`memberships.${activeBuildingId}.status`]: "rejected",
+        updatedAt: now,
+      });
+
+      showToast("success", `Join request from ${request.fullName} rejected.`);
+    } catch (err: unknown) {
+      console.error("Failed to reject request:", err);
+      showToast("error", err instanceof Error ? err.message : "Failed to reject request.");
+    } finally {
+      setActionInProgress(null);
+    }
+  };
+
+  // Handle Role Toggle (Founding Owner assigning / promoting Building Manager)
+  const handleToggleManager = async (member: MemberRecord) => {
+    if (!activeBuildingId || !activeMembership?.isFoundingOwner) return;
+    if (member.isFoundingOwner) return;
+
+    try {
+      setActionInProgress(member.uid);
+      const newRole = member.role === "manager" ? "owner" : "manager";
+      const now = Date.now();
+
+      await updateDoc(doc(db, "users", member.uid), {
+        [`memberships.${activeBuildingId}.role`]: newRole,
+        role: newRole,
+        updatedAt: now,
+      });
+
+      showToast(
+        "success",
+        newRole === "manager"
+          ? `${member.fullName} is now assigned as Building Manager!`
+          : `${member.fullName} reverted to Flat Owner.`
+      );
+    } catch (err: unknown) {
+      console.error("Failed to toggle manager role:", err);
+      showToast("error", "Failed to update member role.");
+    } finally {
+      setActionInProgress(null);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      <Navbar />
+
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8">
+        {/* Toast Feedback */}
+        {toastMsg && (
+          <div
+            className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl shadow-xl text-xs font-bold flex items-center gap-2 border transition-all ${
+              toastMsg.type === "success"
+                ? "bg-emerald-50 border-emerald-300 text-emerald-900"
+                : "bg-red-50 border-red-300 text-red-900"
+            }`}
+          >
+            {toastMsg.type === "success" ? (
+              <CheckCircle className="w-4 h-4 text-emerald-600" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-red-600" />
+            )}
+            <span>{toastMsg.text}</span>
+          </div>
+        )}
+
+        {/* Building Identity & Code Card */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm mb-8">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <span className="p-2 rounded-xl bg-sky-100 text-sky-800">
+                  <Building2 className="w-5 h-5" />
+                </span>
+                <span className="text-xs font-extrabold uppercase tracking-wider text-sky-800">
+                  {t("membersTitle")}
+                </span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                {activeMembership?.buildingName || "Apartment Governance"}
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                {t("membersSubtitle")}
+              </p>
+            </div>
+
+            {/* Apartment Code Share Box */}
+            <div className="bg-sky-50 border border-sky-200 rounded-2xl p-4 sm:p-5 flex items-center gap-4">
+              <div>
+                <span className="text-[11px] font-bold text-sky-900 uppercase tracking-wider block">
+                  {t("apartmentCode")} (Share with residents)
+                </span>
+                <div className="font-mono text-xl sm:text-2xl font-black text-sky-950 tracking-widest mt-0.5">
+                  {activeMembership?.apartmentCode || "BSH-XXXX"}
+                </div>
+              </div>
+              <button
+                onClick={() => activeMembership && handleCopyCode(activeMembership.apartmentCode)}
+                className="flex items-center gap-1.5 px-3.5 py-2.5 bg-sky-700 hover:bg-sky-800 text-white rounded-xl text-xs font-bold transition-all shadow-sm"
+              >
+                {copiedCode ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Copied!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy Code</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* SECTION 1: Pending Join Requests Queue */}
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-8">
+          <div className="p-5 sm:p-6 border-b border-slate-200 flex items-center justify-between">
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-base sm:text-lg font-black text-slate-900">
+                  {t("pendingRequests")}
+                </h2>
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-100 text-amber-900">
+                  {pendingRequests.length}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {t("pendingRequestsSub")}
+              </p>
+            </div>
+          </div>
+
+          {loadingRequests ? (
+            <div className="p-8 text-center text-slate-400">
+              <Loader2 className="w-6 h-6 animate-spin mx-auto text-sky-600 mb-2" />
+              <span className="text-xs">Loading pending applications...</span>
+            </div>
+          ) : pendingRequests.length === 0 ? (
+            <div className="p-8 text-center text-slate-400">
+              <CheckCircle className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
+              <p className="text-xs font-bold text-slate-700">{t("noPendingRequests")}</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider">
+                    <th className="py-3 px-4">{t("applicant")}</th>
+                    <th className="py-3 px-4">{t("flatRequested")}</th>
+                    <th className="py-3 px-4">{t("roleRequested")}</th>
+                    <th className="py-3 px-4">{t("appliedDate")}</th>
+                    <th className="py-3 px-4 text-right">{t("actions")}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {pendingRequests.map((req) => (
+                    <tr key={req.id} className="hover:bg-slate-50/80 transition-all">
+                      <td className="py-3.5 px-4">
+                        <div className="font-bold text-slate-900 text-sm">{req.fullName}</div>
+                        <div className="flex items-center gap-3 text-slate-500 text-[11px] mt-0.5">
+                          <span className="flex items-center gap-1 font-mono">
+                            <Mail className="w-3 h-3 text-slate-400" />
+                            {req.email}
+                          </span>
+                          {req.phone && (
+                            <span className="flex items-center gap-1 font-mono">
+                              <Phone className="w-3 h-3 text-slate-400" />
+                              {req.phone}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      <td className="py-3.5 px-4">
+                        <span className="font-extrabold text-slate-800 bg-slate-100 px-2 py-0.5 rounded uppercase">
+                          {req.flatId}
+                        </span>
+                      </td>
+
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`inline-block px-2.5 py-0.5 rounded-full font-bold text-[11px] uppercase ${
+                            req.requestedRole === "owner"
+                              ? "bg-sky-100 text-sky-800"
+                              : "bg-emerald-100 text-emerald-800"
+                          }`}
+                        >
+                          {req.requestedRole === "owner" ? t("roleOwner") : t("roleTenant")}
+                        </span>
+                        {req.tenantMoveInDate && (
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            Move-in: {req.tenantMoveInDate}
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="py-3.5 px-4 text-slate-500">
+                        {new Date(req.createdAt).toLocaleDateString("en-GB", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })}
+                      </td>
+
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => handleApproveRequest(req)}
+                            disabled={actionInProgress === req.id}
+                            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg transition-all shadow-sm disabled:opacity-50 flex items-center gap-1"
+                          >
+                            {actionInProgress === req.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <>
+                                <Check className="w-3.5 h-3.5" />
+                                <span>{t("approveBtn")}</span>
+                              </>
+                            )}
+                          </button>
+
+                          <button
+                            onClick={() => handleRejectRequest(req)}
+                            disabled={actionInProgress === req.id}
+                            className="px-3 py-1.5 bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-700 font-bold rounded-lg border border-slate-200 hover:border-red-200 transition-all disabled:opacity-50"
+                          >
+                            {t("rejectBtn")}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* SECTION 2: Approved Residents Directory & Manager Promotions */}
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-5 sm:p-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-base sm:text-lg font-black text-slate-900">
+                  {t("approvedMembers")}
+                </h2>
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-slate-100 text-slate-800">
+                  {approvedMembers.length}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {t("approvedMembersSub")}
+              </p>
+            </div>
+
+            {activeMembership?.isFoundingOwner && (
+              <span className="text-[11px] font-bold text-sky-800 bg-sky-50 px-3 py-1.5 rounded-xl border border-sky-200 inline-flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-sky-700" />
+                <span>Founding Owner Privilege: You can promote members to Manager</span>
+              </span>
+            )}
+          </div>
+
+          {loadingMembers ? (
+            <div className="p-8 text-center text-slate-400">
+              <Loader2 className="w-6 h-6 animate-spin mx-auto text-sky-600 mb-2" />
+              <span className="text-xs">Loading approved residents...</span>
+            </div>
+          ) : approvedMembers.length === 0 ? (
+            <div className="p-8 text-center text-slate-400 text-xs">
+              {t("noApprovedMembers")}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider">
+                    <th className="py-3 px-4">Member Name</th>
+                    <th className="py-3 px-4">{t("flat")}</th>
+                    <th className="py-3 px-4">Role Assignment</th>
+                    <th className="py-3 px-4">Contact</th>
+                    {activeMembership?.isFoundingOwner && (
+                      <th className="py-3 px-4 text-right">Manager Assignment</th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {approvedMembers.map((member) => (
+                    <tr key={member.uid} className="hover:bg-slate-50/80 transition-all">
+                      <td className="py-3.5 px-4">
+                        <div className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                          <span>{member.fullName}</span>
+                          {member.isFoundingOwner && (
+                            <span className="text-[10px] bg-sky-100 text-sky-900 px-1.5 py-0.5 rounded font-extrabold uppercase">
+                              Founding Owner
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-slate-400 text-[11px] font-mono">
+                          @{member.username || member.email.split("@")[0]}
+                        </div>
+                      </td>
+
+                      <td className="py-3.5 px-4">
+                        <span className="font-extrabold text-slate-800 bg-slate-100 px-2.5 py-1 rounded uppercase">
+                          {member.flatId}
+                        </span>
+                      </td>
+
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold uppercase ${
+                            member.role === "admin"
+                              ? "bg-purple-100 text-purple-900"
+                              : member.role === "manager"
+                              ? "bg-amber-100 text-amber-900"
+                              : member.role === "owner"
+                              ? "bg-sky-100 text-sky-900"
+                              : "bg-emerald-100 text-emerald-900"
+                          }`}
+                        >
+                          {member.role === "admin" && <Shield className="w-3 h-3" />}
+                          {member.role === "manager" && <ShieldCheck className="w-3 h-3" />}
+                          <span>
+                            {member.role === "admin"
+                              ? t("adminBadge")
+                              : member.role === "manager"
+                              ? t("managerBadge")
+                              : member.role === "owner"
+                              ? t("ownerBadge")
+                              : t("tenantBadge")}
+                          </span>
+                        </span>
+                      </td>
+
+                      <td className="py-3.5 px-4 text-slate-500">
+                        <div className="text-xs font-mono">{member.phone || "—"}</div>
+                        <div className="text-[11px] text-slate-400 font-mono">{member.email}</div>
+                      </td>
+
+                      {activeMembership?.isFoundingOwner && (
+                        <td className="py-3.5 px-4 text-right">
+                          {!member.isFoundingOwner && (
+                            <button
+                              onClick={() => handleToggleManager(member)}
+                              disabled={actionInProgress === member.uid}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                                member.role === "manager"
+                                  ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                              }`}
+                            >
+                              {actionInProgress === member.uid ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : member.role === "manager" ? (
+                                t("demoteToOwner")
+                              ) : (
+                                t("promoteManager")
+                              )}
+                            </button>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

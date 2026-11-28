@@ -1,0 +1,601 @@
+"use client";
+
+import React, { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { collection, getDocs, doc, setDoc, query, orderBy } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { useAuth } from "@/context/AuthContext";
+import { useI18n } from "@/context/I18nContext";
+import Navbar from "@/components/Navbar";
+import {
+  exportLedgerToExcel,
+  exportLedgerToPdf,
+  TicketRecord,
+  AdjustmentNoteRecord,
+} from "@/lib/exportUtils";
+import {
+  ReceiptText,
+  FileSpreadsheet,
+  FileDown,
+  Printer,
+  Plus,
+  Search,
+  Lock,
+  Unlock,
+  AlertTriangle,
+  Loader2,
+  FileBadge,
+} from "lucide-react";
+
+export default function LedgerPage() {
+  const router = useRouter();
+  const { user, profile, activeMembership, loading: authLoading, isEmailVerified } = useAuth();
+  const { t } = useI18n();
+
+  const [tickets, setTickets] = useState<TicketRecord[]>([]);
+  const [adjustments, setAdjustments] = useState<AdjustmentNoteRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Filters
+  const [searchTerm, setSearchTerm] = useState("");
+  const [scopeFilter, setScopeFilter] = useState("ALL");
+  const [paidFromFilter, setPaidFromFilter] = useState("ALL");
+  const [lockFilter, setLockFilter] = useState("ALL");
+  const [activeTab, setActiveTab] = useState<"tickets" | "adjustments">("tickets");
+
+  // Adjustment Modal
+  const [showAdjModal, setShowAdjModal] = useState(false);
+  const [adjTicketId, setAdjTicketId] = useState("");
+  const [adjAmount, setAdjAmount] = useState("");
+  const [adjType, setAdjType] = useState<"credit" | "debit">("credit");
+  const [adjReason, setAdjReason] = useState("");
+  const [adjSubmitting, setAdjSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!authLoading) {
+      if (!user) {
+        router.push("/login");
+      } else if (!isEmailVerified) {
+        router.push("/verify-email");
+      } else if (!activeMembership || activeMembership.status !== "approved") {
+        router.push("/onboarding");
+      }
+    }
+  }, [user, authLoading, isEmailVerified, activeMembership, router]);
+
+  const fetchLedgerData = useCallback(async () => {
+    try {
+      setLoading(true);
+
+      // Fetch tickets
+      const tSnap = await getDocs(query(collection(db, "tickets"), orderBy("createdAt", "desc")));
+      const ticketList: TicketRecord[] = [];
+      tSnap.forEach((d) => {
+        const data = d.data();
+        if (activeMembership?.buildingId && data.buildingId && data.buildingId !== activeMembership.buildingId) {
+          return;
+        }
+        ticketList.push({
+          id: d.id,
+          buildingId: data.buildingId,
+          title: data.title || "Untitled Ticket",
+          flatId: data.flatId || "COMMON",
+          category: data.category || "FLAT",
+          scope: data.scope || data.category || "FLAT",
+          isInterFlat: Boolean(data.isInterFlat || data.category === "INTER_FLAT_LEAK"),
+          preferredSlot: data.preferredSlot,
+          status: data.status || "open",
+          isEmergencyOverride: Boolean(data.isEmergencyOverride),
+          partsCost: Number(data.partsCost) || 0,
+          laborCost: Number(data.laborCost ?? data.mozuriCost) || 0,
+          mozuriCost: Number(data.mozuriCost ?? data.laborCost) || 0,
+          pettyCashCost: Number(data.pettyCashCost) || 0,
+          totalCost: Number(data.totalCost) || 0,
+          estimatedCost: Number(data.estimatedCost) || 0,
+          paidFrom: data.paidFrom || "MANAGER_PETTY_CASH",
+          chargedTo: data.chargedTo || "FLAT",
+          isLocked: Boolean(data.isLocked),
+          completionOtp: data.completionOtp,
+          mediaUrls: data.mediaUrls || [],
+          createdBy: data.createdBy,
+          createdAt: data.createdAt || Date.now(),
+          completedAt: data.completedAt,
+        });
+      });
+      setTickets(ticketList);
+
+      // Fetch adjustments
+      const aSnap = await getDocs(query(collection(db, "adjustment_notes"), orderBy("createdAt", "desc")));
+      const adjList: AdjustmentNoteRecord[] = [];
+      aSnap.forEach((d) => {
+        const data = d.data();
+        if (activeMembership?.buildingId && data.buildingId && data.buildingId !== activeMembership.buildingId) {
+          return;
+        }
+        adjList.push({
+          id: d.id,
+          ticketId: data.ticketId,
+          amount: Number(data.amount) || 0,
+          type: data.type || "credit",
+          reason: data.reason || "",
+          authorizedBy: data.authorizedBy || "Treasurer",
+          createdAt: data.createdAt || Date.now(),
+        });
+      });
+      setAdjustments(adjList);
+    } catch (e) {
+      console.warn("Could not load ledger data:", e);
+    } finally {
+      setLoading(false);
+    }
+  }, [activeMembership]);
+
+  useEffect(() => {
+    if (user && isEmailVerified) {
+      fetchLedgerData();
+    }
+  }, [user, isEmailVerified, fetchLedgerData]);
+
+  // Handle Save Adjustment Note
+  const handleSaveAdjustment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adjAmount || !adjReason) return;
+
+    try {
+      setAdjSubmitting(true);
+      const noteId = `ADJ-${Date.now()}`;
+      await setDoc(doc(db, "adjustment_notes", noteId), {
+        noteId,
+        buildingId: activeMembership?.buildingId || "DEFAULT",
+        ticketId: adjTicketId.trim() || null,
+        amount: parseFloat(adjAmount),
+        type: adjType,
+        reason: adjReason.trim(),
+        authorizedBy: profile?.fullName || user?.displayName || "Committee Treasurer",
+        authorizedByUid: user?.uid,
+        createdAt: Date.now(),
+      });
+
+      setShowAdjModal(false);
+      setAdjTicketId("");
+      setAdjAmount("");
+      setAdjReason("");
+      fetchLedgerData();
+    } catch (e) {
+      console.error("Failed to record adjustment note:", e);
+    } finally {
+      setAdjSubmitting(false);
+    }
+  };
+
+  // Filtered tickets
+  const filteredTickets = tickets.filter((t) => {
+    const term = searchTerm.toLowerCase();
+    const matchesSearch =
+      t.title.toLowerCase().includes(term) ||
+      t.flatId.toLowerCase().includes(term) ||
+      t.id.toLowerCase().includes(term);
+
+    const matchesScope = scopeFilter === "ALL" || t.category === scopeFilter;
+    const matchesPaidFrom = paidFromFilter === "ALL" || t.paidFrom === paidFromFilter;
+    const matchesLock =
+      lockFilter === "ALL" ||
+      (lockFilter === "LOCKED" && t.isLocked) ||
+      (lockFilter === "OPEN" && !t.isLocked);
+
+    return matchesSearch && matchesScope && matchesPaidFrom && matchesLock;
+  });
+
+  // Calculate totals
+  const totalSpend = tickets.reduce(
+    (sum, t) => sum + (t.totalCost || t.partsCost + t.mozuriCost + t.pettyCashCost),
+    0
+  );
+  const commonSpend = tickets
+    .filter((t) => t.chargedTo === "COMMON_FUND")
+    .reduce((sum, t) => sum + (t.totalCost || t.partsCost + t.mozuriCost + t.pettyCashCost), 0);
+  const pettyCashSpend = tickets
+    .filter((t) => t.paidFrom === "MANAGER_PETTY_CASH")
+    .reduce((sum, t) => sum + (t.totalCost || t.partsCost + t.mozuriCost + t.pettyCashCost), 0);
+
+  const kpis = {
+    commonSpend,
+    pendingApprovals: tickets.filter((t) => t.status === "pending_approval").length,
+    pettyCashDue: pettyCashSpend,
+  };
+
+  if (authLoading || (!user && !authLoading)) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-sky-700" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900">
+      <Navbar />
+
+      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 py-8 w-full space-y-6">
+        {/* Top Header */}
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+          <div>
+            <div className="flex items-center gap-2">
+              <div className="p-2 rounded-xl bg-sky-700 text-white">
+                <ReceiptText className="w-5 h-5" />
+              </div>
+              <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+                {t("ledgerTitle")}
+              </h1>
+            </div>
+            <p className="text-xs text-slate-500 mt-1 font-medium">
+              {t("ledgerSubtitle")}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => exportLedgerToExcel(tickets, adjustments)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-sm"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>{t("exportExcel")}</span>
+            </button>
+            <button
+              onClick={() => exportLedgerToPdf(tickets, adjustments, kpis)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold transition-all shadow-sm"
+            >
+              <FileDown className="w-4 h-4" />
+              <span>{t("exportPdf")}</span>
+            </button>
+            <button
+              onClick={() => window.print()}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-bold transition-all"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Print View</span>
+            </button>
+            <button
+              onClick={() => setShowAdjModal(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{t("newAdjustment")}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Ledger Summary Bar */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-sm">
+            <div className="text-xs font-bold text-slate-500 uppercase">{t("totalSpend")}</div>
+            <div className="text-xl font-black text-slate-900 mt-1">৳ {totalSpend.toLocaleString()} BDT</div>
+          </div>
+          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-sm">
+            <div className="text-xs font-bold text-slate-500 uppercase">{t("chargedToCommon")}</div>
+            <div className="text-xl font-black text-indigo-800 mt-1">৳ {commonSpend.toLocaleString()} BDT</div>
+          </div>
+          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-sm">
+            <div className="text-xs font-bold text-slate-500 uppercase">{t("paidFromPetty")}</div>
+            <div className="text-xl font-black text-sky-800 mt-1">৳ {pettyCashSpend.toLocaleString()} BDT</div>
+          </div>
+        </div>
+
+        {/* Tabs & Search controls */}
+        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-1 bg-slate-200/70 p-1 rounded-xl text-xs font-bold w-full sm:w-auto">
+            <button
+              onClick={() => setActiveTab("tickets")}
+              className={`px-4 py-1.5 rounded-lg transition-all ${
+                activeTab === "tickets" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              {t("maintenanceTickets")} ({tickets.length})
+            </button>
+            <button
+              onClick={() => setActiveTab("adjustments")}
+              className={`px-4 py-1.5 rounded-lg transition-all ${
+                activeTab === "adjustments" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              {t("treasurerNotes")} ({adjustments.length})
+            </button>
+          </div>
+
+          {activeTab === "tickets" && (
+            <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+              {/* Search */}
+              <div className="relative flex-1 sm:w-56">
+                <input
+                  type="text"
+                  placeholder={t("searchPlaceholder")}
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                />
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+              </div>
+
+              {/* Scope filter */}
+              <select
+                value={scopeFilter}
+                onChange={(e) => setScopeFilter(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-sky-600 focus:outline-none"
+              >
+                <option value="ALL">{t("allScopes")}</option>
+                <option value="FLAT">{t("flatOnly")}</option>
+                <option value="COMMON">{t("commonOnly")}</option>
+                <option value="INTER_FLAT_LEAK">{t("interFlatLeak")}</option>
+              </select>
+
+              {/* Paid From filter */}
+              <select
+                value={paidFromFilter}
+                onChange={(e) => setPaidFromFilter(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-sky-600 focus:outline-none"
+              >
+                <option value="ALL">All Sources</option>
+                <option value="MANAGER_PETTY_CASH">Petty Cash</option>
+                <option value="COMMITTEE_FUND">Committee Fund</option>
+              </select>
+
+              {/* Lock filter */}
+              <select
+                value={lockFilter}
+                onChange={(e) => setLockFilter(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-sky-600 focus:outline-none"
+              >
+                <option value="ALL">All Status</option>
+                <option value="LOCKED">Locked 🔒</option>
+                <option value="OPEN">Open 🔓</option>
+              </select>
+            </div>
+          )}
+        </div>
+
+        {/* TAB 1: Tickets Ledger Table */}
+        {activeTab === "tickets" && (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            {loading ? (
+              <div className="py-16 flex justify-center text-slate-400">
+                <Loader2 className="w-6 h-6 animate-spin text-sky-700" />
+              </div>
+            ) : filteredTickets.length === 0 ? (
+              <div className="py-12 text-center text-xs text-slate-400">
+                {t("noTickets")}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 uppercase tracking-wider text-[10px]">
+                    <tr>
+                      <th className="py-3 px-4">{t("date")}</th>
+                      <th className="py-3 px-4">{t("ticket")}</th>
+                      <th className="py-3 px-4">{t("flat")}</th>
+                      <th className="py-3 px-4">{t("category")}</th>
+                      <th className="py-3 px-4">{t("paidFrom")}</th>
+                      <th className="py-3 px-4">{t("chargedTo")}</th>
+                      <th className="py-3 px-4 text-right">{t("parts")}</th>
+                      <th className="py-3 px-4 text-right">{t("labor")}</th>
+                      <th className="py-3 px-4 text-right">{t("petty")}</th>
+                      <th className="py-3 px-4 text-right">{t("totalCost")}</th>
+                      <th className="py-3 px-4 text-center">{t("lockStatus")}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-slate-800">
+                    {filteredTickets.map((tRec) => {
+                      const cost = tRec.totalCost || tRec.partsCost + tRec.mozuriCost + tRec.pettyCashCost;
+                      return (
+                        <tr key={tRec.id} className="hover:bg-slate-50/60">
+                          <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
+                            {new Date(tRec.createdAt).toLocaleDateString()}
+                          </td>
+                          <td className="py-3 px-4 font-semibold">
+                            <div className="flex items-center gap-1.5 text-slate-900">
+                              <span>{tRec.title}</span>
+                              {tRec.isEmergencyOverride && (
+                                <span title="Emergency Override">
+                                  <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-slate-400 font-mono">#{tRec.id.slice(0, 8)}</div>
+                          </td>
+                          <td className="py-3 px-4 font-extrabold text-sky-900">{tRec.flatId}</td>
+                          <td className="py-3 px-4 text-[11px] font-medium">{tRec.category}</td>
+                          <td className="py-3 px-4">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
+                              {tRec.paidFrom === "MANAGER_PETTY_CASH" ? "Petty Cash" : "Committee"}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                tRec.chargedTo === "COMMON_FUND"
+                                  ? "bg-indigo-100 text-indigo-800"
+                                  : "bg-emerald-100 text-emerald-800"
+                              }`}
+                            >
+                              {tRec.chargedTo === "COMMON_FUND" ? "Common Fund" : "Flat Private"}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono">৳ {tRec.partsCost.toLocaleString()}</td>
+                          <td className="py-3 px-4 text-right font-mono">৳ {tRec.mozuriCost.toLocaleString()}</td>
+                          <td className="py-3 px-4 text-right font-mono">৳ {tRec.pettyCashCost.toLocaleString()}</td>
+                          <td className="py-3 px-4 text-right font-black text-sky-950 font-mono">
+                            ৳ {cost.toLocaleString()}
+                          </td>
+                          <td className="py-3 px-4 text-center">
+                            {tRec.isLocked ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                                <Lock className="w-3 h-3" />
+                                <span>{t("locked")}</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                                <Unlock className="w-3 h-3" />
+                                <span>{t("open")}</span>
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 2: Treasurer Adjustment Notes Table */}
+        {activeTab === "adjustments" && (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            {adjustments.length === 0 ? (
+              <div className="py-12 text-center text-xs text-slate-400">
+                {t("noAdjustments")}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 uppercase tracking-wider text-[10px]">
+                    <tr>
+                      <th className="py-3 px-4">Note ID</th>
+                      <th className="py-3 px-4">{t("date")}</th>
+                      <th className="py-3 px-4">Linked Ticket</th>
+                      <th className="py-3 px-4">{t("adjustmentType")}</th>
+                      <th className="py-3 px-4">{t("amountBdt")}</th>
+                      <th className="py-3 px-4">{t("auditReason")}</th>
+                      <th className="py-3 px-4">Authorized By</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-slate-800">
+                    {adjustments.map((a) => (
+                      <tr key={a.id} className="hover:bg-slate-50/60">
+                        <td className="py-3 px-4 font-mono font-bold text-slate-900">{a.id}</td>
+                        <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
+                          {new Date(a.createdAt).toLocaleDateString()}
+                        </td>
+                        <td className="py-3 px-4 font-mono text-slate-600">{a.ticketId || "N/A"}</td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              a.type === "credit"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-red-100 text-red-800"
+                            }`}
+                          >
+                            {a.type.toUpperCase()}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 font-bold font-mono">৳ {a.amount.toLocaleString()} BDT</td>
+                        <td className="py-3 px-4">{a.reason}</td>
+                        <td className="py-3 px-4 font-semibold text-slate-700">{a.authorizedBy}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* Adjustment Note Modal */}
+      {showAdjModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-6 border border-slate-200">
+            <div className="flex items-center gap-2 mb-1">
+              <FileBadge className="w-5 h-5 text-sky-700" />
+              <h3 className="text-lg font-bold text-slate-900">{t("newAdjustment")}</h3>
+            </div>
+            <p className="text-xs text-slate-500 mb-4">{t("ledgerSubtitle")}</p>
+
+            <form onSubmit={handleSaveAdjustment} className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">{t("adjustmentType")}</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAdjType("credit")}
+                    className={`py-2 rounded-xl text-xs font-bold border transition-all ${
+                      adjType === "credit"
+                        ? "border-emerald-600 bg-emerald-50 text-emerald-800 ring-1 ring-emerald-600"
+                        : "border-slate-200 text-slate-600"
+                    }`}
+                  >
+                    {t("credit")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAdjType("debit")}
+                    className={`py-2 rounded-xl text-xs font-bold border transition-all ${
+                      adjType === "debit"
+                        ? "border-red-600 bg-red-50 text-red-800 ring-1 ring-red-600"
+                        : "border-slate-200 text-slate-600"
+                    }`}
+                  >
+                    {t("debit")}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">{t("amountBdt")} *</label>
+                <input
+                  type="number"
+                  step="any"
+                  required
+                  placeholder="e.g. 1500"
+                  value={adjAmount}
+                  onChange={(e) => setAdjAmount(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-bold focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">{t("linkedTicket")}</label>
+                <input
+                  type="text"
+                  placeholder="e.g. TICKET-12345"
+                  value={adjTicketId}
+                  onChange={(e) => setAdjTicketId(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">{t("auditReason")} *</label>
+                <textarea
+                  required
+                  rows={3}
+                  placeholder="Explain why this financial adjustment was made..."
+                  value={adjReason}
+                  onChange={(e) => setAdjReason(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAdjModal(false)}
+                  className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl"
+                >
+                  {t("cancel")}
+                </button>
+                <button
+                  type="submit"
+                  disabled={adjSubmitting}
+                  className="flex-1 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl disabled:opacity-50 flex items-center justify-center gap-1"
+                >
+                  {adjSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : t("commitNote")}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

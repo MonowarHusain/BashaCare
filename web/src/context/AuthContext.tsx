@@ -1,0 +1,213 @@
+"use client";
+
+import React, { createContext, useContext, useEffect, useState, useMemo } from "react";
+import { User, onAuthStateChanged, signOut } from "firebase/auth";
+import { doc, getDoc, updateDoc } from "firebase/firestore";
+import { auth, db } from "@/lib/firebase";
+
+export interface BuildingMembership {
+  buildingId: string;
+  apartmentCode: string;
+  buildingName: string;
+  role: "admin" | "manager" | "owner" | "tenant";
+  flatId: string;
+  status: "pending" | "approved" | "rejected";
+  isFoundingOwner: boolean;
+  joinedAt: number;
+  approvedAt?: number;
+}
+
+export interface UserProfile {
+  uid: string;
+  username: string;
+  email: string;
+  fullName: string;
+  phone: string;
+  role?: "owner" | "tenant" | "manager" | "admin";
+  flatId?: string;
+  tenantMoveInDate?: string;
+  emailVerified: boolean;
+  activeBuildingId?: string | null;
+  memberships?: Record<string, BuildingMembership>;
+  createdAt: number;
+  updatedAt: number;
+}
+
+interface AuthContextType {
+  user: User | null;
+  profile: UserProfile | null;
+  loading: boolean;
+  isEmailVerified: boolean;
+  activeMembership: BuildingMembership | null;
+  switchBuilding: (buildingId: string) => Promise<void>;
+  refreshProfile: () => Promise<UserProfile | null>;
+  reloadUser: () => Promise<boolean>;
+  logout: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextType>({
+  user: null,
+  profile: null,
+  loading: true,
+  isEmailVerified: false,
+  activeMembership: null,
+  switchBuilding: async () => {},
+  refreshProfile: async () => null,
+  reloadUser: async () => false,
+  logout: async () => {},
+});
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+
+  const fetchProfile = async (uid: string): Promise<UserProfile | null> => {
+    try {
+      const docRef = doc(db, "users", uid);
+      const snapshot = await getDoc(docRef);
+      if (snapshot.exists()) {
+        const data = snapshot.data() as UserProfile;
+        
+        // Auto-resolve activeBuildingId if unset but memberships exist
+        if (!data.activeBuildingId && data.memberships && Object.keys(data.memberships).length > 0) {
+          const firstId = Object.keys(data.memberships)[0];
+          data.activeBuildingId = firstId;
+          try {
+            await updateDoc(docRef, { activeBuildingId: firstId });
+          } catch {
+            // non-fatal
+          }
+        }
+
+        // Sync legacy role & flatId with active membership if available
+        if (data.activeBuildingId && data.memberships && data.memberships[data.activeBuildingId]) {
+          const active = data.memberships[data.activeBuildingId];
+          data.role = active.role;
+          data.flatId = active.flatId;
+        }
+
+        setProfile(data);
+        return data;
+      } else {
+        setProfile(null);
+        return null;
+      }
+    } catch (err) {
+      console.warn("Could not fetch user profile from Firestore:", err);
+      setProfile(null);
+      return null;
+    }
+  };
+
+  const refreshProfile = async (): Promise<UserProfile | null> => {
+    if (user) {
+      return await fetchProfile(user.uid);
+    }
+    return null;
+  };
+
+  const switchBuilding = async (buildingId: string) => {
+    if (!user) return;
+    try {
+      await updateDoc(doc(db, "users", user.uid), {
+        activeBuildingId: buildingId,
+        updatedAt: Date.now(),
+      });
+      await fetchProfile(user.uid);
+    } catch (err) {
+      console.error("Failed to switch active building:", err);
+    }
+  };
+
+  const reloadUser = async (): Promise<boolean> => {
+    if (!auth.currentUser) return false;
+    await auth.currentUser.reload();
+    const updated = auth.currentUser;
+    setUser(updated);
+
+    if (updated.emailVerified && updated.uid) {
+      try {
+        await updateDoc(doc(db, "users", updated.uid), {
+          emailVerified: true,
+          updatedAt: Date.now(),
+        });
+        await fetchProfile(updated.uid);
+      } catch (e) {
+        console.warn("Could not update emailVerified flag in Firestore:", e);
+      }
+      return true;
+    }
+    return updated.emailVerified;
+  };
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+      setUser(currentUser);
+      if (currentUser) {
+        await fetchProfile(currentUser.uid);
+      } else {
+        setProfile(null);
+      }
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  const logout = async () => {
+    await signOut(auth);
+    setUser(null);
+    setProfile(null);
+  };
+
+  const isEmailVerified = Boolean(user?.emailVerified || profile?.emailVerified);
+
+  // Derive active membership
+  const activeMembership = useMemo<BuildingMembership | null>(() => {
+    if (!profile?.memberships) {
+      // If legacy profile has role & flatId, synthesize a default membership
+      if (profile?.role) {
+        return {
+          buildingId: "DEFAULT",
+          apartmentCode: "BSH-COMMUNITY",
+          buildingName: "BashaCare Community",
+          role: profile.role,
+          flatId: profile.flatId || "OFFICE",
+          status: "approved",
+          isFoundingOwner: profile.role === "admin",
+          joinedAt: profile.createdAt || Date.now(),
+          approvedAt: profile.createdAt || Date.now(),
+        };
+      }
+      return null;
+    }
+
+    if (profile.activeBuildingId && profile.memberships[profile.activeBuildingId]) {
+      return profile.memberships[profile.activeBuildingId];
+    }
+
+    const firstEntry = Object.values(profile.memberships)[0];
+    return firstEntry || null;
+  }, [profile]);
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        profile,
+        loading,
+        isEmailVerified,
+        activeMembership,
+        switchBuilding,
+        refreshProfile,
+        reloadUser,
+        logout,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export const useAuth = () => useContext(AuthContext);
