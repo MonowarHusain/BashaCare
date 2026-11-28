@@ -1,7 +1,7 @@
 # BashaCare (বাসা-কেয়ার)
 
 > **Residential Building Maintenance & Financial Management System (Bangladesh Context)**  
-> **Course:** CSE489 (Fall 2026) | **Author:** Monowar Husain (Student ID: `22301098`)
+> **Platform:** Production-Grade Multi-Role Property Operations & Financial Governance System
 
 [![Architecture: Monorepo](https://img.shields.io/badge/Architecture-Monorepo-2563eb?style=flat-square)](#repository-layout)
 [![Android: Kotlin + Compose](https://img.shields.io/badge/Android-Kotlin%20%7C%20Jetpack%20Compose-3DDC84?style=flat-square&logo=android&logoColor=white)](#tech-stack)
@@ -33,7 +33,7 @@ All foundational engineering specifications, UI wireframes, data schemas, and ac
 | :--- | :---: | :--- | :--- |
 | **UI/UX Wireframes & 3-Role Workflows** | `PDF` | 3-Role screen flows, state machines, OTP modals, and offline sync UI | [View Wireframe PDF](./docs/your_project_id-wireframe.pdf) |
 | **Cloud Firestore Schema & ERD** | `PDF` | Formal Entity-Relationship Diagram, collection schemas, subcollections, and security boundaries | [View Schema PDF](./docs/your_project_id-schema-detailed.pdf) |
-| **Academic AI Usage Declaration** | `TXT` | Academic integrity disclosure for CSE489 coursework compliance | [View AI Declaration](./docs/AI_DECLARATION.txt) |
+| **Engineering & AI Disclosure** | `TXT` | System design and AI-assisted workflow disclosure record | [View Disclosure](./docs/AI_DECLARATION.txt) |
 
 ---
 
@@ -58,13 +58,18 @@ BashaCare/
 │   │       ├── domain/                 # Models, business validation, domain rules
 │   │       └── ui/                     # Compose screens (Resident & Manager flows)
 │   └── build.gradle.kts                # Android build dependencies (API 26+)
-└── web/                                # Committee Web Management Panel & Auth API
-    ├── src/app/                        # Next.js 14 App Router pages & server components
-    │   ├── api/auth/                   # Resend Email OTP dispatch & validation routes
-    │   ├── committee/                  # Executive KPIs, approval queues, ledger
-    │   └── directory/                  # Flat registry & tenant turnover directory
-    ├── src/components/                 # Reusable UI components (Tailwind CSS)
-    └── package.json                    # Next.js dependencies & scripts
+├── web/                                # Committee Web Management Panel & Auth API
+│   ├── src/app/                        # Next.js 14 App Router pages & server components
+│   │   ├── dashboard/                  # Executive KPIs, approval queues, flats directory
+│   │   ├── flats/                      # Flats registry and tenant turnover directory
+│   │   ├── ledger/                     # Immutable ledger & Treasurer adjustments
+│   │   ├── members/                    # Building members directory & approval gate panel
+│   │   ├── onboarding/                 # Apartment setup (Option A / Option B) & pending screen
+│   │   ├── register/                   # User & username registration with email verification
+│   │   ├── verify-email/               # Firebase email verification gate
+│   │   └── login/                      # Unified Email/Username + Google sign-in
+│   ├── src/components/                 # Reusable UI components (Navbar, Modals, Switcher)
+│   └── package.json                    # Next.js dependencies & scripts
 ```
 
 ---
@@ -76,7 +81,7 @@ BashaCare/
 | **Mobile App (Android)** | **Kotlin**, **Jetpack Compose**, **Material 3** | Declarative modern UI; low-memory footprint; fast rendering across budget Android devices. |
 | **Local Offline Cache** | **Room DB**, **WorkManager** | Persistent SQLite store with background queue for basement/pump room offline photo syncing (`<= 200 KB`). |
 | **Web Admin Panel** | **Next.js 14 (App Router)**, **TypeScript**, **Tailwind CSS** | Server-side rendering, responsive desktop administration, zero-config API routes. |
-| **Authentication** | **Firebase Auth**, **Google OAuth**, **Resend API** | Passwordless resident access via Google sign-in and transactional 4-digit Email OTPs. |
+| **Authentication** | **Firebase Auth** | Google OAuth (`signInWithPopup`), Email/Password & Username/Password with built-in Firebase Email Verification (`sendEmailVerification()`). |
 | **Backend & Database** | **Cloud Firestore** | Real-time NoSQL document store with ACID subcollection updates and robust security rules. |
 | **Cloud Storage** | **Firebase Storage** | Structured storage buckets for Before/After repair photos, cash vouchers, and utility logs. |
 | **Reporting & Exports** | **SheetJS / ExcelJS**, **Bilingual PDF Engine** | Instant `.xlsx` spreadsheet generation and print-ready Bengali (`বাংলা`) / English financial statements. |
@@ -120,7 +125,7 @@ BashaCare/
 ```
 
 ### 1. Flat Owner & Tenant (Android App)
-* **Passwordless Authentication:** Secure login using Google OAuth or 4-digit Email OTP via the Resend API.
+* **Dual Authentication:** One-click Google Sign-In with quick profile onboarding alongside Email/Username + Password with built-in Firebase email verification gate.
 * **Tenant Isolation Boundary (`tenantMoveInDate`):** When a new tenant moves in, Firestore query constraints automatically restrict ticket visibility to items created on or after `tenantMoveInDate`. Flat Owners retain unbroken historical maintenance records across all tenancies.
 * **Maintenance Scopes:** Submit tickets under three distinct categories:
   * `FLAT`: Private in-unit repairs (electrical sockets, taps, door hinges).
@@ -159,6 +164,65 @@ BashaCare/
 
 ---
 
+## Multi-Building Architecture & Approval-Gated Apartment IDs
+
+BashaCare supports true multi-tenancy: users can belong to multiple apartment complexes (e.g. landlords owning units across different buildings). Access is strictly approval-gated:
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│               Approval-Gated Apartment ID Workflow                     │
+└────────────────────────────────────────────────────────────────────────┘
+                       │
+        ┌──────────────┴──────────────┐
+        ▼                             ▼
+┌───────────────────────────┐   ┌───────────────────────────┐
+│ Option A: Register New    │   │ Option B: Join Existing   │
+│ Apartment (Founding Owner)│   │ Apartment (Owner/Tenant)  │
+├───────────────────────────┤   ├───────────────────────────┤
+│ • Name & Address          │   │ • Enter Apartment Code    │
+│ • Flat Unit (e.g. 4A)     │   │   (e.g. BSH-4821)         │
+│ • Generates unique code   │   │ • Select Role & Flat Unit │
+│   (e.g. BSH-4821)         │   │ • Queued as "Pending"     │
+│ • Role: admin (Approved)  │   │ • Gated waiting screen    │
+└───────────────────────────┘   └───────────────────────────┘
+                                              │
+                                              ▼
+                                ┌───────────────────────────┐
+                                │ Member Approval Panel     │
+                                │ (/members)                │
+                                ├───────────────────────────┤
+                                │ • Committee reviews queue │
+                                │ • "Approve" links flat    │
+                                │ • Founding Owner can      │
+                                │   promote/assign Manager  │
+                                └───────────────────────────┘
+```
+
+1. **Unique Apartment Codes (`BSH-XXXX`):** Each registered building receives an uppercase, human-readable identifier (e.g. `BSH-4821`). Committee members and founding owners can copy and distribute this code to incoming residents.
+2. **Per-Building Memberships Map:** User records in `users/{uid}` store isolated memberships keyed by `buildingId`:
+   ```ts
+   memberships: {
+     [buildingId]: {
+       buildingId: string,
+       apartmentCode: string,
+       buildingName: string,
+       role: "admin" | "manager" | "owner" | "tenant",
+       flatId: string,
+       status: "pending" | "approved" | "rejected",
+       isFoundingOwner: boolean,
+       joinedAt: number,
+       approvedAt?: number
+     }
+   }
+   ```
+3. **Pending Approval Gate (`/onboarding`):** When residents enter an Apartment Code to join, their request enters `join_requests` and their membership is marked `pending`. Access to the building dashboard, ledger, and ticket system is blocked with a clean "Pending Committee Approval" status card and a "Check / Refresh Status" button.
+4. **Member & Manager Approval Panel (`/members`):**
+   - **Pending Join Queue:** Authorized committee admins/managers inspect applicants and approve (linking them to `flats/{buildingId}_{flatId}`) or reject.
+   - **Manager Promotion:** The Founding Owner has administrative privilege to assign or promote approved members to `role: "manager"`.
+5. **Multi-Building Switcher:** The top navigation bar showcases the active building name and copyable Apartment Code with copy feedback. Users belonging to multiple apartments can switch workspaces with one click or register another building.
+
+---
+
 ## Development Roadmap & Progress Tracker
 
 Implementation tasks are tracked below across four distinct milestones. Completed milestones and deliverables are checked and struck through.
@@ -170,18 +234,22 @@ Implementation tasks are tracked below across four distinct milestones. Complete
 - [x] ~~Publish academic AI usage declaration (`docs/AI_DECLARATION.txt`)~~
 - [x] ~~Establish monorepo engineering architecture and specification (`README.md`)~~
 
-### Milestone 1: Foundation, Firebase & Auth [50% Deadline]
-- [ ] Initialize monorepo directory layout (`android/`, `web/`, `firebase/`)
-- [ ] Configure Firebase project credentials & local emulator suite
-- [ ] Author Cloud Firestore security rules (`firestore.rules`) enforcing role boundaries
-- [ ] Author Firebase Storage security rules (`storage.rules`) with $\le 200\text{ KB}$ image limit
-- [ ] Deploy Cloud Firestore composite query indexes (`firestore.indexes.json`)
-- [ ] Build Resend 4-digit Email OTP API routes (`/api/auth/send-otp` & `/api/auth/verify-otp`) in Next.js
-- [ ] Integrate Firebase Auth with Google OAuth in Android app
-- [ ] Implement Jetpack Compose passwordless OTP login screen
+### Milestone 1: Foundation, Firebase & Auth
+- [x] ~~Initialize monorepo directory layout (`web/`, `firebase/`, root `.gitignore`)~~
+- [x] ~~Configure Firebase client/admin credentials & environment templates (`web/.env.example`, `web/.env.local`)~~
+- [x] ~~Author Cloud Firestore security rules (`firestore.rules`) with `usernames/{username}` uniqueness and RBAC~~
+- [x] ~~Author Firebase Storage security rules (`storage.rules`) with image size & MIME validation~~
+- [x] ~~Define Cloud Firestore composite query indexes (`firestore.indexes.json`)~~
+- [x] ~~Implement Registration page (`/register`) with Google Sign-In, Username uniqueness check & `sendEmailVerification()`~~
+- [x] ~~Implement Email Verification Gate (`/verify-email`) with `reloadUser()` and resend cooldown~~
+- [x] ~~Implement Unified Login page (`/login`) with Google Sign-In, resolving Email or Username + Password with reset modal~~
+- [x] ~~Implement Multi-Building Onboarding (`/onboarding`) with Option A (Founding Owner) and Option B (Apartment Code Join)~~
+- [x] ~~Implement Pending Approval Gate with real-time status refresh~~
+- [ ] Initialize Android project (`android/`) with Jetpack Compose & Material 3
+- [ ] Implement Android Email/Username + Password login & email verification flow
 - [ ] Implement role-based splash navigation (Resident vs. Manager vs. Committee)
 
-### Milestone 2: Core Maintenance & Offline Sync [50% Deadline]
+### Milestone 2: Core Maintenance & Offline Sync
 - [ ] Build Resident ticket creation UI (Flat, Common, Inter-flat leak) with time slot selector
 - [ ] Implement `tenantMoveInDate` Firestore query boundary for tenant isolation
 - [ ] Build Manager proxy ticket creation interface
@@ -195,14 +263,16 @@ Implementation tasks are tracked below across four distinct milestones. Complete
 - [ ] Implement bilingual PDF receipt generation with Android WhatsApp share intent
 
 ### Milestone 3: Committee Web Dashboard & Export
-- [ ] Setup Next.js 14 App Router project with Tailwind CSS & UI component library
-- [ ] Implement secure Committee authentication and session guards
-- [ ] Build Committee KPI dashboard (Common Fund Spend, Approvals, Petty Cash Due)
-- [ ] Build repair approval modal and emergency override audit trail
-- [ ] Build immutable ledger interface with Treasurer Adjustment Notes modal
-- [ ] Build building directory (Flat ownership, tenant move-in history, turnover logs)
-- [ ] Implement Excel (`.xlsx`) export via SheetJS / ExcelJS
-- [ ] Implement print-ready bilingual (`বাংলা` & English) financial report PDF generator
+- [x] ~~Setup Next.js 14 App Router project with Tailwind CSS & UI component library~~
+- [x] ~~Implement secure Committee authentication, email verification guards, and session state~~
+- [x] ~~Build Multi-Building Switcher in Navbar with copyable Apartment Code (`BSH-XXXX`)~~
+- [x] ~~Build Member & Manager Approval Panel (`/members`) with join request approval and manager promotions~~
+- [x] ~~Build Committee KPI dashboard (Common Fund Spend, Approvals, Petty Cash Due, Emergency Overrides)~~
+- [x] ~~Build repair approval queue (Approve/Reject) and emergency override audit trail~~
+- [x] ~~Build immutable ledger interface with Treasurer Adjustment Notes modal (`adjustment_notes/{noteId}`)~~
+- [x] ~~Build building directory (Flat ownership, active tenant, move-in dates, phone numbers)~~
+- [x] ~~Implement Excel (`.xlsx`) export via SheetJS / XLSX~~
+- [x] ~~Implement print-ready bilingual (`বাংলা` & English) financial statement PDF generator via jsPDF~~
 
 ---
 
@@ -243,8 +313,8 @@ NEXT_PUBLIC_FIREBASE_APP_ID="1:your_messaging_sender_id:web:abcdef"
 FIREBASE_CLIENT_EMAIL="firebase-adminsdk@your_project_id.iam.gserviceaccount.com"
 FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgk..."
 
-# Resend API (4-Digit Email OTP Service)
-RESEND_API_KEY="re_your_messaging_sender_id_abcdefg"
+# App URL
+NEXT_PUBLIC_APP_URL="http://localhost:3000"
 ```
 
 ```bash
@@ -283,6 +353,6 @@ firebase deploy --only firestore:rules,storage:rules,firestore:indexes
 
 ---
 
-## Academic Integrity & Compliance
+## Engineering Standards & Architecture Compliance
 
-This software is developed by **Monowar Husain** for **CSE489 (Fall 2026)**. All tools, design artifacts, and AI-assisted workflows adhere to institutional academic integrity standards. For detailed disclosures, consult the [AI Declaration Document](./docs/AI_DECLARATION.txt).
+BashaCare is engineered with strict separation of concerns, offline-first data consistency, role-based access control, and immutable financial accounting. For design methodologies and tool disclosure records, consult the [AI & Architecture Declaration Document](./docs/AI_DECLARATION.txt).
