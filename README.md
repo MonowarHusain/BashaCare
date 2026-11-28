@@ -1,1 +1,289 @@
-# BashaCare
+# BashaCare (বাসা-কেয়ার)
+
+> **Residential Building Maintenance & Financial Management System (Bangladesh Context)**  
+> **Course:** CSE489 (Fall 2026) | **Author:** Monowar Husain (Student ID: `22301098`)
+
+[![Architecture: Monorepo](https://img.shields.io/badge/Architecture-Monorepo-2563eb?style=flat-square)](#repository-layout)
+[![Android: Kotlin + Compose](https://img.shields.io/badge/Android-Kotlin%20%7C%20Jetpack%20Compose-3DDC84?style=flat-square&logo=android&logoColor=white)](#tech-stack)
+[![Web: Next.js 14 App Router](https://img.shields.io/badge/Web-Next.js%2014%20App%20Router-black?style=flat-square&logo=next.js&logoColor=white)](#tech-stack)
+[![Backend: Firebase Suite](https://img.shields.io/badge/Backend-Cloud%20Firestore%20%7C%20Firebase%20Auth-FFCA28?style=flat-square&logo=firebase&logoColor=black)](#tech-stack)
+[![Status: Active Development](https://img.shields.io/badge/Status-Active%20Development-10b981?style=flat-square)](#development-roadmap)
+
+---
+
+## Executive Summary
+
+**BashaCare (বাসা-কেয়ার)** is an end-to-end, multi-platform property operations and financial governance platform built specifically for the socio-technical realities of multi-family apartment buildings in urban Bangladesh (Dhaka, Chittagong, Sylhet).
+
+Traditional facility management software assumes corporate property managers, tech-literate certified tradespeople, and cashless online billing. In contrast, residential multi-story buildings in Bangladesh rely on:
+1. **Informal, daily-wage technicians (*mistris*):** Electricians, plumbers, and mechanics who do not carry smartphones, speak English, or install technician applications.
+2. **On-site Building Managers (Caretakers):** The single operational nexus who coordinates repairs, makes emergency cash purchases, and supervises vendors.
+3. **Severe connectivity deadzones:** Underground water pump stations and basement generator rooms devoid of cellular data or Wi-Fi.
+4. **Petty cash friction & opaque auditing:** Disputes between Flat Owners, Tenants, and the voluntary Building Committee over unvouched cash purchases, split private vs. common expenses, and emergency repair overrides.
+
+BashaCare reconciles these challenges through a unified **3-role architecture**: an offline-first **Native Android Application** (for Flat Owners, Tenants, and the Building Manager) and a governance-grade **Next.js Web Admin Panel** (for the Building Committee).
+
+---
+
+## Specification & Architectural Documents
+
+All foundational engineering specifications, UI wireframes, data schemas, and academic compliance disclosures are stored in the [`docs/`](./docs) directory:
+
+| Document | Format | Description | Direct Link |
+| :--- | :---: | :--- | :--- |
+| **UI/UX Wireframes & 3-Role Workflows** | `PDF` | 3-Role screen flows, state machines, OTP modals, and offline sync UI | [View Wireframe PDF](./docs/your_project_id-wireframe.pdf) |
+| **Cloud Firestore Schema & ERD** | `PDF` | Formal Entity-Relationship Diagram, collection schemas, subcollections, and security boundaries | [View Schema PDF](./docs/your_project_id-schema-detailed.pdf) |
+| **Academic AI Usage Declaration** | `TXT` | Academic integrity disclosure for CSE489 coursework compliance | [View AI Declaration](./docs/AI_DECLARATION_SIMPLE.txt) |
+
+---
+
+## Repository Layout (Monorepo)
+
+BashaCare is organized as a unified monorepo separating mobile client, committee web governance, database security rules, and project specifications:
+
+```text
+BashaCare/
+├── docs/                               # Engineering specifications & design artifacts
+│   ├── your_project_id-wireframe.pdf         # Complete 3-role wireframe system
+│   ├── your_project_id-schema-detailed.pdf   # Detailed Firestore NoSQL ERD & schema
+│   ├── AI_DECLARATION_SIMPLE.txt       # Coursework AI disclosure statement
+│   └── AI_DECLARATION.txt              # Standard academic disclosure record
+├── firebase/                           # Shared Cloud Firestore & Storage infrastructure
+│   ├── firestore.rules                 # Granular role-based security rules
+│   ├── storage.rules                   # File size (<=200KB) and MIME-type enforcement
+│   └── firestore.indexes.json          # Composite index configurations
+├── android/                            # Native Android application
+│   ├── app/src/main/java/              # Kotlin source (Jetpack Compose UI, MVVM)
+│   │   └── com/your_project_id/app/
+│   │       ├── data/                   # Room DB, WorkManager, Firebase repositories
+│   │       ├── domain/                 # Models, business validation, domain rules
+│   │       └── ui/                     # Compose screens (Resident & Manager flows)
+│   └── build.gradle.kts                # Android build dependencies (API 26+)
+└── web/                                # Committee Web Management Panel & Auth API
+    ├── src/app/                        # Next.js 14 App Router pages & server components
+    │   ├── api/auth/                   # Resend Email OTP dispatch & validation routes
+    │   ├── committee/                  # Executive KPIs, approval queues, ledger
+    │   └── directory/                  # Flat registry & tenant turnover directory
+    ├── src/components/                 # Reusable UI components (Tailwind CSS)
+    └── package.json                    # Next.js dependencies & scripts
+```
+
+---
+
+## Tech Stack
+
+| Layer | Technologies | Key Capabilities & Rationale |
+| :--- | :--- | :--- |
+| **Mobile App (Android)** | **Kotlin**, **Jetpack Compose**, **Material 3** | Declarative modern UI; low-memory footprint; fast rendering across budget Android devices. |
+| **Local Offline Cache** | **Room DB**, **WorkManager** | Persistent SQLite store with background queue for basement/pump room offline photo syncing (`<= 200 KB`). |
+| **Web Admin Panel** | **Next.js 14 (App Router)**, **TypeScript**, **Tailwind CSS** | Server-side rendering, responsive desktop administration, zero-config API routes. |
+| **Authentication** | **Firebase Auth**, **Google OAuth**, **Resend API** | Passwordless resident access via Google sign-in and transactional 4-digit Email OTPs. |
+| **Backend & Database** | **Cloud Firestore** | Real-time NoSQL document store with ACID subcollection updates and robust security rules. |
+| **Cloud Storage** | **Firebase Storage** | Structured storage buckets for Before/After repair photos, cash vouchers, and utility logs. |
+| **Reporting & Exports** | **SheetJS / ExcelJS**, **Bilingual PDF Engine** | Instant `.xlsx` spreadsheet generation and print-ready Bengali (`বাংলা`) / English financial statements. |
+
+---
+
+## 3-Role System & Domain Rules
+
+```
+┌────────────────────────────────────────────────────────────────────────────────┐
+│                          BashaCare 3-Role Architecture                         │
+└────────────────────────────────────────────────────────────────────────────────┘
+             │                                              │
+             ▼                                              ▼
+┌─────────────────────────┐                    ┌─────────────────────────┐
+│   Flat Owner / Tenant   │                    │    Building Manager     │
+│      (Android App)      │                    │   (Android Workhorse)   │
+├─────────────────────────┤                    ├─────────────────────────┤
+│ • Passwordless Email/   │                    │ • Proxy ticket entry    │
+│   Google Login          │                    │ • Saved Mistri list     │
+│ • Tenant isolation by   │                    │ • Parts + Mozuri +      │
+│   move-in date          │                    │   Petty Cash (<=500 BDT)│
+│ • Preferred time slots  │                    │ • Offline basement sync │
+│ • >2,000 BDT approval   │                    │ • Diesel & Tank logs    │
+│ • 4-digit Completion OTP│                    │ • WhatsApp PDF receipts │
+└─────────────────────────┘                    └─────────────────────────┘
+             │                                              │
+             └──────────────────────┬───────────────────────┘
+                                    │
+                                    ▼
+                       ┌─────────────────────────┐
+                       │   Building Committee    │
+                       │     (Next.js Web)       │
+                       ├─────────────────────────┤
+                       │ • Monthly Fund KPIs     │
+                       │ • >2,000 BDT approvals  │
+                       │ • Emergency audit log   │
+                       │ • Immutable ledger      │
+                       │ • Excel & PDF exports   │
+                       └─────────────────────────┘
+```
+
+### 1. Flat Owner & Tenant (Android App)
+* **Passwordless Authentication:** Secure login using Google OAuth or 4-digit Email OTP via the Resend API.
+* **Tenant Isolation Boundary (`tenantMoveInDate`):** When a new tenant moves in, Firestore query constraints automatically restrict ticket visibility to items created on or after `tenantMoveInDate`. Flat Owners retain unbroken historical maintenance records across all tenancies.
+* **Maintenance Scopes:** Submit tickets under three distinct categories:
+  * `FLAT`: Private in-unit repairs (electrical sockets, taps, door hinges).
+  * `COMMON`: Building amenities (lobby lighting, lift doors, roof garden gate).
+  * `INTER_FLAT_LEAK`: Inter-floor issues (e.g., Flat 5A bathroom leaking into Flat 4A ceiling), linking both flats on a shared ticket.
+* **Preferred Visit Windows:** Select from predefined visiting slots (`9:00 AM – 12:00 PM`, `12:00 PM – 5:00 PM`, `5:00 PM – 9:00 PM`) so work respects resident availability.
+* **Major Repair Pre-Approval:** Any flat repair estimate exceeding **2,000 BDT** requires explicit in-app approval by the Flat Owner before the Manager can initiate work.
+* **Visual Audit & 4-Digit Completion OTP:** Resident inspects mandatory Before, After, and Cash Memo photos uploaded by the Manager. When satisfied, the resident generates a 4-digit Completion OTP that the Manager enters to lock and close the ticket.
+
+### 2. Building Manager / Caretaker (Android App — *Replaces Technician Logins*)
+* **Zero Technician Overhead:** Daily-wage *mistris* (electricians/plumbers) are not required to log into the system. The Building Manager manages ticket execution, material procurement, and vendor handoffs.
+* **Proxy Ticket Creation:** The Manager can create tickets on behalf of elderly or non-smartphone residents upon verbal or phone request.
+* **Saved Vendor & *Mistri* Directory:** Internal phonebook of verified local technicians, emergency electricians, and Annual Maintenance Contract (AMC) service providers.
+* **Itemized Expense Logging:** Each expenditure is categorized into:
+  $$\text{Total Cost} = \text{Parts (Materials)} + \text{Mozuri (Labor)} + \text{Petty Cash}$$
+  * *Petty Cash Policy:* Incidental cash expenses (Teflon tape, screws, rickshaw fare) without vouchers are strictly capped at $\le 500\text{ BDT}$ per ticket.
+* **Split Ledger Accounting:**
+  * **Paid From:** `Manager Petty Cash` (reimbursable) vs. `Committee Fund` (direct committee advance/cheque).
+  * **Charged To:** `Flat` (invoiced to resident) vs. `Common Fund` (deducted from building maintenance fund).
+* **Emergency Override Protocol:** In critical situations (e.g., burst main water riser pipe, main electrical short circuit), the Manager can activate the `Emergency Override` flag to bypass the $>2,000\text{ BDT}$ pre-approval gate. This immediately flags the ticket for high-priority Committee post-audit.
+* **Basement Offline Photo Sync:** Underground water pump stations and basement generator rooms lack cellular coverage. The app compresses captured photos to $\le 200\text{ KB}$, caches them locally in Room DB, and leverages Android `WorkManager` to automatically upload them when connectivity is restored.
+* **Preventative Utility Logs:** Routine maintenance tracking for:
+  * **Generator Diesel:** Fuel level, refill quantity (liters), cost, and run-hour meter readings.
+  * **Water Tank:** Cleaning schedule for underground reservoir and rooftop overhead tanks.
+  * **Lift AMC:** Routine technician service dates, oiling, and safety inspection logs.
+* **1-Tap WhatsApp Receipt:** Automatically compiles a bilingual (Bangla & English) payment summary with cost breakdown and shares it directly to the resident's WhatsApp.
+
+### 3. Building Committee (Next.js Web Admin Panel)
+* **Financial Executive Dashboard:** High-level overview of monthly Common Fund collections, total spend, pending repair approvals, and outstanding Manager petty cash reimbursements.
+* **Approval & Audit Queues:** Review and authorize pending estimates exceeding $2,000\text{ BDT}$ and audit emergency override expenses with attached photo evidence.
+* **Immutable Financial Ledger:** Financial records are append-only. Settled tickets cannot be edited or deleted. Corrective adjustments require a formal **Treasurer Adjustment Note** (recording reverse credits or debit adjustments with mandatory audit reasons).
+* **Building Directory & Tenancy History:** Central registry of flats, verified owners, active tenants, move-in dates, and historical turnover logs.
+* **Comprehensive Exporting:**
+  * **Excel (`.xlsx`):** Raw financial data export formatted for spreadsheet auditing.
+  * **Bilingual Audit PDF:** Official statements formatted in English and Bengali (`বাংলা`) for Annual General Meetings (AGM).
+
+---
+
+## Development Roadmap & Progress Tracker
+
+Implementation tasks are tracked below across four distinct milestones. Completed milestones and deliverables are checked and struck through.
+
+### Milestone 0: Planning & Documentation
+- [x] ~~Formulate system requirements tailored to Bangladesh residential buildings~~
+- [x] ~~Design comprehensive 3-role UI/UX wireframes (`docs/your_project_id-wireframe.pdf`)~~
+- [x] ~~Design detailed Cloud Firestore database schema & ER diagram (`docs/your_project_id-schema-detailed.pdf`)~~
+- [x] ~~Publish academic AI usage declaration (`docs/AI_DECLARATION_SIMPLE.txt`)~~
+- [x] ~~Establish monorepo engineering architecture and specification (`README.md`)~~
+
+### Milestone 1: Foundation, Firebase & Auth [50% Deadline]
+- [ ] Initialize monorepo directory layout (`android/`, `web/`, `firebase/`)
+- [ ] Configure Firebase project credentials & local emulator suite
+- [ ] Author Cloud Firestore security rules (`firestore.rules`) enforcing role boundaries
+- [ ] Author Firebase Storage security rules (`storage.rules`) with $\le 200\text{ KB}$ image limit
+- [ ] Deploy Cloud Firestore composite query indexes (`firestore.indexes.json`)
+- [ ] Build Resend 4-digit Email OTP API routes (`/api/auth/send-otp` & `/api/auth/verify-otp`) in Next.js
+- [ ] Integrate Firebase Auth with Google OAuth in Android app
+- [ ] Implement Jetpack Compose passwordless OTP login screen
+- [ ] Implement role-based splash navigation (Resident vs. Manager vs. Committee)
+
+### Milestone 2: Core Maintenance & Offline Sync [50% Deadline]
+- [ ] Build Resident ticket creation UI (Flat, Common, Inter-flat leak) with time slot selector
+- [ ] Implement `tenantMoveInDate` Firestore query boundary for tenant isolation
+- [ ] Build Manager proxy ticket creation interface
+- [ ] Build Manager saved *mistri* and AMC vendor directory
+- [ ] Implement itemized cost entry: Parts + Mozuri + Petty Cash ($\le 500\text{ BDT}$ cap)
+- [ ] Implement dual-ledger routing (`Paid From` vs. `Charged To`)
+- [ ] Implement $>2,000\text{ BDT}$ estimate pre-approval workflow and Emergency Override flag
+- [ ] Implement 4-digit Completion OTP generation (Resident) and validation (Manager)
+- [ ] Implement Room DB offline storage and WorkManager sync queue for basement photos
+- [ ] Implement utility log modules (Generator Diesel, Water Tank, Lift AMC)
+- [ ] Implement bilingual PDF receipt generation with Android WhatsApp share intent
+
+### Milestone 3: Committee Web Dashboard & Export
+- [ ] Setup Next.js 14 App Router project with Tailwind CSS & UI component library
+- [ ] Implement secure Committee authentication and session guards
+- [ ] Build Committee KPI dashboard (Common Fund Spend, Approvals, Petty Cash Due)
+- [ ] Build repair approval modal and emergency override audit trail
+- [ ] Build immutable ledger interface with Treasurer Adjustment Notes modal
+- [ ] Build building directory (Flat ownership, tenant move-in history, turnover logs)
+- [ ] Implement Excel (`.xlsx`) export via SheetJS / ExcelJS
+- [ ] Implement print-ready bilingual (`বাংলা` & English) financial report PDF generator
+
+---
+
+## Local Setup & Development Guide
+
+### Prerequisites
+* **Node.js:** `v18.17.0` or higher
+* **Java Development Kit (JDK):** Version 17 (recommended: Azul Zulu or OpenJDK 17)
+* **Android Studio:** Ladybug (2024.2) or Koala (2024.1)+
+* **Firebase CLI:** `npm install -g firebase-tools`
+
+---
+
+### 1. Web Administration Panel (`web/`)
+
+```bash
+# Navigate to the web workspace
+cd web
+
+# Install dependencies
+npm install
+
+# Create environment configuration
+cp .env.example .env.local
+```
+
+#### Environment Variables Template (`web/.env.local`)
+```env
+# Firebase Client SDK Configuration
+NEXT_PUBLIC_FIREBASE_API_KEY="your_firebase_api_key_here"
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN="your_project_id.firebaseapp.com"
+NEXT_PUBLIC_FIREBASE_PROJECT_ID="your_project_id"
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET="your_project_id.firebasestorage.app"
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID="your_messaging_sender_id"
+NEXT_PUBLIC_FIREBASE_APP_ID="1:your_messaging_sender_id:web:abcdef"
+
+# Firebase Admin SDK (Server-Side)
+FIREBASE_CLIENT_EMAIL="firebase-adminsdk@your_project_id.iam.gserviceaccount.com"
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgk..."
+
+# Resend API (4-Digit Email OTP Service)
+RESEND_API_KEY="re_your_messaging_sender_id_abcdefg"
+```
+
+```bash
+# Start the local development server
+npm run dev
+# The application will be accessible at http://localhost:3000
+```
+
+---
+
+### 2. Android Mobile Application (`android/`)
+
+1. Launch **Android Studio**.
+2. Select **Open** and choose the `android/` directory inside this repository.
+3. Download your `google-services.json` file from the [Firebase Console](https://console.firebase.google.com/) and place it in:
+   ```text
+   android/app/google-services.json
+   ```
+4. Run a Gradle project sync (**File > Sync Project with Gradle Files**).
+5. Run the application on an Android device or emulator running **API 26 (Android 8.0 Oreo)** or higher.
+
+---
+
+### 3. Firebase Security Rules & Indexes (`firebase/`)
+
+```bash
+# Login to Firebase
+firebase login
+
+# Set the active project
+firebase use your_project_id
+
+# Deploy Firestore rules, Storage rules, and database indexes
+firebase deploy --only firestore:rules,storage:rules,firestore:indexes
+```
+
+---
+
+## Academic Integrity & Compliance
+
+This software is developed by **Monowar Husain** for **CSE489 (Fall 2026)**. All tools, design artifacts, and AI-assisted workflows adhere to institutional academic integrity standards. For detailed disclosures, consult the [AI Declaration Document](./docs/AI_DECLARATION_SIMPLE.txt).
