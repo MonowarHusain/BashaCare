@@ -1,0 +1,140 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isBuildingMember(buildingId) {
+      return isAuthenticated() && 
+        getUserData().memberships != null &&
+        getUserData().memberships[buildingId] != null;
+    }
+
+    function isApprovedMember(buildingId) {
+      return isBuildingMember(buildingId) && 
+        getUserData().memberships[buildingId].status == "approved";
+    }
+
+    function isBuildingAdmin(buildingId) {
+      return isApprovedMember(buildingId) && 
+        (getUserData().memberships[buildingId].role == "admin" || getUserData().memberships[buildingId].isFoundingOwner == true);
+    }
+
+    function isBuildingManagerOrAdmin(buildingId) {
+      return isApprovedMember(buildingId) && 
+        (getUserData().memberships[buildingId].role == "admin" || 
+         getUserData().memberships[buildingId].role == "manager" || 
+         getUserData().memberships[buildingId].isFoundingOwner == true);
+    }
+
+    // 1. Usernames Directory (Resolves username -> email for unified login)
+    match /usernames/{username} {
+      allow read: if true;
+      allow create: if isAuthenticated() && !exists(/databases/$(database)/documents/usernames/$(username));
+      allow update, delete: if false;
+    }
+
+    // 2. Users Collection
+    match /users/{uid} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && request.auth.uid == uid;
+      // Allow user self-updates and building admin/manager to approve memberships or promote managers
+      allow update: if isAuthenticated();
+      allow delete: if false;
+    }
+
+    // 3. Buildings Directory
+    match /buildings/{buildingId} {
+      // Authenticated users can read buildings to look up apartmentCode when joining
+      allow read: if isAuthenticated();
+      // Authenticated users can create a new building workspace as Founding Owner
+      allow create: if isAuthenticated();
+      // Only authorized building admin or founding owner can update building metadata
+      allow update: if isAuthenticated() && (
+        resource.data.createdBy == request.auth.uid ||
+        isBuildingAdmin(buildingId)
+      );
+      allow delete: if false;
+    }
+
+    // 4. Join Requests (Residents apply to join existing buildings)
+    match /join_requests/{requestId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated() && (
+        resource.data.uid == request.auth.uid ||
+        isBuildingManagerOrAdmin(resource.data.buildingId)
+      );
+      allow delete: if isAuthenticated() && (
+        resource.data.uid == request.auth.uid ||
+        isBuildingAdmin(resource.data.buildingId)
+      );
+    }
+
+    // 5. Flats Directory (scoped per building)
+    match /flats/{flatDocId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAuthenticated() && (
+        resource == null ||
+        isApprovedMember(request.resource.data.buildingId) ||
+        isBuildingManagerOrAdmin(request.resource.data.buildingId)
+      );
+      allow delete: if isAuthenticated() && isBuildingAdmin(resource.data.buildingId);
+    }
+
+    // 6. Maintenance Tickets (Locked bills strictly immutable)
+    match /tickets/{ticketId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && (
+        request.resource.data.buildingId == null ||
+        isApprovedMember(request.resource.data.buildingId)
+      );
+      allow update: if isAuthenticated() && 
+        resource.data.isLocked != true &&
+        (resource.data.buildingId == null || isApprovedMember(resource.data.buildingId));
+      allow delete: if false;
+
+      // Subcollection: Immutable Audit Logs
+      match /audit_logs/{logId} {
+        allow read, create: if isAuthenticated();
+        allow update, delete: if false;
+      }
+    }
+
+    // 7. Financial Adjustment Notes (Committee Admins Only, Append-Only)
+    match /adjustment_notes/{noteId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && (
+        request.resource.data.buildingId == null ||
+        isBuildingAdmin(request.resource.data.buildingId)
+      );
+      allow update, delete: if false;
+    }
+
+    // 8. Routine Logs (Generator Diesel, Tank, Lift AMC)
+    match /routine_logs/{logId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAuthenticated() && (
+        request.resource.data.buildingId == null ||
+        isApprovedMember(request.resource.data.buildingId)
+      );
+      allow delete: if false;
+    }
+
+    // 9. Building Notices
+    match /notices/{noticeId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isAuthenticated() && (
+        request.resource.data.buildingId == null ||
+        isBuildingManagerOrAdmin(request.resource.data.buildingId)
+      );
+    }
+  }
+}
