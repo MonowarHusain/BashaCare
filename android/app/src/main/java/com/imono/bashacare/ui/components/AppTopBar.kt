@@ -1,29 +1,36 @@
 package com.imono.bashacare.ui.components
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,130 +38,246 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.imono.bashacare.data.model.Building
 import com.imono.bashacare.data.model.User
 import com.imono.bashacare.ui.i18n.AppLanguageState
 import com.imono.bashacare.ui.i18n.Language
 import com.imono.bashacare.ui.i18n.Strings
+import com.imono.bashacare.ui.theme.AppThemeState
 import com.imono.bashacare.ui.viewmodel.RoleViewMode
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppTopBar(
+fun HomeHeaderCard(
     user: User?,
     activeBuilding: Building?,
-    pendingSyncCount: Int,
-    roleViewMode: RoleViewMode,
-    onToggleRole: () -> Unit,
-    onSwitchBuilding: (String) -> Unit,
-    onSignOut: () -> Unit,
-    onManualSync: () -> Unit
+    roleViewMode: RoleViewMode = RoleViewMode.RESIDENT,
+    onSwitchBuilding: (String) -> Unit = {}
 ) {
+    val context = LocalContext.current
     var buildingMenuExpanded by remember { mutableStateOf(false) }
 
     val approvedMemberships = remember(user) {
         user?.memberships?.filter { it.value.status == "approved" } ?: emptyMap()
     }
 
-    val isManagerRole = remember(user, activeBuilding) {
-        val bId = activeBuilding?.buildingId ?: ""
-        val m = user?.memberships?.get(bId)
-        m?.role == "admin" || m?.role == "manager"
+    val bId = activeBuilding?.buildingId ?: ""
+    val membership = user?.memberships?.get(bId)
+
+    val roleLabel = remember(roleViewMode, membership) {
+        if (roleViewMode == RoleViewMode.MANAGER) {
+            "Manager"
+        } else {
+            val flatStr = if (!membership?.flatId.isNullOrEmpty()) "Flat ${membership?.flatId}" else ""
+            val rStr = when (membership?.role) {
+                "admin", "manager" -> "Manager"
+                "owner" -> "Owner"
+                "tenant" -> "Tenant"
+                else -> "Resident"
+            }
+            if (flatStr.isNotEmpty()) "$flatStr ($rStr)" else rStr
+        }
     }
 
-    TopAppBar(
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = Strings.appTitle(),
-                    style = MaterialTheme.typography.titleLarge
-                )
-                if (approvedMemberships.isNotEmpty()) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Box {
-                        OutlinedButton(
-                            onClick = { buildingMenuExpanded = true },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = activeBuilding?.name ?: "Building",
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                            Icon(Icons.Default.ArrowDropDown, contentDescription = "Select Building")
+    val apartmentCode = activeBuilding?.apartmentCode ?: ""
+    val subtitleText = if (apartmentCode.isNotEmpty()) {
+        "$roleLabel • $apartmentCode"
+    } else {
+        roleLabel
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding(),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Left: Building Name + Monospace Subtitle
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(enabled = approvedMemberships.size > 1) {
+                            buildingMenuExpanded = true
                         }
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = activeBuilding?.name ?: Strings.appTitle(),
+                            style = TextStyle(
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (approvedMemberships.size > 1) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                Icons.Default.ArrowDropDown,
+                                contentDescription = "Select Building",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Text(
+                        text = subtitleText,
+                        style = TextStyle(
+                            fontSize = 13.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    if (approvedMemberships.size > 1) {
                         DropdownMenu(
                             expanded = buildingMenuExpanded,
                             onDismissRequest = { buildingMenuExpanded = false }
                         ) {
-                            approvedMemberships.forEach { (bId, m) ->
+                            approvedMemberships.forEach { (buildingId, m) ->
                                 DropdownMenuItem(
-                                    text = { Text("${m.flatId} ($bId)") },
+                                    text = { Text("${m.flatId} ($buildingId)") },
                                     onClick = {
                                         buildingMenuExpanded = false
-                                        onSwitchBuilding(bId)
+                                        onSwitchBuilding(buildingId)
                                     }
                                 )
                             }
                         }
                     }
                 }
-            }
-        },
-        actions = {
-            // Offline pending chip
-            if (pendingSyncCount > 0) {
-                AssistChip(
-                    onClick = onManualSync,
-                    label = { Text(Strings.offlinePendingChip(pendingSyncCount)) },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.CloudOff,
-                            contentDescription = "Offline Pending",
-                            tint = MaterialTheme.colorScheme.error
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                // Right: Compact বাংলা / EN pill + Sun/Moon theme toggle button (36.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { AppLanguageState.toggle() },
+                        modifier = Modifier.height(36.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.onSurface
                         )
-                    },
-                    colors = AssistChipDefaults.assistChipColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        labelColor = MaterialTheme.colorScheme.onErrorContainer
+                    ) {
+                        Text(
+                            text = if (AppLanguageState.currentLanguage == Language.EN) "বাংলা" else "EN",
+                            style = TextStyle(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        )
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        IconButton(
+                            onClick = { AppThemeState.setDarkTheme(context, !AppThemeState.isDarkMode) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = if (AppThemeState.isDarkMode) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                contentDescription = "Toggle Theme",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
+        }
+    }
+}
+
+@Composable
+fun SubScreenTopBar(
+    title: String,
+    onBackClick: () -> Unit
+) {
+    val lang = AppLanguageState.currentLanguage
+    val homeButtonLabel = if (lang == Language.EN) "Home" else "হোম"
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding(),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = onBackClick,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface
                     ),
-                    modifier = Modifier.padding(end = 4.dp)
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = homeButtonLabel,
+                        style = TextStyle(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(14.dp))
+
+                Text(
+                    text = title,
+                    style = TextStyle(
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-
-            // Role toggle button if admin/manager
-            if (isManagerRole) {
-                IconButton(onClick = onToggleRole) {
-                    Icon(
-                        Icons.Default.SwapHoriz,
-                        contentDescription = "Toggle Manager/Resident",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-
-            // Instant Language Toggle
-            OutlinedButton(
-                onClick = { AppLanguageState.toggle() },
-                modifier = Modifier.padding(horizontal = 4.dp)
-            ) {
-                Icon(Icons.Default.Language, contentDescription = "Language")
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(if (AppLanguageState.currentLanguage == Language.EN) "বাংলা" else "EN")
-            }
-
-            // Sign out button
-            if (user != null) {
-                IconButton(onClick = onSignOut) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ExitToApp,
-                        contentDescription = Strings.signOut()
-                    )
-                }
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        )
-    )
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
+        }
+    }
 }

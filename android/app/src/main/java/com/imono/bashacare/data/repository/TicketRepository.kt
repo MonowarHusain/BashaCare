@@ -1,14 +1,21 @@
 package com.imono.bashacare.data.repository
 
 import android.content.Context
+import android.util.Log
 import com.google.firebase.firestore.FirebaseFirestore
 import com.imono.bashacare.data.local.AppDatabase
 import com.imono.bashacare.data.local.PendingSyncEntity
 import com.imono.bashacare.data.local.SyncWorker
+import com.imono.bashacare.data.local.toEntity
 import com.imono.bashacare.data.model.Ticket
+import com.imono.bashacare.data.model.toTicketSafe
+import com.imono.bashacare.util.isNetworkAvailable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import org.json.JSONObject
 
@@ -16,7 +23,9 @@ class TicketRepository(
     private val context: Context,
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) {
-    private val pendingDao = AppDatabase.getDatabase(context).pendingSyncDao()
+    private val appDb = AppDatabase.getDatabase(context)
+    private val pendingDao = appDb.pendingSyncDao()
+    private val cacheDao = appDb.cacheDao()
 
     val pendingSyncCountFlow: Flow<Int> = pendingDao.getPendingCountFlow()
 
@@ -49,7 +58,7 @@ class TicketRepository(
         val ticket = Ticket(
             id = ticketId,
             buildingId = buildingId,
-            flatId = flatId,
+            flatId = if (scope == "common") "COMMON" else flatId.trim().uppercase(),
             title = title,
             description = description,
             category = category,
@@ -62,26 +71,51 @@ class TicketRepository(
             createdAt = System.currentTimeMillis()
         )
 
+        cacheDao.upsertTicket(ticket.toEntity(isSynced = false))
+
+        val json = JSONObject().apply {
+            put("id", ticket.id)
+            put("buildingId", ticket.buildingId)
+            put("flatId", ticket.flatId)
+            put("title", ticket.title)
+            put("description", ticket.description)
+            put("category", ticket.category)
+            put("scope", ticket.scope)
+            put("isInterFlat", ticket.isInterFlat)
+            put("preferredSlot", ticket.preferredSlot)
+            put("status", ticket.status)
+            put("vendorName", ticket.vendorName)
+            put("vendorPhone", ticket.vendorPhone)
+            put("partsCost", ticket.partsCost)
+            put("laborCost", ticket.laborCost)
+            put("pettyCashCost", ticket.pettyCashCost)
+            put("totalCost", ticket.totalCost)
+            put("paidFrom", ticket.paidFrom)
+            put("chargedTo", ticket.chargedTo)
+            put("isEmergencyOverride", ticket.isEmergencyOverride)
+            put("emergencyReason", ticket.emergencyReason)
+            put("isLocked", ticket.isLocked)
+            put("completionOtp", ticket.completionOtp)
+            put("createdBy", ticket.createdBy)
+            put("createdAt", ticket.createdAt)
+        }
+
+        if (!isNetworkAvailable(context)) {
+            pendingDao.insert(
+                PendingSyncEntity(
+                    type = "CREATE_TICKET",
+                    payloadJson = json.toString()
+                )
+            )
+            SyncWorker.enqueueSync(context)
+            return ticket
+        }
+
         try {
             ticketRef.set(ticket).await()
+            cacheDao.markTicketSynced(ticket.id)
         } catch (e: Exception) {
-            e.printStackTrace()
-            // Save to offline Room DB
-            val json = JSONObject().apply {
-                put("id", ticket.id)
-                put("buildingId", ticket.buildingId)
-                put("flatId", ticket.flatId)
-                put("title", ticket.title)
-                put("description", ticket.description)
-                put("category", ticket.category)
-                put("scope", ticket.scope)
-                put("isInterFlat", ticket.isInterFlat)
-                put("preferredSlot", ticket.preferredSlot)
-                put("status", ticket.status)
-                put("completionOtp", ticket.completionOtp)
-                put("createdBy", ticket.createdBy)
-                put("createdAt", ticket.createdAt)
-            }
+            Log.e("TicketRepository", "Offline fallback queuing ticket ${ticket.id}: ${e.message}", e)
             pendingDao.insert(
                 PendingSyncEntity(
                     type = "CREATE_TICKET",
@@ -94,24 +128,41 @@ class TicketRepository(
         return ticket
     }
 
-    fun getTicketsForBuildingFlow(buildingId: String): Flow<List<Ticket>> = callbackFlow {
+    fun getTicketsForBuildingFlow(
+        buildingId: String,
+        onError: ((String) -> Unit)? = null
+    ): Flow<List<Ticket>> = callbackFlow {
         if (buildingId.isEmpty()) {
             trySend(emptyList())
             close()
             return@callbackFlow
         }
+
+        val cacheJob = launch(Dispatchers.IO) {
+            cacheDao.getTicketsForBuildingFlow(buildingId).collect { entities ->
+                trySend(entities.map { it.toDomain() }.sortedByDescending { it.createdAt })
+            }
+        }
+
         val listener = db.collection("tickets")
             .whereEqualTo("buildingId", buildingId)
             .addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) {
-                    trySend(emptyList())
+                if (error != null) {
+                    Log.e("TicketRepository", "Tickets snapshot error: ${error.message}", error)
+                    onError?.invoke(error.localizedMessage ?: "Failed to sync tickets.")
                     return@addSnapshotListener
                 }
-                val list = snapshot.documents.mapNotNull { it.toObject(Ticket::class.java) }
-                    .sortedByDescending { it.createdAt }
-                trySend(list)
+                if (snapshot == null) return@addSnapshotListener
+                val list = snapshot.documents.mapNotNull { it.toTicketSafe() }
+                CoroutineScope(Dispatchers.IO).launch {
+                    cacheDao.reconcileRemoteTickets(buildingId, list.map { it.toEntity(isSynced = true) })
+                }
             }
-        awaitClose { listener.remove() }
+
+        awaitClose {
+            listener.remove()
+            cacheJob.cancel()
+        }
     }
 
     fun getTicketFlow(ticketId: String): Flow<Ticket?> = callbackFlow {
@@ -122,25 +173,23 @@ class TicketRepository(
         }
         val listener = db.collection("tickets").document(ticketId)
             .addSnapshotListener { snapshot, error ->
-                if (error != null) {
+                if (error != null || snapshot == null) {
                     trySend(null)
                     return@addSnapshotListener
                 }
-                trySend(snapshot?.toObject(Ticket::class.java))
+                trySend(snapshot.toTicketSafe())
             }
         awaitClose { listener.remove() }
     }
 
     suspend fun approveEstimate(ticketId: String) {
-        db.collection("tickets").document(ticketId).update(
-            "status", "in_progress"
-        ).await()
+        val updates = mapOf<String, Any?>("status" to "in_progress")
+        updateTicketWithOfflineFallback(ticketId, updates)
     }
 
     suspend fun rejectTicket(ticketId: String) {
-        db.collection("tickets").document(ticketId).update(
-            "status", "rejected"
-        ).await()
+        val updates = mapOf<String, Any?>("status" to "open")
+        updateTicketWithOfflineFallback(ticketId, updates)
     }
 
     suspend fun submitEstimateOrEmergency(
@@ -149,13 +198,14 @@ class TicketRepository(
         isEmergency: Boolean,
         emergencyReason: String
     ) {
-        val updates = mutableMapOf<String, Any>()
+        val updates = mutableMapOf<String, Any?>()
         if (isEmergency) {
-            if (emergencyReason.trim().isEmpty()) {
-                throw IllegalArgumentException("Emergency reason must be provided.")
+            val reason = emergencyReason.trim()
+            if (reason.isEmpty()) {
+                throw IllegalArgumentException("Emergency justification reason must be provided.")
             }
             updates["isEmergencyOverride"] = true
-            updates["emergencyReason"] = emergencyReason.trim()
+            updates["emergencyReason"] = reason
             updates["status"] = "in_progress"
         } else {
             updates["totalCost"] = estimatedTotal
@@ -165,7 +215,7 @@ class TicketRepository(
                 updates["status"] = "in_progress"
             }
         }
-        db.collection("tickets").document(ticketId).update(updates).await()
+        updateTicketWithOfflineFallback(ticketId, updates)
     }
 
     suspend fun completeJob(
@@ -179,17 +229,27 @@ class TicketRepository(
         chargedTo: String,
         enteredOtp: String
     ) {
+        if (ticket.isLocked) {
+            throw IllegalStateException("Ticket is locked and cannot be modified.")
+        }
         if (pettyCashCost > 500.0) {
             throw IllegalArgumentException("Petty cash cost cannot exceed 500 BDT.")
         }
+
         val total = partsCost + laborCost + pettyCashCost
 
         val isOtpMatch = enteredOtp.trim() == ticket.completionOtp && enteredOtp.trim().isNotEmpty()
-        val newStatus = if (isOtpMatch) "completed" else "awaiting_verification"
-        val isLockedNow = isOtpMatch
-        val completedTime = if (isOtpMatch) System.currentTimeMillis() else null
+        var newStatus = if (isOtpMatch) "completed" else "awaiting_verification"
 
-        val updates = mutableMapOf<String, Any?>(
+        // Require Owner approval if cost > 2000.0 unless isEmergencyOverride == true with non-blank emergencyReason
+        if (total > 2000.0 && !ticket.isEmergencyOverride && ticket.status == "open") {
+            newStatus = "awaiting_approval"
+        }
+
+        val isLockedNow = (newStatus == "completed")
+        val completedTime = if (isLockedNow) System.currentTimeMillis() else null
+
+        val updates = mapOf<String, Any?>(
             "vendorName" to vendorName.trim(),
             "vendorPhone" to vendorPhone.trim(),
             "partsCost" to partsCost,
@@ -203,18 +263,66 @@ class TicketRepository(
             "completedAt" to completedTime
         )
 
-        try {
-            db.collection("tickets").document(ticket.id).update(updates).await()
-        } catch (e: Exception) {
-            e.printStackTrace()
-            // Queue offline
-            val json = JSONObject().apply {
-                put("ticketId", ticket.id)
-                updates.forEach { (k, v) -> put(k, v ?: JSONObject.NULL) }
-            }
+        updateTicketWithOfflineFallback(ticket.id, updates)
+    }
+
+    suspend fun confirmAndLockBill(ticketId: String) {
+        val updates = mapOf<String, Any?>(
+            "status" to "completed",
+            "isLocked" to true,
+            "completedAt" to System.currentTimeMillis()
+        )
+        updateTicketWithOfflineFallback(ticketId, updates)
+    }
+
+    private suspend fun updateTicketWithOfflineFallback(
+        ticketId: String,
+        updates: Map<String, Any?>
+    ) {
+        cacheDao.getTicketById(ticketId)?.let { existing ->
+            val updated = existing.copy(
+                status = (updates["status"] as? String) ?: existing.status,
+                vendorName = (updates["vendorName"] as? String) ?: existing.vendorName,
+                vendorPhone = (updates["vendorPhone"] as? String) ?: existing.vendorPhone,
+                partsCost = (updates["partsCost"] as? Number)?.toDouble() ?: existing.partsCost,
+                laborCost = (updates["laborCost"] as? Number)?.toDouble() ?: existing.laborCost,
+                pettyCashCost = (updates["pettyCashCost"] as? Number)?.toDouble() ?: existing.pettyCashCost,
+                totalCost = (updates["totalCost"] as? Number)?.toDouble() ?: existing.totalCost,
+                paidFrom = (updates["paidFrom"] as? String) ?: existing.paidFrom,
+                chargedTo = (updates["chargedTo"] as? String) ?: existing.chargedTo,
+                isEmergencyOverride = (updates["isEmergencyOverride"] as? Boolean) ?: existing.isEmergencyOverride,
+                emergencyReason = (updates["emergencyReason"] as? String) ?: existing.emergencyReason,
+                isLocked = (updates["isLocked"] as? Boolean) ?: existing.isLocked,
+                completedAt = if (updates.containsKey("completedAt")) (updates["completedAt"] as? Number)?.toLong() else existing.completedAt,
+                isSynced = false
+            )
+            cacheDao.upsertTicket(updated)
+        }
+
+        val json = JSONObject().apply {
+            put("ticketId", ticketId)
+            updates.forEach { (k, v) -> put(k, v ?: JSONObject.NULL) }
+        }
+
+        if (!isNetworkAvailable(context)) {
             pendingDao.insert(
                 PendingSyncEntity(
-                    type = "COMPLETE_JOB",
+                    type = "UPDATE_TICKET",
+                    payloadJson = json.toString()
+                )
+            )
+            SyncWorker.enqueueSync(context)
+            return
+        }
+
+        try {
+            db.collection("tickets").document(ticketId).update(updates).await()
+            cacheDao.markTicketSynced(ticketId)
+        } catch (e: Exception) {
+            Log.e("TicketRepository", "Offline fallback queuing update $ticketId: ${e.message}", e)
+            pendingDao.insert(
+                PendingSyncEntity(
+                    type = "UPDATE_TICKET",
                     payloadJson = json.toString()
                 )
             )
@@ -222,15 +330,13 @@ class TicketRepository(
         }
     }
 
-    suspend fun confirmAndLockBill(ticketId: String) {
-        db.collection("tickets").document(ticketId).update(mapOf(
-            "status" to "completed",
-            "isLocked" to true,
-            "completedAt" to System.currentTimeMillis()
-        )).await()
-    }
-
     suspend fun triggerManualSync() {
         SyncWorker.enqueueSync(context)
+    }
+
+    suspend fun clearLocalCache() {
+        cacheDao.clearAllTickets()
+        cacheDao.clearAllNotices()
+        pendingDao.clearAll()
     }
 }

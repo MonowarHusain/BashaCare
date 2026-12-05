@@ -124,7 +124,9 @@ export function mapFirestoreTicket(
     scope: (data.scope as string) || rawCategory || "FLAT",
     isInterFlat: Boolean(data.isInterFlat || rawCategory === "INTER_FLAT_LEAK"),
     preferredSlot: data.preferredSlot as string | undefined,
-    status: ((data.status as string) || "open") as TicketRecord["status"],
+    status: (
+      data.status === "pending_approval" ? "awaiting_approval" : (data.status as string) || "open"
+    ) as TicketRecord["status"],
     isEmergencyOverride: Boolean(data.isEmergencyOverride),
     emergencyReason: (data.emergencyReason as string) || "",
     partsCost: Number(data.partsCost) || 0,
@@ -168,7 +170,7 @@ export function filterTicketsForTenantPrivacy(
       ticket.scope?.toLowerCase() === "common" ||
       ticket.flatId?.toUpperCase() === "COMMON";
     if (isCommon) return true;
-    if (flatId && ticket.flatId !== flatId) return false;
+    if (flatId && ticket.flatId?.toUpperCase() !== flatId.toUpperCase()) return false;
     if (tenantMoveInMs > 0 && toMillis(ticket.createdAt) < tenantMoveInMs) {
       return false;
     }

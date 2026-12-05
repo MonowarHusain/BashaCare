@@ -4,6 +4,8 @@ import android.widget.Toast
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,9 +13,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -50,6 +56,7 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.GoogleAuthProvider
 import com.imono.bashacare.ui.i18n.Strings
+import com.imono.bashacare.ui.theme.CardBorderColor
 import com.imono.bashacare.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.launch
 
@@ -73,6 +80,10 @@ fun LoginScreen(
             try {
                 val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
                 val webClientId = if (resId != 0) context.getString(resId) else "294405132103-sdqg9q7oa6gdq7q5k6r2kvabhg5snnm6.apps.googleusercontent.com"
+                if (webClientId.isEmpty()) {
+                    Toast.makeText(context, "Google Sign-In configuration error: default_web_client_id missing.", Toast.LENGTH_LONG).show()
+                    return@launch
+                }
 
                 val credentialManager = CredentialManager.create(context)
                 val googleIdOption = GetGoogleIdOption.Builder()
@@ -93,9 +104,16 @@ fun LoginScreen(
                         onLoginSuccess()
                     }
                 }
+            } catch (_: GetCredentialCancellationException) {
+                // User cancelled Google Sign-In prompt cleanly without error banner
             } catch (e: Exception) {
-                e.printStackTrace()
-                Toast.makeText(context, e.message ?: "Google Sign-In failed", Toast.LENGTH_LONG).show()
+                val msg = e.message ?: ""
+                if (msg.contains("cancel", ignoreCase = true) || msg.contains("Canceled", ignoreCase = true)) {
+                    // User cancelled Google Sign-In prompt cleanly
+                } else {
+                    e.printStackTrace()
+                    Toast.makeText(context, e.message ?: "Google Sign-In failed", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -103,34 +121,38 @@ fun LoginScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .padding(24.dp)
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Icon(
             Icons.Default.Apartment,
             contentDescription = "Logo",
-            modifier = Modifier.size(72.dp),
+            modifier = Modifier.size(80.dp),
             tint = MaterialTheme.colorScheme.primary
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = Strings.appTitle(),
             style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
         Text(
             text = Strings.appSubtitle(),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(32.dp))
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, CardBorderColor)
         ) {
             Column(
                 modifier = Modifier.padding(20.dp),
@@ -139,16 +161,16 @@ fun LoginScreen(
                 OutlinedTextField(
                     value = emailOrUsername,
                     onValueChange = { emailOrUsername = it },
-                    label = { Text(Strings.emailOrUsername()) },
+                    label = { Text(Strings.emailOrUsername(), style = MaterialTheme.typography.bodyLarge) },
                     leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text(Strings.password()) },
+                    label = { Text(Strings.password(), style = MaterialTheme.typography.bodyLarge) },
                     leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
@@ -169,7 +191,7 @@ fun LoginScreen(
                             }
                         }
                     }) {
-                        Text(Strings.forgotPassword())
+                        Text(Strings.forgotPassword(), style = MaterialTheme.typography.labelLarge)
                     }
                 }
 
@@ -177,7 +199,7 @@ fun LoginScreen(
                     Text(
                         text = err,
                         color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
                 }
@@ -192,16 +214,17 @@ fun LoginScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp),
+                        .height(56.dp),
+                    shape = RoundedCornerShape(12.dp),
                     enabled = actionState == null
                 ) {
                     if (actionState != null) {
                         CircularProgressIndicator(
                             color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(28.dp)
                         )
                     } else {
-                        Text(Strings.login())
+                        Text(Strings.login(), style = MaterialTheme.typography.titleMedium)
                     }
                 }
 
@@ -211,16 +234,17 @@ fun LoginScreen(
                     onClick = { handleGoogleSignIn() },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .height(56.dp),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text(Strings.continueWithGoogle())
+                    Text(Strings.continueWithGoogle(), style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
         TextButton(onClick = onNavigateToRegister) {
-            Text(Strings.dontHaveAccount())
+            Text(Strings.dontHaveAccount(), style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -243,22 +267,26 @@ fun RegisterScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .padding(24.dp)
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Text(
             text = Strings.register(),
             style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
         Spacer(modifier = Modifier.height(24.dp))
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, CardBorderColor)
         ) {
             Column(
                 modifier = Modifier.padding(20.dp),
@@ -267,7 +295,7 @@ fun RegisterScreen(
                 OutlinedTextField(
                     value = fullName,
                     onValueChange = { fullName = it },
-                    label = { Text(Strings.fullName()) },
+                    label = { Text(Strings.fullName(), style = MaterialTheme.typography.bodyLarge) },
                     leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -275,8 +303,8 @@ fun RegisterScreen(
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedTextField(
                     value = username,
-                    onValueChange = { username = it },
-                    label = { Text(Strings.username()) },
+                    onValueChange = { username = it.trim().lowercase() },
+                    label = { Text(Strings.username(), style = MaterialTheme.typography.bodyLarge) },
                     leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -285,7 +313,7 @@ fun RegisterScreen(
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it },
-                    label = { Text(Strings.email()) },
+                    label = { Text(Strings.email(), style = MaterialTheme.typography.bodyLarge) },
                     leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     singleLine = true,
@@ -295,7 +323,7 @@ fun RegisterScreen(
                 OutlinedTextField(
                     value = phone,
                     onValueChange = { phone = it },
-                    label = { Text(Strings.phone()) },
+                    label = { Text(Strings.phone(), style = MaterialTheme.typography.bodyLarge) },
                     leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     singleLine = true,
@@ -305,7 +333,7 @@ fun RegisterScreen(
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text(Strings.password()) },
+                    label = { Text(Strings.password(), style = MaterialTheme.typography.bodyLarge) },
                     leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
@@ -317,7 +345,7 @@ fun RegisterScreen(
                     Text(
                         text = err,
                         color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodyMedium
                     )
                 }
 
@@ -325,22 +353,23 @@ fun RegisterScreen(
 
                 Button(
                     onClick = {
-                        viewModel.register(fullName, username, email, phone, password) {
+                        viewModel.register(fullName, username.trim().lowercase(), email, phone, password) {
                             onRegisterSuccess()
                         }
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp),
+                        .height(56.dp),
+                    shape = RoundedCornerShape(12.dp),
                     enabled = actionState == null
                 ) {
                     if (actionState != null) {
                         CircularProgressIndicator(
                             color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(28.dp)
                         )
                     } else {
-                        Text(Strings.register())
+                        Text(Strings.register(), style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }
@@ -348,7 +377,7 @@ fun RegisterScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
         TextButton(onClick = onNavigateToLogin) {
-            Text(Strings.alreadyHaveAccount())
+            Text(Strings.alreadyHaveAccount(), style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -366,7 +395,11 @@ fun VerifyEmailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(24.dp)
+            .verticalScroll(rememberScrollState())
+            .imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -379,13 +412,12 @@ fun VerifyEmailScreen(
         Spacer(modifier = Modifier.height(24.dp))
         Text(
             text = Strings.verifyEmailTitle(),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold
+            style = MaterialTheme.typography.headlineMedium
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = Strings.verifyEmailBody(userState?.email ?: ""),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(32.dp))
@@ -394,7 +426,7 @@ fun VerifyEmailScreen(
             Text(
                 text = err,
                 color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodyMedium
             )
             Spacer(modifier = Modifier.height(16.dp))
         }
@@ -411,13 +443,14 @@ fun VerifyEmailScreen(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp),
+                .height(56.dp),
+            shape = RoundedCornerShape(12.dp),
             enabled = actionState == null
         ) {
             if (actionState != null) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(28.dp))
             } else {
-                Text(Strings.iHaveVerified())
+                Text(Strings.iHaveVerified(), style = MaterialTheme.typography.titleMedium)
             }
         }
 
@@ -431,15 +464,16 @@ fun VerifyEmailScreen(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
+                .height(56.dp),
+            shape = RoundedCornerShape(12.dp)
         ) {
-            Text(Strings.resendEmail())
+            Text(Strings.resendEmail(), style = MaterialTheme.typography.titleMedium)
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
         TextButton(onClick = { viewModel.signOut() }) {
-            Text(Strings.signOut())
+            Text(Strings.signOut(), style = MaterialTheme.typography.labelLarge)
         }
     }
 }

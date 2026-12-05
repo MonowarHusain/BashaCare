@@ -1,8 +1,10 @@
 package com.imono.bashacare.ui.viewmodel
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.WorkManager
 import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.imono.bashacare.data.model.Building
@@ -15,6 +17,7 @@ import com.imono.bashacare.data.repository.AuthRepository
 import com.imono.bashacare.data.repository.BuildingRepository
 import com.imono.bashacare.data.repository.NoticeRepository
 import com.imono.bashacare.data.repository.TicketRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,9 +25,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class RoleViewMode {
     RESIDENT,
@@ -32,10 +35,29 @@ enum class RoleViewMode {
 }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val prefs = application.getSharedPreferences("bashacare_prefs", Context.MODE_PRIVATE)
     private val authRepo = AuthRepository()
     private val buildingRepo = BuildingRepository()
     private val ticketRepo = TicketRepository(application)
-    private val noticeRepo = NoticeRepository()
+    private val noticeRepo = NoticeRepository(application)
+
+    private val _syncError = MutableStateFlow<String?>(null)
+    val syncError: StateFlow<String?> = _syncError.asStateFlow()
+
+    fun clearSyncError() {
+        _syncError.value = null
+    }
+
+    fun resolveActiveBuildingId(u: User?): String {
+        if (u == null) return ""
+        val explicit = u.activeBuildingId.trim()
+        if (explicit.isNotEmpty() && u.memberships.containsKey(explicit)) {
+            return explicit
+        }
+        return u.memberships.entries.firstOrNull { it.value.status == "approved" }?.key
+            ?: u.memberships.keys.firstOrNull()
+            ?: ""
+    }
 
     val firebaseUser = authRepo.authStateFlow.stateIn(
         viewModelScope,
@@ -45,45 +67,62 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val userDoc: StateFlow<User?> = firebaseUser.flatMapLatest { fUser ->
-        if (fUser == null) flowOf(null)
-        else authRepo.getUserFlow(fUser.uid)
+        if (fUser == null) {
+            flowOf(null)
+        } else {
+            val prevUid = prefs.getString("last_uid", null)
+            if (prevUid != null && prevUid != fUser.uid) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    WorkManager.getInstance(getApplication()).cancelAllWork()
+                    ticketRepo.clearLocalCache()
+                }
+            }
+            prefs.edit().putString("last_uid", fUser.uid).apply()
+            _syncError.value = null
+            authRepo.getUserFlow(fUser.uid) { err -> _syncError.value = err }
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val activeBuilding: StateFlow<Building?> = userDoc.flatMapLatest { u ->
-        val bId = u?.activeBuildingId ?: ""
-        if (bId.isEmpty()) flowOf(null)
-        else buildingRepo.getBuildingFlow(bId)
+        val bId = resolveActiveBuildingId(u)
+        val m = u?.memberships?.get(bId)
+        if (bId.isEmpty() || m?.status != "approved") flowOf(null)
+        else buildingRepo.getBuildingFlow(bId) { err -> _syncError.value = err }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val activeFlat: StateFlow<Flat?> = userDoc.flatMapLatest { u ->
-        val bId = u?.activeBuildingId ?: ""
+        val bId = resolveActiveBuildingId(u)
         val m = u?.memberships?.get(bId)
         val flatId = m?.flatId ?: ""
-        if (bId.isEmpty() || flatId.isEmpty()) flowOf(null)
-        else buildingRepo.getFlatFlow(bId, flatId)
+        if (bId.isEmpty() || flatId.isEmpty() || m?.status != "approved") flowOf(null)
+        else buildingRepo.getFlatFlow(bId, flatId) { err -> _syncError.value = err }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val buildingTickets: StateFlow<List<Ticket>> = userDoc.flatMapLatest { u ->
-        val bId = u?.activeBuildingId ?: ""
-        if (bId.isEmpty()) flowOf(emptyList())
-        else ticketRepo.getTicketsForBuildingFlow(bId)
+        val bId = resolveActiveBuildingId(u)
+        val m = u?.memberships?.get(bId)
+        if (bId.isEmpty() || m?.status != "approved") flowOf(emptyList())
+        else ticketRepo.getTicketsForBuildingFlow(bId) { err -> _syncError.value = err }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val buildingNotices: StateFlow<List<Notice>> = userDoc.flatMapLatest { u ->
-        val bId = u?.activeBuildingId ?: ""
-        if (bId.isEmpty()) flowOf(emptyList())
-        else noticeRepo.getNoticesForBuildingFlow(bId)
+        val bId = resolveActiveBuildingId(u)
+        val m = u?.memberships?.get(bId)
+        if (bId.isEmpty() || m?.status != "approved") flowOf(emptyList())
+        else noticeRepo.getNoticesForBuildingFlow(bId) { err -> _syncError.value = err }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val pendingMembers: StateFlow<List<Pair<User, Membership>>> = userDoc.flatMapLatest { u ->
-        val bId = u?.activeBuildingId ?: ""
-        if (bId.isEmpty()) flowOf(emptyList())
-        else buildingRepo.getPendingMembersFlow(bId)
+        val bId = resolveActiveBuildingId(u)
+        val m = u?.memberships?.get(bId)
+        val isManagerOrAdmin = m?.role == "admin" || m?.role == "manager" || m?.isFoundingOwner == true || u?.isFoundingOwner == true
+        if (bId.isEmpty() || m?.status != "approved" || !isManagerOrAdmin) flowOf(emptyList())
+        else buildingRepo.getPendingMembersFlow(bId) { err -> _syncError.value = err }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val pendingSyncCount: StateFlow<Int> = ticketRepo.pendingSyncCountFlow.stateIn(
@@ -132,7 +171,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 _actionState.value = "Registering..."
-                authRepo.register(fullName, username, email, phone, pass)
+                authRepo.register(fullName, username.trim().lowercase(), email, phone, pass)
                 _actionState.value = null
                 onSuccess()
             } catch (e: Exception) {
@@ -199,7 +238,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun signOut() {
-        authRepo.signOut()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                WorkManager.getInstance(getApplication()).cancelAllWork()
+                ticketRepo.clearLocalCache()
+            }
+            prefs.edit().remove("last_uid").apply()
+            _syncError.value = null
+            _errorState.value = null
+            authRepo.signOut()
+        }
     }
 
     fun createBuilding(name: String, address: String, flatNo: String, onSuccess: () -> Unit) {
@@ -245,7 +293,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun approveMember(targetUid: String) {
         viewModelScope.launch {
-            val bId = userDoc.value?.activeBuildingId ?: return@launch
+            val bId = resolveActiveBuildingId(userDoc.value)
+            if (bId.isEmpty()) return@launch
+            val m = userDoc.value?.memberships?.get(bId)
+            if (m?.status != "approved") {
+                _errorState.value = "Data access blocked: Membership status is not approved."
+                return@launch
+            }
             try {
                 _actionState.value = "Approving member..."
                 buildingRepo.approveMembership(targetUid, bId)
@@ -259,7 +313,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun rejectMember(targetUid: String) {
         viewModelScope.launch {
-            val bId = userDoc.value?.activeBuildingId ?: return@launch
+            val bId = resolveActiveBuildingId(userDoc.value)
+            if (bId.isEmpty()) return@launch
+            val m = userDoc.value?.memberships?.get(bId)
+            if (m?.status != "approved") {
+                _errorState.value = "Data access blocked: Membership status is not approved."
+                return@launch
+            }
             try {
                 _actionState.value = "Rejecting request..."
                 buildingRepo.rejectMembership(targetUid, bId)
@@ -283,9 +343,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         viewModelScope.launch {
             val uid = firebaseUser.value?.uid ?: return@launch
-            val bId = userDoc.value?.activeBuildingId ?: return@launch
-            val m = userDoc.value?.memberships?.get(bId)
-            val flatId = targetFlatId ?: m?.flatId ?: ""
+            val bId = resolveActiveBuildingId(userDoc.value)
+            if (bId.isEmpty()) return@launch
+            val m = userDoc.value?.memberships?.get(bId) ?: return@launch
+            if (m.status != "approved") {
+                _errorState.value = "Data access blocked: Membership status is not approved."
+                return@launch
+            }
+            val flatId = targetFlatId ?: m.flatId
 
             try {
                 _actionState.value = "Creating Ticket..."
@@ -317,6 +382,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch {
+            val bId = userDoc.value?.activeBuildingId ?: return@launch
+            val m = userDoc.value?.memberships?.get(bId)
+            if (m?.status != "approved") {
+                _errorState.value = "Data access blocked: Membership status is not approved."
+                return@launch
+            }
             try {
                 _actionState.value = "Updating Ticket..."
                 ticketRepo.submitEstimateOrEmergency(ticketId, estimatedTotal, isEmergency, emergencyReason)
@@ -342,6 +413,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch {
+            val bId = userDoc.value?.activeBuildingId ?: return@launch
+            val m = userDoc.value?.memberships?.get(bId)
+            if (m?.status != "approved") {
+                _errorState.value = "Data access blocked: Membership status is not approved."
+                return@launch
+            }
             try {
                 _actionState.value = "Saving Job Completion..."
                 ticketRepo.completeJob(
@@ -358,6 +435,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun approveEstimate(ticketId: String) {
         viewModelScope.launch {
+            val bId = userDoc.value?.activeBuildingId ?: return@launch
+            val m = userDoc.value?.memberships?.get(bId)
+            if (m?.status != "approved") {
+                _errorState.value = "Data access blocked: Membership status is not approved."
+                return@launch
+            }
             try {
                 _actionState.value = "Approving estimate..."
                 ticketRepo.approveEstimate(ticketId)
@@ -371,6 +454,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun rejectTicket(ticketId: String) {
         viewModelScope.launch {
+            val bId = userDoc.value?.activeBuildingId ?: return@launch
+            val m = userDoc.value?.memberships?.get(bId)
+            if (m?.status != "approved") {
+                _errorState.value = "Data access blocked: Membership status is not approved."
+                return@launch
+            }
             try {
                 _actionState.value = "Rejecting ticket..."
                 ticketRepo.rejectTicket(ticketId)
@@ -384,6 +473,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun confirmAndLockBill(ticketId: String) {
         viewModelScope.launch {
+            val bId = userDoc.value?.activeBuildingId ?: return@launch
+            val m = userDoc.value?.memberships?.get(bId)
+            if (m?.status != "approved") {
+                _errorState.value = "Data access blocked: Membership status is not approved."
+                return@launch
+            }
             try {
                 _actionState.value = "Confirming & Locking bill..."
                 ticketRepo.confirmAndLockBill(ticketId)
@@ -398,7 +493,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun createNotice(title: String, body: String, onSuccess: () -> Unit) {
         viewModelScope.launch {
             val uid = firebaseUser.value?.uid ?: return@launch
-            val bId = userDoc.value?.activeBuildingId ?: return@launch
+            val bId = resolveActiveBuildingId(userDoc.value)
+            if (bId.isEmpty()) return@launch
+            val m = userDoc.value?.memberships?.get(bId)
+            if (m?.status != "approved") {
+                _errorState.value = "Data access blocked: Membership status is not approved."
+                return@launch
+            }
             try {
                 _actionState.value = "Posting Notice..."
                 noticeRepo.createNotice(bId, title, body, uid)
@@ -414,6 +515,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun triggerManualSync() {
         viewModelScope.launch {
             ticketRepo.triggerManualSync()
+        }
+    }
+
+    fun loadDemoData(onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            val uid = firebaseUser.value?.uid
+            val bId = activeBuilding.value?.buildingId
+            if (uid.isNullOrEmpty() || bId.isNullOrEmpty()) {
+                onResult(false, "No active building or user")
+                return@launch
+            }
+            try {
+                buildingRepo.loadDemoData(bId, uid)
+                onResult(true, null)
+            } catch (e: Exception) {
+                onResult(false, e.localizedMessage ?: "Failed to load demo data")
+            }
         }
     }
 }

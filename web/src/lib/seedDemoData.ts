@@ -323,7 +323,7 @@ export async function seedDhakaDemoData(
             fullName: demoUser.fullName,
             email: demoUser.email,
             phone: demoUser.phone,
-            requestedRole: demoUser.role === "owner" ? "owner" : "tenant",
+            role: demoUser.role === "owner" ? "owner" : "tenant",
             flatId: demoUser.flatId,
             tenantMoveInDate: 0,
             status: "pending",

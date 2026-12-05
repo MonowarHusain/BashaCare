@@ -263,7 +263,7 @@ function OnboardingContent() {
         fullName: profile?.fullName || user.displayName || "Resident",
         email: user.email || "",
         phone: profile?.phone || "",
-        requestedRole: joinRole,
+        role: joinRole,
         flatId: cleanFlatId,
         tenantMoveInDate:
           joinRole === "tenant" ? dateInputToEpochMs(tenantMoveInDate) : 0,

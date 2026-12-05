@@ -1,7 +1,13 @@
 package com.imono.bashacare.data.model
 
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.PropertyName
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 data class UsernameDoc(
     val email: String = "",
@@ -9,12 +15,17 @@ data class UsernameDoc(
 )
 
 data class Membership(
+    val buildingId: String = "",
+    val apartmentCode: String = "",
+    val buildingName: String = "",
     val role: String = "tenant", // "admin", "manager", "owner", "tenant"
     val flatId: String = "",
     val status: String = "pending", // "pending", "approved", "rejected"
     @get:PropertyName("isFoundingOwner")
     @set:PropertyName("isFoundingOwner")
-    var isFoundingOwner: Boolean = false
+    var isFoundingOwner: Boolean = false,
+    val joinedAt: Long = 0L,
+    val approvedAt: Long? = null
 )
 
 data class User(
@@ -25,7 +36,10 @@ data class User(
     val email: String = "",
     val phone: String = "",
     val activeBuildingId: String = "",
-    val memberships: Map<String, Membership> = emptyMap()
+    val memberships: Map<String, Membership> = emptyMap(),
+    @get:PropertyName("isFoundingOwner")
+    @set:PropertyName("isFoundingOwner")
+    var isFoundingOwner: Boolean = false
 )
 
 data class Building(
@@ -36,7 +50,8 @@ data class Building(
     val address: String = "",
     val createdBy: String = "",
     val majorRepairThreshold: Double = 2000.0,
-    val pettyCashCap: Double = 500.0
+    val pettyCashCap: Double = 500.0,
+    val managerPhone: String = ""
 )
 
 data class Flat(
@@ -93,3 +108,240 @@ data class Notice(
     val createdBy: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )
+
+data class JoinRequest(
+    @DocumentId
+    val id: String = "",
+    val buildingId: String = "",
+    val apartmentCode: String = "",
+    val buildingName: String = "",
+    val uid: String = "",
+    val fullName: String = "",
+    val username: String = "",
+    val email: String = "",
+    val phone: String = "",
+    val flatId: String = "",
+    val role: String = "tenant", // "owner" or "tenant"
+    val tenantMoveInDate: Long = 0L,
+    val status: String = "pending", // "pending", "approved", "rejected"
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+// Safe Epoch Parsing Helpers
+fun parseEpochMillisAny(value: Any?): Long? {
+    val nonNull = value ?: return null
+    return when (nonNull) {
+        is Timestamp -> nonNull.toDate().time
+        is Date -> nonNull.time
+        is Number -> nonNull.toLong()
+        is String -> {
+            val str = nonNull.trim()
+            if (str.isEmpty()) return null
+            val longVal = str.toLongOrNull()
+            if (longVal != null) return longVal
+            try {
+                val formats = listOf(
+                    "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+                    "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                    "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+                    "yyyy-MM-dd'T'HH:mm:ssX",
+                    "yyyy-MM-dd"
+                )
+                for (fmt in formats) {
+                    try {
+                        val sdf = SimpleDateFormat(fmt, Locale.US)
+                        sdf.timeZone = TimeZone.getTimeZone("UTC")
+                        val d = sdf.parse(str)
+                        if (d != null) return d.time
+                    } catch (_: Exception) {}
+                }
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    try { return java.time.Instant.parse(str).toEpochMilli() } catch (_: Exception) {}
+                    try { return java.time.OffsetDateTime.parse(str).toInstant().toEpochMilli() } catch (_: Exception) {}
+                    try { return java.time.LocalDate.parse(str).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() } catch (_: Exception) {}
+                }
+                null
+            } catch (_: Exception) {
+                null
+            }
+        }
+        else -> null
+    }
+}
+
+fun DocumentSnapshot.getEpochMillisOrNull(field: String): Long? = parseEpochMillisAny(get(field))
+
+fun DocumentSnapshot.getEpochMillis(field: String): Long = getEpochMillisOrNull(field) ?: 0L
+
+// Safe Parsing Extensions
+fun DocumentSnapshot.toUserSafe(): User? {
+    if (!exists()) return null
+    return try {
+        val membershipsRaw = get("memberships") as? Map<*, *>
+        val membershipsMap = mutableMapOf<String, Membership>()
+        membershipsRaw?.forEach { (k, v) ->
+            if (k is String && v is Map<*, *>) {
+                membershipsMap[k] = Membership(
+                    buildingId = v["buildingId"] as? String ?: k,
+                    apartmentCode = v["apartmentCode"] as? String ?: "",
+                    buildingName = v["buildingName"] as? String ?: "",
+                    role = v["role"] as? String ?: "tenant",
+                    flatId = v["flatId"] as? String ?: "",
+                    status = v["status"] as? String ?: "pending",
+                    isFoundingOwner = v["isFoundingOwner"] as? Boolean ?: (v["foundingOwner"] as? Boolean ?: false),
+                    joinedAt = parseEpochMillisAny(v["joinedAt"]) ?: 0L,
+                    approvedAt = parseEpochMillisAny(v["approvedAt"])
+                )
+            }
+        }
+        User(
+            uid = id,
+            fullName = getString("fullName") ?: "",
+            username = (getString("username") ?: "").trim().lowercase(),
+            email = getString("email") ?: "",
+            phone = getString("phone") ?: "",
+            activeBuildingId = getString("activeBuildingId") ?: "",
+            memberships = membershipsMap,
+            isFoundingOwner = getBoolean("isFoundingOwner") ?: (getBoolean("foundingOwner") ?: false)
+        )
+    } catch (e: Exception) {
+        toObject(User::class.java)
+    }
+}
+
+fun DocumentSnapshot.toBuildingSafe(): Building? {
+    if (!exists()) return null
+    return try {
+        Building(
+            buildingId = id,
+            apartmentCode = getString("apartmentCode") ?: "",
+            name = getString("name") ?: "",
+            address = getString("address") ?: "",
+            createdBy = getString("createdBy") ?: "",
+            majorRepairThreshold = (get("majorRepairThreshold") as? Number)?.toDouble() ?: 2000.0,
+            pettyCashCap = (get("pettyCashCap") as? Number)?.toDouble() ?: 500.0,
+            managerPhone = getString("managerPhone") ?: ""
+        )
+    } catch (e: Exception) {
+        toObject(Building::class.java)
+    }
+}
+
+fun DocumentSnapshot.toFlatSafe(): Flat? {
+    if (!exists()) return null
+    return try {
+        Flat(
+            docId = id,
+            buildingId = getString("buildingId") ?: "",
+            flatNumber = getString("flatNumber") ?: getString("flatId") ?: "",
+            ownerId = getString("ownerId") ?: "",
+            activeTenantId = getString("activeTenantId") ?: "",
+            tenantMoveInDate = getEpochMillis("tenantMoveInDate")
+        )
+    } catch (e: Exception) {
+        toObject(Flat::class.java)
+    }
+}
+
+fun DocumentSnapshot.toTicketSafe(): Ticket? {
+    if (!exists()) return null
+    return try {
+        val rawStatus = getString("status") ?: "open"
+        val normalizedStatus = if (rawStatus == "pending_approval") "awaiting_approval" else rawStatus
+        val rawPaidFrom = getString("paidFrom") ?: "petty_cash"
+        val normalizedPaidFrom = when (rawPaidFrom) {
+            "MANAGER_PETTY_CASH", "petty_cash" -> "petty_cash"
+            "COMMITTEE_FUND", "committee_fund" -> "committee_fund"
+            else -> "petty_cash"
+        }
+        val rawChargedTo = getString("chargedTo") ?: "flat"
+        val normalizedChargedTo = when (rawChargedTo) {
+            "COMMON_FUND", "common_fund" -> "common_fund"
+            "FLAT", "flat" -> "flat"
+            else -> "flat"
+        }
+        Ticket(
+            id = id,
+            buildingId = getString("buildingId") ?: "",
+            flatId = getString("flatId") ?: "",
+            title = getString("title") ?: "",
+            description = getString("description") ?: "",
+            category = getString("category") ?: "Plumbing",
+            scope = getString("scope") ?: "flat",
+            isInterFlat = getBoolean("isInterFlat") ?: (getBoolean("interFlat") ?: false),
+            preferredSlot = getString("preferredSlot") ?: "9AM-12PM",
+            status = normalizedStatus,
+            vendorName = getString("vendorName") ?: "",
+            vendorPhone = getString("vendorPhone") ?: "",
+            partsCost = (get("partsCost") as? Number)?.toDouble() ?: 0.0,
+            laborCost = (get("laborCost") as? Number)?.toDouble()
+                ?: (get("mozuriCost") as? Number)?.toDouble()
+                ?: 0.0,
+            pettyCashCost = (get("pettyCashCost") as? Number)?.toDouble() ?: 0.0,
+            totalCost = (get("totalCost") as? Number)?.toDouble() ?: 0.0,
+            paidFrom = normalizedPaidFrom,
+            chargedTo = normalizedChargedTo,
+            isEmergencyOverride = getBoolean("isEmergencyOverride") ?: (getBoolean("emergencyOverride") ?: false),
+            emergencyReason = getString("emergencyReason") ?: "",
+            isLocked = getBoolean("isLocked") ?: (getBoolean("locked") ?: false),
+            completionOtp = getString("completionOtp") ?: "",
+            createdBy = getString("createdBy") ?: "",
+            createdAt = getEpochMillis("createdAt"),
+            completedAt = getEpochMillisOrNull("completedAt")
+        )
+    } catch (e: Exception) {
+        toObject(Ticket::class.java)
+    }
+}
+
+fun DocumentSnapshot.toNoticeSafe(): Notice? {
+    if (!exists()) return null
+    return try {
+        Notice(
+            id = id,
+            buildingId = getString("buildingId") ?: "",
+            title = getString("title") ?: "",
+            body = getString("body") ?: getString("message") ?: getString("content") ?: "",
+            createdBy = getString("createdBy") ?: "",
+            createdAt = getEpochMillis("createdAt")
+        )
+    } catch (e: Exception) {
+        toObject(Notice::class.java)
+    }
+}
+
+fun DocumentSnapshot.toJoinRequestSafe(): JoinRequest? {
+    if (!exists()) return null
+    return try {
+        JoinRequest(
+            id = id,
+            buildingId = getString("buildingId") ?: "",
+            apartmentCode = getString("apartmentCode") ?: "",
+            buildingName = getString("buildingName") ?: "",
+            uid = getString("uid") ?: "",
+            fullName = getString("fullName") ?: "",
+            username = getString("username") ?: "",
+            email = getString("email") ?: "",
+            phone = getString("phone") ?: "",
+            flatId = getString("flatId") ?: "",
+            role = getString("role") ?: getString("requestedRole") ?: "tenant",
+            tenantMoveInDate = getEpochMillis("tenantMoveInDate"),
+            status = getString("status") ?: "pending",
+            createdAt = getEpochMillis("createdAt")
+        )
+    } catch (e: Exception) {
+        toObject(JoinRequest::class.java)
+    }
+}
+
+fun DocumentSnapshot.toUsernameDocSafe(): UsernameDoc? {
+    if (!exists()) return null
+    return try {
+        UsernameDoc(
+            email = getString("email") ?: "",
+            uid = getString("uid") ?: ""
+        )
+    } catch (e: Exception) {
+        toObject(UsernameDoc::class.java)
+    }
+}

@@ -40,7 +40,7 @@ interface JoinRequestRecord {
   fullName: string;
   email: string;
   phone: string;
-  requestedRole: "owner" | "tenant";
+  role: "owner" | "tenant";
   flatId: string;
   tenantMoveInDate?: number | string | null;
   status: "pending" | "approved" | "rejected";
@@ -72,6 +72,7 @@ export default function MembersPage() {
   const [loadingRequests, setLoadingRequests] = useState(true);
   const [loadingMembers, setLoadingMembers] = useState(true);
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
+  const [queryError, setQueryError] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const activeBuildingId = activeMembership?.buildingId;
@@ -111,6 +112,7 @@ export default function MembersPage() {
     if (!activeBuildingId || !isAuthorized) return;
 
     setLoadingRequests(true);
+    setQueryError(null);
     let jrList: JoinRequestRecord[] = [];
     let userPendingList: JoinRequestRecord[] = [];
     let jrLoaded = false;
@@ -126,10 +128,10 @@ export default function MembersPage() {
       if (jrLoaded) setLoadingRequests(false);
     };
 
+    // Query by single buildingId field only (status filtering + sort in memory)
     const jrQuery = query(
       collection(db, "join_requests"),
-      where("buildingId", "==", activeBuildingId),
-      where("status", "==", "pending")
+      where("buildingId", "==", activeBuildingId)
     );
 
     const unsubscribeJr = onSnapshot(
@@ -137,14 +139,35 @@ export default function MembersPage() {
       (snapshot) => {
         const list: JoinRequestRecord[] = [];
         snapshot.forEach((d) => {
-          list.push({ id: d.id, ...d.data() } as JoinRequestRecord);
+          const data = d.data();
+          const status = (data.status as string) || "pending";
+          if (status !== "pending") return;
+          list.push({
+            id: d.id,
+            buildingId: (data.buildingId as string) || activeBuildingId,
+            apartmentCode: (data.apartmentCode as string) || "",
+            buildingName: (data.buildingName as string) || "",
+            uid: (data.uid as string) || "",
+            username: (data.username as string) || "",
+            fullName: (data.fullName as string) || (data.username as string) || "Resident",
+            email: (data.email as string) || "",
+            phone: (data.phone as string) || "",
+            role: (data.role || data.requestedRole) === "owner" ? "owner" : "tenant",
+            flatId: (data.flatId as string) || "",
+            tenantMoveInDate: data.tenantMoveInDate as number | string | null | undefined,
+            status: "pending",
+            createdAt: toMillis(data.createdAt) || Date.now(),
+          });
         });
         jrList = list;
         jrLoaded = true;
         mergePending();
       },
       (err) => {
-        console.warn("Could not listen to join requests:", err);
+        console.error("Could not listen to join requests:", err);
+        setQueryError((prev) =>
+          prev ? `${prev} | Requests: ${err.message}` : `Failed to load pending requests: ${err.message}`
+        );
         jrLoaded = true;
         setLoadingRequests(false);
       }
@@ -173,11 +196,11 @@ export default function MembersPage() {
               fullName: uData.fullName || uData.username || "Resident",
               email: uData.email || "",
               phone: uData.phone || "",
-              requestedRole: mem.role === "owner" ? "owner" : "tenant",
+              role: mem.role === "owner" ? "owner" : "tenant",
               flatId: mem.flatId || "",
               tenantMoveInDate: 0,
               status: "pending",
-              createdAt: mem.joinedAt || Date.now(),
+              createdAt: toMillis(mem.joinedAt) || Date.now(),
               fromUserMembershipOnly: true,
             });
           }
@@ -186,7 +209,10 @@ export default function MembersPage() {
         mergePending();
       },
       (err) => {
-        console.warn("Could not listen to pending user memberships:", err);
+        console.error("Could not listen to pending user memberships:", err);
+        setQueryError((prev) =>
+          prev ? `${prev} | Pending Users: ${err.message}` : `Failed to sync pending users: ${err.message}`
+        );
       }
     );
 
@@ -232,7 +258,10 @@ export default function MembersPage() {
         setLoadingMembers(false);
       },
       (err) => {
-        console.warn("Could not query approved members:", err);
+        console.error("Could not query approved members:", err);
+        setQueryError((prev) =>
+          prev ? `${prev} | Members: ${err.message}` : `Failed to load approved members: ${err.message}`
+        );
         setLoadingMembers(false);
       }
     );
@@ -265,7 +294,7 @@ export default function MembersPage() {
           buildingId: activeBuildingId,
           apartmentCode: request.apartmentCode,
           buildingName: request.buildingName,
-          role: request.requestedRole,
+          role: request.role,
           flatId: request.flatId,
           status: "approved",
           isFoundingOwner: false,
@@ -276,29 +305,31 @@ export default function MembersPage() {
         await updateDoc(userRef, {
           [`memberships.${activeBuildingId}`]: updatedMembership,
           activeBuildingId: activeBuildingId,
-          role: request.requestedRole,
+          role: request.role,
           flatId: request.flatId,
           updatedAt: now,
         });
       }
 
       // 3. Link resident to `flats/{buildingId}_{flatId}`
-      const flatDocId = `${activeBuildingId}_${request.flatId}`;
+      const cleanFlatId = request.flatId.trim().toUpperCase();
+      const flatDocId = `${activeBuildingId}_${cleanFlatId}`;
       const flatRef = doc(db, "flats", flatDocId);
 
       const flatPayload: Record<string, unknown> = {
         id: flatDocId,
+        docId: flatDocId,
         buildingId: activeBuildingId,
-        flatId: request.flatId,
-        flatNumber: request.flatId,
+        flatId: cleanFlatId,
+        flatNumber: cleanFlatId,
         updatedAt: now,
       };
 
-      if (request.requestedRole === "owner") {
+      if (request.role === "owner") {
         flatPayload.ownerId = request.uid;
         flatPayload.ownerName = request.fullName;
         flatPayload.ownerPhone = request.phone;
-      } else if (request.requestedRole === "tenant") {
+      } else if (request.role === "tenant") {
         flatPayload.activeTenantId = request.uid;
         flatPayload.tenantName = request.fullName;
         flatPayload.tenantPhone = request.phone;
@@ -402,6 +433,15 @@ export default function MembersPage() {
         )}
 
         {/* Building Identity & Code Card */}
+        {queryError && (
+          <div className="mb-6 p-4 rounded-2xl bg-red-50 border border-red-300 text-red-800 flex items-start gap-3 shadow-sm">
+            <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+            <div className="text-xs space-y-1 break-all">
+              <div className="font-bold text-red-900">Firestore Sync Error</div>
+              <p className="font-mono">{queryError}</p>
+            </div>
+          </div>
+        )}
         <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm mb-8">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div>
@@ -519,12 +559,12 @@ export default function MembersPage() {
                       <td className="py-3.5 px-4">
                         <span
                           className={`inline-block px-2.5 py-0.5 rounded-full font-bold text-[11px] uppercase ${
-                            req.requestedRole === "owner"
+                            req.role === "owner"
                               ? "bg-sky-100 text-sky-800"
                               : "bg-emerald-100 text-emerald-800"
                           }`}
                         >
-                          {req.requestedRole === "owner" ? t("roleOwner") : t("roleTenant")}
+                          {req.role === "owner" ? t("roleOwner") : t("roleTenant")}
                         </span>
                         {dateInputToEpochMs(req.tenantMoveInDate) > 0 && (
                           <div className="text-[10px] text-slate-400 mt-0.5 font-mono">

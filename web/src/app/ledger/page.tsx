@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { collection, getDocs, getDoc, doc, setDoc, query, where } from "firebase/firestore";
+import { collection, onSnapshot, doc, setDoc, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
@@ -44,7 +44,8 @@ export default function LedgerPage() {
   } = useAuth();
   const { t } = useI18n();
 
-  const [tickets, setTickets] = useState<TicketRecord[]>([]);
+  const [rawTickets, setRawTickets] = useState<TicketRecord[]>([]);
+  const [tenantMoveInMs, setTenantMoveInMs] = useState<number>(0);
   const [adjustments, setAdjustments] = useState<AdjustmentNoteRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [queryError, setQueryError] = useState<string | null>(null);
@@ -81,87 +82,114 @@ export default function LedgerPage() {
     }
   }, [user, authLoading, isEmailVerified, activeMembership, router]);
 
-  const fetchLedgerData = useCallback(async () => {
+  // Real-time Firestore subscriptions (buildingId filter only, client-side sort)
+  useEffect(() => {
+    if (!user || !isEmailVerified) return;
     if (!activeBuildingId) {
       setLoading(false);
       return;
     }
 
-    try {
-      setLoading(true);
-      setQueryError(null);
+    setLoading(true);
+    setQueryError(null);
 
-      // Fetch tickets (filter by buildingId only; sort client-side)
-      const tSnap = await getDocs(
-        query(collection(db, "tickets"), where("buildingId", "==", activeBuildingId))
-      );
-      // Enforce tenant privacy if role === "tenant"
-      const activeRole = activeMembership?.role || profile?.role;
-      let moveInMs = 0;
-      if (activeRole === "tenant") {
-        const flatId = activeMembership?.flatId || profile?.flatId;
-        if (flatId) {
-          try {
-            const flatSnap = await getDoc(doc(db, "flats", `${activeBuildingId}_${flatId}`));
-            if (flatSnap.exists()) {
-              moveInMs = toMillis(flatSnap.data().tenantMoveInDate || profile?.tenantMoveInDate);
-            } else {
-              moveInMs = toMillis(profile?.tenantMoveInDate);
-            }
-          } catch {
-            moveInMs = toMillis(profile?.tenantMoveInDate);
-          }
-        }
-      }
-
-      const ticketList: TicketRecord[] = [];
-      tSnap.forEach((d) => {
-        ticketList.push(mapFirestoreTicket(d.id, d.data()));
-      });
-      ticketList.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
-      setTickets(
-        filterTicketsForTenantPrivacy(
-          ticketList,
-          activeRole,
-          activeMembership?.flatId || profile?.flatId,
-          moveInMs
-        )
-      );
-
-      // Fetch adjustments (filter by buildingId only; sort client-side)
-      const aSnap = await getDocs(
-        query(collection(db, "adjustment_notes"), where("buildingId", "==", activeBuildingId))
-      );
-      const adjList: AdjustmentNoteRecord[] = [];
-      aSnap.forEach((d) => {
-        const data = d.data();
-        adjList.push({
-          id: d.id,
-          buildingId: data.buildingId,
-          ticketId: data.ticketId,
-          amount: Number(data.amount) || 0,
-          type: data.type || "credit",
-          reason: data.reason || "",
-          authorizedBy: data.authorizedBy || "Treasurer",
-          createdAt: toMillis(data.createdAt) || Date.now(),
+    const tQuery = query(collection(db, "tickets"), where("buildingId", "==", activeBuildingId));
+    const unsubTickets = onSnapshot(
+      tQuery,
+      (tSnap) => {
+        const ticketList: TicketRecord[] = [];
+        tSnap.forEach((d) => {
+          ticketList.push(mapFirestoreTicket(d.id, d.data()));
         });
-      });
-      adjList.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
-      setAdjustments(adjList);
-    } catch (err: unknown) {
-      console.error("Could not load ledger data:", err);
-      const msg = err instanceof Error ? err.message : String(err);
-      setQueryError(`Failed to load ledger data: ${msg}`);
-    } finally {
-      setLoading(false);
-    }
-  }, [activeBuildingId, activeMembership?.role, activeMembership?.flatId, profile?.role, profile?.flatId, profile?.tenantMoveInDate]);
+        ticketList.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+        setRawTickets(ticketList);
+        setLoading(false);
+      },
+      (err) => {
+        console.error("Could not subscribe to ledger tickets:", err);
+        setQueryError((prev) =>
+          prev ? `${prev} | Tickets: ${err.message}` : `Failed to load ledger tickets: ${err.message}`
+        );
+        setLoading(false);
+      }
+    );
 
+    const aQuery = query(
+      collection(db, "adjustment_notes"),
+      where("buildingId", "==", activeBuildingId)
+    );
+    const unsubAdj = onSnapshot(
+      aQuery,
+      (aSnap) => {
+        const adjList: AdjustmentNoteRecord[] = [];
+        aSnap.forEach((d) => {
+          const data = d.data();
+          adjList.push({
+            id: d.id,
+            buildingId: data.buildingId,
+            ticketId: data.ticketId,
+            amount: Number(data.amount) || 0,
+            type: data.type || "credit",
+            reason: data.reason || "",
+            authorizedBy: data.authorizedBy || "Treasurer",
+            createdAt: toMillis(data.createdAt) || Date.now(),
+          });
+        });
+        adjList.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+        setAdjustments(adjList);
+      },
+      (err) => {
+        console.error("Could not subscribe to adjustment notes:", err);
+        setQueryError((prev) =>
+          prev
+            ? `${prev} | Adjustments: ${err.message}`
+            : `Failed to load adjustment notes: ${err.message}`
+        );
+      }
+    );
+
+    return () => {
+      unsubTickets();
+      unsubAdj();
+    };
+  }, [user, isEmailVerified, activeBuildingId]);
+
+  // Tenant move-in privacy listener on flats/{buildingId}_{flatId}
   useEffect(() => {
-    if (user && isEmailVerified) {
-      fetchLedgerData();
+    const flatId = activeMembership?.flatId || profile?.flatId;
+    if (!user || !isEmailVerified || activeRole !== "tenant" || !activeBuildingId || !flatId) {
+      setTenantMoveInMs(0);
+      return;
     }
-  }, [user, isEmailVerified, fetchLedgerData]);
+
+    const unsubFlat = onSnapshot(
+      doc(db, "flats", `${activeBuildingId}_${flatId}`),
+      (flatSnap) => {
+        if (flatSnap.exists()) {
+          setTenantMoveInMs(toMillis(flatSnap.data().tenantMoveInDate || profile?.tenantMoveInDate));
+        } else {
+          setTenantMoveInMs(toMillis(profile?.tenantMoveInDate));
+        }
+      },
+      (err) => {
+        console.error("Ledger flat privacy listener error:", err);
+        setTenantMoveInMs(toMillis(profile?.tenantMoveInDate));
+      }
+    );
+
+    return () => unsubFlat();
+  }, [user, isEmailVerified, activeRole, activeBuildingId, activeMembership?.flatId, profile?.flatId, profile?.tenantMoveInDate]);
+
+  const tickets = useMemo(
+    () =>
+      filterTicketsForTenantPrivacy(
+        rawTickets,
+        activeRole,
+        activeMembership?.flatId || profile?.flatId,
+        tenantMoveInMs
+      ),
+    [rawTickets, activeRole, activeMembership?.flatId, profile?.flatId, tenantMoveInMs]
+  );
 
   // Handle Save Adjustment Note
   const handleSaveAdjustment = async (e: React.FormEvent) => {
@@ -193,7 +221,6 @@ export default function LedgerPage() {
       setAdjTicketId("");
       setAdjAmount("");
       setAdjReason("");
-      fetchLedgerData();
     } catch (e: unknown) {
       console.error("Failed to record adjustment note:", e);
       const message = e instanceof Error ? e.message : "Failed to record adjustment note.";

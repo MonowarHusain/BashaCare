@@ -1,5 +1,7 @@
 package com.imono.bashacare.ui.screens
 
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,14 +9,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddBusiness
-import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -34,13 +41,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
+import com.imono.bashacare.data.model.toUserSafe
+import com.imono.bashacare.ui.i18n.AppLanguageState
+import com.imono.bashacare.ui.i18n.Language
 import com.imono.bashacare.ui.i18n.Strings
+import com.imono.bashacare.ui.theme.CardBorderColor
 import com.imono.bashacare.ui.viewmodel.MainViewModel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 @Composable
 fun OnboardingScreen(
@@ -65,15 +82,17 @@ fun OnboardingScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .padding(24.dp)
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = Strings.onboardingTitle(),
             style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
         Spacer(modifier = Modifier.height(20.dp))
@@ -82,13 +101,13 @@ fun OnboardingScreen(
             Tab(
                 selected = selectedTabIndex == 0,
                 onClick = { selectedTabIndex = 0 },
-                text = { Text(Strings.createBuildingTab()) },
+                text = { Text(Strings.createBuildingTab(), style = MaterialTheme.typography.bodyLarge) },
                 icon = { Icon(Icons.Default.AddBusiness, contentDescription = null) }
             )
             Tab(
                 selected = selectedTabIndex == 1,
                 onClick = { selectedTabIndex = 1 },
-                text = { Text(Strings.joinBuildingTab()) },
+                text = { Text(Strings.joinBuildingTab(), style = MaterialTheme.typography.bodyLarge) },
                 icon = { Icon(Icons.Default.GroupAdd, contentDescription = null) }
             )
         }
@@ -97,7 +116,9 @@ fun OnboardingScreen(
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, CardBorderColor)
         ) {
             Column(
                 modifier = Modifier.padding(20.dp),
@@ -108,7 +129,7 @@ fun OnboardingScreen(
                     OutlinedTextField(
                         value = buildingName,
                         onValueChange = { buildingName = it },
-                        label = { Text(Strings.buildingName()) },
+                        label = { Text(Strings.buildingName(), style = MaterialTheme.typography.bodyLarge) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -116,7 +137,7 @@ fun OnboardingScreen(
                     OutlinedTextField(
                         value = buildingAddress,
                         onValueChange = { buildingAddress = it },
-                        label = { Text(Strings.buildingAddress()) },
+                        label = { Text(Strings.buildingAddress(), style = MaterialTheme.typography.bodyLarge) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -124,7 +145,7 @@ fun OnboardingScreen(
                     OutlinedTextField(
                         value = createFlatNo,
                         onValueChange = { createFlatNo = it },
-                        label = { Text(Strings.flatNumber()) },
+                        label = { Text(Strings.flatNumber(), style = MaterialTheme.typography.bodyLarge) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -134,7 +155,7 @@ fun OnboardingScreen(
                         Text(
                             text = err,
                             color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall
+                            style = MaterialTheme.typography.bodyMedium
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                     }
@@ -147,13 +168,14 @@ fun OnboardingScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp),
+                            .height(56.dp),
+                        shape = RoundedCornerShape(12.dp),
                         enabled = actionState == null
                     ) {
                         if (actionState != null) {
-                            CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(28.dp))
                         } else {
-                            Text(Strings.createApartmentButton())
+                            Text(Strings.createApartmentButton(), style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 } else {
@@ -161,7 +183,7 @@ fun OnboardingScreen(
                     OutlinedTextField(
                         value = apartmentCode,
                         onValueChange = { apartmentCode = it },
-                        label = { Text(Strings.apartmentCode()) },
+                        label = { Text(Strings.apartmentCode(), style = MaterialTheme.typography.bodyLarge) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -181,15 +203,15 @@ fun OnboardingScreen(
                                 selected = selectedRole == "tenant",
                                 onClick = { selectedRole = "tenant" }
                             )
-                            Text(Strings.roleTenant())
+                            Text(Strings.roleTenant(), style = MaterialTheme.typography.bodyLarge)
                         }
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.width(16.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(
                                 selected = selectedRole == "owner",
                                 onClick = { selectedRole = "owner" }
                             )
-                            Text(Strings.roleOwner())
+                            Text(Strings.roleOwner(), style = MaterialTheme.typography.bodyLarge)
                         }
                     }
 
@@ -197,7 +219,7 @@ fun OnboardingScreen(
                     OutlinedTextField(
                         value = joinFlatNo,
                         onValueChange = { joinFlatNo = it },
-                        label = { Text(Strings.flatNumber()) },
+                        label = { Text(Strings.flatNumber(), style = MaterialTheme.typography.bodyLarge) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -207,7 +229,7 @@ fun OnboardingScreen(
                         Text(
                             text = err,
                             color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall
+                            style = MaterialTheme.typography.bodyMedium
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                     }
@@ -220,13 +242,14 @@ fun OnboardingScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp),
+                            .height(56.dp),
+                        shape = RoundedCornerShape(12.dp),
                         enabled = actionState == null
                     ) {
                         if (actionState != null) {
-                            CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(28.dp))
                         } else {
-                            Text(Strings.submitJoinRequestButton())
+                            Text(Strings.submitJoinRequestButton(), style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 }
@@ -241,11 +264,17 @@ fun PendingApprovalScreen(
     onSwitchBuilding: () -> Unit
 ) {
     val actionState by viewModel.actionState.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isRefreshing by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(24.dp)
+            .imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -258,27 +287,56 @@ fun PendingApprovalScreen(
         Spacer(modifier = Modifier.height(24.dp))
         Text(
             text = Strings.pendingApprovalTitle(),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold
+            style = MaterialTheme.typography.headlineMedium
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = Strings.pendingApprovalBody(),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(32.dp))
 
         Button(
             onClick = {
-                // User document stream will automatically refresh when approved
+                scope.launch {
+                    isRefreshing = true
+                    try {
+                        val uid = FirebaseAuth.getInstance().currentUser?.uid
+                        if (uid != null) {
+                            val snap = FirebaseFirestore.getInstance().collection("users").document(uid).get(Source.SERVER).await()
+                            val user = snap.toUserSafe()
+                            val bId = user?.activeBuildingId ?: ""
+                            val m = user?.memberships?.get(bId)
+                            if (m == null || m.status == "pending") {
+                                val lang = AppLanguageState.currentLanguage
+                                val msg = if (lang == Language.EN) "Still waiting for approval" else "অনুমোদনের অপেক্ষায় আছে"
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    } catch (_: Exception) {
+                        val lang = AppLanguageState.currentLanguage
+                        val msg = if (lang == Language.EN) "Still waiting for approval" else "অনুমোদনের অপেক্ষায় আছে"
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    } finally {
+                        isRefreshing = false
+                    }
+                }
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp),
-            enabled = actionState == null
+                .height(56.dp),
+            shape = RoundedCornerShape(12.dp),
+            enabled = actionState == null && !isRefreshing
         ) {
-            Text(Strings.refreshStatus())
+            if (isRefreshing) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(28.dp),
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+            } else {
+                Text(Strings.refreshStatus(), style = MaterialTheme.typography.titleMedium)
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -287,15 +345,16 @@ fun PendingApprovalScreen(
             onClick = onSwitchBuilding,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
+                .height(56.dp),
+            shape = RoundedCornerShape(12.dp)
         ) {
-            Text(Strings.switchBuilding())
+            Text(Strings.switchBuilding(), style = MaterialTheme.typography.titleMedium)
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
         TextButton(onClick = { viewModel.signOut() }) {
-            Text(Strings.signOut())
+            Text(Strings.signOut(), style = MaterialTheme.typography.labelLarge)
         }
     }
 }

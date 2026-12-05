@@ -5,9 +5,14 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-@Database(entities = [PendingSyncEntity::class], version = 1, exportSchema = false)
+@Database(
+    entities = [PendingSyncEntity::class, TicketEntity::class, NoticeEntity::class],
+    version = 2,
+    exportSchema = false
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun pendingSyncDao(): PendingSyncDao
+    abstract fun cacheDao(): CacheDao
 
     companion object {
         @Volatile
@@ -19,7 +24,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "bashacare_database"
-                ).build()
+                ).fallbackToDestructiveMigration().build()
                 INSTANCE = instance
                 instance
             }

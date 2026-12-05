@@ -199,7 +199,7 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if isAuthenticated() && (
         request.auth.uid == uid ||
-        canReadSharedUser(resource.data)
+        (resource != null && canReadSharedUser(resource.data))
       );
       allow create: if isAuthenticated() &&
         request.auth.uid == uid &&
@@ -253,7 +253,9 @@ service cloud.firestore {
 
     // 5. Flats Directory (scoped per building)
     match /flats/{flatDocId} {
-      allow read: if isApprovedMember(resource.data.buildingId);
+      allow read: if resource != null
+        ? isApprovedMember(resource.data.buildingId)
+        : (hasUserDoc() && callerActiveBuilding() != null && callerActiveBuilding() != "" && isApprovedMember(callerActiveBuilding()));
       allow create: if isAuthenticated() &&
         request.resource.data.buildingId != null &&
         request.resource.data.buildingId != "" &&

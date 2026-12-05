@@ -26,4 +26,7 @@ interface PendingSyncDao {
 
     @Query("DELETE FROM pending_sync WHERE id = :id")
     suspend fun deleteById(id: Long): Int
+
+    @Query("DELETE FROM pending_sync")
+    suspend fun clearAll(): Int
 }

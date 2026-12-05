@@ -7,14 +7,14 @@ object Strings {
     }
 
     fun appSubtitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Apartment & Flat Maintenance Management"
-        Language.BN -> "অ্যাপার্টমেন্ট ও ফ্ল্যাট রক্ষণাবেক্ষণ ব্যবস্থা"
+        Language.EN -> "Apartment Maintenance & Repair"
+        Language.BN -> "অ্যাপার্টমেন্ট রক্ষণাবেক্ষণ ও মেরামতের সেবা"
     }
 
     // Auth
     fun emailOrUsername(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Email or Username"
-        Language.BN -> "ইমেইল বা ইউজারনেম"
+        Language.EN -> "Email Address or Username"
+        Language.BN -> "ইমেইল ঠিকানা বা ইউজারনেম"
     }
 
     fun password(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
@@ -44,12 +44,12 @@ object Strings {
 
     fun fullName(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "Full Name"
-        Language.BN -> "পুরো নাম"
+        Language.BN -> "আপনার পুরো নাম"
     }
 
     fun username(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "Username (a-z, 0-9, _)"
-        Language.BN -> "ইউজারনেম (a-z, 0-9, _)"
+        Language.BN -> "ইউজারনেম (ছোট হাতের অক্ষর ও সংখ্যা)"
     }
 
     fun email(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
@@ -58,8 +58,8 @@ object Strings {
     }
 
     fun phone(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Phone Number"
-        Language.BN -> "ফোন নম্বর"
+        Language.EN -> "Mobile Phone Number"
+        Language.BN -> "মোবাইল নম্বর"
     }
 
     fun alreadyHaveAccount(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
@@ -69,18 +69,18 @@ object Strings {
 
     fun dontHaveAccount(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "Don't have an account? Register"
-        Language.BN -> "অ্যাকাউন্ট নেই? রেজিস্ট্রেশন করুন"
+        Language.BN -> "নতুন ব্যবহারকারী? রেজিস্ট্রেশন করুন"
     }
 
     // Verify Email
     fun verifyEmailTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "Verify Your Email"
-        Language.BN -> "আপনার ইমেইল ভেরিফাই করুন"
+        Language.BN -> "ইমেইল ভেরিফাই করুন"
     }
 
     fun verifyEmailBody(email: String, lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "A verification link was sent to $email. Please check your inbox and click the link to activate your account."
-        Language.BN -> "একটি ভেরিফিকেশন লিঙ্ক $email ঠিকানায় পাঠানো হয়েছে। অনুগ্রহ করে আপনার ইনবক্স চেক করে লিঙ্কটিতে ক্লিক করুন।"
+        Language.BN -> "$email ঠিকানায় ভেরিফিকেশন লিঙ্ক পাঠানো হয়েছে। ইনবক্স চেক করে লিঙ্কে ক্লিক করুন।"
     }
 
     fun iHaveVerified(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
@@ -89,7 +89,7 @@ object Strings {
     }
 
     fun resendEmail(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Resend Verification Email"
+        Language.EN -> "Resend Email"
         Language.BN -> "পুনরায় ইমেইল পাঠান"
     }
 
@@ -101,22 +101,22 @@ object Strings {
     // Onboarding
     fun onboardingTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "Apartment Setup"
-        Language.BN -> "অ্যাপার্টমেন্ট সেটআপ"
+        Language.BN -> "অ্যাপার্টমেন্ট যুক্ত করুন"
     }
 
     fun createBuildingTab(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "Create Apartment"
-        Language.BN -> "নতুন অ্যাপার্টমেন্ট তৈরি"
+        Language.BN -> "নতুন ভবন যুক্ত করুন"
     }
 
     fun joinBuildingTab(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "Join Apartment"
-        Language.BN -> "অ্যাপার্টমেন্টে যুক্ত হন"
+        Language.BN -> "ভবনে যুক্ত হন"
     }
 
     fun buildingName(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Apartment Name (e.g., Green Valley Haven)"
-        Language.BN -> "অ্যাপার্টমেন্টের নাম"
+        Language.EN -> "Apartment Name"
+        Language.BN -> "ভবন বা অ্যাপার্টমেন্টের নাম"
     }
 
     fun buildingAddress(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
@@ -130,13 +130,13 @@ object Strings {
     }
 
     fun apartmentCode(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "6-Char Apartment Code (e.g., BSH-4821)"
-        Language.BN -> "৬ সংখ্যার অ্যাপার্টমেন্ট কোড"
+        Language.EN -> "Apartment Code"
+        Language.BN -> "অ্যাপার্টমেন্ট কোড"
     }
 
     fun roleLabel(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "I am a"
-        Language.BN -> "আমার ভূমিকা"
+        Language.EN -> "My Role in Flat"
+        Language.BN -> "আমার পরিচয়"
     }
 
     fun roleOwner(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
@@ -151,11 +151,11 @@ object Strings {
 
     fun roleManager(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "Building Manager"
-        Language.BN -> "বিল্ডিং ম্যানেজার"
+        Language.BN -> "ভবন ম্যানেজার"
     }
 
     fun createApartmentButton(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Create Apartment & Continue"
+        Language.EN -> "Create Apartment & Start"
         Language.BN -> "অ্যাপার্টমেন্ট তৈরি করে শুরু করুন"
     }
 
@@ -171,8 +171,8 @@ object Strings {
     }
 
     fun pendingApprovalBody(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Your membership request for this building is pending manager approval. Please wait or contact your building manager."
-        Language.BN -> "এই বিল্ডিংয়ে আপনার যুক্ত হওয়ার আবেদনটি পেন্ডিং অবস্থায় আছে। অনুগ্রহ করে ভবন ম্যানেজারের অনুমোদনের জন্য অপেক্ষা করুন।"
+        Language.EN -> "Your request to join this building is pending manager approval. Please check with your building manager."
+        Language.BN -> "আপনার যুক্ত হওয়ার আবেদনটি ভবন ম্যানেজারের অনুমোদনের অপেক্ষায় আছে। অনুগ্রহ করে অপেক্ষায় থাকুন।"
     }
 
     fun refreshStatus(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
@@ -181,34 +181,34 @@ object Strings {
     }
 
     fun switchBuilding(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Switch Building / Add Building"
+        Language.EN -> "Switch / Add Building"
         Language.BN -> "বিল্ডিং পরিবর্তন / নতুন যুক্ত করুন"
     }
 
-    // Resident Screen
+    // Resident Home
     fun residentHomeTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "My Flat Tickets"
-        Language.BN -> "আমার ফ্ল্যাটের টিকেটসমূহ"
+        Language.EN -> "My Repair Requests"
+        Language.BN -> "আমার ফ্ল্যাটের সমস্যার তালিকা"
     }
 
     fun createTicketButton(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "+ Report Issue / Create Ticket"
-        Language.BN -> "+ নতুন ইস্যু টিকেট খুলুন"
+        Language.EN -> "Report a Problem"
+        Language.BN -> "নতুন সমস্যা জানান"
     }
 
     fun tenantIsolationNotice(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "Showing tickets logged on or after your move-in date."
-        Language.BN -> "আপনার ওঠার তারিখ বা তার পরের টিকেট প্রদর্শিত হচ্ছে।"
+        Language.BN -> "আপনার ওঠার তারিখ বা তার পরের সমস্যার বিবরণ দেখানো হচ্ছে।"
     }
 
     // Create Ticket Screen
     fun scopeLabel(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Issue Scope"
-        Language.BN -> "সমস্যার আওতা"
+        Language.EN -> "Where is the problem?"
+        Language.BN -> "সমস্যাটি কোথায়?"
     }
 
     fun scopeInsideFlat(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Inside Flat"
+        Language.EN -> "Inside My Flat"
         Language.BN -> "ফ্ল্যাটের ভেতরে"
     }
 
@@ -218,23 +218,58 @@ object Strings {
     }
 
     fun categoryLabel(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Category"
-        Language.BN -> "ক্যাটাগরি"
+        Language.EN -> "Problem Category"
+        Language.BN -> "সমস্যার ধরন বেছে নিন"
+    }
+
+    fun catPlumbing(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Plumbing & Water Line"
+        Language.BN -> "পানির লাইন"
+    }
+
+    fun catElectrical(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Electrical & Lights"
+        Language.BN -> "ইলেকট্রিক"
+    }
+
+    fun catLiftGenerator(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Lift / Generator"
+        Language.BN -> "লিফট/জেনারেটর"
+    }
+
+    fun catCivil(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Civil & Other Repair"
+        Language.BN -> "সিভিল/অন্যান্য"
     }
 
     fun isInterFlatLeak(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Inter-Flat Leakage / Conflict"
-        Language.BN -> "অন্য ফ্ল্যাটের সাথে পানির লিক/লিঙ্ক"
+        Language.EN -> "Water leakage linked to another flat"
+        Language.BN -> "অন্য ফ্ল্যাট থেকে পানির লিক"
     }
 
     fun preferredSlot(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Preferred Visit Slot"
-        Language.BN -> "পরিদর্শনের উপযুক্ত সময়"
+        Language.EN -> "Preferred Technician Visit Time"
+        Language.BN -> "মিস্ত্রি আসার সুবিধাজনক সময়"
+    }
+
+    fun slotMorning(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "9:00 AM - 12:00 PM"
+        Language.BN -> "সকাল ৯টা - ১২টা"
+    }
+
+    fun slotAfternoon(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "12:00 PM - 5:00 PM"
+        Language.BN -> "দুপুর ১২টা - ৫টা"
+    }
+
+    fun slotEvening(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "5:00 PM - 9:00 PM"
+        Language.BN -> "বিকাল ৫টা - রাত ৯টা"
     }
 
     fun ticketTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Issue Title"
-        Language.BN -> "সমস্যার নাম"
+        Language.EN -> "Problem Name / Short Title"
+        Language.BN -> "সমস্যার নাম (সংক্ষেপে)"
     }
 
     fun ticketDescription(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
@@ -243,44 +278,44 @@ object Strings {
     }
 
     fun submitTicket(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Submit Ticket"
-        Language.BN -> "টিকেট জমা দিন"
+        Language.EN -> "Submit Repair Request"
+        Language.BN -> "সমস্যা জানিয়ে জমা দিন"
     }
 
     // Ticket Details
     fun ticketDetailsTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Ticket Details"
-        Language.BN -> " টিকেটের বিস্তারিত"
+        Language.EN -> "Problem Details"
+        Language.BN -> "সমস্যার বিবরণ"
     }
 
     fun completionOtpLabel(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Completion Verification OTP"
-        Language.BN -> "কাজ সমাপ্তির ওটিপি (OTP)"
+        Language.EN -> "Completion Verification Code"
+        Language.BN -> "কাজ শেষের কোড"
     }
 
     fun completionOtpDescription(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Share this 4-digit code with the technician/manager ONLY after the repair is satisfactorily completed."
-        Language.BN -> "কাজ সঠিকভাবে শেষ হওয়ার পর শুধুমাত্র টেকনিশিয়ান বা ম্যানেজারকে এই ৪ সংখ্যার কোডটি দিন।"
+        Language.EN -> "Give this 4-digit code to the manager ONLY when repair is complete."
+        Language.BN -> "কাজ সম্পূর্ণ হলে এই কোডটি ম্যানেজারকে দিন।"
     }
 
     fun ownerPreApprovalNotice(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Estimate exceeds 2,000 BDT limit. Owner pre-approval is required."
-        Language.BN -> "আনুমানিক খরচ ২,০০০ টাকার বেশি। ফ্ল্যাট মালিকের প্রাক-অনুমোদন প্রয়োজন।"
+        Language.EN -> "Estimate exceeds ৳ 2,000. Flat owner pre-approval is required."
+        Language.BN -> "খরচের হিসাব ৳ ২,০০০ এর বেশি। ফ্ল্যাট মালিকের পূর্ব-অনুমোদন প্রয়োজন।"
     }
 
     fun approveEstimate(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "Approve Estimate"
-        Language.BN -> "খরচ অনুমোদন করুন"
+        Language.BN -> "হ্যাঁ, অনুমোদন করুন"
     }
 
     fun rejectEstimate(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Reject Ticket"
-        Language.BN -> "টিকেট বাতিল করুন"
+        Language.EN -> "Reject Request"
+        Language.BN -> "বাতিল করুন"
     }
 
     fun confirmAndLockBill(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Confirm Bill & Lock Ticket"
-        Language.BN -> "বিল নিশ্চিত করুন ও টিকেট লক করুন"
+        Language.EN -> "Confirm Bill & Lock Record"
+        Language.BN -> "বিল নিশ্চিত ও লক করুন"
     }
 
     // Manager Screen
@@ -290,28 +325,28 @@ object Strings {
     }
 
     fun tabTickets(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Ticket Queue"
-        Language.BN -> "টিকেট কিউ"
+        Language.EN -> "Repair Requests"
+        Language.BN -> "সমস্যার তালিকা"
     }
 
     fun tabMembers(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Join Requests"
+        Language.EN -> "Member Requests"
         Language.BN -> "মেম্বার রিকোয়েস্ট"
     }
 
     fun tabNotices(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Notices"
+        Language.EN -> "Notice Board"
         Language.BN -> "নোটিশ বোর্ড"
     }
 
     fun logProxyTicket(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "+ Log Proxy Ticket"
-        Language.BN -> "+ প্রক্সি টিকেট টাইপ করুন"
+        Language.EN -> "Log Problem for Resident"
+        Language.BN -> "বাসিন্দার পক্ষে সমস্যা টাইপ করুন"
     }
 
     fun postNotice(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "+ Post Notice"
-        Language.BN -> "+ নতুন নোটিশ পোস্ট"
+        Language.EN -> "Post New Notice"
+        Language.BN -> "নতুন নোটিশ পোস্ট করুন"
     }
 
     fun approveMember(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
@@ -326,33 +361,38 @@ object Strings {
 
     // Job Completion & Costing Form
     fun completeJobTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Complete Work & Costing"
+        Language.EN -> "Job Completion & Costing"
         Language.BN -> "কাজ সমাপ্তি ও খরচের হিসাব"
     }
 
     fun vendorName(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Vendor / Technician Name"
-        Language.BN -> "মিস্ত্রি / ভেন্ডারের নাম"
+        Language.EN -> "Technician / Vendor Name"
+        Language.BN -> "মিস্ত্রি ও ভেন্ডারের নাম"
     }
 
     fun vendorPhone(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Vendor Phone Number"
-        Language.BN -> "ভেন্ডারের ফোন নম্বর"
+        Language.EN -> "Technician Phone Number"
+        Language.BN -> "মিস্ত্রির ফোন নম্বর"
+    }
+
+    fun callButton(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Call Now"
+        Language.BN -> "কল করুন"
     }
 
     fun partsCost(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Parts / Materials Cost (BDT)"
-        Language.BN -> "যন্ত্রাংশ / মালামাল খরচ (টাকা)"
+        Language.EN -> "Parts & Materials Cost (BDT)"
+        Language.BN -> "যন্ত্রাংশ ও মালামাল খরচ (৳)"
     }
 
     fun laborCost(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "Labor Cost / Mozuri (BDT)"
-        Language.BN -> "মজুরি খরচ (টাকা)"
+        Language.BN -> "মজুরি খরচ (৳)"
     }
 
     fun pettyCashCost(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Petty Cash Spent (Max 500 BDT)"
-        Language.BN -> "পেটি ক্যাশ খরচ (সর্বোচ্চ ৫০০ টাকা)"
+        Language.EN -> "Petty Cash Spent (Max ৳ 500)"
+        Language.BN -> "খুচরা খরচ (সর্বোচ্চ ৳৫০০)"
     }
 
     fun totalCost(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
@@ -371,7 +411,7 @@ object Strings {
     }
 
     fun paidFromCommitteeFund(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Committee Main Fund"
+        Language.EN -> "Committee Fund"
         Language.BN -> "কমিটি ফান্ড"
     }
 
@@ -391,13 +431,13 @@ object Strings {
     }
 
     fun enterResidentOtp(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Resident 4-Digit OTP"
-        Language.BN -> "বাসিন্দার ৪ সংখ্যার ওটিপি"
+        Language.EN -> "Resident 4-Digit Code"
+        Language.BN -> "বাসিন্দার ৪ সংখ্যার কাজ শেষের কোড"
     }
 
     fun residentNotHomeNote(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "If left blank or incorrect, ticket will move to 'Awaiting Verification' state."
-        Language.BN -> "খালি রাখলে বা ভুল দিলে টিকেটটি 'যাচাইয়ের অপেক্ষায়' অবস্থায় জমা হবে।"
+        Language.EN -> "If blank or incorrect, status moves to 'Awaiting Verification'."
+        Language.BN -> "খালি রাখলে বা ভুল দিলে টিকেটটি 'যাচাইয়ের অপেক্ষায়' অবস্থায় থাকবে।"
     }
 
     fun emergencyOverride(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
@@ -406,13 +446,13 @@ object Strings {
     }
 
     fun emergencyReason(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Emergency Justification Reason"
-        Language.BN -> "জরুরি কাজের কারণ"
+        Language.EN -> "Emergency Reason"
+        Language.BN -> "জরুরি কাজের সুনির্দিষ্ট কারণ"
     }
 
     fun saveJobCompletion(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Save & Submit Job Record"
-        Language.BN -> "কাজের রেকর্ড সংরক্ষণ করুন"
+        Language.EN -> "Save Repair Record"
+        Language.BN -> "কাজের হিসাব সংরক্ষণ করুন"
     }
 
     // Receipt & Share
@@ -422,8 +462,8 @@ object Strings {
     }
 
     fun shareReceipt(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Share Receipt (WhatsApp/Email)"
-        Language.BN -> "রসিদ শেয়ার করুন"
+        Language.EN -> "Share / WhatsApp"
+        Language.BN -> "শেয়ার করুন / WhatsApp"
     }
 
     // Statuses
@@ -441,5 +481,76 @@ object Strings {
     fun offlinePendingChip(count: Int, lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "Offline ($count Pending Sync)"
         Language.BN -> "অফলাইন ($count টি সিঙ্ক বাকি)"
+    }
+
+    // Dialog & Empty States
+    fun submitEstimateTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Submit Estimate / Emergency Override"
+        Language.BN -> "আনুমানিক খরচ বা জরুরি ওভাররাইড"
+    }
+
+    fun estimatedCostLabel(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Estimated Cost (BDT)"
+        Language.BN -> "আনুমানিক খরচ (৳)"
+    }
+
+    fun estimateApprovalNote(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Estimates > ৳ 2,000 require flat owner pre-approval."
+        Language.BN -> "৳ ২,০০০ টাকার বেশি খরচে ফ্ল্যাট মালিকের প্রাক-অনুমোদন প্রয়োজন।"
+    }
+
+    fun noticeTitleLabel(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Notice Title"
+        Language.BN -> "নোটিশের শিরোনাম"
+    }
+
+    fun noticeMessageLabel(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Notice Message"
+        Language.BN -> "নোটিশের বার্তা"
+    }
+
+    fun noTicketsQueue(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "No repair requests in queue."
+        Language.BN -> "কোনো মেরামতের আবেদন নেই।"
+    }
+
+    fun noPendingRequests(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "No pending member requests."
+        Language.BN -> "কোনো পেন্ডিং মেম্বার আবেদন নেই।"
+    }
+
+    fun noNoticesPosted(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "No notices posted."
+        Language.BN -> "কোনো নোটিশ পোস্ট করা হয়নি।"
+    }
+
+    fun noFlatTicketsFound(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "No repair requests found for your flat."
+        Language.BN -> "আপনার ফ্ল্যাটের কোনো সমস্যা নথিভুক্ত নেই।"
+    }
+
+    fun submitButton(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Submit"
+        Language.BN -> "জমা দিন"
+    }
+
+    fun cancelButton(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Cancel"
+        Language.BN -> "বাতিল"
+    }
+
+    fun postButton(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Post Notice"
+        Language.BN -> "পোস্ট করুন"
+    }
+
+    fun billLockedMessage(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Bill Locked & Certified"
+        Language.BN -> "বিল চূড়ান্ত (লক করা)"
+    }
+
+    fun itemizedExpenseBill(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Itemized Expense Summary"
+        Language.BN -> "আইটেমভিত্তিক খরচের হিসাব"
     }
 }

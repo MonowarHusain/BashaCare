@@ -2,55 +2,89 @@ package com.imono.bashacare.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Light Blue Palette
-val BluePrimary = Color(0xFF1565C0)
-val BlueOnPrimary = Color(0xFFFFFFFF)
-val BluePrimaryContainer = Color(0xFFD0E4FF)
-val BlueOnPrimaryContainer = Color(0xFF001D36)
+// Native macOS Utilitarian Color Palette - Light Mode
+val LightPageBackground = Color(0xFFFBFBFD)
+val LightCardBackground = Color(0xFFFFFFFF)
+val LightHairlineBorder = Color(0xFFE5E5EA)
+val LightTextPrimary = Color(0xFF1D1D1F)
+val LightTextSecondary = Color(0xFF6E6E73)
 
-val BlueSecondary = Color(0xFF00897B)
-val BlueOnSecondary = Color(0xFFFFFFFF)
-val BlueSecondaryContainer = Color(0xFFB2DFDB)
-val BlueOnSecondaryContainer = Color(0xFF00201A)
+// Native macOS Utilitarian Color Palette - Dark Mode
+val DarkPageBackground = Color(0xFF0B0B0D)
+val DarkCardBackground = Color(0xFF141417)
+val DarkHairlineBorder = Color(0xFF2C2C2E)
+val DarkTextPrimary = Color(0xFFF5F5F7)
+val DarkTextSecondary = Color(0xFFA1A1A6)
 
-val WarmTertiary = Color(0xFFE65100)
-val WarmOnTertiary = Color(0xFFFFFFFF)
-val WarmTertiaryContainer = Color(0xFFFFDCC6)
-val WarmOnTertiaryContainer = Color(0xFF301100)
+// System Accents
+val PrimaryBlue = Color(0xFF007AFF)
+val ColorSuccess = Color(0xFF34C759)
+val ColorDanger = Color(0xFFFF3B30)
+val ColorWarning = Color(0xFFFF9500)
 
-val LightBackground = Color(0xFFF8F9FA)
-val LightOnBackground = Color(0xFF1A1C1E)
-val LightSurface = Color(0xFFFFFFFF)
-val LightOnSurface = Color(0xFF1A1C1E)
-val LightSurfaceVariant = Color(0xFFDFE2EB)
-val LightOnSurfaceVariant = Color(0xFF43474E)
+// Status Pill Colors
+val StatusOpenContainer = Color(0xFFE5F1FF)
+val StatusOpenText = Color(0xFF007AFF)
 
-// Dark Blue Palette
-val DarkBluePrimary = Color(0xFF90CAF9)
-val DarkBlueOnPrimary = Color(0xFF003258)
-val DarkBluePrimaryContainer = Color(0xFF00497D)
-val DarkBlueOnPrimaryContainer = Color(0xFFD0E4FF)
+val StatusPendingContainer = Color(0xFFFFF3E0)
+val StatusPendingText = Color(0xFFFF9500)
 
-val DarkBlueSecondary = Color(0xFF80CBC4)
-val DarkBlueOnSecondary = Color(0xFF003731)
-val DarkBlueSecondaryContainer = Color(0xFF005047)
-val DarkBlueOnSecondaryContainer = Color(0xFFB2DFDB)
+val StatusInProgressContainer = Color(0xFFE0F2FE)
+val StatusInProgressText = Color(0xFF007AFF)
 
-val DarkWarmTertiary = Color(0xFFFFB74D)
-val DarkWarmOnTertiary = Color(0xFF4B2500)
-val DarkWarmTertiaryContainer = Color(0xFF6B3800)
-val DarkWarmOnTertiaryContainer = Color(0xFFFFDCC6)
+val StatusCompletedContainer = Color(0xFFE8F8EE)
+val StatusCompletedText = Color(0xFF34C759)
 
-val DarkBackground = Color(0xFF101418)
-val DarkOnBackground = Color(0xFFE1E2E5)
-val DarkSurface = Color(0xFF181C20)
-val DarkOnSurface = Color(0xFFE1E2E5)
-val DarkSurfaceVariant = Color(0xFF43474E)
-val DarkOnSurfaceVariant = Color(0xFFC3C7D0)
+val StatusRejectedContainer = Color(0xFFFFEBEB)
+val StatusRejectedText = Color(0xFFFF3B30)
 
-val StatusOpen = Color(0xFF0288D1)
-val StatusAwaitingApproval = Color(0xFFED6C02)
-val StatusInProgress = Color(0xFF009688)
-val StatusAwaitingVerification = Color(0xFF9C27B0)
-val StatusCompleted = Color(0xFF2E7D32)
-val StatusRejected = Color(0xFFD32F2F)
+// Backward compatibility colors
+val ScreenBackground = LightPageBackground
+val CardSurface = LightCardBackground
+val CardBorderColor = LightHairlineBorder
+val TextPrimary = LightTextPrimary
+val TextSecondary = LightTextSecondary
+
+val BluePrimary = PrimaryBlue
+val BlueOnPrimary = Color.White
+val BluePrimaryContainer = Color(0xFFE5F1FF)
+val BlueOnPrimaryContainer = PrimaryBlue
+
+val BlueSecondary = LightTextSecondary
+val BlueOnSecondary = Color.White
+val BlueSecondaryContainer = Color(0xFFF1F1F4)
+val BlueOnSecondaryContainer = LightTextPrimary
+
+val WarmTertiary = ColorWarning
+val WarmOnTertiary = Color.White
+val WarmTertiaryContainer = Color(0xFFFFF3E0)
+val WarmOnTertiaryContainer = ColorWarning
+
+val LightBackground = LightPageBackground
+val LightOnBackground = LightTextPrimary
+val LightSurface = LightCardBackground
+val LightOnSurface = LightTextPrimary
+val LightSurfaceVariant = LightPageBackground
+val LightOnSurfaceVariant = LightTextSecondary
+
+val DarkBluePrimary = PrimaryBlue
+val DarkBlueOnPrimary = Color.White
+val DarkBluePrimaryContainer = Color(0xFF003875)
+val DarkBlueOnPrimaryContainer = Color(0xFFE5F1FF)
+
+val DarkBlueSecondary = DarkTextSecondary
+val DarkBlueOnSecondary = Color.White
+val DarkBlueSecondaryContainer = Color(0xFF2C2C2E)
+val DarkBlueOnSecondaryContainer = DarkTextPrimary
+
+val DarkWarmTertiary = ColorWarning
+val DarkWarmOnTertiary = Color.White
+val DarkWarmTertiaryContainer = Color(0xFF4D2C00)
+val DarkWarmOnTertiaryContainer = Color(0xFFFFF3E0)
+
+val DarkBackground = DarkPageBackground
+val DarkOnBackground = DarkTextPrimary
+val DarkSurface = DarkCardBackground
+val DarkOnSurface = DarkTextPrimary
+val DarkSurfaceVariant = DarkPageBackground
+val DarkOnSurfaceVariant = DarkTextSecondary

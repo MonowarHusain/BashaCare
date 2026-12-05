@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { collection, getDocs, doc, setDoc, query, where } from "firebase/firestore";
+import { collection, onSnapshot, doc, setDoc, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { dateInputToEpochMs, toMillis } from "@/lib/exportUtils";
 import { useAuth } from "@/context/AuthContext";
@@ -97,49 +97,52 @@ export default function FlatsPage() {
     }
   }, [user, authLoading, isEmailVerified, activeMembership, router]);
 
-  const fetchFlats = useCallback(async () => {
+  useEffect(() => {
+    if (!user || !isEmailVerified) return;
     if (!activeBuildingId) {
       setLoading(false);
       return;
     }
 
-    try {
-      setLoading(true);
-      setQueryError(null);
-      const q = query(
-        collection(db, "flats"),
-        where("buildingId", "==", activeBuildingId)
-      );
-      const snap = await getDocs(q);
-      const list: FlatRecord[] = [];
-      snap.forEach((d) => {
-        const data = d.data();
-        const normalizedFlatId = (data.flatId || data.flatNumber || d.id) as string;
-        if (isTenant && activeMembership?.flatId && normalizedFlatId !== activeMembership.flatId) {
-          return;
-        }
-        list.push({
-          id: d.id,
-          ...data,
-          flatId: normalizedFlatId,
-        } as FlatRecord);
-      });
-      list.sort((a, b) => a.flatId.localeCompare(b.flatId));
-      setFlats(list);
-    } catch (err: unknown) {
-      console.error("Could not fetch flats list:", err);
-      const msg = err instanceof Error ? err.message : String(err);
-      setQueryError(`Failed to load flats directory: ${msg}`);
-    } finally {
-      setLoading(false);
-    }
-  }, [activeBuildingId, isTenant, activeMembership?.flatId]);
+    setLoading(true);
+    setQueryError(null);
+    const q = query(
+      collection(db, "flats"),
+      where("buildingId", "==", activeBuildingId)
+    );
+    const unsubscribe = onSnapshot(
+      q,
+      (snap) => {
+        const list: FlatRecord[] = [];
+        snap.forEach((d) => {
+          const data = d.data();
+          const normalizedFlatId = (data.flatId || data.flatNumber || d.id) as string;
+          if (
+            isTenant &&
+            activeMembership?.flatId &&
+            normalizedFlatId.toUpperCase() !== activeMembership.flatId.toUpperCase()
+          ) {
+            return;
+          }
+          list.push({
+            id: d.id,
+            ...data,
+            flatId: normalizedFlatId,
+          } as FlatRecord);
+        });
+        list.sort((a, b) => a.flatId.localeCompare(b.flatId));
+        setFlats(list);
+        setLoading(false);
+      },
+      (err) => {
+        console.error("Could not subscribe to flats list:", err);
+        setQueryError(`Failed to load flats directory: ${err.message}`);
+        setLoading(false);
+      }
+    );
 
-  useEffect(() => {
-    if (user && isEmailVerified) {
-      fetchFlats();
-    }
-  }, [user, isEmailVerified, fetchFlats]);
+    return () => unsubscribe();
+  }, [user, isEmailVerified, activeBuildingId, isTenant, activeMembership?.flatId]);
 
   const handleOpenEdit = (flat?: FlatRecord) => {
     if (!canManageFlats) return;
@@ -203,7 +206,6 @@ export default function FlatsPage() {
 
       await setDoc(doc(db, "flats", docId), payload, { merge: true });
       setShowModal(false);
-      fetchFlats();
     } catch (err: unknown) {
       console.error("Save flat error:", err);
       setErrorMsg(err instanceof Error ? err.message : "Failed to save flat record.");

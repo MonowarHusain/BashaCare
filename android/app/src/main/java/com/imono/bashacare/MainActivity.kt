@@ -4,35 +4,57 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.imono.bashacare.ui.components.AppTopBar
 import com.imono.bashacare.ui.screens.CompleteJobScreen
 import com.imono.bashacare.ui.screens.CreateTicketScreen
 import com.imono.bashacare.ui.screens.LogProxyTicketScreen
 import com.imono.bashacare.ui.screens.LoginScreen
-import com.imono.bashacare.ui.screens.ManagerHomeScreen
+import com.imono.bashacare.ui.screens.ManagerRepairsScreen
+import com.imono.bashacare.ui.screens.ManagerTileHubScreen
+import com.imono.bashacare.ui.screens.MemberRequestsScreen
+import com.imono.bashacare.ui.screens.NoticesScreen
 import com.imono.bashacare.ui.screens.OnboardingScreen
 import com.imono.bashacare.ui.screens.PendingApprovalScreen
 import com.imono.bashacare.ui.screens.ReceiptScreen
 import com.imono.bashacare.ui.screens.RegisterScreen
-import com.imono.bashacare.ui.screens.ResidentHomeScreen
+import com.imono.bashacare.ui.screens.ResidentRepairsScreen
+import com.imono.bashacare.ui.screens.ResidentTileHubScreen
+import com.imono.bashacare.ui.screens.SettingsScreen
 import com.imono.bashacare.ui.screens.TicketDetailResidentScreen
 import com.imono.bashacare.ui.screens.VerifyEmailScreen
+import com.imono.bashacare.ui.theme.AppThemeState
 import com.imono.bashacare.ui.theme.BashaCareTheme
 import com.imono.bashacare.ui.viewmodel.MainViewModel
 import com.imono.bashacare.ui.viewmodel.RoleViewMode
@@ -40,6 +62,7 @@ import com.imono.bashacare.ui.viewmodel.RoleViewMode
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppThemeState.init(applicationContext)
         enableEdgeToEdge()
         setContent {
             BashaCareTheme {
@@ -57,150 +80,212 @@ fun BashaCareMainApp(
 
     val firebaseUser by viewModel.firebaseUser.collectAsState()
     val userDoc by viewModel.userDoc.collectAsState()
-    val activeBuilding by viewModel.activeBuilding.collectAsState()
-    val pendingSyncCount by viewModel.pendingSyncCount.collectAsState()
     val roleViewMode by viewModel.roleViewMode.collectAsState()
+    val syncError by viewModel.syncError.collectAsState()
 
     // Determine initial route based on Auth and Membership State
+    val isVerified = firebaseUser?.isEmailVerified == true ||
+            firebaseUser?.providerData?.any { it.providerId == "google.com" } == true ||
+            firebaseUser?.email?.lowercase()?.endsWith("@bashacare.demo") == true
+
     val startDestination = when {
         firebaseUser == null -> "login"
-        !firebaseUser!!.isEmailVerified && firebaseUser?.providerData?.any { it.providerId == "google.com" } != true -> "verify_email"
+        !isVerified -> "verify_email"
         userDoc == null -> "loading"
         userDoc!!.memberships.isEmpty() -> "onboarding"
         else -> {
-            val bId = userDoc!!.activeBuildingId
+            val bId = viewModel.resolveActiveBuildingId(userDoc)
             val m = userDoc!!.memberships[bId]
             when {
                 bId.isEmpty() || m == null -> "onboarding"
                 m.status == "pending" -> "pending_approval"
-                roleViewMode == RoleViewMode.MANAGER && (m.role == "admin" || m.role == "manager") -> "manager_home"
+                roleViewMode == RoleViewMode.MANAGER && (m.role == "admin" || m.role == "manager" || m.isFoundingOwner) -> "manager_home"
                 else -> "resident_home"
             }
         }
     }
 
-    Scaffold(
-        topBar = {
-            if (firebaseUser != null) {
-                AppTopBar(
-                    user = userDoc,
-                    activeBuilding = activeBuilding,
-                    pendingSyncCount = pendingSyncCount,
-                    roleViewMode = roleViewMode,
-                    onToggleRole = { viewModel.toggleRoleViewMode() },
-                    onSwitchBuilding = { bId -> viewModel.setActiveBuilding(bId) },
-                    onSignOut = { viewModel.signOut() },
-                    onManualSync = { viewModel.triggerManualSync() }
-                )
+    Column(modifier = Modifier.fillMaxSize()) {
+        syncError?.let { errMsg ->
+            Surface(
+                color = Color(0xFFB91C1C),
+                contentColor = Color.White,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Warning, contentDescription = null, tint = Color.White)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Sync Error: $errMsg",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                    }
+                    IconButton(onClick = { viewModel.clearSyncError() }) {
+                        Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = Color.White)
+                    }
+                }
             }
         }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            if (startDestination == "loading") {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        if (startDestination == "loading") {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else {
+            NavHost(
+                navController = navController,
+                startDestination = startDestination
+            ) {
+                composable("login") {
+                    LoginScreen(
+                        viewModel = viewModel,
+                        onNavigateToRegister = { navController.navigate("register") },
+                        onLoginSuccess = { }
+                    )
                 }
-            } else {
-                NavHost(
-                    navController = navController,
-                    startDestination = startDestination
-                ) {
-                    composable("login") {
-                        LoginScreen(
-                            viewModel = viewModel,
-                            onNavigateToRegister = { navController.navigate("register") },
-                            onLoginSuccess = { }
-                        )
-                    }
-                    composable("register") {
-                        RegisterScreen(
-                            viewModel = viewModel,
-                            onNavigateToLogin = { navController.navigate("login") },
-                            onRegisterSuccess = { navController.navigate("verify_email") }
-                        )
-                    }
-                    composable("verify_email") {
-                        VerifyEmailScreen(
-                            viewModel = viewModel,
-                            onVerified = { navController.navigate("onboarding") }
-                        )
-                    }
-                    composable("onboarding") {
-                        OnboardingScreen(
-                            viewModel = viewModel,
-                            onOnboardingComplete = { }
-                        )
-                    }
-                    composable("pending_approval") {
-                        PendingApprovalScreen(
-                            viewModel = viewModel,
-                            onSwitchBuilding = { navController.navigate("onboarding") }
-                        )
-                    }
-                    composable("resident_home") {
-                        ResidentHomeScreen(
-                            viewModel = viewModel,
-                            onCreateTicketClick = { navController.navigate("create_ticket") },
-                            onTicketClick = { ticketId -> navController.navigate("ticket_detail/$ticketId") }
-                        )
-                    }
-                    composable("create_ticket") {
-                        CreateTicketScreen(
-                            viewModel = viewModel,
-                            onTicketCreated = { navController.popBackStack() }
-                        )
-                    }
-                    composable(
-                        route = "ticket_detail/{ticketId}",
-                        arguments = listOf(navArgument("ticketId") { type = NavType.StringType })
-                    ) { backStackEntry ->
-                        val ticketId = backStackEntry.arguments?.getString("ticketId") ?: ""
-                        TicketDetailResidentScreen(
-                            ticketId = ticketId,
-                            viewModel = viewModel,
-                            onOpenReceipt = { id -> navController.navigate("receipt/$id") }
-                        )
-                    }
-                    composable("manager_home") {
-                        ManagerHomeScreen(
-                            viewModel = viewModel,
-                            onLogProxyTicketClick = { navController.navigate("log_proxy_ticket") },
-                            onCompleteJobClick = { ticketId -> navController.navigate("complete_job/$ticketId") }
-                        )
-                    }
-                    composable("log_proxy_ticket") {
-                        LogProxyTicketScreen(
-                            viewModel = viewModel,
-                            onTicketCreated = { navController.popBackStack() }
-                        )
-                    }
-                    composable(
-                        route = "complete_job/{ticketId}",
-                        arguments = listOf(navArgument("ticketId") { type = NavType.StringType })
-                    ) { backStackEntry ->
-                        val ticketId = backStackEntry.arguments?.getString("ticketId") ?: ""
-                        CompleteJobScreen(
-                            ticketId = ticketId,
-                            viewModel = viewModel,
-                            onCompleteSuccess = { navController.popBackStack() }
-                        )
-                    }
-                    composable(
-                        route = "receipt/{ticketId}",
-                        arguments = listOf(navArgument("ticketId") { type = NavType.StringType })
-                    ) { backStackEntry ->
-                        val ticketId = backStackEntry.arguments?.getString("ticketId") ?: ""
-                        ReceiptScreen(
-                            ticketId = ticketId,
-                            viewModel = viewModel
-                        )
-                    }
+                composable("register") {
+                    RegisterScreen(
+                        viewModel = viewModel,
+                        onNavigateToLogin = { navController.navigate("login") },
+                        onRegisterSuccess = { navController.navigate("verify_email") }
+                    )
+                }
+                composable("verify_email") {
+                    VerifyEmailScreen(
+                        viewModel = viewModel,
+                        onVerified = { navController.navigate("onboarding") }
+                    )
+                }
+                composable("onboarding") {
+                    OnboardingScreen(
+                        viewModel = viewModel,
+                        onOnboardingComplete = { }
+                    )
+                }
+                composable("pending_approval") {
+                    PendingApprovalScreen(
+                        viewModel = viewModel,
+                        onSwitchBuilding = { navController.navigate("onboarding") }
+                    )
+                }
+                composable("resident_home") {
+                    ResidentTileHubScreen(
+                        viewModel = viewModel,
+                        onNavigateToCreateTicket = { navController.navigate("create_ticket") },
+                        onNavigateToRepairs = { navController.navigate("resident_repairs") },
+                        onNavigateToNotices = { navController.navigate("notices") },
+                        onNavigateToSettings = { navController.navigate("settings") }
+                    )
+                }
+                composable("manager_home") {
+                    ManagerTileHubScreen(
+                        viewModel = viewModel,
+                        onNavigateToManagerRepairs = { navController.navigate("manager_repairs") },
+                        onNavigateToMemberRequests = { navController.navigate("member_requests") },
+                        onNavigateToNotices = { navController.navigate("notices") },
+                        onNavigateToLogProxyJob = { navController.navigate("log_proxy_ticket") },
+                        onNavigateToSettings = { navController.navigate("settings") }
+                    )
+                }
+                composable("resident_repairs") {
+                    ResidentRepairsScreen(
+                        viewModel = viewModel,
+                        onBackClick = { navController.popBackStack() },
+                        onCreateTicketClick = { navController.navigate("create_ticket") },
+                        onTicketClick = { ticketId -> navController.navigate("ticket_detail/$ticketId") }
+                    )
+                }
+                composable("manager_repairs") {
+                    ManagerRepairsScreen(
+                        viewModel = viewModel,
+                        onBackClick = { navController.popBackStack() },
+                        onLogProxyTicketClick = { navController.navigate("log_proxy_ticket") },
+                        onCompleteJobClick = { ticketId -> navController.navigate("complete_job/$ticketId") }
+                    )
+                }
+                composable("member_requests") {
+                    MemberRequestsScreen(
+                        viewModel = viewModel,
+                        onBackClick = { navController.popBackStack() }
+                    )
+                }
+                composable("notices") {
+                    NoticesScreen(
+                        viewModel = viewModel,
+                        onBackClick = { navController.popBackStack() }
+                    )
+                }
+                composable("settings") {
+                    SettingsScreen(
+                        viewModel = viewModel,
+                        onBackClick = { navController.popBackStack() }
+                    )
+                }
+                composable("create_ticket") {
+                    CreateTicketScreen(
+                        viewModel = viewModel,
+                        onBackClick = { navController.popBackStack() },
+                        onTicketCreated = { navController.popBackStack() }
+                    )
+                }
+                composable("log_proxy_ticket") {
+                    LogProxyTicketScreen(
+                        viewModel = viewModel,
+                        onBackClick = { navController.popBackStack() },
+                        onTicketCreated = { navController.popBackStack() }
+                    )
+                }
+                composable(
+                    route = "ticket_detail/{ticketId}",
+                    arguments = listOf(navArgument("ticketId") { type = NavType.StringType })
+                ) { backStackEntry ->
+                    val ticketId = backStackEntry.arguments?.getString("ticketId") ?: ""
+                    TicketDetailResidentScreen(
+                        ticketId = ticketId,
+                        viewModel = viewModel,
+                        onBackClick = { navController.popBackStack() },
+                        onOpenReceipt = { id -> navController.navigate("receipt/$id") }
+                    )
+                }
+                composable(
+                    route = "complete_job/{ticketId}",
+                    arguments = listOf(navArgument("ticketId") { type = NavType.StringType })
+                ) { backStackEntry ->
+                    val ticketId = backStackEntry.arguments?.getString("ticketId") ?: ""
+                    CompleteJobScreen(
+                        ticketId = ticketId,
+                        viewModel = viewModel,
+                        onBackClick = { navController.popBackStack() },
+                        onCompleteSuccess = { navController.popBackStack() }
+                    )
+                }
+                composable(
+                    route = "receipt/{ticketId}",
+                    arguments = listOf(navArgument("ticketId") { type = NavType.StringType })
+                ) { backStackEntry ->
+                    val ticketId = backStackEntry.arguments?.getString("ticketId") ?: ""
+                    ReceiptScreen(
+                        ticketId = ticketId,
+                        viewModel = viewModel,
+                        onBackClick = { navController.popBackStack() }
+                    )
                 }
             }
+        }
         }
     }
 }

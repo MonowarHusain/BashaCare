@@ -377,7 +377,7 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
             id: d.id,
             buildingId: data.buildingId || activeBuildingId,
             title: data.title || "Building Notice",
-            body: data.body || "",
+            body: data.body || data.message || data.content || "",
             createdBy: data.createdBy || "",
             createdAt: toMillis(data.createdAt) || Date.now(),
           });
