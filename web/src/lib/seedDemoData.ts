@@ -1,4 +1,11 @@
-import { doc, Firestore, getDoc, setDoc, updateDoc } from "firebase/firestore";
+import {
+  deleteDoc,
+  doc,
+  Firestore,
+  getDoc,
+  setDoc,
+  updateDoc,
+} from "firebase/firestore";
 
 export interface SeedErrorItem {
   target: string;
@@ -17,6 +24,13 @@ export interface SeedDemoResult {
   errors: SeedErrorItem[];
 }
 
+export interface ClearDemoResult {
+  deletedCount: number;
+  totalTargets: number;
+  skippedCount: number;
+  errors: SeedErrorItem[];
+}
+
 function formatFirebaseError(err: unknown): { code: string; message: string } {
   if (err && typeof err === "object") {
     const maybeErr = err as { code?: unknown; message?: unknown };
@@ -31,8 +45,7 @@ function formatFirebaseError(err: unknown): { code: string; message: string } {
 
 /**
  * Writes realistic Dhaka building demo records (3 flats, 6 tickets, 3 notices)
- * individually with resilient per-item try/catch so partial failures never
- * silently abort the entire seed run.
+ * individually with resilient per-item try/catch using numeric epoch timestamps.
  */
 export async function seedDhakaDemoData(
   db: Firestore,
@@ -46,11 +59,11 @@ export async function seedDhakaDemoData(
   const now = Date.now();
   const errors: SeedErrorItem[] = [];
 
-  // Nov 1, 2026 00:00:00 Asia/Dhaka (UTC+06:00) — tenant move-in privacy boundary
-  const nov1MoveInMs = new Date("2026-11-01T00:00:00+06:00").getTime();
-  // Oct 15, 2026 11:30:00 Asia/Dhaka (UTC+06:00) — historical pre-move-in ticket date
-  const oct15CreatedMs = new Date("2026-10-15T11:30:00+06:00").getTime();
-  const oct15CompletedMs = new Date("2026-10-15T16:45:00+06:00").getTime();
+  // Nov 1, 2026 UTC epoch ms — tenant move-in privacy boundary
+  const nov1MoveInMs = 1761955200000;
+  // Oct 15 historical pre-move-in epoch ms
+  const oct15CreatedMs = 1760486400000;
+  const oct15CompletedMs = oct15CreatedMs + 3 * 60 * 60 * 1000;
 
   const recordError = (target: string, err: unknown) => {
     const parsed = formatFirebaseError(err);
@@ -58,7 +71,7 @@ export async function seedDhakaDemoData(
     errors.push({ target, code: parsed.code, message: parsed.message });
   };
 
-  // 1. Sample Flats (flats/{buildingId}_{flatId})
+  // 1. Sample Flats (flats/{buildingId}_{flatNumber})
   const sampleFlats = [
     {
       id: `${buildingId}_4A`,
@@ -117,15 +130,15 @@ export async function seedDhakaDemoData(
     }
   }
 
-  // 2. Sample Maintenance Tickets (6 tickets covering all 6 statuses and edge cases)
+  // 2. Sample Maintenance Tickets (tickets/demo_t1_${buildingId} .. demo_t6_${buildingId})
   const sampleTickets = [
-    // (1) open — Plumbing
+    // (1) open — Plumbing, 5B
     {
-      key: "demo_t1",
+      docId: `demo_t1_${buildingId}`,
       lockAfterCreate: false,
       data: {
         buildingId,
-        flatId: "4A",
+        flatId: "5B",
         title: "Kitchen sink P-trap & angle valve leakage",
         description:
           "Slow drip under the stainless-steel kitchen sink; cupboard base is getting damp after dishwashing.",
@@ -153,27 +166,27 @@ export async function seedDhakaDemoData(
         completedAt: null,
       },
     },
-    // (2) awaiting_approval — 3,550 BDT inter-flat leak
+    // (2) awaiting_approval — 3,550 BDT inter-flat Civil, 5B
     {
-      key: "demo_t2",
+      docId: `demo_t2_${buildingId}`,
       lockAfterCreate: false,
       data: {
         buildingId,
         flatId: "5B",
-        title: "Master bathroom ceiling seepage from upper flat",
+        title: "Master bathroom ceiling damp & plaster seepage repair",
         description:
-          "Inter-flat water seepage along the concealed riser shaft requiring joint grouting and elbow pipe replacement between 5B and 6B.",
-        category: "Plumbing",
+          "Inter-flat ceiling concrete grouting, damp-proofing coat, and shaft plaster repair affecting Flat 5B below 6B.",
+        category: "Civil",
         scope: "flat",
         isInterFlat: true,
         preferredSlot: "12PM-5PM",
         status: "awaiting_approval",
-        vendorName: "Kamal Uddin (Sanitary Mistri)",
+        vendorName: "Kamal Uddin (Civil Mistri)",
         vendorPhone: "01714-332198",
-        partsCost: 2150,
+        partsCost: 2200,
         laborCost: 1100,
         mozuriCost: 1100,
-        pettyCashCost: 300,
+        pettyCashCost: 250,
         totalCost: 3550,
         estimatedCost: 3550,
         paidFrom: "petty_cash",
@@ -187,9 +200,9 @@ export async function seedDhakaDemoData(
         completedAt: null,
       },
     },
-    // (3) in_progress — 4,200 BDT common generator with isEmergencyOverride: true
+    // (3) in_progress — 4,200 BDT Common generator with isEmergencyOverride: true
     {
-      key: "demo_t3",
+      docId: `demo_t3_${buildingId}`,
       lockAfterCreate: false,
       data: {
         buildingId,
@@ -222,13 +235,13 @@ export async function seedDhakaDemoData(
         completedAt: null,
       },
     },
-    // (4) awaiting_verification — 1,750 BDT Electrical with completionOtp: "7314"
+    // (4) awaiting_verification — 1,750 BDT Electrical, 4A, completionOtp: "7314"
     {
-      key: "demo_t4",
+      docId: `demo_t4_${buildingId}`,
       lockAfterCreate: false,
       data: {
         buildingId,
-        flatId: "6A",
+        flatId: "4A",
         title: "DB box 32A MCB breaker & AC line rewiring",
         description:
           "Replaced burnt Havells 32A MCB and upgraded charred 4.0 rm BRB cable for living room split AC circuit.",
@@ -256,32 +269,32 @@ export async function seedDhakaDemoData(
         completedAt: null,
       },
     },
-    // (5) completed — isLocked: true, 700 BDT petty cash (created unlocked, then locked)
+    // (5) completed — 700 BDT Plumbing, 4A (create unlocked first, then updateDoc to locked)
     {
-      key: "demo_t5",
+      docId: `demo_t5_${buildingId}`,
       lockAfterCreate: true,
       finalCompletedAt: now - 2 * 24 * 60 * 60 * 1000,
       data: {
         buildingId,
-        flatId: "COMMON",
-        title: "Main gate intercom bell & stair LED floodlight fix",
+        flatId: "4A",
+        title: "Washroom basin mixer & flexible hose replacement",
         description:
-          "Replaced faulty security guard desk push-switch, dusk sensor, and 30W LED floodlight at the Dhanmondi driveway entrance.",
-        category: "Electrical",
-        scope: "common",
+          "Replaced corroded SS braided inlet pipe and basin angle stop-cock for Flat 4A guest bath.",
+        category: "Plumbing",
+        scope: "flat",
         isInterFlat: false,
         preferredSlot: "12PM-5PM",
         status: "in_progress",
-        vendorName: "Sohel Electrical Hardware",
+        vendorName: "Sohel Sanitary Store",
         vendorPhone: "01675-228834",
-        partsCost: 300,
+        partsCost: 350,
         laborCost: 200,
         mozuriCost: 200,
-        pettyCashCost: 200,
+        pettyCashCost: 150,
         totalCost: 700,
         estimatedCost: 700,
         paidFrom: "petty_cash",
-        chargedTo: "common_fund",
+        chargedTo: "flat",
         isEmergencyOverride: false,
         emergencyReason: "",
         isLocked: false,
@@ -291,9 +304,9 @@ export async function seedDhakaDemoData(
         completedAt: null,
       },
     },
-    // (6) Historical Oct 15, 2026 completed ticket for Flat 5B (before Nov 1, 2026 tenantMoveInDate)
+    // (6) Historical Oct 15 completed ticket — 1,500 BDT, 5B, createdAt: 1760486400000
     {
-      key: "demo_t6",
+      docId: `demo_t6_${buildingId}`,
       lockAfterCreate: true,
       finalCompletedAt: oct15CompletedMs,
       data: {
@@ -301,7 +314,7 @@ export async function seedDhakaDemoData(
         flatId: "5B",
         title: "Pre-tenancy balcony grill repaint & sliding lock service",
         description:
-          "Historical owner maintenance completed prior to November tenant move-in: anti-rust red-oxide coat and balcony track rollers.",
+          "Historical owner maintenance completed prior to tenant move-in: anti-rust red-oxide coat and balcony track rollers.",
         category: "Civil",
         scope: "flat",
         isInterFlat: false,
@@ -332,8 +345,7 @@ export async function seedDhakaDemoData(
   let skippedLockedTickets = 0;
 
   for (const ticket of sampleTickets) {
-    const docId = `${buildingId}_${ticket.key}`;
-    const ticketRef = doc(db, "tickets", docId);
+    const ticketRef = doc(db, "tickets", ticket.docId);
     try {
       const existingSnap = await getDoc(ticketRef);
       if (existingSnap.exists() && existingSnap.data()?.isLocked === true) {
@@ -343,7 +355,7 @@ export async function seedDhakaDemoData(
       }
 
       await setDoc(ticketRef, {
-        id: docId,
+        id: ticket.docId,
         ...ticket.data,
       });
 
@@ -357,38 +369,37 @@ export async function seedDhakaDemoData(
 
       ticketsWritten++;
     } catch (err) {
-      recordError(`tickets/${docId}`, err);
+      recordError(`tickets/${ticket.docId}`, err);
     }
   }
 
-  // 3. Sample Notices (3 notices including 1 Bangla notice for lift servicing)
+  // 3. Sample Notices (notices/demo_n1_${buildingId} .. demo_n3_${buildingId})
   const sampleNotices = [
     {
-      key: "demo_n1",
-      title: "জরুরি বিজ্ঞপ্তি: লিফট নিয়মিত সার্ভিসিং ও সেফটি চেক",
-      body: "সকল সম্মানিত ফ্ল্যাট মালিক ও ভাড়াটিয়াদের অবগতির জন্য জানানো যাচ্ছে যে, আগামীকাল সকাল ১০:০০ টা থেকে দুপুর ১২:৩০ টা পর্যন্ত ভবনের প্রধান লিফটের মাসিক এএমসি (AMC) সার্ভিসিং ও ওয়েলিং কাজ চলবে। উক্ত সময়ে লিফট সাময়িকভাবে বন্ধ থাকবে।",
-      createdAt: now - 3 * 60 * 60 * 1000,
-    },
-    {
-      key: "demo_n2",
+      docId: `demo_n1_${buildingId}`,
       title: "WASA Underground & Overhead Water Tank Cleaning",
       body: "Bi-annual chlorination and sediment cleaning of the underground reservoir and rooftop tanks is scheduled this Friday from 10:30 AM to 2:30 PM. Please store water in advance.",
-      createdAt: now - 28 * 60 * 60 * 1000,
+      createdAt: now - 2 * 60 * 60 * 1000,
     },
     {
-      key: "demo_n3",
-      title: "Monthly Service Charge & Generator Fuel Audit",
-      body: "Residents are kindly requested to settle monthly common maintenance dues by the 10th of the month. All diesel refills and petty cash vouchers are recorded transparently in BashaCare.",
-      createdAt: now - 4 * 24 * 60 * 60 * 1000,
+      docId: `demo_n2_${buildingId}`,
+      title: "লিফট সার্ভিসিং নোটিশ",
+      body: "সকল সম্মানিত ফ্ল্যাট মালিক ও ভাড়াটিয়াদের অবগতির জন্য জানানো যাচ্ছে যে, আগামীকাল সকাল ১০:০০ টা থেকে দুপুর ১২:৩০ টা পর্যন্ত ভবনের প্রধান লিফটের মাসিক এএমসি (AMC) সার্ভিসিং ও সেফটি চেক করা হবে। উক্ত সময়ে লিফট সাময়িকভাবে বন্ধ থাকবে।",
+      createdAt: now - 18 * 60 * 60 * 1000,
+    },
+    {
+      docId: `demo_n3_${buildingId}`,
+      title: "December Service Charge & Generator Fuel Reminder",
+      body: "Residents are kindly requested to clear December monthly common maintenance dues by the 10th of the month. All diesel refills and petty cash bills are audited in BashaCare.",
+      createdAt: now - 3 * 24 * 60 * 60 * 1000,
     },
   ];
 
   let noticesWritten = 0;
   for (const notice of sampleNotices) {
-    const docId = `${buildingId}_${notice.key}`;
     try {
-      await setDoc(doc(db, "notices", docId), {
-        id: docId,
+      await setDoc(doc(db, "notices", notice.docId), {
+        id: notice.docId,
         buildingId,
         title: notice.title,
         body: notice.body,
@@ -397,7 +408,7 @@ export async function seedDhakaDemoData(
       });
       noticesWritten++;
     } catch (err) {
-      recordError(`notices/${docId}`, err);
+      recordError(`notices/${notice.docId}`, err);
     }
   }
 
@@ -409,6 +420,88 @@ export async function seedDhakaDemoData(
     noticesWritten,
     noticesTotal: sampleNotices.length,
     skippedLockedTickets,
+    errors,
+  };
+}
+
+/**
+ * Deletes deterministic demo_*_${buildingId} documents (tickets and notices),
+ * gracefully skipping any locked tickets or rule-blocked deletes.
+ */
+export async function clearDhakaDemoData(
+  db: Firestore,
+  buildingId: string
+): Promise<ClearDemoResult> {
+  if (!buildingId) {
+    throw new Error("activeBuildingId is required to clear demo data.");
+  }
+
+  const ticketIds = [
+    `demo_t1_${buildingId}`,
+    `demo_t2_${buildingId}`,
+    `demo_t3_${buildingId}`,
+    `demo_t4_${buildingId}`,
+    `demo_t5_${buildingId}`,
+    `demo_t6_${buildingId}`,
+  ];
+  const noticeIds = [
+    `demo_n1_${buildingId}`,
+    `demo_n2_${buildingId}`,
+    `demo_n3_${buildingId}`,
+  ];
+
+  let deletedCount = 0;
+  let skippedCount = 0;
+  const errors: SeedErrorItem[] = [];
+
+  for (const id of ticketIds) {
+    const ref = doc(db, "tickets", id);
+    try {
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        continue;
+      }
+      if (snap.data()?.isLocked === true) {
+        skippedCount++;
+        continue;
+      }
+      await deleteDoc(ref);
+      deletedCount++;
+    } catch (err) {
+      const parsed = formatFirebaseError(err);
+      skippedCount++;
+      errors.push({
+        target: `tickets/${id}`,
+        code: parsed.code,
+        message: parsed.message,
+      });
+    }
+  }
+
+  for (const id of noticeIds) {
+    const ref = doc(db, "notices", id);
+    try {
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        continue;
+      }
+      await deleteDoc(ref);
+      deletedCount++;
+    } catch (err) {
+      const parsed = formatFirebaseError(err);
+      skippedCount++;
+      errors.push({
+        target: `notices/${id}`,
+        code: parsed.code,
+        message: parsed.message,
+      });
+    }
+  }
+
+  return {
+    deletedCount,
+    totalTargets: ticketIds.length + noticeIds.length,
+    skippedCount,
     errors,
   };
 }

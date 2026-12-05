@@ -14,6 +14,7 @@ export const translations = {
     navFlats: "Flats Directory",
     navLedger: "Financial Ledger",
     navMembers: "Members & Approvals",
+    navSettings: "Settings",
     navLogin: "Sign In",
     navRegister: "Register",
     navLogout: "Sign Out",
@@ -187,7 +188,7 @@ export const translations = {
     completeProfileBtn: "Save & Continue to Apartment Setup",
 
     // Full Ticket Workflow & Modals
-    newTicketBtn: "+ New Ticket",
+    newTicketBtn: "New Ticket",
     kpiOpenTickets: "Open Tickets",
     kpiOpenTicketsSub: "New maintenance requests awaiting inspection",
     kpiLockedSpend: "Locked Spend",
@@ -234,6 +235,20 @@ export const translations = {
     otpMismatchError: "Invalid 4-digit Completion OTP. Please confirm the code with the resident.",
     tenantPrivacyBanner: "Tenant Privacy Active: Tickets prior to your move-in date are hidden.",
     completionOtpHint: "Your Completion OTP",
+
+    // Admin Settings Page
+    settingsTitle: "Admin Settings",
+    settingsSubtitle: "Building workspace metadata & demo dataset controls",
+    buildingDetailsTitle: "Building Details",
+    buildingDetailsSubtitle: "Active building configuration resolved from your membership",
+    buildingIdLabel: "Building ID",
+    currentRoleLabel: "Current Role",
+    demoDataTitle: "Demo & Testing Data",
+    demoDataSubtitle: "Seed or clear realistic Dhaka demo flats, tickets, and notices for this building",
+    seedDemoBtn: "Seed Demo Data",
+    seedingDemoBtn: "Seeding Demo Data...",
+    clearDemoBtn: "Clear Demo Data",
+    clearingDemoBtn: "Clearing Demo Data...",
   },
   bn: {
     // Brand & Meta
@@ -248,6 +263,7 @@ export const translations = {
     navFlats: "ফ্ল্যাট ডিরেক্টরি",
     navLedger: "আর্থিক খতিয়ান",
     navMembers: "সদস্য ও অনুমোদন",
+    navSettings: "সেটিংস",
     navLogin: "লগইন",
     navRegister: "রেজিস্ট্রেশন",
     navLogout: "লগআউট",
@@ -421,7 +437,7 @@ export const translations = {
     completeProfileBtn: "সংরক্ষণ করুন ও অ্যাপার্টমেন্ট সেটআপে যান",
 
     // Full Ticket Workflow & Modals
-    newTicketBtn: "+ নতুন টিকিট",
+    newTicketBtn: "নতুন টিকিট",
     kpiOpenTickets: "খোলা টিকিট",
     kpiOpenTicketsSub: "পরিদর্শনের অপেক্ষায় থাকা নতুন অনুরোধ",
     kpiLockedSpend: "লকড ব্যয়",
@@ -468,6 +484,20 @@ export const translations = {
     otpMismatchError: "৪-সংখ্যার ওটিপি সঠিক নয়। অনুগ্রহ করে বাসিন্দার কোড যাচাই করুন।",
     tenantPrivacyBanner: "ভাড়াটিয়া গোপনীয়তা সক্রিয়: আপনার বাসায় ওঠার তারিখের পূর্বের টিকিট গোপন রাখা হয়েছে।",
     completionOtpHint: "আপনার সমাপ্তি ওটিপি",
+
+    // Admin Settings Page
+    settingsTitle: "অ্যাডমিন সেটিংস",
+    settingsSubtitle: "বিল্ডিং তথ্য ও ডেমো ডেটাবেস নিয়ন্ত্রণ প্যানেল",
+    buildingDetailsTitle: "বিল্ডিংয়ের বিবরণ",
+    buildingDetailsSubtitle: "আপনার বর্তমান সদস্যপদ থেকে প্রাপ্ত সক্রিয় বিল্ডিং তথ্য",
+    buildingIdLabel: "বিল্ডিং আইডি",
+    currentRoleLabel: "আপনার ভূমিকা",
+    demoDataTitle: "ডেমো ও টেস্টিং ডেটা",
+    demoDataSubtitle: "এই বিল্ডিংয়ের জন্য বাস্তবসম্মত ঢাকার ফ্ল্যাট, টিকিট ও নোটিশ ডেটা যুক্ত বা মুছে ফেলুন",
+    seedDemoBtn: "ডেমো ডেটা যুক্ত করুন",
+    seedingDemoBtn: "ডেমো ডেটা যুক্ত হচ্ছে...",
+    clearDemoBtn: "ডেমো ডেটা মুছুন",
+    clearingDemoBtn: "ডেমো ডেটা মুছে ফেলা হচ্ছে...",
   },
 };
 

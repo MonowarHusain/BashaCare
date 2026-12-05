@@ -22,6 +22,7 @@ import {
   Check,
   PlusCircle,
   Wrench,
+  Settings,
 } from "lucide-react";
 
 export default function Navbar() {
@@ -51,10 +52,10 @@ export default function Navbar() {
     setTimeout(() => setCopiedCode(false), 2000);
   };
 
+  const activeRole = (activeMembership?.role || profile?.role || "").toLowerCase();
   const isCommitteeOrManager =
-    activeMembership?.role === "admin" ||
-    activeMembership?.role === "manager" ||
-    activeMembership?.isFoundingOwner;
+    ["admin", "manager"].includes(activeRole) || Boolean(activeMembership?.isFoundingOwner);
+  const canAccessSettings = ["admin", "manager"].includes(activeRole);
 
   const navLinks = [
     { href: "/dashboard", label: t("navDashboard"), icon: LayoutDashboard },
@@ -210,7 +211,22 @@ export default function Navbar() {
         )}
 
         {/* Right side controls */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+          {user && activeMembership?.status === "approved" && canAccessSettings && (
+            <Link
+              href="/settings"
+              className={`flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg border transition-all ${
+                pathname === "/settings"
+                  ? "bg-sky-50 text-sky-800 border-sky-200"
+                  : "border-slate-300 hover:bg-slate-100 text-slate-700"
+              }`}
+              title={t("navSettings")}
+            >
+              <Settings className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{t("navSettings")}</span>
+            </Link>
+          )}
+
           {/* EN / বাংলা Language Toggle */}
           <button
             onClick={toggleLang}
