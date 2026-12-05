@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BashaCare — Transparent Apartment Maintenance &amp; Committee Platform</title>
+    <meta
+      name="description"
+      content="BashaCare connects flat owners, tenants, and building managers through a senior-friendly Android app and a real-time Web Committee Panel. Every repair above ৳2,000 requires owner approval, every final bill is sealed with a 4-digit resident OTP lock, and basement maintenance logs sync automatically offline."
+    />
+    <meta property="og:title" content="BashaCare — Transparent Apartment Maintenance &amp; Committee Platform" />
+    <meta
+      property="og:description"
+      content="Transparent apartment repair, bill verification, and committee management — built for everyday Dhaka flats."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://monowarhusain.github.io/BashaCare/" />
+    <link rel="icon" type="image/svg+xml" href="/BashaCare/favicon.svg" />
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem('bashacare-theme');
+          if (stored === 'dark') {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#FBFBFD] text-[#1D1D1F] dark:bg-[#0B0B0D] dark:text-[#F5F5F7] antialiased selection:bg-[#007AFF]/20 selection:text-[#007AFF]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
