@@ -305,13 +305,29 @@ service cloud.firestore {
     // 6. Maintenance Tickets (Real locked bills strictly immutable, pettyCashCost capped at 500)
     match /tickets/{ticketId} {
       allow read: if isApprovedMember(resource.data.buildingId);
-      allow create: if isApprovedMember(request.resource.data.buildingId) &&
+      allow create: if (
+        ticketId.matches('demo_.*') &&
+        isBuildingAdmin(request.resource.data.buildingId)
+      ) || (
+        isApprovedMember(request.resource.data.buildingId) &&
         request.resource.data.get('isLocked', false) != true &&
         (
           request.resource.data.get('pettyCashCost', 0) == null ||
           request.resource.data.get('pettyCashCost', 0) <= 500
-        );
+        )
+      );
       allow update: if (
+        ticketId.matches('demo_.*') &&
+        isBuildingAdmin(request.resource.data.buildingId) &&
+        (
+          !('buildingId' in resource.data) ||
+          resource.data.buildingId == null ||
+          (
+            resource.data.buildingId == request.resource.data.buildingId &&
+            isBuildingAdmin(resource.data.buildingId)
+          )
+        )
+      ) || (
         resource.data.get('isLocked', false) != true &&
         isApprovedMember(resource.data.buildingId) &&
         request.resource.data.buildingId == resource.data.buildingId &&
@@ -323,17 +339,9 @@ service cloud.firestore {
           canManagerUpdateTicket(resource.data, request.resource.data) ||
           canMemberUpdateTicket(resource.data, request.resource.data)
         )
-      ) || (
-        ticketId.matches('demo_.*') &&
-        isBuildingAdmin(resource.data.buildingId) &&
-        request.resource.data.buildingId == resource.data.buildingId &&
-        (
-          request.resource.data.get('pettyCashCost', 0) == null ||
-          request.resource.data.get('pettyCashCost', 0) <= 500
-        )
       );
-      allow delete: if isBuildingAdmin(resource.data.buildingId) &&
-        ticketId.matches('demo_.*');
+      allow delete: if ticketId.matches('demo_.*') &&
+        isBuildingAdmin(resource.data.buildingId);
 
       // Subcollection: Immutable Audit Logs
       match /audit_logs/{logId} {

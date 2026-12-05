@@ -1058,7 +1058,7 @@ export async function clearDhakaDemoData(
   );
 
   let deletedCount = 0;
-  let skippedCount = 0;
+  const skippedCount = 0;
   const errors: SeedErrorItem[] = [];
 
   for (const id of ticketIds) {
@@ -1070,7 +1070,6 @@ export async function clearDhakaDemoData(
       deletedCount++;
     } catch (err) {
       const parsed = formatFirebaseError(err);
-      skippedCount++;
       errors.push({
         target: `tickets/${id}`,
         code: parsed.code,
@@ -1088,7 +1087,6 @@ export async function clearDhakaDemoData(
       deletedCount++;
     } catch (err) {
       const parsed = formatFirebaseError(err);
-      skippedCount++;
       errors.push({
         target: `notices/${id}`,
         code: parsed.code,
@@ -1106,7 +1104,6 @@ export async function clearDhakaDemoData(
       deletedCount++;
     } catch (err) {
       const parsed = formatFirebaseError(err);
-      skippedCount++;
       errors.push({
         target: `join_requests/${id}`,
         code: parsed.code,

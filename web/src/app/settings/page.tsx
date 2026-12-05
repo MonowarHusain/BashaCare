@@ -364,7 +364,8 @@ export default function SettingsPage() {
               <CheckCircle className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
               <div className="flex-1 space-y-2">
                 <div className="font-bold font-mono">
-                  Cleared: {clearResult.deletedCount} • Skipped/Blocked: {clearResult.skippedCount}
+                  Cleared: {clearResult.deletedCount} • Errors: {clearResult.errors.length}
+                  {clearResult.skippedCount > 0 ? ` • Skipped: ${clearResult.skippedCount}` : ""}
                 </div>
                 {clearResult.errors.length > 0 && (
                   <ul className="space-y-1 font-mono text-[11px] text-red-800 bg-white p-2.5 rounded-lg border border-red-200">
