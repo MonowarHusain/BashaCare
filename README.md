@@ -251,6 +251,26 @@ Implementation tasks are tracked below across completed codebase scaffolding & l
 
 ---
 
+## Demo Accounts & Test Credentials
+
+Admins and Building Managers can populate a full Dhaka demo dataset (**8 users, 8 flats, 14 tickets, and 6 EN/বাংলা notices**) directly from **Settings > Seed Demo Data** on [https://bashacare-web.vercel.app/](https://bashacare-web.vercel.app/).
+
+- **Shared Password:** `BashaCare@2026`
+- **Sign-In Identifier:** Username or `@bashacare.demo` email (email verification prompt is skipped automatically for `@bashacare.demo` accounts on Web).
+
+| Username | Email | Full Name | Role | Flat | Approval Status | Workflow Tested |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `rafiq_mgr` | `rafiq.mgr@bashacare.demo` | Rafiqul Alam | `manager` | `Office` | `approved` | Submit estimates, trigger Emergency Override (`৳4,200`), and lock completed tickets via OTP (`7314` / `4829`) |
+| `kamrul_2a` | `kamrul.2a@bashacare.demo` | Kamrul Hasan | `owner` | `2A` | `approved` | Raise flat tickets, view OTP `4829` for flush tank valve verification (`৳1,150`), and test owner permissions |
+| `salma_3b` | `salma.3b@bashacare.demo` | Salma Begum | `owner` | `3B` | `approved` | Approve or reject `> ৳2,000` estimates (e.g., `৳2,850` balcony sliding track) and view locked `৳950` ledger entry |
+| `nusrat_5b` | `nusrat.5b@bashacare.demo` | Nusrat Jahan | `owner` | `5B` | `approved` | Approve `> ৳2,000` inter-flat leak estimate (`৳3,550`) and verify owner retains full Oct 15 pre-tenancy history |
+| `tanvir_5b` | `tanvir.5b@bashacare.demo` | Tanvir Ahmed | `tenant` | `5B` | `approved` | Test Nov 1, 2026 `tenantMoveInDate` isolation (Oct 15 `৳1,500` historical ticket is hidden; post-Nov 1 tickets remain visible) |
+| `farhana_6a` | `farhana.6a@bashacare.demo` | Farhana Rahman | `tenant` | `6A` | `approved` | Track active `in_progress` repair (`৳1,350` kitchen exhaust rewiring) with Sep 15, 2026 move-in boundary |
+| `mahmud_6a` | `mahmud.6a@bashacare.demo` | Mahmudul Haque | `owner` | `6A` | `pending` | Test the Pending Approval Gate on `/onboarding` and approve/reject workflow in `/members` |
+| `sajjad_7b` | `sajjad.7b@bashacare.demo` | Sajjad Hossain | `tenant` | `7B` | `pending` | Test pending tenant join request queue in `/members` and automatic unlock upon Admin/Manager approval |
+
+---
+
 ## Local Setup & Development Guide
 
 ### Prerequisites
