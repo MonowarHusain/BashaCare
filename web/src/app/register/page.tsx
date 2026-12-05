@@ -123,32 +123,12 @@ export default function RegisterPage() {
         flatId: assignedFlat,
         emailVerified: false,
         memberships: {},
-        activeBuildingId: null,
+        activeBuildingId: "",
         createdAt: now,
         updatedAt: now,
       });
 
-      // 7. Initialize or link flat record in `flats/{flatId}` if applicable
-      if (role === "owner" || role === "tenant") {
-        const flatRef = doc(db, "flats", assignedFlat);
-        const flatPayload: Record<string, string | number> = {
-          flatId: assignedFlat,
-          updatedAt: now,
-        };
-        if (role === "owner") {
-          flatPayload.ownerId = user.uid;
-          flatPayload.ownerName = fullName.trim();
-          flatPayload.ownerPhone = phone.trim();
-        } else if (role === "tenant") {
-          flatPayload.activeTenantId = user.uid;
-          flatPayload.tenantName = fullName.trim();
-          flatPayload.tenantPhone = phone.trim();
-          flatPayload.tenantMoveInDate = new Date().toISOString().split("T")[0];
-        }
-        await setDoc(flatRef, flatPayload, { merge: true });
-      }
-
-      // 8. Route directly to the email verification gate
+      // 7. Route directly to the email verification gate
       router.push(`/verify-email?email=${encodeURIComponent(cleanEmail)}`);
     } catch (err: unknown) {
       console.error("Registration error:", err);

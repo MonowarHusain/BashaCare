@@ -12,6 +12,7 @@ import {
   getDocs,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { dateInputToEpochMs } from "@/lib/exportUtils";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import Navbar from "@/components/Navbar";
@@ -135,6 +136,7 @@ function OnboardingContent() {
       const buildingDocRef = doc(db, "buildings", buildingId);
       await setDoc(buildingDocRef, {
         id: buildingId,
+        buildingId,
         apartmentCode,
         name: cleanName,
         address: cleanAddress,
@@ -150,12 +152,15 @@ function OnboardingContent() {
       const flatDocId = `${buildingId}_${cleanFlatId}`;
       await setDoc(doc(db, "flats", flatDocId), {
         id: flatDocId,
+        docId: flatDocId,
         buildingId,
         flatId: cleanFlatId,
         flatNumber: cleanFlatId,
         ownerId: user.uid,
         ownerName: profile?.fullName || user.displayName || "Founding Owner",
         ownerPhone: profile?.phone || "",
+        activeTenantId: "",
+        tenantMoveInDate: 0,
         createdAt: now,
         updatedAt: now,
       });
@@ -260,7 +265,8 @@ function OnboardingContent() {
         phone: profile?.phone || "",
         requestedRole: joinRole,
         flatId: cleanFlatId,
-        tenantMoveInDate: joinRole === "tenant" ? tenantMoveInDate : null,
+        tenantMoveInDate:
+          joinRole === "tenant" ? dateInputToEpochMs(tenantMoveInDate) : 0,
         status: "pending",
         createdAt: now,
       });

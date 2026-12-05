@@ -13,6 +13,7 @@ import {
   getDoc,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { dateInputToEpochMs, toMillis } from "@/lib/exportUtils";
 import { useAuth, BuildingMembership } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import Navbar from "@/components/Navbar";
@@ -41,9 +42,10 @@ interface JoinRequestRecord {
   phone: string;
   requestedRole: "owner" | "tenant";
   flatId: string;
-  tenantMoveInDate?: string | null;
+  tenantMoveInDate?: number | string | null;
   status: "pending" | "approved" | "rejected";
   createdAt: number;
+  fromUserMembershipOnly?: boolean;
 }
 
 interface MemberRecord {
@@ -104,37 +106,95 @@ export default function MembersPage() {
     setTimeout(() => setCopiedCode(false), 2000);
   };
 
-  // 1. Real-time listener: Pending Join Requests
+  // 1. Real-time listener: Pending Join Requests (syncs join_requests + users.memberships)
   useEffect(() => {
     if (!activeBuildingId || !isAuthorized) return;
 
     setLoadingRequests(true);
-    const q = query(
+    let jrList: JoinRequestRecord[] = [];
+    let userPendingList: JoinRequestRecord[] = [];
+    let jrLoaded = false;
+
+    const mergePending = () => {
+      const seenUids = new Set(jrList.map((r) => r.uid));
+      const merged = [
+        ...jrList,
+        ...userPendingList.filter((u) => !seenUids.has(u.uid)),
+      ];
+      merged.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      setPendingRequests(merged);
+      if (jrLoaded) setLoadingRequests(false);
+    };
+
+    const jrQuery = query(
       collection(db, "join_requests"),
       where("buildingId", "==", activeBuildingId),
       where("status", "==", "pending")
     );
 
-    const unsubscribe = onSnapshot(
-      q,
+    const unsubscribeJr = onSnapshot(
+      jrQuery,
       (snapshot) => {
         const list: JoinRequestRecord[] = [];
         snapshot.forEach((d) => {
           list.push({ id: d.id, ...d.data() } as JoinRequestRecord);
         });
-        // Sort descending by createdAt
-        list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-        setPendingRequests(list);
-        setLoadingRequests(false);
+        jrList = list;
+        jrLoaded = true;
+        mergePending();
       },
       (err) => {
         console.warn("Could not listen to join requests:", err);
+        jrLoaded = true;
         setLoadingRequests(false);
       }
     );
 
-    return () => unsubscribe();
-  }, [activeBuildingId, isAuthorized]);
+    const userPendingQuery = query(
+      collection(db, "users"),
+      where(`memberships.${activeBuildingId}.status`, "==", "pending")
+    );
+
+    const unsubscribeUsersPending = onSnapshot(
+      userPendingQuery,
+      (snapshot) => {
+        const list: JoinRequestRecord[] = [];
+        snapshot.forEach((d) => {
+          const uData = d.data();
+          const mem = uData.memberships?.[activeBuildingId] as BuildingMembership | undefined;
+          if (mem) {
+            list.push({
+              id: `user_${d.id}`,
+              buildingId: activeBuildingId,
+              apartmentCode: mem.apartmentCode || activeMembership?.apartmentCode || "",
+              buildingName: mem.buildingName || activeMembership?.buildingName || "",
+              uid: d.id,
+              username: uData.username || "",
+              fullName: uData.fullName || uData.username || "Resident",
+              email: uData.email || "",
+              phone: uData.phone || "",
+              requestedRole: mem.role === "owner" ? "owner" : "tenant",
+              flatId: mem.flatId || "",
+              tenantMoveInDate: 0,
+              status: "pending",
+              createdAt: mem.joinedAt || Date.now(),
+              fromUserMembershipOnly: true,
+            });
+          }
+        });
+        userPendingList = list;
+        mergePending();
+      },
+      (err) => {
+        console.warn("Could not listen to pending user memberships:", err);
+      }
+    );
+
+    return () => {
+      unsubscribeJr();
+      unsubscribeUsersPending();
+    };
+  }, [activeBuildingId, isAuthorized, activeMembership?.apartmentCode, activeMembership?.buildingName]);
 
   // 2. Real-time listener: Approved Members
   useEffect(() => {
@@ -187,12 +247,14 @@ export default function MembersPage() {
       setActionInProgress(request.id);
       const now = Date.now();
 
-      // 1. Update Join Request document
-      await updateDoc(doc(db, "join_requests", request.id), {
-        status: "approved",
-        reviewedAt: now,
-        reviewedBy: user.uid,
-      });
+      // 1. Update Join Request document if backed by `join_requests`
+      if (!request.fromUserMembershipOnly) {
+        await updateDoc(doc(db, "join_requests", request.id), {
+          status: "approved",
+          reviewedAt: now,
+          reviewedBy: user.uid,
+        });
+      }
 
       // 2. Update applicant user profile
       const userRef = doc(db, "users", request.uid);
@@ -240,9 +302,7 @@ export default function MembersPage() {
         flatPayload.activeTenantId = request.uid;
         flatPayload.tenantName = request.fullName;
         flatPayload.tenantPhone = request.phone;
-        if (request.tenantMoveInDate) {
-          flatPayload.tenantMoveInDate = request.tenantMoveInDate;
-        }
+        flatPayload.tenantMoveInDate = dateInputToEpochMs(request.tenantMoveInDate) || now;
       }
 
       await setDoc(flatRef, flatPayload, { merge: true });
@@ -263,12 +323,14 @@ export default function MembersPage() {
       setActionInProgress(request.id);
       const now = Date.now();
 
-      // 1. Update Join Request document
-      await updateDoc(doc(db, "join_requests", request.id), {
-        status: "rejected",
-        reviewedAt: now,
-        reviewedBy: user.uid,
-      });
+      // 1. Update Join Request document if backed by `join_requests`
+      if (!request.fromUserMembershipOnly) {
+        await updateDoc(doc(db, "join_requests", request.id), {
+          status: "rejected",
+          reviewedAt: now,
+          reviewedBy: user.uid,
+        });
+      }
 
       // 2. Update user profile membership status to "rejected"
       const userRef = doc(db, "users", request.uid);
@@ -464,9 +526,14 @@ export default function MembersPage() {
                         >
                           {req.requestedRole === "owner" ? t("roleOwner") : t("roleTenant")}
                         </span>
-                        {req.tenantMoveInDate && (
-                          <div className="text-[10px] text-slate-400 mt-0.5">
-                            Move-in: {req.tenantMoveInDate}
+                        {dateInputToEpochMs(req.tenantMoveInDate) > 0 && (
+                          <div className="text-[10px] text-slate-400 mt-0.5 font-mono">
+                            Move-in:{" "}
+                            {new Date(toMillis(dateInputToEpochMs(req.tenantMoveInDate))).toLocaleDateString("en-GB", {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            })}
                           </div>
                         )}
                       </td>

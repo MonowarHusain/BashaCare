@@ -83,6 +83,24 @@ export function toMillis(val: unknown): number {
 }
 
 /**
+ * Converts a date input string ("YYYY-MM-DD") or numeric epoch timestamp
+ * into epoch milliseconds (0 when unset/invalid).
+ */
+export function dateInputToEpochMs(val?: string | number | null): number {
+  if (val == null || val === "") return 0;
+  if (typeof val === "number") {
+    return Number.isFinite(val) && val > 0 ? val : 0;
+  }
+  const trimmed = val.trim();
+  if (!trimmed) return 0;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const ms = Date.parse(`${trimmed}T00:00:00Z`);
+    return Number.isNaN(ms) ? 0 : ms;
+  }
+  return toMillis(trimmed);
+}
+
+/**
  * Normalizes a Firestore ticket document across both Android lowercase enums
  * and web uppercase enums into a canonical TicketRecord.
  */
@@ -227,7 +245,7 @@ export function exportLedgerToPdf(
   // Header Title
   doc.setFontSize(18);
   doc.setTextColor(15, 23, 42); // slate-900
-  doc.text("BashaCare (বাসা-কেয়ার) — Financial & Maintenance Audit Statement", 40, 40);
+  doc.text("BashaCare — Apartment Maintenance & Financial Ledger", 40, 40);
 
   doc.setFontSize(10);
   doc.setTextColor(100, 116, 139); // slate-500

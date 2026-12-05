@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { collection, getDocs, doc, setDoc, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import { toMillis } from "@/lib/exportUtils";
+import { dateInputToEpochMs, toMillis } from "@/lib/exportUtils";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import Navbar from "@/components/Navbar";
@@ -53,12 +53,18 @@ export default function FlatsPage() {
   const router = useRouter();
   const {
     user,
+    profile,
     activeBuildingId,
     activeMembership,
     loading: authLoading,
     isEmailVerified,
   } = useAuth();
   const { t } = useI18n();
+
+  const activeRole = (activeMembership?.role || profile?.role || "").toLowerCase();
+  const canManageFlats =
+    ["admin", "manager"].includes(activeRole) || Boolean(activeMembership?.isFoundingOwner);
+  const isTenant = activeRole === "tenant";
 
   const [flats, setFlats] = useState<FlatRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -109,6 +115,9 @@ export default function FlatsPage() {
       snap.forEach((d) => {
         const data = d.data();
         const normalizedFlatId = (data.flatId || data.flatNumber || d.id) as string;
+        if (isTenant && activeMembership?.flatId && normalizedFlatId !== activeMembership.flatId) {
+          return;
+        }
         list.push({
           id: d.id,
           ...data,
@@ -124,7 +133,7 @@ export default function FlatsPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeBuildingId]);
+  }, [activeBuildingId, isTenant, activeMembership?.flatId]);
 
   useEffect(() => {
     if (user && isEmailVerified) {
@@ -133,6 +142,7 @@ export default function FlatsPage() {
   }, [user, isEmailVerified, fetchFlats]);
 
   const handleOpenEdit = (flat?: FlatRecord) => {
+    if (!canManageFlats) return;
     if (flat) {
       setModalFlatId(flat.flatId);
       setModalOwnerId(flat.ownerId || "");
@@ -150,7 +160,7 @@ export default function FlatsPage() {
       setModalTenantId("");
       setModalTenantName("");
       setModalTenantPhone("");
-      setModalMoveInDate(new Date().toISOString().split("T")[0]);
+      setModalMoveInDate("");
     }
     setErrorMsg("");
     setShowModal(true);
@@ -158,6 +168,10 @@ export default function FlatsPage() {
 
   const handleSaveFlat = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManageFlats) {
+      setErrorMsg("Only Building Admins or Managers can create or edit flat records.");
+      return;
+    }
     if (!modalFlatId) {
       setErrorMsg("Flat Unit Identifier is required.");
       return;
@@ -173,16 +187,17 @@ export default function FlatsPage() {
 
       const payload: Record<string, string | number | null> = {
         id: docId,
+        docId,
         buildingId: bId,
         flatId: cleanFlatId,
         flatNumber: cleanFlatId,
-        ownerId: modalOwnerId.trim() || null,
+        ownerId: modalOwnerId.trim() || "",
         ownerName: modalOwnerName.trim() || null,
         ownerPhone: modalOwnerPhone.trim() || null,
-        activeTenantId: modalTenantId.trim() || null,
+        activeTenantId: modalTenantId.trim() || "",
         tenantName: modalTenantName.trim() || null,
         tenantPhone: modalTenantPhone.trim() || null,
-        tenantMoveInDate: modalMoveInDate || null,
+        tenantMoveInDate: dateInputToEpochMs(modalMoveInDate),
         updatedAt: Date.now(),
       };
 
@@ -238,13 +253,19 @@ export default function FlatsPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => handleOpenEdit()}
-              className="flex items-center gap-1.5 px-4 py-2 bg-sky-700 hover:bg-sky-800 text-white rounded-xl text-xs font-bold transition-all shadow-sm"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{t("addFlat")}</span>
-            </button>
+            {canManageFlats ? (
+              <button
+                onClick={() => handleOpenEdit()}
+                className="flex items-center gap-1.5 px-4 py-2 bg-sky-700 hover:bg-sky-800 text-white rounded-xl text-xs font-bold transition-all shadow-sm"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{t("addFlat")}</span>
+              </button>
+            ) : (
+              <span className="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 text-xs font-semibold">
+                Read-Only Directory
+              </span>
+            )}
           </div>
         </div>
 
@@ -299,7 +320,7 @@ export default function FlatsPage() {
                     <th className="py-3.5 px-4">{t("activeTenant")}</th>
                     <th className="py-3.5 px-4">{t("tenantPhone")}</th>
                     <th className="py-3.5 px-4">{t("moveInDate")}</th>
-                    <th className="py-3.5 px-4 text-right">{t("actions")}</th>
+                    {canManageFlats && <th className="py-3.5 px-4 text-right">{t("actions")}</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-800">
@@ -341,14 +362,16 @@ export default function FlatsPage() {
                       <td className="py-3 px-4 font-mono text-[11px] text-slate-600">
                         {formatMoveInDateValue(flat.tenantMoveInDate) || "—"}
                       </td>
-                      <td className="py-3 px-4 text-right">
-                        <button
-                          onClick={() => handleOpenEdit(flat)}
-                          className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold text-[11px] transition-all"
-                        >
-                          Edit
-                        </button>
-                      </td>
+                      {canManageFlats && (
+                        <td className="py-3 px-4 text-right">
+                          <button
+                            onClick={() => handleOpenEdit(flat)}
+                            className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold text-[11px] transition-all"
+                          >
+                            Edit
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

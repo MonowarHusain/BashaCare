@@ -6,50 +6,213 @@ service cloud.firestore {
     function isAuthenticated() {
       return request.auth != null;
     }
-    
+
+    function hasUserDoc() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
     function getUserData() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
+    function callerActiveBuilding() {
+      return getUserData().activeBuildingId;
+    }
+
     function isBuildingMember(buildingId) {
-      return isAuthenticated() && 
+      return hasUserDoc() &&
         buildingId != null &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        buildingId != "" &&
         getUserData().memberships != null &&
         buildingId in getUserData().memberships &&
         getUserData().memberships[buildingId] != null;
     }
 
     function isApprovedMember(buildingId) {
-      return isBuildingMember(buildingId) && 
+      return isBuildingMember(buildingId) &&
         getUserData().memberships[buildingId].status == "approved";
     }
 
     function isBuildingAdmin(buildingId) {
-      return isApprovedMember(buildingId) && 
-        (getUserData().memberships[buildingId].role == "admin" || getUserData().memberships[buildingId].isFoundingOwner == true);
+      return isApprovedMember(buildingId) &&
+        (getUserData().memberships[buildingId].role == "admin" ||
+         getUserData().memberships[buildingId].isFoundingOwner == true);
     }
 
     function isBuildingManagerOrAdmin(buildingId) {
-      return isApprovedMember(buildingId) && 
-        (getUserData().memberships[buildingId].role == "admin" || 
-         getUserData().memberships[buildingId].role == "manager" || 
+      return isApprovedMember(buildingId) &&
+        (getUserData().memberships[buildingId].role == "admin" ||
+         getUserData().memberships[buildingId].role == "manager" ||
          getUserData().memberships[buildingId].isFoundingOwner == true);
+    }
+
+    function isBuildingOwnerOrAdmin(buildingId) {
+      return isApprovedMember(buildingId) &&
+        (getUserData().memberships[buildingId].role == "owner" ||
+         getUserData().memberships[buildingId].role == "admin" ||
+         getUserData().memberships[buildingId].isFoundingOwner == true);
+    }
+
+    function isBuildingCreatorAfter(buildingId) {
+      return isAuthenticated() &&
+        buildingId != null &&
+        buildingId != "" &&
+        existsAfter(/databases/$(database)/documents/buildings/$(buildingId)) &&
+        getAfter(/databases/$(database)/documents/buildings/$(buildingId)).data.createdBy == request.auth.uid;
+    }
+
+    function canReadSharedUser(targetData) {
+      return (
+        hasUserDoc() &&
+        callerActiveBuilding() != null &&
+        callerActiveBuilding() != "" &&
+        isApprovedMember(callerActiveBuilding()) &&
+        targetData.memberships != null &&
+        callerActiveBuilding() in targetData.memberships &&
+        targetData.memberships[callerActiveBuilding()] != null &&
+        (
+          targetData.memberships[callerActiveBuilding()].status == "approved" ||
+          (
+            isBuildingManagerOrAdmin(callerActiveBuilding()) &&
+            targetData.memberships[callerActiveBuilding()].status == "pending"
+          )
+        )
+      ) || (
+        targetData.activeBuildingId != null &&
+        targetData.activeBuildingId != "" &&
+        isApprovedMember(targetData.activeBuildingId)
+      );
+    }
+
+    function onlySingleBuildingChangedInMemberships(oldData, newData, bId) {
+      return newData.memberships != null &&
+        bId in newData.memberships &&
+        newData.memberships[bId] != null &&
+        (
+          oldData.memberships == null
+            ? newData.memberships.keys().hasOnly([bId])
+            : (
+                newData.memberships.keys().hasAll(oldData.memberships.keys()) &&
+                newData.memberships.diff(oldData.memberships).affectedKeys().hasOnly([bId])
+              )
+        );
+    }
+
+    function isSafeSelfProfileUpdate(oldData, newData) {
+      return newData.diff(oldData).affectedKeys().hasOnly([
+          'fullName', 'phone', 'activeBuildingId', 'emailVerified', 'updatedAt', 'username', 'email'
+        ]) &&
+        (
+          !('activeBuildingId' in newData.diff(oldData).affectedKeys()) ||
+          newData.activeBuildingId == null ||
+          newData.activeBuildingId == "" ||
+          (oldData.memberships != null && newData.activeBuildingId in oldData.memberships)
+        );
+    }
+
+    function isSafeSelfOnboardingUpdate(oldData, newData) {
+      return newData.diff(oldData).affectedKeys().hasOnly([
+          'memberships', 'activeBuildingId', 'role', 'flatId', 'updatedAt'
+        ]) &&
+        newData.activeBuildingId != null &&
+        newData.activeBuildingId != "" &&
+        onlySingleBuildingChangedInMemberships(oldData, newData, newData.activeBuildingId) &&
+        (
+          // Case 1: Founding owner creating a new building workspace
+          (
+            isBuildingCreatorAfter(newData.activeBuildingId) &&
+            newData.memberships[newData.activeBuildingId].status == "approved" &&
+            newData.memberships[newData.activeBuildingId].role == "admin" &&
+            newData.memberships[newData.activeBuildingId].isFoundingOwner == true
+          ) ||
+          // Case 2: Resident submitting a pending join request
+          (
+            newData.memberships[newData.activeBuildingId].status == "pending" &&
+            newData.memberships[newData.activeBuildingId].role in ["owner", "tenant"] &&
+            newData.memberships[newData.activeBuildingId].isFoundingOwner != true
+          )
+        );
+    }
+
+    function isCommitteeMembershipUpdate(oldData, newData) {
+      return hasUserDoc() &&
+        callerActiveBuilding() != null &&
+        callerActiveBuilding() != "" &&
+        isBuildingManagerOrAdmin(callerActiveBuilding()) &&
+        newData.diff(oldData).affectedKeys().hasOnly([
+          'memberships', 'activeBuildingId', 'role', 'flatId', 'updatedAt'
+        ]) &&
+        onlySingleBuildingChangedInMemberships(oldData, newData, callerActiveBuilding()) &&
+        (
+          !('activeBuildingId' in newData.diff(oldData).affectedKeys()) ||
+          newData.activeBuildingId == callerActiveBuilding()
+        ) &&
+        (
+          isBuildingAdmin(callerActiveBuilding())
+            ? (
+                newData.memberships[callerActiveBuilding()].role in ["manager", "owner", "tenant"] &&
+                newData.memberships[callerActiveBuilding()].isFoundingOwner != true
+              )
+            : (
+                newData.memberships[callerActiveBuilding()].isFoundingOwner != true &&
+                (
+                  newData.memberships[callerActiveBuilding()].role in ["owner", "tenant"] ||
+                  (
+                    oldData.memberships != null &&
+                    callerActiveBuilding() in oldData.memberships &&
+                    newData.memberships[callerActiveBuilding()].role == oldData.memberships[callerActiveBuilding()].role
+                  )
+                )
+              )
+        );
+    }
+
+    function canMemberUpdateTicket(oldData, newData) {
+      return (
+        // Owner / Admin pre-approval decision (> 2,000 BDT)
+        isBuildingOwnerOrAdmin(oldData.buildingId) &&
+        oldData.status in ["awaiting_approval", "pending_approval"] &&
+        newData.status in ["in_progress", "open", "rejected"] &&
+        newData.isLocked != true &&
+        newData.diff(oldData).affectedKeys().hasOnly(['status', 'updatedAt', 'reviewedBy'])
+      ) || (
+        // Approved resident (owner/tenant) confirming and locking an awaiting_verification bill
+        isApprovedMember(oldData.buildingId) &&
+        oldData.status == "awaiting_verification" &&
+        newData.status == "completed" &&
+        newData.isLocked == true &&
+        newData.diff(oldData).affectedKeys().hasOnly(['status', 'isLocked', 'completedAt', 'updatedAt'])
+      );
     }
 
     // 1. Usernames Directory (Resolves username -> email for unified login)
     match /usernames/{username} {
       allow read: if true;
-      allow create: if isAuthenticated() && !exists(/databases/$(database)/documents/usernames/$(username));
+      allow create: if isAuthenticated() &&
+        !exists(/databases/$(database)/documents/usernames/$(username)) &&
+        request.resource.data.uid == request.auth.uid;
       allow update, delete: if false;
     }
 
     // 2. Users Collection
     match /users/{uid} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && request.auth.uid == uid;
-      // Allow user self-updates and building admin/manager to approve memberships or promote managers
-      allow update: if isAuthenticated();
+      allow read: if isAuthenticated() && (
+        request.auth.uid == uid ||
+        canReadSharedUser(resource.data)
+      );
+      allow create: if isAuthenticated() &&
+        request.auth.uid == uid &&
+        (!('memberships' in request.resource.data) ||
+         request.resource.data.memberships == null ||
+         request.resource.data.memberships.size() == 0);
+      allow update: if isAuthenticated() && (
+        (request.auth.uid == uid && (
+          isSafeSelfProfileUpdate(resource.data, request.resource.data) ||
+          isSafeSelfOnboardingUpdate(resource.data, request.resource.data)
+        )) ||
+        isCommitteeMembershipUpdate(resource.data, request.resource.data)
+      );
       allow delete: if false;
     }
 
@@ -58,7 +221,8 @@ service cloud.firestore {
       // Authenticated users can read buildings to look up apartmentCode when joining
       allow read: if isAuthenticated();
       // Authenticated users can create a new building workspace as Founding Owner
-      allow create: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+        request.resource.data.createdBy == request.auth.uid;
       // Only authorized building admin or founding owner can update building metadata
       allow update: if isAuthenticated() && (
         resource.data.createdBy == request.auth.uid ||
@@ -69,8 +233,14 @@ service cloud.firestore {
 
     // 4. Join Requests (Residents apply to join existing buildings)
     match /join_requests/{requestId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated();
+      allow read: if isAuthenticated() && (
+        resource.data.uid == request.auth.uid ||
+        isBuildingManagerOrAdmin(resource.data.buildingId)
+      );
+      allow create: if isAuthenticated() && (
+        (request.resource.data.uid == request.auth.uid && request.resource.data.status == "pending") ||
+        isBuildingManagerOrAdmin(request.resource.data.buildingId)
+      );
       allow update: if isAuthenticated() && (
         resource.data.uid == request.auth.uid ||
         isBuildingManagerOrAdmin(resource.data.buildingId)
@@ -83,65 +253,67 @@ service cloud.firestore {
 
     // 5. Flats Directory (scoped per building)
     match /flats/{flatDocId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthenticated() && (
-        resource == null ||
-        isApprovedMember(request.resource.data.buildingId) ||
-        isBuildingManagerOrAdmin(request.resource.data.buildingId)
-      );
+      allow read: if isApprovedMember(resource.data.buildingId);
+      allow create: if isAuthenticated() &&
+        request.resource.data.buildingId != null &&
+        request.resource.data.buildingId != "" &&
+        (
+          isBuildingManagerOrAdmin(request.resource.data.buildingId) ||
+          isBuildingCreatorAfter(request.resource.data.buildingId)
+        );
+      allow update: if isAuthenticated() &&
+        resource.data.buildingId != null &&
+        isBuildingManagerOrAdmin(resource.data.buildingId) &&
+        request.resource.data.buildingId == resource.data.buildingId;
       allow delete: if isAuthenticated() && isBuildingAdmin(resource.data.buildingId);
     }
 
-    // 6. Maintenance Tickets (Locked bills strictly immutable)
+    // 6. Maintenance Tickets (Locked bills strictly immutable, pettyCashCost capped at 500)
     match /tickets/{ticketId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && (
-        request.resource.data.buildingId == null ||
-        isApprovedMember(request.resource.data.buildingId)
-      );
-      allow update: if isAuthenticated() && 
+      allow read: if isApprovedMember(resource.data.buildingId);
+      allow create: if isApprovedMember(request.resource.data.buildingId) &&
+        request.resource.data.isLocked != true &&
+        (!('pettyCashCost' in request.resource.data) || request.resource.data.pettyCashCost <= 500);
+      allow update: if resource.data.isLocked != true &&
+        isApprovedMember(resource.data.buildingId) &&
+        request.resource.data.buildingId == resource.data.buildingId &&
+        (!('pettyCashCost' in request.resource.data) || request.resource.data.pettyCashCost <= 500) &&
+        (
+          isBuildingManagerOrAdmin(resource.data.buildingId) ||
+          canMemberUpdateTicket(resource.data, request.resource.data)
+        );
+      allow delete: if isBuildingAdmin(resource.data.buildingId) &&
         resource.data.isLocked != true &&
-        (resource.data.buildingId == null || isApprovedMember(resource.data.buildingId));
-      allow delete: if false;
+        ticketId.matches('demo_.*');
 
       // Subcollection: Immutable Audit Logs
       match /audit_logs/{logId} {
-        allow read, create: if isAuthenticated();
+        allow read, create: if isApprovedMember(
+          get(/databases/$(database)/documents/tickets/$(ticketId)).data.buildingId
+        );
         allow update, delete: if false;
       }
     }
 
     // 7. Financial Adjustment Notes (Committee Admins Only, Append-Only)
     match /adjustment_notes/{noteId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && (
-        request.resource.data.buildingId == null ||
-        isBuildingAdmin(request.resource.data.buildingId)
-      );
+      allow read: if isApprovedMember(resource.data.buildingId);
+      allow create: if isBuildingAdmin(request.resource.data.buildingId);
       allow update, delete: if false;
     }
 
     // 8. Routine Logs (Generator Diesel, Tank, Lift AMC)
     match /routine_logs/{logId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthenticated() && (
-        request.resource.data.buildingId == null ||
-        isApprovedMember(request.resource.data.buildingId)
-      );
+      allow read: if isApprovedMember(resource.data.buildingId);
+      allow create, update: if isApprovedMember(request.resource.data.buildingId);
       allow delete: if false;
     }
 
     // 9. Building Notices
     match /notices/{noticeId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthenticated() && (
-        request.resource.data.buildingId == null ||
-        isBuildingManagerOrAdmin(request.resource.data.buildingId)
-      );
-      allow delete: if isAuthenticated() && (
-        resource.data.buildingId == null ||
-        isBuildingManagerOrAdmin(resource.data.buildingId)
-      );
+      allow read: if isApprovedMember(resource.data.buildingId);
+      allow create, update: if isBuildingManagerOrAdmin(request.resource.data.buildingId);
+      allow delete: if isBuildingManagerOrAdmin(resource.data.buildingId);
     }
   }
 }

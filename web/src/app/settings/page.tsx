@@ -52,7 +52,8 @@ export default function SettingsPage() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const activeRole = (activeMembership?.role || profile?.role || "").toLowerCase();
-  const isAuthorized = ["admin", "manager"].includes(activeRole);
+  const isAuthorized =
+    ["admin", "manager"].includes(activeRole) || Boolean(activeMembership?.isFoundingOwner);
 
   useEffect(() => {
     if (!authLoading) {

@@ -197,8 +197,10 @@ export async function seedDhakaDemoData(
     errors.push({ target, code: parsed.code, message: parsed.message });
   };
 
-  // 1. Seed 8 Real Demo Users via isolated Secondary Firebase App
+  // 1. Seed 8 Real Demo Users via isolated Secondary Firebase App (Auth + base profile only),
+  //    then assign building memberships & join_requests via the primary authenticated Admin `db`.
   const uidByUsername: Record<string, string> = {};
+  const createdDemoUsers: { spec: DemoUserSpec; uid: string }[] = [];
   const secondaryApp = initializeApp(firebaseConfig, `demoSeeder_${Date.now()}`);
   const secondaryAuth = getAuth(secondaryApp);
   const secondaryDb = getFirestore(secondaryApp);
@@ -231,66 +233,44 @@ export async function seedDhakaDemoData(
         const uid = userCredential.user.uid;
         uidByUsername[demoUser.username] = uid;
 
-        await setDoc(
-          doc(secondaryDb, "users", uid),
-          {
+        const userRef = doc(secondaryDb, "users", uid);
+        const userSnap = await getDoc(userRef);
+        if (!userSnap.exists()) {
+          await setDoc(userRef, {
             uid,
             fullName: demoUser.fullName,
             username: demoUser.username,
             email: demoUser.email,
             phone: demoUser.phone,
             emailVerified: true,
-            activeBuildingId: buildingId,
-            memberships: {
-              [buildingId]: {
-                buildingId,
-                apartmentCode: meta?.apartmentCode || "",
-                buildingName: meta?.buildingName || "",
-                role: demoUser.role,
-                flatId: demoUser.flatId,
-                status: demoUser.status,
-                isFoundingOwner: false,
-                joinedAt: now,
-                ...(demoUser.status === "approved" ? { approvedAt: now } : {}),
-              },
-            },
+            activeBuildingId: "",
+            memberships: {},
+            createdAt: now,
             updatedAt: now,
-          },
-          { merge: true }
-        );
+          });
+        } else {
+          await updateDoc(userRef, {
+            fullName: demoUser.fullName,
+            username: demoUser.username,
+            email: demoUser.email,
+            phone: demoUser.phone,
+            emailVerified: true,
+            updatedAt: now,
+          });
+        }
 
         const usernameRef = doc(secondaryDb, "usernames", demoUser.username);
         const usernameSnap = await getDoc(usernameRef);
         if (!usernameSnap.exists()) {
-          await setDoc(usernameRef, { email: demoUser.email, uid });
+          await setDoc(usernameRef, {
+            username: demoUser.username,
+            email: demoUser.email,
+            uid,
+            createdAt: now,
+          });
         }
 
-        // Also mirror pending users in join_requests so /members Pending Queue displays them
-        if (demoUser.status === "pending") {
-          const jrId = `demo_jr_${demoUser.username}_${buildingId}`;
-          await setDoc(
-            doc(secondaryDb, "join_requests", jrId),
-            {
-              id: jrId,
-              buildingId,
-              apartmentCode: meta?.apartmentCode || "",
-              buildingName: meta?.buildingName || "",
-              uid,
-              username: demoUser.username,
-              fullName: demoUser.fullName,
-              email: demoUser.email,
-              phone: demoUser.phone,
-              requestedRole: demoUser.role === "owner" ? "owner" : "tenant",
-              flatId: demoUser.flatId,
-              status: "pending",
-              createdAt: now,
-            },
-            { merge: true }
-          );
-        }
-
-        progress.usersWritten++;
-        emitProgress();
+        createdDemoUsers.push({ spec: demoUser, uid });
       } catch (err) {
         recordError(`users/${demoUser.username}`, err);
       }
@@ -305,6 +285,58 @@ export async function seedDhakaDemoData(
       await deleteApp(secondaryApp);
     } catch {
       // non-fatal cleanup
+    }
+  }
+
+  // Assign building memberships & pending join_requests using primary authenticated Admin `db`
+  for (const { spec: demoUser, uid } of createdDemoUsers) {
+    try {
+      await updateDoc(doc(db, "users", uid), {
+        [`memberships.${buildingId}`]: {
+          buildingId,
+          apartmentCode: meta?.apartmentCode || "",
+          buildingName: meta?.buildingName || "",
+          role: demoUser.role,
+          flatId: demoUser.flatId,
+          status: demoUser.status,
+          isFoundingOwner: false,
+          joinedAt: now,
+          ...(demoUser.status === "approved" ? { approvedAt: now } : {}),
+        },
+        activeBuildingId: buildingId,
+        role: demoUser.role,
+        flatId: demoUser.flatId,
+        updatedAt: now,
+      });
+
+      if (demoUser.status === "pending") {
+        const jrId = `demo_jr_${demoUser.username}_${buildingId}`;
+        await setDoc(
+          doc(db, "join_requests", jrId),
+          {
+            id: jrId,
+            buildingId,
+            apartmentCode: meta?.apartmentCode || "",
+            buildingName: meta?.buildingName || "",
+            uid,
+            username: demoUser.username,
+            fullName: demoUser.fullName,
+            email: demoUser.email,
+            phone: demoUser.phone,
+            requestedRole: demoUser.role === "owner" ? "owner" : "tenant",
+            flatId: demoUser.flatId,
+            tenantMoveInDate: 0,
+            status: "pending",
+            createdAt: now,
+          },
+          { merge: true }
+        );
+      }
+
+      progress.usersWritten++;
+      emitProgress();
+    } catch (err) {
+      recordError(`memberships/${demoUser.username}`, err);
     }
   }
 

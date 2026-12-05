@@ -29,6 +29,7 @@ import {
   AlertCircle,
   Loader2,
   FileBadge,
+  X,
 } from "lucide-react";
 
 export default function LedgerPage() {
@@ -47,6 +48,11 @@ export default function LedgerPage() {
   const [adjustments, setAdjustments] = useState<AdjustmentNoteRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [queryError, setQueryError] = useState<string | null>(null);
+  const [mutationError, setMutationError] = useState<string | null>(null);
+
+  const activeRole = (activeMembership?.role || profile?.role || "").toLowerCase();
+  const isAdmin =
+    activeRole === "admin" || Boolean(activeMembership?.isFoundingOwner);
 
   // Filters
   const [searchTerm, setSearchTerm] = useState("");
@@ -160,10 +166,16 @@ export default function LedgerPage() {
   // Handle Save Adjustment Note
   const handleSaveAdjustment = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isAdmin) {
+      setMutationError("Only Building Committee Admins or Founding Owners can record adjustment notes.");
+      setShowAdjModal(false);
+      return;
+    }
     if (!adjAmount || !adjReason) return;
 
     try {
       setAdjSubmitting(true);
+      setMutationError(null);
       const noteId = `ADJ-${Date.now()}`;
       await setDoc(doc(db, "adjustment_notes", noteId), {
         noteId,
@@ -182,8 +194,11 @@ export default function LedgerPage() {
       setAdjAmount("");
       setAdjReason("");
       fetchLedgerData();
-    } catch (e) {
+    } catch (e: unknown) {
       console.error("Failed to record adjustment note:", e);
+      const message = e instanceof Error ? e.message : "Failed to record adjustment note.";
+      setMutationError(`Failed to save adjustment note: ${message}`);
+      setShowAdjModal(false);
     } finally {
       setAdjSubmitting(false);
     }
@@ -225,7 +240,9 @@ export default function LedgerPage() {
 
   const kpis = {
     commonSpend,
-    pendingApprovals: tickets.filter((t) => t.status === "pending_approval").length,
+    pendingApprovals: tickets.filter(
+      (t) => t.status === "awaiting_approval" || t.status === "pending_approval"
+    ).length,
     pettyCashDue: pettyCashSpend,
   };
 
@@ -290,24 +307,35 @@ export default function LedgerPage() {
               <Printer className="w-4 h-4" />
               <span>Print View</span>
             </button>
-            <button
-              onClick={() => setShowAdjModal(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{t("newAdjustment")}</span>
-            </button>
+            {isAdmin && (
+              <button
+                onClick={() => setShowAdjModal(true)}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{t("newAdjustment")}</span>
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Visible Firestore Query Error Banner */}
-        {queryError && (
+        {/* Visible Firestore Query / Mutation Error Banner */}
+        {(queryError || mutationError) && (
           <div className="p-4 rounded-2xl bg-red-50 border border-red-300 text-red-800 flex items-start gap-3 shadow-sm">
             <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-            <div className="text-xs space-y-1 break-all">
-              <div className="font-bold text-red-900">Firestore Query Error</div>
-              <p className="font-mono">{queryError}</p>
+            <div className="text-xs space-y-1 break-all flex-1">
+              <div className="font-bold text-red-900">Firestore Error</div>
+              <p className="font-mono">{queryError || mutationError}</p>
             </div>
+            {mutationError && (
+              <button
+                type="button"
+                onClick={() => setMutationError(null)}
+                className="p-1 text-red-600 hover:text-red-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
         )}
 
