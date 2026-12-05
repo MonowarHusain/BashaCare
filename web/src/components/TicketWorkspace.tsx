@@ -12,7 +12,7 @@ import {
   where,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import { seedDhakaDemoData } from "@/lib/seedDemoData";
+import { seedDhakaDemoData, SeedDemoResult } from "@/lib/seedDemoData";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import {
@@ -244,6 +244,7 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
   const [queryError, setQueryError] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [seeding, setSeeding] = useState(false);
+  const [seedResult, setSeedResult] = useState<SeedDemoResult | null>(null);
 
   // Filters & search
   const [statusTab, setStatusTab] = useState<StatusTab>("all");
@@ -547,7 +548,7 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
   const handleSeedDemoData = async () => {
     if (seeding || !isDevEnvironment) return;
     if (!user?.uid || !activeBuildingId) {
-      window.alert("Missing authenticated admin user or activeBuildingId.");
+      setMutationError("Missing authenticated admin user or activeBuildingId.");
       return;
     }
 
@@ -559,14 +560,14 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
 
     try {
       setSeeding(true);
+      setSeedResult(null);
+      setMutationError(null);
       const result = await seedDhakaDemoData(db, activeBuildingId, user.uid);
-      window.alert(
-        `Demo data seeded successfully: ${result.flatsCount} flats, ${result.ticketsCount} tickets, and ${result.noticesCount} notices.`
-      );
+      setSeedResult(result);
     } catch (err: unknown) {
       console.error("Failed to seed demo data:", err);
       const message = err instanceof Error ? err.message : "Failed to seed demo data.";
-      window.alert(`Error seeding demo data: ${message}`);
+      setMutationError(`Seed Demo Data Error: ${message}`);
     } finally {
       setSeeding(false);
     }
@@ -933,6 +934,49 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
           </button>
         </div>
       </div>
+
+      {/* Visible Seed Demo Result Banner */}
+      {seedResult && (
+        <div
+          className={`p-4 rounded-2xl border flex items-start gap-3 shadow-sm ${
+            seedResult.errors.length > 0
+              ? "bg-amber-50 border-amber-300 text-amber-950"
+              : "bg-emerald-50 border-emerald-300 text-emerald-950"
+          }`}
+        >
+          {seedResult.errors.length > 0 ? (
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+          ) : (
+            <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+          )}
+          <div className="text-xs space-y-1.5 flex-1">
+            <div className="font-bold">
+              Seed Demo Data Result — Flats: {seedResult.flatsWritten}/{seedResult.flatsTotal}, Tickets:{" "}
+              {seedResult.ticketsWritten}/{seedResult.ticketsTotal}, Notices: {seedResult.noticesWritten}/
+              {seedResult.noticesTotal}
+              {seedResult.skippedLockedTickets > 0
+                ? ` (${seedResult.skippedLockedTickets} already locked — skipped overwrite)`
+                : ""}
+            </div>
+            {seedResult.errors.length > 0 && (
+              <ul className="space-y-1 font-mono text-[11px] text-red-800 bg-white/80 p-2.5 rounded-xl border border-red-200">
+                {seedResult.errors.map((errItem, idx) => (
+                  <li key={`${errItem.target}-${idx}`} className="break-all">
+                    <strong>{errItem.target}</strong> [{errItem.code}]: {errItem.message}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setSeedResult(null)}
+            className="p-1 opacity-70 hover:opacity-100"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Visible Firestore Query / Mutation Error Banner */}
       {(queryError || mutationError) && (

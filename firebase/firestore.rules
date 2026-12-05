@@ -13,7 +13,10 @@ service cloud.firestore {
 
     function isBuildingMember(buildingId) {
       return isAuthenticated() && 
+        buildingId != null &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
         getUserData().memberships != null &&
+        buildingId in getUserData().memberships &&
         getUserData().memberships[buildingId] != null;
     }
 
@@ -131,9 +134,13 @@ service cloud.firestore {
     // 9. Building Notices
     match /notices/{noticeId} {
       allow read: if isAuthenticated();
-      allow create, update, delete: if isAuthenticated() && (
+      allow create, update: if isAuthenticated() && (
         request.resource.data.buildingId == null ||
         isBuildingManagerOrAdmin(request.resource.data.buildingId)
+      );
+      allow delete: if isAuthenticated() && (
+        resource.data.buildingId == null ||
+        isBuildingManagerOrAdmin(resource.data.buildingId)
       );
     }
   }
