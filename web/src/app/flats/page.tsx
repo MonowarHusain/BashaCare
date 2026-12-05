@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { collection, getDocs, doc, setDoc, query, orderBy } from "firebase/firestore";
+import { collection, getDocs, doc, setDoc, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { toMillis } from "@/lib/exportUtils";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import Navbar from "@/components/Navbar";
@@ -15,6 +16,7 @@ import {
   Calendar,
   Loader2,
   Users,
+  AlertCircle,
 } from "lucide-react";
 
 interface FlatRecord {
@@ -28,17 +30,39 @@ interface FlatRecord {
   activeTenantId?: string;
   tenantName?: string;
   tenantPhone?: string;
-  tenantMoveInDate?: string;
+  tenantMoveInDate?: string | number | null;
   updatedAt?: number;
+}
+
+function formatMoveInDateValue(value?: unknown): string {
+  if (!value) return "";
+  if (typeof value === "string") {
+    return value;
+  }
+  const ms = toMillis(value);
+  if (ms <= 0) return "";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Dhaka",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(ms));
 }
 
 export default function FlatsPage() {
   const router = useRouter();
-  const { user, activeMembership, loading: authLoading, isEmailVerified } = useAuth();
+  const {
+    user,
+    activeBuildingId,
+    activeMembership,
+    loading: authLoading,
+    isEmailVerified,
+  } = useAuth();
   const { t } = useI18n();
 
   const [flats, setFlats] = useState<FlatRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [queryError, setQueryError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
 
   // Modal State
@@ -68,25 +92,39 @@ export default function FlatsPage() {
   }, [user, authLoading, isEmailVerified, activeMembership, router]);
 
   const fetchFlats = useCallback(async () => {
+    if (!activeBuildingId) {
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
-      const q = query(collection(db, "flats"), orderBy("flatId", "asc"));
+      setQueryError(null);
+      const q = query(
+        collection(db, "flats"),
+        where("buildingId", "==", activeBuildingId)
+      );
       const snap = await getDocs(q);
       const list: FlatRecord[] = [];
       snap.forEach((d) => {
         const data = d.data();
-        if (activeMembership?.buildingId && data.buildingId && data.buildingId !== activeMembership.buildingId) {
-          return;
-        }
-        list.push({ id: d.id, ...data } as FlatRecord);
+        const normalizedFlatId = (data.flatId || data.flatNumber || d.id) as string;
+        list.push({
+          id: d.id,
+          ...data,
+          flatId: normalizedFlatId,
+        } as FlatRecord);
       });
+      list.sort((a, b) => a.flatId.localeCompare(b.flatId));
       setFlats(list);
-    } catch (err) {
-      console.warn("Could not fetch flats list:", err);
+    } catch (err: unknown) {
+      console.error("Could not fetch flats list:", err);
+      const msg = err instanceof Error ? err.message : String(err);
+      setQueryError(`Failed to load flats directory: ${msg}`);
     } finally {
       setLoading(false);
     }
-  }, [activeMembership]);
+  }, [activeBuildingId]);
 
   useEffect(() => {
     if (user && isEmailVerified) {
@@ -103,7 +141,7 @@ export default function FlatsPage() {
       setModalTenantId(flat.activeTenantId || "");
       setModalTenantName(flat.tenantName || "");
       setModalTenantPhone(flat.tenantPhone || "");
-      setModalMoveInDate(flat.tenantMoveInDate || "");
+      setModalMoveInDate(formatMoveInDateValue(flat.tenantMoveInDate));
     } else {
       setModalFlatId("");
       setModalOwnerId("");
@@ -130,7 +168,7 @@ export default function FlatsPage() {
       setErrorMsg("");
 
       const cleanFlatId = modalFlatId.trim().toUpperCase();
-      const bId = activeMembership?.buildingId || "DEFAULT";
+      const bId = activeBuildingId || "DEFAULT";
       const docId = `${bId}_${cleanFlatId}`;
 
       const payload: Record<string, string | number | null> = {
@@ -209,6 +247,17 @@ export default function FlatsPage() {
             </button>
           </div>
         </div>
+
+        {/* Visible Firestore Query Error Banner */}
+        {queryError && (
+          <div className="p-4 rounded-2xl bg-red-50 border border-red-300 text-red-800 flex items-start gap-3 shadow-sm">
+            <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+            <div className="text-xs space-y-1 break-all">
+              <div className="font-bold text-red-900">Firestore Query Error</div>
+              <p className="font-mono">{queryError}</p>
+            </div>
+          </div>
+        )}
 
         {/* Search Bar & Summary */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -290,7 +339,7 @@ export default function FlatsPage() {
                         )}
                       </td>
                       <td className="py-3 px-4 font-mono text-[11px] text-slate-600">
-                        {flat.tenantMoveInDate || "—"}
+                        {formatMoveInDateValue(flat.tenantMoveInDate) || "—"}
                       </td>
                       <td className="py-3 px-4 text-right">
                         <button

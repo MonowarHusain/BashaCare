@@ -8,11 +8,25 @@ export interface TicketRecord {
   flatId: string;
   title: string;
   description?: string;
-  category: "FLAT" | "COMMON" | "INTER_FLAT_LEAK";
+  category:
+    | "Plumbing"
+    | "Electrical"
+    | "Lift/Generator"
+    | "Civil"
+    | "FLAT"
+    | "COMMON"
+    | "INTER_FLAT_LEAK";
   scope?: string;
   isInterFlat?: boolean;
   preferredSlot?: string;
-  status: "open" | "awaiting_approval" | "pending_approval" | "in_progress" | "completed" | "rejected";
+  status:
+    | "open"
+    | "awaiting_approval"
+    | "pending_approval"
+    | "in_progress"
+    | "awaiting_verification"
+    | "completed"
+    | "rejected";
   vendorName?: string;
   vendorPhone?: string;
   partsCost: number;
@@ -24,11 +38,124 @@ export interface TicketRecord {
   paidFrom: "MANAGER_PETTY_CASH" | "COMMITTEE_FUND";
   chargedTo: "FLAT" | "COMMON_FUND";
   isEmergencyOverride: boolean;
+  emergencyReason?: string;
   isLocked: boolean;
   completionOtp?: string;
   createdBy?: string;
   createdAt: number;
   completedAt?: number;
+}
+
+export function toMillis(val: unknown): number {
+  if (val == null) return 0;
+  if (typeof val === "number") {
+    return Number.isFinite(val) ? val : 0;
+  }
+  if (val instanceof Date) {
+    const ms = val.getTime();
+    return Number.isFinite(ms) ? ms : 0;
+  }
+  if (typeof val === "object") {
+    const maybeTs = val as {
+      toMillis?: () => number;
+      toDate?: () => Date;
+      seconds?: number;
+      nanoseconds?: number;
+    };
+    if (typeof maybeTs.toMillis === "function") {
+      return maybeTs.toMillis();
+    }
+    if (typeof maybeTs.toDate === "function") {
+      return maybeTs.toDate().getTime();
+    }
+    if (typeof maybeTs.seconds === "number") {
+      return (
+        maybeTs.seconds * 1000 +
+        Math.floor((maybeTs.nanoseconds || 0) / 1_000_000)
+      );
+    }
+  }
+  if (typeof val === "string") {
+    const parsed = Date.parse(val);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+  return 0;
+}
+
+/**
+ * Normalizes a Firestore ticket document across both Android lowercase enums
+ * and web uppercase enums into a canonical TicketRecord.
+ */
+export function mapFirestoreTicket(
+  id: string,
+  data: Record<string, unknown>
+): TicketRecord {
+  const rawPaidFrom = String(data.paidFrom || "");
+  const rawChargedTo = String(data.chargedTo || "");
+  const rawCategory = String(data.category || "FLAT");
+  const createdMs = toMillis(data.createdAt);
+  const completedMs =
+    data.completedAt != null ? toMillis(data.completedAt) : 0;
+
+  return {
+    id,
+    buildingId: data.buildingId as string | undefined,
+    title: (data.title as string) || "Untitled Ticket",
+    flatId: (data.flatId as string) || "COMMON",
+    category: rawCategory as TicketRecord["category"],
+    scope: (data.scope as string) || rawCategory || "FLAT",
+    isInterFlat: Boolean(data.isInterFlat || rawCategory === "INTER_FLAT_LEAK"),
+    preferredSlot: data.preferredSlot as string | undefined,
+    status: ((data.status as string) || "open") as TicketRecord["status"],
+    isEmergencyOverride: Boolean(data.isEmergencyOverride),
+    emergencyReason: (data.emergencyReason as string) || "",
+    partsCost: Number(data.partsCost) || 0,
+    laborCost: Number(data.laborCost ?? data.mozuriCost) || 0,
+    mozuriCost: Number(data.mozuriCost ?? data.laborCost) || 0,
+    pettyCashCost: Number(data.pettyCashCost) || 0,
+    totalCost: Number(data.totalCost) || 0,
+    estimatedCost: Number(data.estimatedCost) || 0,
+    paidFrom:
+      rawPaidFrom === "MANAGER_PETTY_CASH" || rawPaidFrom === "petty_cash"
+        ? "MANAGER_PETTY_CASH"
+        : "COMMITTEE_FUND",
+    chargedTo:
+      rawChargedTo === "COMMON_FUND" || rawChargedTo === "common_fund"
+        ? "COMMON_FUND"
+        : "FLAT",
+    isLocked: Boolean(data.isLocked),
+    completionOtp: data.completionOtp as string | undefined,
+    description: (data.description as string) || "",
+    vendorName: (data.vendorName as string) || "",
+    vendorPhone: (data.vendorPhone as string) || "",
+    createdBy: data.createdBy as string | undefined,
+    createdAt: createdMs || Date.now(),
+    completedAt: completedMs > 0 ? completedMs : undefined,
+  };
+}
+
+/**
+ * Enforces tenant privacy: when role === "tenant" and the flat has tenantMoveInDate > 0,
+ * flat-scoped tickets created before tenantMoveInDate (or belonging to other flats) are hidden.
+ */
+export function filterTicketsForTenantPrivacy(
+  tickets: TicketRecord[],
+  role: string | undefined,
+  flatId: string | undefined,
+  tenantMoveInMs: number
+): TicketRecord[] {
+  if (role !== "tenant") return tickets;
+  return tickets.filter((ticket) => {
+    const isCommon =
+      ticket.scope?.toLowerCase() === "common" ||
+      ticket.flatId?.toUpperCase() === "COMMON";
+    if (isCommon) return true;
+    if (flatId && ticket.flatId !== flatId) return false;
+    if (tenantMoveInMs > 0 && toMillis(ticket.createdAt) < tenantMoveInMs) {
+      return false;
+    }
+    return true;
+  });
 }
 
 export interface AdjustmentNoteRecord {
@@ -51,7 +178,7 @@ export function exportLedgerToExcel(
   // 1. Tickets Sheet
   const ticketRows = tickets.map((t) => ({
     "Ticket ID": t.id,
-    "Date": new Date(t.createdAt).toLocaleDateString(),
+    "Date": new Date(toMillis(t.createdAt)).toLocaleDateString(),
     "Title / Description": t.description ? `${t.title} - ${t.description}` : t.title,
     "Flat / Location": t.flatId,
     "Scope": t.category,
@@ -70,7 +197,7 @@ export function exportLedgerToExcel(
   // 2. Adjustments Sheet
   const adjustmentRows = adjustments.map((a) => ({
     "Note ID": a.id,
-    "Date": new Date(a.createdAt).toLocaleDateString(),
+    "Date": new Date(toMillis(a.createdAt)).toLocaleDateString(),
     "Linked Ticket": a.ticketId || "N/A",
     "Type": a.type.toUpperCase(),
     "Amount (BDT)": a.amount,
@@ -120,7 +247,7 @@ export function exportLedgerToPdf(
   // Tickets Table
   const tableData = tickets.map((t) => [
     t.id.slice(0, 8),
-    new Date(t.createdAt).toLocaleDateString(),
+    new Date(toMillis(t.createdAt)).toLocaleDateString(),
     t.title,
     t.flatId,
     t.status,

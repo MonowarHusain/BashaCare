@@ -21,6 +21,7 @@ import {
   Copy,
   Check,
   PlusCircle,
+  Wrench,
 } from "lucide-react";
 
 export default function Navbar() {
@@ -57,6 +58,7 @@ export default function Navbar() {
 
   const navLinks = [
     { href: "/dashboard", label: t("navDashboard"), icon: LayoutDashboard },
+    { href: "/tickets", label: t("navTickets"), icon: Wrench },
     { href: "/flats", label: t("navFlats"), icon: Building },
     { href: "/ledger", label: t("navLedger"), icon: ReceiptText },
     ...(isCommitteeOrManager

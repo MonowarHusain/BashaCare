@@ -38,6 +38,7 @@ interface AuthContextType {
   profile: UserProfile | null;
   loading: boolean;
   isEmailVerified: boolean;
+  activeBuildingId: string;
   activeMembership: BuildingMembership | null;
   switchBuilding: (buildingId: string) => Promise<void>;
   refreshProfile: () => Promise<UserProfile | null>;
@@ -50,6 +51,7 @@ const AuthContext = createContext<AuthContextType>({
   profile: null,
   loading: true,
   isEmailVerified: false,
+  activeBuildingId: "",
   activeMembership: null,
   switchBuilding: async () => {},
   refreshProfile: async () => null,
@@ -68,13 +70,63 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const snapshot = await getDoc(docRef);
       if (snapshot.exists()) {
         const data = snapshot.data() as UserProfile;
-        
-        // Auto-resolve activeBuildingId if unset but memberships exist
-        if (!data.activeBuildingId && data.memberships && Object.keys(data.memberships).length > 0) {
-          const firstId = Object.keys(data.memberships)[0];
-          data.activeBuildingId = firstId;
+
+        if (data.memberships) {
+          const normalizedMemberships: Record<string, BuildingMembership> = {};
+          for (const [bId, mem] of Object.entries(data.memberships)) {
+            normalizedMemberships[bId] = {
+              ...mem,
+              buildingId: mem.buildingId || bId,
+              buildingName: mem.buildingName || bId,
+              apartmentCode: mem.apartmentCode || "",
+            };
+          }
+          data.memberships = normalizedMemberships;
+        }
+
+        // Resolve activeBuildingId: use users/{uid}.activeBuildingId if non-blank,
+        // otherwise fall back to the first membership with status === "approved"
+        // (or first membership if none approved yet).
+        const membershipsObj = data.memberships || {};
+        const trimmedActiveId =
+          typeof data.activeBuildingId === "string" ? data.activeBuildingId.trim() : "";
+
+        if (!trimmedActiveId && Object.keys(membershipsObj).length > 0) {
+          const approvedEntry = Object.entries(membershipsObj).find(
+            ([, mem]) => mem?.status === "approved"
+          );
+          const fallbackId = approvedEntry
+            ? approvedEntry[0]
+            : Object.keys(membershipsObj)[0];
+          data.activeBuildingId = fallbackId;
           try {
-            await updateDoc(docRef, { activeBuildingId: firstId });
+            await updateDoc(docRef, { activeBuildingId: fallbackId });
+          } catch {
+            // non-fatal
+          }
+        } else if (trimmedActiveId) {
+          data.activeBuildingId = trimmedActiveId;
+        }
+
+        // Hydrate buildingName & apartmentCode if membership came from Android without those fields
+        if (
+          data.activeBuildingId &&
+          data.memberships &&
+          data.memberships[data.activeBuildingId] &&
+          (!data.memberships[data.activeBuildingId].apartmentCode ||
+            data.memberships[data.activeBuildingId].buildingName === data.activeBuildingId)
+        ) {
+          try {
+            const bSnap = await getDoc(doc(db, "buildings", data.activeBuildingId));
+            if (bSnap.exists()) {
+              const bData = bSnap.data();
+              const existing = data.memberships[data.activeBuildingId];
+              data.memberships[data.activeBuildingId] = {
+                ...existing,
+                buildingName: (bData.name as string) || existing.buildingName,
+                apartmentCode: (bData.apartmentCode as string) || existing.apartmentCode,
+              };
+            }
           } catch {
             // non-fatal
           }
@@ -183,13 +235,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return null;
     }
 
-    if (profile.activeBuildingId && profile.memberships[profile.activeBuildingId]) {
-      return profile.memberships[profile.activeBuildingId];
+    const trimmedActiveId =
+      typeof profile.activeBuildingId === "string" ? profile.activeBuildingId.trim() : "";
+
+    if (trimmedActiveId && profile.memberships[trimmedActiveId]) {
+      const mem = profile.memberships[trimmedActiveId];
+      return { ...mem, buildingId: mem.buildingId || trimmedActiveId };
     }
 
-    const firstEntry = Object.values(profile.memberships)[0];
-    return firstEntry || null;
+    const approvedEntry = Object.entries(profile.memberships).find(
+      ([, mem]) => mem?.status === "approved"
+    );
+    if (approvedEntry) {
+      const [bId, mem] = approvedEntry;
+      return { ...mem, buildingId: mem.buildingId || bId };
+    }
+
+    const firstKey = Object.keys(profile.memberships)[0];
+    if (firstKey) {
+      const mem = profile.memberships[firstKey];
+      return { ...mem, buildingId: mem.buildingId || firstKey };
+    }
+    return null;
   }, [profile]);
+
+  const activeBuildingId = activeMembership?.buildingId || "";
 
   return (
     <AuthContext.Provider
@@ -198,6 +268,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         profile,
         loading,
         isEmailVerified,
+        activeBuildingId,
         activeMembership,
         switchBuilding,
         refreshProfile,

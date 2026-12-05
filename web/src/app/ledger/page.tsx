@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { collection, getDocs, doc, setDoc, query, orderBy } from "firebase/firestore";
+import { collection, getDocs, getDoc, doc, setDoc, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
@@ -10,6 +10,9 @@ import Navbar from "@/components/Navbar";
 import {
   exportLedgerToExcel,
   exportLedgerToPdf,
+  filterTicketsForTenantPrivacy,
+  mapFirestoreTicket,
+  toMillis,
   TicketRecord,
   AdjustmentNoteRecord,
 } from "@/lib/exportUtils";
@@ -23,18 +26,27 @@ import {
   Lock,
   Unlock,
   AlertTriangle,
+  AlertCircle,
   Loader2,
   FileBadge,
 } from "lucide-react";
 
 export default function LedgerPage() {
   const router = useRouter();
-  const { user, profile, activeMembership, loading: authLoading, isEmailVerified } = useAuth();
+  const {
+    user,
+    profile,
+    activeBuildingId,
+    activeMembership,
+    loading: authLoading,
+    isEmailVerified,
+  } = useAuth();
   const { t } = useI18n();
 
   const [tickets, setTickets] = useState<TicketRecord[]>([]);
   const [adjustments, setAdjustments] = useState<AdjustmentNoteRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [queryError, setQueryError] = useState<string | null>(null);
 
   // Filters
   const [searchTerm, setSearchTerm] = useState("");
@@ -64,73 +76,80 @@ export default function LedgerPage() {
   }, [user, authLoading, isEmailVerified, activeMembership, router]);
 
   const fetchLedgerData = useCallback(async () => {
+    if (!activeBuildingId) {
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
+      setQueryError(null);
 
-      // Fetch tickets
-      const tSnap = await getDocs(query(collection(db, "tickets"), orderBy("createdAt", "desc")));
+      // Fetch tickets (filter by buildingId only; sort client-side)
+      const tSnap = await getDocs(
+        query(collection(db, "tickets"), where("buildingId", "==", activeBuildingId))
+      );
+      // Enforce tenant privacy if role === "tenant"
+      const activeRole = activeMembership?.role || profile?.role;
+      let moveInMs = 0;
+      if (activeRole === "tenant") {
+        const flatId = activeMembership?.flatId || profile?.flatId;
+        if (flatId) {
+          try {
+            const flatSnap = await getDoc(doc(db, "flats", `${activeBuildingId}_${flatId}`));
+            if (flatSnap.exists()) {
+              moveInMs = toMillis(flatSnap.data().tenantMoveInDate || profile?.tenantMoveInDate);
+            } else {
+              moveInMs = toMillis(profile?.tenantMoveInDate);
+            }
+          } catch {
+            moveInMs = toMillis(profile?.tenantMoveInDate);
+          }
+        }
+      }
+
       const ticketList: TicketRecord[] = [];
       tSnap.forEach((d) => {
-        const data = d.data();
-        if (activeMembership?.buildingId && data.buildingId && data.buildingId !== activeMembership.buildingId) {
-          return;
-        }
-        ticketList.push({
-          id: d.id,
-          buildingId: data.buildingId,
-          title: data.title || "Untitled Ticket",
-          flatId: data.flatId || "COMMON",
-          category: data.category || "FLAT",
-          scope: data.scope || data.category || "FLAT",
-          isInterFlat: Boolean(data.isInterFlat || data.category === "INTER_FLAT_LEAK"),
-          preferredSlot: data.preferredSlot,
-          status: data.status || "open",
-          isEmergencyOverride: Boolean(data.isEmergencyOverride),
-          partsCost: Number(data.partsCost) || 0,
-          laborCost: Number(data.laborCost ?? data.mozuriCost) || 0,
-          mozuriCost: Number(data.mozuriCost ?? data.laborCost) || 0,
-          pettyCashCost: Number(data.pettyCashCost) || 0,
-          totalCost: Number(data.totalCost) || 0,
-          estimatedCost: Number(data.estimatedCost) || 0,
-          paidFrom: data.paidFrom || "MANAGER_PETTY_CASH",
-          chargedTo: data.chargedTo || "FLAT",
-          isLocked: Boolean(data.isLocked),
-          completionOtp: data.completionOtp,
-          description: data.description || "",
-          vendorName: data.vendorName || "",
-          vendorPhone: data.vendorPhone || "",
-          createdBy: data.createdBy,
-          createdAt: data.createdAt || Date.now(),
-          completedAt: data.completedAt,
-        });
+        ticketList.push(mapFirestoreTicket(d.id, d.data()));
       });
-      setTickets(ticketList);
+      ticketList.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+      setTickets(
+        filterTicketsForTenantPrivacy(
+          ticketList,
+          activeRole,
+          activeMembership?.flatId || profile?.flatId,
+          moveInMs
+        )
+      );
 
-      // Fetch adjustments
-      const aSnap = await getDocs(query(collection(db, "adjustment_notes"), orderBy("createdAt", "desc")));
+      // Fetch adjustments (filter by buildingId only; sort client-side)
+      const aSnap = await getDocs(
+        query(collection(db, "adjustment_notes"), where("buildingId", "==", activeBuildingId))
+      );
       const adjList: AdjustmentNoteRecord[] = [];
       aSnap.forEach((d) => {
         const data = d.data();
-        if (activeMembership?.buildingId && data.buildingId && data.buildingId !== activeMembership.buildingId) {
-          return;
-        }
         adjList.push({
           id: d.id,
+          buildingId: data.buildingId,
           ticketId: data.ticketId,
           amount: Number(data.amount) || 0,
           type: data.type || "credit",
           reason: data.reason || "",
           authorizedBy: data.authorizedBy || "Treasurer",
-          createdAt: data.createdAt || Date.now(),
+          createdAt: toMillis(data.createdAt) || Date.now(),
         });
       });
+      adjList.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
       setAdjustments(adjList);
-    } catch (e) {
-      console.warn("Could not load ledger data:", e);
+    } catch (err: unknown) {
+      console.error("Could not load ledger data:", err);
+      const msg = err instanceof Error ? err.message : String(err);
+      setQueryError(`Failed to load ledger data: ${msg}`);
     } finally {
       setLoading(false);
     }
-  }, [activeMembership]);
+  }, [activeBuildingId, activeMembership?.role, activeMembership?.flatId, profile?.role, profile?.flatId, profile?.tenantMoveInDate]);
 
   useEffect(() => {
     if (user && isEmailVerified) {
@@ -148,7 +167,7 @@ export default function LedgerPage() {
       const noteId = `ADJ-${Date.now()}`;
       await setDoc(doc(db, "adjustment_notes", noteId), {
         noteId,
-        buildingId: activeMembership?.buildingId || "DEFAULT",
+        buildingId: activeBuildingId || "DEFAULT",
         ticketId: adjTicketId.trim() || null,
         amount: parseFloat(adjAmount),
         type: adjType,
@@ -178,7 +197,11 @@ export default function LedgerPage() {
       t.flatId.toLowerCase().includes(term) ||
       t.id.toLowerCase().includes(term);
 
-    const matchesScope = scopeFilter === "ALL" || t.category === scopeFilter;
+    const normalizedScope =
+      t.isInterFlat || t.category === "INTER_FLAT_LEAK"
+        ? "INTER_FLAT_LEAK"
+        : (t.scope || t.category || "FLAT").toUpperCase();
+    const matchesScope = scopeFilter === "ALL" || normalizedScope === scopeFilter;
     const matchesPaidFrom = paidFromFilter === "ALL" || t.paidFrom === paidFromFilter;
     const matchesLock =
       lockFilter === "ALL" ||
@@ -233,6 +256,16 @@ export default function LedgerPage() {
             <p className="text-xs text-slate-500 mt-1 font-medium">
               {t("ledgerSubtitle")}
             </p>
+            <div className="flex flex-wrap items-center gap-2 mt-2">
+              {activeMembership?.apartmentCode && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-[11px] font-bold text-sky-900 font-mono">
+                  Code: {activeMembership.apartmentCode}
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700 font-mono">
+                Building ID: {activeBuildingId || "UNSET"}
+              </span>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -266,6 +299,17 @@ export default function LedgerPage() {
             </button>
           </div>
         </div>
+
+        {/* Visible Firestore Query Error Banner */}
+        {queryError && (
+          <div className="p-4 rounded-2xl bg-red-50 border border-red-300 text-red-800 flex items-start gap-3 shadow-sm">
+            <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+            <div className="text-xs space-y-1 break-all">
+              <div className="font-bold text-red-900">Firestore Query Error</div>
+              <p className="font-mono">{queryError}</p>
+            </div>
+          </div>
+        )}
 
         {/* Ledger Summary Bar */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -390,7 +434,7 @@ export default function LedgerPage() {
                       return (
                         <tr key={tRec.id} className="hover:bg-slate-50/60">
                           <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
-                            {new Date(tRec.createdAt).toLocaleDateString()}
+                            {new Date(toMillis(tRec.createdAt)).toLocaleDateString()}
                           </td>
                           <td className="py-3 px-4 font-semibold">
                             <div className="flex items-center gap-1.5 text-slate-900">
@@ -476,7 +520,7 @@ export default function LedgerPage() {
                       <tr key={a.id} className="hover:bg-slate-50/60">
                         <td className="py-3 px-4 font-mono font-bold text-slate-900">{a.id}</td>
                         <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
-                          {new Date(a.createdAt).toLocaleDateString()}
+                          {new Date(toMillis(a.createdAt)).toLocaleDateString()}
                         </td>
                         <td className="py-3 px-4 font-mono text-slate-600">{a.ticketId || "N/A"}</td>
                         <td className="py-3 px-4">
