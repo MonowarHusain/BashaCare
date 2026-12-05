@@ -9,18 +9,25 @@ import Navbar from "@/components/Navbar";
 import {
   clearDhakaDemoData,
   ClearDemoResult,
+  DEMO_PASSWORD,
+  DEMO_USERS,
   seedDhakaDemoData,
+  SeedDemoProgress,
   SeedDemoResult,
 } from "@/lib/seedDemoData";
 import {
   AlertTriangle,
   Building2,
+  Check,
   CheckCircle,
+  Copy,
   Database,
+  KeyRound,
   Loader2,
   Settings,
   Shield,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 
@@ -38,9 +45,11 @@ export default function SettingsPage() {
 
   const [seeding, setSeeding] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [liveProgress, setLiveProgress] = useState<SeedDemoProgress | null>(null);
   const [seedResult, setSeedResult] = useState<SeedDemoResult | null>(null);
   const [clearResult, setClearResult] = useState<ClearDemoResult | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const activeRole = (activeMembership?.role || profile?.role || "").toLowerCase();
   const isAuthorized = ["admin", "manager"].includes(activeRole);
@@ -59,6 +68,12 @@ export default function SettingsPage() {
     }
   }, [user, authLoading, isEmailVerified, activeMembership, isAuthorized, router]);
 
+  const handleCopy = (key: string, value: string) => {
+    navigator.clipboard.writeText(value);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 1500);
+  };
+
   const handleSeedDemoData = async () => {
     if (seeding || clearing) return;
     if (!user?.uid || !activeBuildingId) {
@@ -68,7 +83,7 @@ export default function SettingsPage() {
 
     const buildingLabel = activeMembership?.buildingName || activeBuildingId;
     const confirmed = window.confirm(
-      `Seed realistic Dhaka demo data (3 flats, 6 tickets, 3 notices) into "${buildingLabel}" (${activeBuildingId})?`
+      `Seed full Dhaka demo dataset (8 auth users, 8 flats, 14 tickets, 6 notices) into "${buildingLabel}" (${activeBuildingId})?`
     );
     if (!confirmed) return;
 
@@ -76,7 +91,12 @@ export default function SettingsPage() {
       setSeeding(true);
       setActionError(null);
       setClearResult(null);
-      const result = await seedDhakaDemoData(db, activeBuildingId, user.uid);
+      setSeedResult(null);
+      const result = await seedDhakaDemoData(db, activeBuildingId, user.uid, {
+        buildingName: activeMembership?.buildingName,
+        apartmentCode: activeMembership?.apartmentCode,
+        onProgress: (p) => setLiveProgress(p),
+      });
       setSeedResult(result);
     } catch (err: unknown) {
       console.error("Failed to seed demo data:", err);
@@ -84,6 +104,7 @@ export default function SettingsPage() {
       setActionError(message);
     } finally {
       setSeeding(false);
+      setLiveProgress(null);
     }
   };
 
@@ -96,7 +117,7 @@ export default function SettingsPage() {
 
     const buildingLabel = activeMembership?.buildingName || activeBuildingId;
     const confirmed = window.confirm(
-      `Delete deterministic demo_*_${activeBuildingId} tickets and notices from "${buildingLabel}"? Already-locked tickets will be skipped safely.`
+      `Delete deterministic demo_*_${activeBuildingId} tickets, notices, and join requests from "${buildingLabel}"? Locked tickets will be skipped safely.`
     );
     if (!confirmed) return;
 
@@ -127,7 +148,7 @@ export default function SettingsPage() {
     <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900">
       <Navbar />
 
-      <main className="flex-1 max-w-4xl mx-auto px-4 sm:px-6 py-8 w-full space-y-6">
+      <main className="flex-1 max-w-5xl mx-auto px-4 sm:px-6 py-8 w-full space-y-6">
         {/* Page Header */}
         <div className="pb-4 border-b border-slate-200">
           <div className="flex items-center gap-2.5">
@@ -147,23 +168,21 @@ export default function SettingsPage() {
 
         {/* Card 1: Building Details */}
         <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-slate-100 border border-slate-200 text-sky-700">
-                <Building2 className="w-4 h-4" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  {t("buildingDetailsTitle")}
-                </h2>
-                <p className="text-xs text-slate-500">
-                  {t("buildingDetailsSubtitle")}
-                </p>
-              </div>
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-slate-100 border border-slate-200 text-sky-700">
+              <Building2 className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                {t("buildingDetailsTitle")}
+              </h2>
+              <p className="text-xs text-slate-500">
+                {t("buildingDetailsSubtitle")}
+              </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 {t("buildingName")}
@@ -221,7 +240,7 @@ export default function SettingsPage() {
                   {t("demoDataTitle")}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {t("demoDataSubtitle")}
+                  Seeds 8 Firebase Auth users, 8 flats, 14 tickets across all statuses, and 6 EN/বাংলা notices into this building.
                 </p>
               </div>
             </div>
@@ -257,13 +276,18 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 font-mono space-y-1">
-            <div>• Flats: 4A, 5B (tenantMoveInDate: 1761955200000), 6A</div>
-            <div>
-              • Tickets: demo_t1..demo_t6 (open, awaiting_approval ৳3,550, emergency ৳4,200, OTP 7314 ৳1,750, completed ৳700, Oct 15 historical ৳1,500)
+          {/* Live Seeding Progress Banner */}
+          {seeding && liveProgress && (
+            <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs flex items-center gap-2.5 font-mono">
+              <Loader2 className="w-4 h-4 animate-spin text-sky-700 shrink-0" />
+              <span>
+                Seeding live progress — Users: {liveProgress.usersWritten}/{liveProgress.usersTotal} • Flats:{" "}
+                {liveProgress.flatsWritten}/{liveProgress.flatsTotal} • Tickets:{" "}
+                {liveProgress.ticketsWritten}/{liveProgress.ticketsTotal} • Notices:{" "}
+                {liveProgress.noticesWritten}/{liveProgress.noticesTotal}
+              </span>
             </div>
-            <div>• Notices: demo_n1..demo_n3 (Tank cleaning, লিফট সার্ভিসিং নোটিশ, Service charge)</div>
-          </div>
+          )}
 
           {/* Action Fatal Error Banner */}
           {actionError && (
@@ -296,7 +320,8 @@ export default function SettingsPage() {
               )}
               <div className="flex-1 space-y-2">
                 <div className="font-bold font-mono">
-                  Flats: {seedResult.flatsWritten}/{seedResult.flatsTotal} • Tickets:{" "}
+                  Users: {seedResult.usersWritten}/{seedResult.usersTotal} • Flats:{" "}
+                  {seedResult.flatsWritten}/{seedResult.flatsTotal} • Tickets:{" "}
                   {seedResult.ticketsWritten}/{seedResult.ticketsTotal} • Notices:{" "}
                   {seedResult.noticesWritten}/{seedResult.noticesTotal}
                   {seedResult.skippedLockedTickets > 0
@@ -356,6 +381,120 @@ export default function SettingsPage() {
               </button>
             </div>
           )}
+        </section>
+
+        {/* Card 3: Copyable Demo Login Credentials Table */}
+        <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-slate-100 border border-slate-200 text-sky-700">
+                <Users className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Demo Login Credentials
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Sign in via username or email on Web or Android using the shared demo password.
+                </p>
+              </div>
+            </div>
+
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+              <KeyRound className="w-3.5 h-3.5 text-sky-700" />
+              <span className="text-slate-500 font-semibold">Password:</span>
+              <code className="font-mono font-bold text-slate-900">{DEMO_PASSWORD}</code>
+              <button
+                type="button"
+                onClick={() => handleCopy("password", DEMO_PASSWORD)}
+                className="p-1 rounded hover:bg-slate-200 text-slate-600"
+                title="Copy Password"
+              >
+                {copiedKey === "password" ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-slate-200">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 uppercase tracking-wider text-[10px]">
+                <tr>
+                  <th className="py-2.5 px-3">Username</th>
+                  <th className="py-2.5 px-3">Email</th>
+                  <th className="py-2.5 px-3">Name</th>
+                  <th className="py-2.5 px-3">Role</th>
+                  <th className="py-2.5 px-3">Unit</th>
+                  <th className="py-2.5 px-3">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-slate-800">
+                {DEMO_USERS.map((u) => (
+                  <tr key={u.username} className="hover:bg-slate-50/70">
+                    <td className="py-2.5 px-3 font-mono font-bold text-sky-900 whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        <span>{u.username}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(`user-${u.username}`, u.username)}
+                          className="p-0.5 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-700"
+                          title="Copy Username"
+                        >
+                          {copiedKey === `user-${u.username}` ? (
+                            <Check className="w-3 h-3 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                        </button>
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        <span>{u.email}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(`email-${u.username}`, u.email)}
+                          className="p-0.5 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-700"
+                          title="Copy Email"
+                        >
+                          {copiedKey === `email-${u.username}` ? (
+                            <Check className="w-3 h-3 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                        </button>
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3 font-semibold text-slate-900 whitespace-nowrap">
+                      {u.fullName}
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold uppercase text-[10px]">
+                        {u.role}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 font-mono font-semibold text-slate-800">
+                      {u.flatId}
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                          u.status === "approved"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
+                        {u.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       </main>
     </div>

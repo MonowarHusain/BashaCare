@@ -19,4 +19,4 @@ const db: Firestore = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
-export { app, auth, db, googleProvider };
+export { app, auth, db, googleProvider, firebaseConfig };

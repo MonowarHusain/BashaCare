@@ -69,9 +69,10 @@ export default function LoginPage() {
       const userCredential = await signInWithEmailAndPassword(auth, targetEmail, password);
       const user = userCredential.user;
 
-      // 4. Check email verification status
+      // 4. Check email verification status (bypass for @bashacare.demo accounts)
       await reloadUser();
-      if (!user.emailVerified) {
+      const isDemoEmail = targetEmail.toLowerCase().endsWith("@bashacare.demo");
+      if (!user.emailVerified && !isDemoEmail) {
         router.push(`/verify-email?email=${encodeURIComponent(targetEmail)}`);
       } else {
         const p = await refreshProfile();

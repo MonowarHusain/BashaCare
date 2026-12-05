@@ -1,11 +1,109 @@
+import { deleteApp, initializeApp } from "firebase/app";
+import {
+  createUserWithEmailAndPassword,
+  getAuth,
+  inMemoryPersistence,
+  setPersistence,
+  signInWithEmailAndPassword,
+  signOut,
+} from "firebase/auth";
 import {
   deleteDoc,
   doc,
   Firestore,
   getDoc,
+  getFirestore,
   setDoc,
   updateDoc,
 } from "firebase/firestore";
+import { firebaseConfig } from "@/lib/firebase";
+
+export const DEMO_PASSWORD = "BashaCare@2026";
+
+export interface DemoUserSpec {
+  username: string;
+  email: string;
+  fullName: string;
+  phone: string;
+  role: "manager" | "owner" | "tenant";
+  flatId: string;
+  status: "approved" | "pending";
+}
+
+export const DEMO_USERS: DemoUserSpec[] = [
+  {
+    username: "rafiq_mgr",
+    email: "rafiq.mgr@bashacare.demo",
+    fullName: "Rafiqul Alam",
+    phone: "01711-100201",
+    role: "manager",
+    flatId: "Office",
+    status: "approved",
+  },
+  {
+    username: "kamrul_2a",
+    email: "kamrul.2a@bashacare.demo",
+    fullName: "Kamrul Hasan",
+    phone: "01712-304050",
+    role: "owner",
+    flatId: "2A",
+    status: "approved",
+  },
+  {
+    username: "salma_3b",
+    email: "salma.3b@bashacare.demo",
+    fullName: "Salma Begum",
+    phone: "01817-556677",
+    role: "owner",
+    flatId: "3B",
+    status: "approved",
+  },
+  {
+    username: "nusrat_5b",
+    email: "nusrat.5b@bashacare.demo",
+    fullName: "Nusrat Jahan",
+    phone: "01715-889900",
+    role: "owner",
+    flatId: "5B",
+    status: "approved",
+  },
+  {
+    username: "tanvir_5b",
+    email: "tanvir.5b@bashacare.demo",
+    fullName: "Tanvir Ahmed",
+    phone: "01911-223344",
+    role: "tenant",
+    flatId: "5B",
+    status: "approved",
+  },
+  {
+    username: "farhana_6a",
+    email: "farhana.6a@bashacare.demo",
+    fullName: "Farhana Rahman",
+    phone: "01670-445566",
+    role: "tenant",
+    flatId: "6A",
+    status: "approved",
+  },
+  {
+    username: "mahmud_6a",
+    email: "mahmud.6a@bashacare.demo",
+    fullName: "Mahmudul Haque",
+    phone: "01718-778899",
+    role: "owner",
+    flatId: "6A",
+    status: "pending",
+  },
+  {
+    username: "sajjad_7b",
+    email: "sajjad.7b@bashacare.demo",
+    fullName: "Sajjad Hossain",
+    phone: "01819-332211",
+    role: "tenant",
+    flatId: "7B",
+    status: "pending",
+  },
+];
 
 export interface SeedErrorItem {
   target: string;
@@ -13,7 +111,9 @@ export interface SeedErrorItem {
   message: string;
 }
 
-export interface SeedDemoResult {
+export interface SeedDemoProgress {
+  usersWritten: number;
+  usersTotal: number;
   flatsWritten: number;
   flatsTotal: number;
   ticketsWritten: number;
@@ -21,6 +121,9 @@ export interface SeedDemoResult {
   noticesWritten: number;
   noticesTotal: number;
   skippedLockedTickets: number;
+}
+
+export interface SeedDemoResult extends SeedDemoProgress {
   errors: SeedErrorItem[];
 }
 
@@ -44,26 +147,49 @@ function formatFirebaseError(err: unknown): { code: string; message: string } {
 }
 
 /**
- * Writes realistic Dhaka building demo records (3 flats, 6 tickets, 3 notices)
- * individually with resilient per-item try/catch using numeric epoch timestamps.
+ * Seeds 8 real Firebase Auth users (via an isolated secondary Firebase app),
+ * 8 flats, 14 realistic Dhaka tickets across all statuses, and 6 bilingual notices.
  */
 export async function seedDhakaDemoData(
   db: Firestore,
   buildingId: string,
-  adminUid: string
+  adminUid: string,
+  meta?: {
+    buildingName?: string;
+    apartmentCode?: string;
+    onProgress?: (progress: SeedDemoProgress) => void;
+  }
 ): Promise<SeedDemoResult> {
   if (!buildingId || !adminUid) {
     throw new Error("Both activeBuildingId and admin uid are required to seed demo data.");
   }
 
   const now = Date.now();
+  const dayMs = 24 * 60 * 60 * 1000;
+  const hourMs = 60 * 60 * 1000;
   const errors: SeedErrorItem[] = [];
 
-  // Nov 1, 2026 UTC epoch ms — tenant move-in privacy boundary
   const nov1MoveInMs = 1761955200000;
-  // Oct 15 historical pre-move-in epoch ms
+  const sep15MoveInMs = 1757894400000;
   const oct15CreatedMs = 1760486400000;
-  const oct15CompletedMs = oct15CreatedMs + 3 * 60 * 60 * 1000;
+  const oct15CompletedMs = oct15CreatedMs + 3 * hourMs;
+
+  const progress: SeedDemoProgress = {
+    usersWritten: 0,
+    usersTotal: DEMO_USERS.length,
+    flatsWritten: 0,
+    flatsTotal: 8,
+    ticketsWritten: 0,
+    ticketsTotal: 14,
+    noticesWritten: 0,
+    noticesTotal: 6,
+    skippedLockedTickets: 0,
+  };
+
+  const emitProgress = () => {
+    meta?.onProgress?.({ ...progress });
+  };
+  emitProgress();
 
   const recordError = (target: string, err: unknown) => {
     const parsed = formatFirebaseError(err);
@@ -71,13 +197,168 @@ export async function seedDhakaDemoData(
     errors.push({ target, code: parsed.code, message: parsed.message });
   };
 
-  // 1. Sample Flats (flats/{buildingId}_{flatNumber})
+  // 1. Seed 8 Real Demo Users via isolated Secondary Firebase App
+  const uidByUsername: Record<string, string> = {};
+  const secondaryApp = initializeApp(firebaseConfig, `demoSeeder_${Date.now()}`);
+  const secondaryAuth = getAuth(secondaryApp);
+  const secondaryDb = getFirestore(secondaryApp);
+
+  try {
+    await setPersistence(secondaryAuth, inMemoryPersistence);
+
+    for (const demoUser of DEMO_USERS) {
+      try {
+        let userCredential;
+        try {
+          userCredential = await createUserWithEmailAndPassword(
+            secondaryAuth,
+            demoUser.email,
+            DEMO_PASSWORD
+          );
+        } catch (authErr: unknown) {
+          const parsedAuthErr = formatFirebaseError(authErr);
+          if (parsedAuthErr.code === "auth/email-already-in-use") {
+            userCredential = await signInWithEmailAndPassword(
+              secondaryAuth,
+              demoUser.email,
+              DEMO_PASSWORD
+            );
+          } else {
+            throw authErr;
+          }
+        }
+
+        const uid = userCredential.user.uid;
+        uidByUsername[demoUser.username] = uid;
+
+        await setDoc(
+          doc(secondaryDb, "users", uid),
+          {
+            uid,
+            fullName: demoUser.fullName,
+            username: demoUser.username,
+            email: demoUser.email,
+            phone: demoUser.phone,
+            emailVerified: true,
+            activeBuildingId: buildingId,
+            memberships: {
+              [buildingId]: {
+                buildingId,
+                apartmentCode: meta?.apartmentCode || "",
+                buildingName: meta?.buildingName || "",
+                role: demoUser.role,
+                flatId: demoUser.flatId,
+                status: demoUser.status,
+                isFoundingOwner: false,
+                joinedAt: now,
+                ...(demoUser.status === "approved" ? { approvedAt: now } : {}),
+              },
+            },
+            updatedAt: now,
+          },
+          { merge: true }
+        );
+
+        const usernameRef = doc(secondaryDb, "usernames", demoUser.username);
+        const usernameSnap = await getDoc(usernameRef);
+        if (!usernameSnap.exists()) {
+          await setDoc(usernameRef, { email: demoUser.email, uid });
+        }
+
+        // Also mirror pending users in join_requests so /members Pending Queue displays them
+        if (demoUser.status === "pending") {
+          const jrId = `demo_jr_${demoUser.username}_${buildingId}`;
+          await setDoc(
+            doc(secondaryDb, "join_requests", jrId),
+            {
+              id: jrId,
+              buildingId,
+              apartmentCode: meta?.apartmentCode || "",
+              buildingName: meta?.buildingName || "",
+              uid,
+              username: demoUser.username,
+              fullName: demoUser.fullName,
+              email: demoUser.email,
+              phone: demoUser.phone,
+              requestedRole: demoUser.role === "owner" ? "owner" : "tenant",
+              flatId: demoUser.flatId,
+              status: "pending",
+              createdAt: now,
+            },
+            { merge: true }
+          );
+        }
+
+        progress.usersWritten++;
+        emitProgress();
+      } catch (err) {
+        recordError(`users/${demoUser.username}`, err);
+      }
+    }
+  } finally {
+    try {
+      await signOut(secondaryAuth);
+    } catch {
+      // non-fatal cleanup
+    }
+    try {
+      await deleteApp(secondaryApp);
+    } catch {
+      // non-fatal cleanup
+    }
+  }
+
+  const uidFor = (username: string, fallback: string) =>
+    uidByUsername[username] || fallback;
+
+  // 2. Seed 8 Flats (flats/{buildingId}_{flatNumber})
   const sampleFlats = [
     {
-      id: `${buildingId}_4A`,
+      docId: `${buildingId}_2A`,
+      flatNumber: "2A",
+      ownerId: uidFor("kamrul_2a", "demo_kamrul_2a"),
+      ownerName: "Kamrul Hasan",
+      ownerPhone: "01712-304050",
+      activeTenantId: "",
+      tenantName: null,
+      tenantPhone: null,
+      tenantMoveInDate: 0,
+    },
+    {
+      docId: `${buildingId}_2B`,
+      flatNumber: "2B",
+      ownerId: adminUid,
+      ownerName: "Dr. Moinul Islam",
+      ownerPhone: "01711-220033",
+      activeTenantId: "",
+      tenantName: null,
+      tenantPhone: null,
+      tenantMoveInDate: 0,
+    },
+    {
+      docId: `${buildingId}_3A`,
+      flatNumber: "3A",
+      ownerId: adminUid,
+      ownerName: "Anisur Rahman",
+      ownerPhone: "01815-114477",
+      activeTenantId: "",
+      tenantName: null,
+      tenantPhone: null,
+      tenantMoveInDate: 0,
+    },
+    {
+      docId: `${buildingId}_3B`,
+      flatNumber: "3B",
+      ownerId: uidFor("salma_3b", "demo_salma_3b"),
+      ownerName: "Salma Begum",
+      ownerPhone: "01817-556677",
+      activeTenantId: "",
+      tenantName: null,
+      tenantPhone: null,
+      tenantMoveInDate: 0,
+    },
+    {
       docId: `${buildingId}_4A`,
-      buildingId,
-      flatId: "4A",
       flatNumber: "4A",
       ownerId: adminUid,
       ownerName: "Engr. Tariqul Islam",
@@ -86,62 +367,82 @@ export async function seedDhakaDemoData(
       tenantName: null,
       tenantPhone: null,
       tenantMoveInDate: 0,
-      updatedAt: now,
     },
     {
-      id: `${buildingId}_5B`,
       docId: `${buildingId}_5B`,
-      buildingId,
-      flatId: "5B",
       flatNumber: "5B",
-      ownerId: "demo_owner_5b",
-      ownerName: "Dr. Farhana Rahman",
-      ownerPhone: "01819-552104",
-      activeTenantId: "demo_tenant_5b",
-      tenantName: "Tanvir Ahmed Chowdhury",
-      tenantPhone: "01912-667431",
+      ownerId: uidFor("nusrat_5b", "demo_nusrat_5b"),
+      ownerName: "Nusrat Jahan",
+      ownerPhone: "01715-889900",
+      activeTenantId: uidFor("tanvir_5b", "demo_tanvir_5b"),
+      tenantName: "Tanvir Ahmed",
+      tenantPhone: "01911-223344",
       tenantMoveInDate: nov1MoveInMs,
-      updatedAt: now,
     },
     {
-      id: `${buildingId}_6A`,
       docId: `${buildingId}_6A`,
-      buildingId,
-      flatId: "6A",
       flatNumber: "6A",
-      ownerId: "demo_owner_6a",
-      ownerName: "Mahmudul Hasan Khan",
-      ownerPhone: "01715-883412",
-      activeTenantId: "demo_tenant_6a",
-      tenantName: "Sadia Afrin",
-      tenantPhone: "01678-902315",
+      ownerId: uidFor("mahmud_6a", "demo_mahmud_6a"),
+      ownerName: "Mahmudul Haque",
+      ownerPhone: "01718-778899",
+      activeTenantId: uidFor("farhana_6a", "demo_farhana_6a"),
+      tenantName: "Farhana Rahman",
+      tenantPhone: "01670-445566",
+      tenantMoveInDate: sep15MoveInMs,
+    },
+    {
+      docId: `${buildingId}_7B`,
+      flatNumber: "7B",
+      ownerId: "demo_owner_7b",
+      ownerName: "Shakil Chowdhury",
+      ownerPhone: "01716-990011",
+      activeTenantId: uidFor("sajjad_7b", "demo_sajjad_7b"),
+      tenantName: "Sajjad Hossain",
+      tenantPhone: "01819-332211",
       tenantMoveInDate: 0,
-      updatedAt: now,
     },
   ];
 
-  let flatsWritten = 0;
   for (const flat of sampleFlats) {
     try {
-      await setDoc(doc(db, "flats", flat.docId), flat, { merge: true });
-      flatsWritten++;
+      await setDoc(
+        doc(db, "flats", flat.docId),
+        {
+          id: flat.docId,
+          docId: flat.docId,
+          buildingId,
+          flatId: flat.flatNumber,
+          flatNumber: flat.flatNumber,
+          ownerId: flat.ownerId,
+          ownerName: flat.ownerName,
+          ownerPhone: flat.ownerPhone,
+          activeTenantId: flat.activeTenantId,
+          tenantName: flat.tenantName,
+          tenantPhone: flat.tenantPhone,
+          tenantMoveInDate: flat.tenantMoveInDate,
+          updatedAt: now,
+        },
+        { merge: true }
+      );
+      progress.flatsWritten++;
+      emitProgress();
     } catch (err) {
       recordError(`flats/${flat.docId}`, err);
     }
   }
 
-  // 2. Sample Maintenance Tickets (tickets/demo_t1_${buildingId} .. demo_t6_${buildingId})
+  // 3. Seed 14 Dhaka Tickets (tickets/demo_t1_${buildingId} .. demo_t14_${buildingId})
   const sampleTickets = [
-    // (1) open — Plumbing, 5B
+    // 3 open
     {
-      docId: `demo_t1_${buildingId}`,
+      key: "demo_t1",
       lockAfterCreate: false,
       data: {
         buildingId,
         flatId: "5B",
-        title: "Kitchen sink P-trap & angle valve leakage",
+        title: "Kitchen sink pipe leak",
         description:
-          "Slow drip under the stainless-steel kitchen sink; cupboard base is getting damp after dishwashing.",
+          "Slow water leakage under the stainless-steel kitchen sink waste pipe; cabinet wood getting damp.",
         category: "Plumbing",
         scope: "flat",
         isInterFlat: false,
@@ -160,28 +461,94 @@ export async function seedDhakaDemoData(
         isEmergencyOverride: false,
         emergencyReason: "",
         isLocked: false,
-        completionOtp: "4821",
-        createdBy: adminUid,
-        createdAt: now - 2 * 60 * 60 * 1000,
+        completionOtp: "3142",
+        createdBy: uidFor("tanvir_5b", adminUid),
+        createdAt: now - 2 * hourMs,
         completedAt: null,
       },
     },
-    // (2) awaiting_approval — 3,550 BDT inter-flat Civil, 5B
     {
-      docId: `demo_t2_${buildingId}`,
+      key: "demo_t2",
+      lockAfterCreate: false,
+      data: {
+        buildingId,
+        flatId: "2A",
+        title: "Master bedroom AC circuit trip",
+        description:
+          "2-ton inverter split AC trips the 20A bedroom breaker after 10 minutes of cooling.",
+        category: "Electrical",
+        scope: "flat",
+        isInterFlat: false,
+        preferredSlot: "12PM-5PM",
+        status: "open",
+        vendorName: "",
+        vendorPhone: "",
+        partsCost: 0,
+        laborCost: 0,
+        mozuriCost: 0,
+        pettyCashCost: 0,
+        totalCost: 0,
+        estimatedCost: 0,
+        paidFrom: "petty_cash",
+        chargedTo: "flat",
+        isEmergencyOverride: false,
+        emergencyReason: "",
+        isLocked: false,
+        completionOtp: "5218",
+        createdBy: uidFor("kamrul_2a", adminUid),
+        createdAt: now - 5 * hourMs,
+        completedAt: null,
+      },
+    },
+    {
+      key: "demo_t3",
+      lockAfterCreate: false,
+      data: {
+        buildingId,
+        flatId: "COMMON",
+        title: "Staircase 4th-floor LED tube replacement",
+        description:
+          "Two 20W LED batten lights on the 4th-floor landing stopped working near the fire exit door.",
+        category: "Electrical",
+        scope: "common",
+        isInterFlat: false,
+        preferredSlot: "9AM-12PM",
+        status: "open",
+        vendorName: "",
+        vendorPhone: "",
+        partsCost: 0,
+        laborCost: 0,
+        mozuriCost: 0,
+        pettyCashCost: 0,
+        totalCost: 0,
+        estimatedCost: 0,
+        paidFrom: "petty_cash",
+        chargedTo: "common_fund",
+        isEmergencyOverride: false,
+        emergencyReason: "",
+        isLocked: false,
+        completionOtp: "6901",
+        createdBy: uidFor("rafiq_mgr", adminUid),
+        createdAt: now - 9 * hourMs,
+        completedAt: null,
+      },
+    },
+    // 3 awaiting_approval (> 2000 BDT)
+    {
+      key: "demo_t4",
       lockAfterCreate: false,
       data: {
         buildingId,
         flatId: "5B",
-        title: "Master bathroom ceiling damp & plaster seepage repair",
+        title: "Bathroom ceiling dampness from 6B",
         description:
-          "Inter-flat ceiling concrete grouting, damp-proofing coat, and shaft plaster repair affecting Flat 5B below 6B.",
-        category: "Civil",
+          "Inter-flat concealed riser seepage between Flat 6B and 5B requiring grouting and waterproof sealant.",
+        category: "Plumbing",
         scope: "flat",
         isInterFlat: true,
         preferredSlot: "12PM-5PM",
         status: "awaiting_approval",
-        vendorName: "Kamal Uddin (Civil Mistri)",
+        vendorName: "Kamal Uddin (Sanitary Mistri)",
         vendorPhone: "01714-332198",
         partsCost: 2200,
         laborCost: 1100,
@@ -195,21 +562,87 @@ export async function seedDhakaDemoData(
         emergencyReason: "",
         isLocked: false,
         completionOtp: "5912",
-        createdBy: adminUid,
-        createdAt: now - 6 * 60 * 60 * 1000,
+        createdBy: uidFor("tanvir_5b", adminUid),
+        createdAt: now - 16 * hourMs,
         completedAt: null,
       },
     },
-    // (3) in_progress — 4,200 BDT Common generator with isEmergencyOverride: true
     {
-      docId: `demo_t3_${buildingId}`,
+      key: "demo_t5",
+      lockAfterCreate: false,
+      data: {
+        buildingId,
+        flatId: "3B",
+        title: "Balcony sliding glass track replacement",
+        description:
+          "Corroded aluminum bottom track and heavy-duty roller wheels on the south balcony Thai sliding door.",
+        category: "Civil",
+        scope: "flat",
+        isInterFlat: false,
+        preferredSlot: "5PM-9PM",
+        status: "awaiting_approval",
+        vendorName: "Faruk Thai Aluminium Works",
+        vendorPhone: "01722-119904",
+        partsCost: 1850,
+        laborCost: 850,
+        mozuriCost: 850,
+        pettyCashCost: 150,
+        totalCost: 2850,
+        estimatedCost: 2850,
+        paidFrom: "committee_fund",
+        chargedTo: "flat",
+        isEmergencyOverride: false,
+        emergencyReason: "",
+        isLocked: false,
+        completionOtp: "2764",
+        createdBy: uidFor("salma_3b", adminUid),
+        createdAt: now - 1 * dayMs,
+        completedAt: null,
+      },
+    },
+    {
+      key: "demo_t6",
       lockAfterCreate: false,
       data: {
         buildingId,
         flatId: "COMMON",
-        title: "Basement standby generator AVR & relay replacement",
+        title: "Submersible water pump capacitor & rewinding",
         description:
-          "45 kVA Perkins diesel generator failed auto-transfer during DESCO outage; urgent AVR board and starter relay overhaul underway.",
+          "Underground reservoir 3HP Pedrollo pump overheating; capacitor bank replacement and copper coil rewinding required.",
+        category: "Lift/Generator",
+        scope: "common",
+        isInterFlat: false,
+        preferredSlot: "9AM-12PM",
+        status: "awaiting_approval",
+        vendorName: "Dhaka Pump & Motor Service",
+        vendorPhone: "01811-445588",
+        partsCost: 3100,
+        laborCost: 1200,
+        mozuriCost: 1200,
+        pettyCashCost: 300,
+        totalCost: 4600,
+        estimatedCost: 4600,
+        paidFrom: "committee_fund",
+        chargedTo: "common_fund",
+        isEmergencyOverride: false,
+        emergencyReason: "",
+        isLocked: false,
+        completionOtp: "9104",
+        createdBy: uidFor("rafiq_mgr", adminUid),
+        createdAt: now - 2 * dayMs,
+        completedAt: null,
+      },
+    },
+    // 2 in_progress
+    {
+      key: "demo_t7",
+      lockAfterCreate: false,
+      data: {
+        buildingId,
+        flatId: "COMMON",
+        title: "Main generator ATS switch burnout",
+        description:
+          "Urgent replacement of burnt 100A automatic transfer switch contactor and relay module on the standby diesel generator.",
         category: "Lift/Generator",
         scope: "common",
         isInterFlat: false,
@@ -217,34 +650,66 @@ export async function seedDhakaDemoData(
         status: "in_progress",
         vendorName: "Nawabpur Electro-Diesel Works",
         vendorPhone: "01817-994421",
-        partsCost: 2950,
-        laborCost: 950,
-        mozuriCost: 950,
+        partsCost: 2900,
+        laborCost: 1000,
+        mozuriCost: 1000,
         pettyCashCost: 300,
         totalCost: 4200,
         estimatedCost: 4200,
         paidFrom: "committee_fund",
         chargedTo: "common_fund",
         isEmergencyOverride: true,
-        emergencyReason:
-          "Building lift and submersible water pump lost backup power during peak load-shedding; immediate emergency override invoked.",
+        emergencyReason: "Full building power outage during load-shedding",
         isLocked: false,
         completionOtp: "6408",
-        createdBy: adminUid,
-        createdAt: now - 14 * 60 * 60 * 1000,
+        createdBy: uidFor("rafiq_mgr", adminUid),
+        createdAt: now - 2.5 * dayMs,
         completedAt: null,
       },
     },
-    // (4) awaiting_verification — 1,750 BDT Electrical, 4A, completionOtp: "7314"
     {
-      docId: `demo_t4_${buildingId}`,
+      key: "demo_t8",
+      lockAfterCreate: false,
+      data: {
+        buildingId,
+        flatId: "6A",
+        title: "Kitchen exhaust fan rewiring",
+        description:
+          "Replacing burnt 12-inch kitchen exhaust switch socket and heat-resistant flexible conduit.",
+        category: "Electrical",
+        scope: "flat",
+        isInterFlat: false,
+        preferredSlot: "12PM-5PM",
+        status: "in_progress",
+        vendorName: "Mizanur Rahman (Electrician)",
+        vendorPhone: "01911-774512",
+        partsCost: 750,
+        laborCost: 450,
+        mozuriCost: 450,
+        pettyCashCost: 150,
+        totalCost: 1350,
+        estimatedCost: 1350,
+        paidFrom: "petty_cash",
+        chargedTo: "flat",
+        isEmergencyOverride: false,
+        emergencyReason: "",
+        isLocked: false,
+        completionOtp: "8035",
+        createdBy: uidFor("farhana_6a", adminUid),
+        createdAt: now - 3 * dayMs,
+        completedAt: null,
+      },
+    },
+    // 2 awaiting_verification
+    {
+      key: "demo_t9",
       lockAfterCreate: false,
       data: {
         buildingId,
         flatId: "4A",
-        title: "DB box 32A MCB breaker & AC line rewiring",
+        title: "Main breaker tripping repeatedly",
         description:
-          "Replaced burnt Havells 32A MCB and upgraded charred 4.0 rm BRB cable for living room split AC circuit.",
+          "Replaced faulty 40A DP MCB in Flat 4A distribution board and tightened neutral busbar lugs.",
         category: "Electrical",
         scope: "flat",
         isInterFlat: false,
@@ -265,21 +730,54 @@ export async function seedDhakaDemoData(
         isLocked: false,
         completionOtp: "7314",
         createdBy: adminUid,
-        createdAt: now - 24 * 60 * 60 * 1000,
+        createdAt: now - 4 * dayMs,
         completedAt: null,
       },
     },
-    // (5) completed — 700 BDT Plumbing, 4A (create unlocked first, then updateDoc to locked)
     {
-      docId: `demo_t5_${buildingId}`,
+      key: "demo_t10",
+      lockAfterCreate: false,
+      data: {
+        buildingId,
+        flatId: "2A",
+        title: "Overhead flush tank valve replacement",
+        description:
+          "Installed new dual-flush syphon kit and brass angle stop-cock in Flat 2A master toilet.",
+        category: "Plumbing",
+        scope: "flat",
+        isInterFlat: false,
+        preferredSlot: "9AM-12PM",
+        status: "awaiting_verification",
+        vendorName: "Kamal Uddin (Sanitary Mistri)",
+        vendorPhone: "01714-332198",
+        partsCost: 650,
+        laborCost: 350,
+        mozuriCost: 350,
+        pettyCashCost: 150,
+        totalCost: 1150,
+        estimatedCost: 1150,
+        paidFrom: "petty_cash",
+        chargedTo: "flat",
+        isEmergencyOverride: false,
+        emergencyReason: "",
+        isLocked: false,
+        completionOtp: "4829",
+        createdBy: uidFor("kamrul_2a", adminUid),
+        createdAt: now - 5 * dayMs,
+        completedAt: null,
+      },
+    },
+    // 4 completed (isLocked: true — two-step unlock create -> updateDoc locked)
+    {
+      key: "demo_t11",
       lockAfterCreate: true,
-      finalCompletedAt: now - 2 * 24 * 60 * 60 * 1000,
+      finalCompletedAt: now - 6 * dayMs,
       data: {
         buildingId,
         flatId: "4A",
-        title: "Washroom basin mixer & flexible hose replacement",
+        title: "Balcony rainwater drain unclogging",
         description:
-          "Replaced corroded SS braided inlet pipe and basin angle stop-cock for Flat 4A guest bath.",
+          "Cleared balcony floor trap blockage and replaced broken UPVC strainer grate.",
         category: "Plumbing",
         scope: "flat",
         isInterFlat: false,
@@ -287,10 +785,10 @@ export async function seedDhakaDemoData(
         status: "in_progress",
         vendorName: "Sohel Sanitary Store",
         vendorPhone: "01675-228834",
-        partsCost: 350,
-        laborCost: 200,
-        mozuriCost: 200,
-        pettyCashCost: 150,
+        partsCost: 200,
+        laborCost: 400,
+        mozuriCost: 400,
+        pettyCashCost: 100,
         totalCost: 700,
         estimatedCost: 700,
         paidFrom: "petty_cash",
@@ -300,32 +798,99 @@ export async function seedDhakaDemoData(
         isLocked: false,
         completionOtp: "8520",
         createdBy: adminUid,
-        createdAt: now - 3 * 24 * 60 * 60 * 1000,
+        createdAt: now - 7 * dayMs,
         completedAt: null,
       },
     },
-    // (6) Historical Oct 15 completed ticket — 1,500 BDT, 5B, createdAt: 1760486400000
     {
-      docId: `demo_t6_${buildingId}`,
+      key: "demo_t12",
+      lockAfterCreate: true,
+      finalCompletedAt: now - 8 * dayMs,
+      data: {
+        buildingId,
+        flatId: "3B",
+        title: "Living room ceiling fan regulator & wiring",
+        description:
+          "Replaced humming dimmer regulator with silent 5-step capacitor regulator and terminal block.",
+        category: "Electrical",
+        scope: "flat",
+        isInterFlat: false,
+        preferredSlot: "5PM-9PM",
+        status: "in_progress",
+        vendorName: "Mizanur Rahman (Electrician)",
+        vendorPhone: "01911-774512",
+        partsCost: 450,
+        laborCost: 300,
+        mozuriCost: 300,
+        pettyCashCost: 200,
+        totalCost: 950,
+        estimatedCost: 950,
+        paidFrom: "petty_cash",
+        chargedTo: "flat",
+        isEmergencyOverride: false,
+        emergencyReason: "",
+        isLocked: false,
+        completionOtp: "1476",
+        createdBy: uidFor("salma_3b", adminUid),
+        createdAt: now - 9 * dayMs,
+        completedAt: null,
+      },
+    },
+    {
+      key: "demo_t13",
+      lockAfterCreate: true,
+      finalCompletedAt: now - 10 * dayMs,
+      data: {
+        buildingId,
+        flatId: "COMMON",
+        title: "Main lift door sensor calibration",
+        description:
+          "Replaced misaligned infrared safety curtain emitter and recalibrated landing door interlock contacts.",
+        category: "Lift/Generator",
+        scope: "common",
+        isInterFlat: false,
+        preferredSlot: "9AM-12PM",
+        status: "in_progress",
+        vendorName: "Bengal Lift & Elevator AMC",
+        vendorPhone: "01713-667788",
+        partsCost: 2200,
+        laborCost: 1000,
+        mozuriCost: 1000,
+        pettyCashCost: 0,
+        totalCost: 3200,
+        estimatedCost: 3200,
+        paidFrom: "committee_fund",
+        chargedTo: "common_fund",
+        isEmergencyOverride: false,
+        emergencyReason: "",
+        isLocked: false,
+        completionOtp: "9921",
+        createdBy: uidFor("rafiq_mgr", adminUid),
+        createdAt: now - 11 * dayMs,
+        completedAt: null,
+      },
+    },
+    {
+      key: "demo_t14",
       lockAfterCreate: true,
       finalCompletedAt: oct15CompletedMs,
       data: {
         buildingId,
         flatId: "5B",
-        title: "Pre-tenancy balcony grill repaint & sliding lock service",
+        title: "Pre-handover main door lock replacement",
         description:
-          "Historical owner maintenance completed prior to tenant move-in: anti-rust red-oxide coat and balcony track rollers.",
+          "Historical owner-authorized mortise deadbolt upgrade completed Oct 15 prior to Nov 1 tenant move-in.",
         category: "Civil",
         scope: "flat",
         isInterFlat: false,
         preferredSlot: "9AM-12PM",
         status: "in_progress",
-        vendorName: "Faruk Thai & Grill Mistri",
+        vendorName: "Faruk Thai & Locksmith",
         vendorPhone: "01722-119904",
-        partsCost: 750,
-        laborCost: 600,
-        mozuriCost: 600,
-        pettyCashCost: 150,
+        partsCost: 900,
+        laborCost: 500,
+        mozuriCost: 500,
+        pettyCashCost: 100,
         totalCost: 1500,
         estimatedCost: 1500,
         paidFrom: "committee_fund",
@@ -334,28 +899,27 @@ export async function seedDhakaDemoData(
         emergencyReason: "",
         isLocked: false,
         completionOtp: "3190",
-        createdBy: adminUid,
+        createdBy: uidFor("nusrat_5b", adminUid),
         createdAt: oct15CreatedMs,
         completedAt: null,
       },
     },
   ];
 
-  let ticketsWritten = 0;
-  let skippedLockedTickets = 0;
-
   for (const ticket of sampleTickets) {
-    const ticketRef = doc(db, "tickets", ticket.docId);
+    const docId = `${ticket.key}_${buildingId}`;
+    const ticketRef = doc(db, "tickets", docId);
     try {
       const existingSnap = await getDoc(ticketRef);
       if (existingSnap.exists() && existingSnap.data()?.isLocked === true) {
-        skippedLockedTickets++;
-        ticketsWritten++;
+        progress.skippedLockedTickets++;
+        progress.ticketsWritten++;
+        emitProgress();
         continue;
       }
 
       await setDoc(ticketRef, {
-        id: ticket.docId,
+        id: docId,
         ...ticket.data,
       });
 
@@ -367,65 +931,79 @@ export async function seedDhakaDemoData(
         });
       }
 
-      ticketsWritten++;
+      progress.ticketsWritten++;
+      emitProgress();
     } catch (err) {
-      recordError(`tickets/${ticket.docId}`, err);
+      recordError(`tickets/${docId}`, err);
     }
   }
 
-  // 3. Sample Notices (notices/demo_n1_${buildingId} .. demo_n3_${buildingId})
+  // 4. Seed 6 Notices (3 English + 3 Bangla)
   const sampleNotices = [
     {
-      docId: `demo_n1_${buildingId}`,
-      title: "WASA Underground & Overhead Water Tank Cleaning",
+      key: "demo_n1",
+      title: "Water Tank Cleaning",
       body: "Bi-annual chlorination and sediment cleaning of the underground reservoir and rooftop tanks is scheduled this Friday from 10:30 AM to 2:30 PM. Please store water in advance.",
-      createdAt: now - 2 * 60 * 60 * 1000,
+      createdAt: now - 3 * hourMs,
     },
     {
-      docId: `demo_n2_${buildingId}`,
+      key: "demo_n2",
+      title: "December Service Charge Reminder",
+      body: "Residents are kindly requested to settle December monthly common maintenance dues by the 10th of the month. All bills and petty cash vouchers are transparent in BashaCare.",
+      createdAt: now - 1 * dayMs,
+    },
+    {
+      key: "demo_n3",
+      title: "Generator Diesel Refilling",
+      body: "120 liters of diesel fuel has been refilled for the basement standby generator today. Full fuel log and committee voucher are available on the ledger.",
+      createdAt: now - 2 * dayMs,
+    },
+    {
+      key: "demo_n4",
       title: "লিফট সার্ভিসিং নোটিশ",
-      body: "সকল সম্মানিত ফ্ল্যাট মালিক ও ভাড়াটিয়াদের অবগতির জন্য জানানো যাচ্ছে যে, আগামীকাল সকাল ১০:০০ টা থেকে দুপুর ১২:৩০ টা পর্যন্ত ভবনের প্রধান লিফটের মাসিক এএমসি (AMC) সার্ভিসিং ও সেফটি চেক করা হবে। উক্ত সময়ে লিফট সাময়িকভাবে বন্ধ থাকবে।",
-      createdAt: now - 18 * 60 * 60 * 1000,
+      body: "আগামীকাল সকাল ১০:০০ টা থেকে দুপুর ১২:৩০ টা পর্যন্ত ভবনের প্রধান লিফটের মাসিক এএমসি (AMC) সার্ভিসিং ও সেফটি চেক করা হবে। সাময়িক অসুবিধার জন্য আমরা আন্তরিকভাবে দুঃখিত।",
+      createdAt: now - 3 * dayMs,
     },
     {
-      docId: `demo_n3_${buildingId}`,
-      title: "December Service Charge & Generator Fuel Reminder",
-      body: "Residents are kindly requested to clear December monthly common maintenance dues by the 10th of the month. All diesel refills and petty cash bills are audited in BashaCare.",
-      createdAt: now - 3 * 24 * 60 * 60 * 1000,
+      key: "demo_n5",
+      title: "রাত ১১টার পর মেইন গেট নিরাপত্তা নোটিশ",
+      body: "সকল বাসিন্দাদের নিরাপত্তার স্বার্থে রাত ১১:০০ টার পর মেইন গেট বন্ধ থাকবে। অতিথি বা ডেলিভারি প্রবেশের পূর্বে ইন্টারকমের মাধ্যমে গার্ডকে অবহিত করার অনুরোধ জানানো হলো।",
+      createdAt: now - 4 * dayMs,
+    },
+    {
+      key: "demo_n6",
+      title: "ছাদ বাগান ব্যবহারের নিয়মাবলী",
+      body: "ভবনের ছাদ পরিষ্কার-পরিচ্ছন্ন রাখতে ফুলের টবের নিচে ট্রে ব্যবহার করুন এবং সন্ধ্যার পর ছাদে উচ্চশব্দ না করার জন্য সকলের সহযোগিতা কামনা করছি।",
+      createdAt: now - 5 * dayMs,
     },
   ];
 
-  let noticesWritten = 0;
   for (const notice of sampleNotices) {
+    const docId = `${notice.key}_${buildingId}`;
     try {
-      await setDoc(doc(db, "notices", notice.docId), {
-        id: notice.docId,
+      await setDoc(doc(db, "notices", docId), {
+        id: docId,
         buildingId,
         title: notice.title,
         body: notice.body,
-        createdBy: adminUid,
+        createdBy: uidFor("rafiq_mgr", adminUid),
         createdAt: notice.createdAt,
       });
-      noticesWritten++;
+      progress.noticesWritten++;
+      emitProgress();
     } catch (err) {
-      recordError(`notices/${notice.docId}`, err);
+      recordError(`notices/${docId}`, err);
     }
   }
 
   return {
-    flatsWritten,
-    flatsTotal: sampleFlats.length,
-    ticketsWritten,
-    ticketsTotal: sampleTickets.length,
-    noticesWritten,
-    noticesTotal: sampleNotices.length,
-    skippedLockedTickets,
+    ...progress,
     errors,
   };
 }
 
 /**
- * Deletes deterministic demo_*_${buildingId} documents (tickets and notices),
+ * Deletes deterministic demo_*_${buildingId} tickets, notices, and join_requests,
  * gracefully skipping any locked tickets or rule-blocked deletes.
  */
 export async function clearDhakaDemoData(
@@ -436,19 +1014,11 @@ export async function clearDhakaDemoData(
     throw new Error("activeBuildingId is required to clear demo data.");
   }
 
-  const ticketIds = [
-    `demo_t1_${buildingId}`,
-    `demo_t2_${buildingId}`,
-    `demo_t3_${buildingId}`,
-    `demo_t4_${buildingId}`,
-    `demo_t5_${buildingId}`,
-    `demo_t6_${buildingId}`,
-  ];
-  const noticeIds = [
-    `demo_n1_${buildingId}`,
-    `demo_n2_${buildingId}`,
-    `demo_n3_${buildingId}`,
-  ];
+  const ticketIds = Array.from({ length: 14 }, (_, i) => `demo_t${i + 1}_${buildingId}`);
+  const noticeIds = Array.from({ length: 6 }, (_, i) => `demo_n${i + 1}_${buildingId}`);
+  const joinRequestIds = DEMO_USERS.filter((u) => u.status === "pending").map(
+    (u) => `demo_jr_${u.username}_${buildingId}`
+  );
 
   let deletedCount = 0;
   let skippedCount = 0;
@@ -458,9 +1028,7 @@ export async function clearDhakaDemoData(
     const ref = doc(db, "tickets", id);
     try {
       const snap = await getDoc(ref);
-      if (!snap.exists()) {
-        continue;
-      }
+      if (!snap.exists()) continue;
       if (snap.data()?.isLocked === true) {
         skippedCount++;
         continue;
@@ -482,9 +1050,7 @@ export async function clearDhakaDemoData(
     const ref = doc(db, "notices", id);
     try {
       const snap = await getDoc(ref);
-      if (!snap.exists()) {
-        continue;
-      }
+      if (!snap.exists()) continue;
       await deleteDoc(ref);
       deletedCount++;
     } catch (err) {
@@ -498,9 +1064,27 @@ export async function clearDhakaDemoData(
     }
   }
 
+  for (const id of joinRequestIds) {
+    const ref = doc(db, "join_requests", id);
+    try {
+      const snap = await getDoc(ref);
+      if (!snap.exists()) continue;
+      await deleteDoc(ref);
+      deletedCount++;
+    } catch (err) {
+      const parsed = formatFirebaseError(err);
+      skippedCount++;
+      errors.push({
+        target: `join_requests/${id}`,
+        code: parsed.code,
+        message: parsed.message,
+      });
+    }
+  }
+
   return {
     deletedCount,
-    totalTargets: ticketIds.length + noticeIds.length,
+    totalTargets: ticketIds.length + noticeIds.length + joinRequestIds.length,
     skippedCount,
     errors,
   };
