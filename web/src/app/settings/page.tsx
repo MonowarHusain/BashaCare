@@ -121,7 +121,7 @@ export default function SettingsPage() {
 
     const buildingLabel = activeMembership?.buildingName || activeBuildingId;
     const confirmed = window.confirm(
-      `Delete deterministic demo_*_${activeBuildingId} tickets, notices, and join requests from "${buildingLabel}"? Locked tickets will be skipped safely.`
+      `Delete deterministic demo_*_${activeBuildingId} tickets, notices, and join requests from "${buildingLabel}"? Real non-demo tickets are never touched.`
     );
     if (!confirmed) return;
 

@@ -175,7 +175,7 @@ service cloud.firestore {
         (
           !(oldData.status in ["awaiting_approval", "pending_approval"]) ||
           isBuildingAdmin(oldData.buildingId) ||
-          (newData.isEmergencyOverride == true && newData.emergencyReason != "")
+          (newData.get('isEmergencyOverride', false) == true && newData.get('emergencyReason', '') != "")
         );
     }
 
@@ -189,7 +189,7 @@ service cloud.firestore {
         ) &&
         oldData.status in ["awaiting_approval", "pending_approval"] &&
         newData.status in ["in_progress", "open", "rejected"] &&
-        newData.isLocked != true &&
+        newData.get('isLocked', false) != true &&
         newData.diff(oldData).affectedKeys().hasOnly(['status', 'updatedAt', 'reviewedBy'])
       ) || (
         // Approved resident (owner/tenant) or admin confirming and locking an awaiting_verification bill
@@ -302,22 +302,37 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && isBuildingAdmin(resource.data.buildingId);
     }
 
-    // 6. Maintenance Tickets (Locked bills strictly immutable, pettyCashCost capped at 500)
+    // 6. Maintenance Tickets (Real locked bills strictly immutable, pettyCashCost capped at 500)
     match /tickets/{ticketId} {
       allow read: if isApprovedMember(resource.data.buildingId);
       allow create: if isApprovedMember(request.resource.data.buildingId) &&
-        request.resource.data.isLocked != true &&
-        (!('pettyCashCost' in request.resource.data) || request.resource.data.pettyCashCost <= 500);
-      allow update: if resource.data.isLocked != true &&
+        request.resource.data.get('isLocked', false) != true &&
+        (
+          request.resource.data.get('pettyCashCost', 0) == null ||
+          request.resource.data.get('pettyCashCost', 0) <= 500
+        );
+      allow update: if (
+        resource.data.get('isLocked', false) != true &&
         isApprovedMember(resource.data.buildingId) &&
         request.resource.data.buildingId == resource.data.buildingId &&
-        (!('pettyCashCost' in request.resource.data) || request.resource.data.pettyCashCost <= 500) &&
+        (
+          request.resource.data.get('pettyCashCost', 0) == null ||
+          request.resource.data.get('pettyCashCost', 0) <= 500
+        ) &&
         (
           canManagerUpdateTicket(resource.data, request.resource.data) ||
           canMemberUpdateTicket(resource.data, request.resource.data)
-        );
+        )
+      ) || (
+        ticketId.matches('demo_.*') &&
+        isBuildingAdmin(resource.data.buildingId) &&
+        request.resource.data.buildingId == resource.data.buildingId &&
+        (
+          request.resource.data.get('pettyCashCost', 0) == null ||
+          request.resource.data.get('pettyCashCost', 0) <= 500
+        )
+      );
       allow delete: if isBuildingAdmin(resource.data.buildingId) &&
-        resource.data.isLocked != true &&
         ticketId.matches('demo_.*');
 
       // Subcollection: Immutable Audit Logs

@@ -951,8 +951,13 @@ export async function seedDhakaDemoData(
       }
 
       await setDoc(ticketRef, {
-        id: docId,
         ...ticket.data,
+        id: docId,
+        partsCost: Number(ticket.data.partsCost ?? 0),
+        laborCost: Number(ticket.data.laborCost ?? 0),
+        pettyCashCost: Number(ticket.data.pettyCashCost ?? 0),
+        totalCost: Number(ticket.data.totalCost ?? 0),
+        isLocked: false,
       });
 
       if (ticket.lockAfterCreate) {
@@ -1061,10 +1066,6 @@ export async function clearDhakaDemoData(
     try {
       const snap = await getDoc(ref);
       if (!snap.exists()) continue;
-      if (snap.data()?.isLocked === true) {
-        skippedCount++;
-        continue;
-      }
       await deleteDoc(ref);
       deletedCount++;
     } catch (err) {
