@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { getRoleFlags } from "@/lib/rbac";
 
 export interface TicketRecord {
   id: string;
@@ -155,23 +156,27 @@ export function mapFirestoreTicket(
 }
 
 /**
- * Enforces tenant privacy: when role === "tenant" and the flat has tenantMoveInDate > 0,
- * flat-scoped tickets created before tenantMoveInDate (or belonging to other flats) are hidden.
+ * Enforces role-scoped ticket visibility:
+ * - admin / manager: all building tickets
+ * - owner: own flat tickets (full history) + scope == "common" tickets
+ * - tenant: own flat tickets with createdAt >= tenantMoveInMs (if > 0) + scope == "common" tickets
  */
 export function filterTicketsForTenantPrivacy(
   tickets: TicketRecord[],
   role: string | undefined,
   flatId: string | undefined,
-  tenantMoveInMs: number
+  tenantMoveInMs: number,
+  isFoundingOwner?: boolean | null
 ): TicketRecord[] {
-  if (role !== "tenant") return tickets;
+  const { isAdmin, isManager, isTenant } = getRoleFlags(role, isFoundingOwner);
+  if (isAdmin || isManager) return tickets;
   return tickets.filter((ticket) => {
     const isCommon =
       ticket.scope?.toLowerCase() === "common" ||
       ticket.flatId?.toUpperCase() === "COMMON";
     if (isCommon) return true;
-    if (flatId && ticket.flatId?.toUpperCase() !== flatId.toUpperCase()) return false;
-    if (tenantMoveInMs > 0 && toMillis(ticket.createdAt) < tenantMoveInMs) {
+    if (!flatId || ticket.flatId?.toUpperCase() !== flatId.toUpperCase()) return false;
+    if (isTenant && tenantMoveInMs > 0 && toMillis(ticket.createdAt) < tenantMoveInMs) {
       return false;
     }
     return true;

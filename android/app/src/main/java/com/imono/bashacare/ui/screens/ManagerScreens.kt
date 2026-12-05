@@ -458,9 +458,13 @@ fun ManagerRepairsScreen(
     onCompleteJobClick: (String) -> Unit
 ) {
     val tickets by viewModel.buildingTickets.collectAsState()
+    val user by viewModel.userDoc.collectAsState()
+    val activeBuilding by viewModel.activeBuilding.collectAsState()
     var estimateTicketTarget by remember { mutableStateOf<Ticket?>(null) }
 
     val lang = AppLanguageState.currentLanguage
+    val bId = activeBuilding?.buildingId ?: ""
+    val callerIsAdmin = user?.memberships?.get(bId)?.isAdminRole() == true
 
     val openCount = remember(tickets) {
         tickets.count { it.status == "open" || it.status == "in_progress" }
@@ -575,6 +579,7 @@ fun ManagerRepairsScreen(
                     items(tickets) { ticket ->
                         ManagerTicketCard(
                             ticket = ticket,
+                            showCommonOtpForAdmin = callerIsAdmin,
                             onEstimateClick = { estimateTicketTarget = ticket },
                             onCompleteClick = { onCompleteJobClick(ticket.id) }
                         )
@@ -599,8 +604,13 @@ fun MemberRequestsScreen(
     onBackClick: () -> Unit
 ) {
     val pendingMembers by viewModel.pendingMembers.collectAsState()
+    val userDoc by viewModel.userDoc.collectAsState()
     val activeBuilding by viewModel.activeBuilding.collectAsState()
     val lang = AppLanguageState.currentLanguage
+    val bId = activeBuilding?.buildingId ?: ""
+    val callerMembership = userDoc?.memberships?.get(bId)
+    val callerIsAdmin = callerMembership?.isAdminRole() == true
+    val callerIsPureManager = callerMembership?.isPureManagerRole() == true
 
     Scaffold(
         topBar = {
@@ -645,40 +655,59 @@ fun MemberRequestsScreen(
                                     text = if (lang == Language.EN) "Mobile: ${user.phone}" else "মোবাইল: ${user.phone}",
                                     style = TextStyle(fontSize = 14.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 )
+                                val roleDisplay = when {
+                                    membership.isAdminRole() -> if (lang == Language.EN) "Admin" else "অ্যাডমিন"
+                                    membership.isPureManagerRole() -> if (lang == Language.EN) "Manager" else "ম্যানেজার"
+                                    membership.isOwnerRole() -> Strings.roleOwner()
+                                    else -> Strings.roleTenant()
+                                }
+                                val targetIsResident = membership.isOwnerRole() || (!membership.isAdminRole() && !membership.isPureManagerRole())
+                                val canActOnMember = callerIsAdmin || (callerIsPureManager && targetIsResident)
+
                                 Text(
-                                    text = if (lang == Language.EN) "Flat: ${membership.flatId} | Role: ${if (membership.role == "owner") Strings.roleOwner() else Strings.roleTenant()}" else "ফ্ল্যাট: ${membership.flatId} | ভূমিকা: ${if (membership.role == "owner") Strings.roleOwner() else Strings.roleTenant()}",
+                                    text = if (lang == Language.EN) "Flat: ${membership.flatId} | Role: $roleDisplay" else "ফ্ল্যাট: ${membership.flatId} | ভূমিকা: $roleDisplay",
                                     style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = PrimaryBlue)
                                 )
                                 Spacer(modifier = Modifier.height(14.dp))
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Button(
-                                        onClick = { viewModel.approveMember(user.uid) },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 48.dp),
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = ColorSuccess)
+                                if (canActOnMember) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White)
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(Strings.approveMember(), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White), maxLines = 1, softWrap = false)
+                                        Button(
+                                            onClick = { viewModel.approveMember(user.uid) },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = ColorSuccess)
+                                        ) {
+                                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White)
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(Strings.approveMember(), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White), maxLines = 1, softWrap = false)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { viewModel.rejectMember(user.uid) },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            border = BorderStroke(1.dp, ColorDanger),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = ColorDanger)
+                                        ) {
+                                            Icon(Icons.Default.Close, contentDescription = null, tint = ColorDanger)
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(Strings.rejectMember(), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ColorDanger), maxLines = 1, softWrap = false)
+                                        }
                                     }
-                                    OutlinedButton(
-                                        onClick = { viewModel.rejectMember(user.uid) },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 48.dp),
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, ColorDanger),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ColorDanger)
-                                    ) {
-                                        Icon(Icons.Default.Close, contentDescription = null, tint = ColorDanger)
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(Strings.rejectMember(), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ColorDanger), maxLines = 1, softWrap = false)
-                                    }
+                                } else {
+                                    Text(
+                                        text = if (lang == Language.EN)
+                                            "Building Admin approval is required for Admin/Manager requests."
+                                        else
+                                            "অ্যাডমিন বা ম্যানেজার আবেদনের জন্য বিল্ডিং অ্যাডমিনের অনুমোদন প্রয়োজন।",
+                                        style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    )
                                 }
                             }
                         }
@@ -692,6 +721,7 @@ fun MemberRequestsScreen(
 @Composable
 fun ManagerTicketCard(
     ticket: Ticket,
+    showCommonOtpForAdmin: Boolean = false,
     onEstimateClick: () -> Unit,
     onCompleteClick: () -> Unit
 ) {
@@ -809,6 +839,43 @@ fun ManagerTicketCard(
                         )
                         Text(
                             text = "৳ ${ticket.totalCost}",
+                            style = TextStyle(
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                color = PrimaryBlue
+                            )
+                        )
+                    }
+                }
+            }
+
+            // Common-area OTP strip for Building Admin ONLY (never shown to pure Managers or for flat tickets)
+            val isCommonTicket = ticket.scope == "common" || ticket.flatId.equals("Common", ignoreCase = true)
+            if (showCommonOtpForAdmin && isCommonTicket && !ticket.isLocked &&
+                (ticket.status == "open" || ticket.status == "in_progress") &&
+                ticket.completionOtp.isNotBlank()
+            ) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = PrimaryBlue.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, PrimaryBlue),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (lang == Language.EN) "Common Area OTP (Admin):" else "কমন এরিয়া কোড (অ্যাডমিন):",
+                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                        )
+                        Text(
+                            text = ticket.completionOtp,
                             style = TextStyle(
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,

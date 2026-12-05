@@ -8,12 +8,14 @@ import {
   doc,
   setDoc,
   updateDoc,
+  deleteDoc,
   query,
   where,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
+import { getRoleFlags } from "@/lib/rbac";
 import {
   exportLedgerToExcel,
   exportLedgerToPdf,
@@ -47,6 +49,7 @@ import {
   Wallet,
   X,
   Info,
+  Trash2,
 } from "lucide-react";
 
 interface NoticeRecord {
@@ -287,12 +290,44 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
   const [compError, setCompError] = useState<string | null>(null);
   const [compSubmitting, setCompSubmitting] = useState(false);
 
-  const activeRole = activeMembership?.role || profile?.role || "tenant";
-  const isAdmin =
-    activeRole === "admin" || Boolean(activeMembership?.isFoundingOwner);
-  const isManagerOrAdmin = isAdmin || activeRole === "manager";
-  const isOwnerOrAdmin = isAdmin || activeRole === "owner";
-  const isTenant = activeRole === "tenant";
+  // Notice Post Modal
+  const [showNoticeModal, setShowNoticeModal] = useState(false);
+  const [noticeTitle, setNoticeTitle] = useState("");
+  const [noticeBody, setNoticeBody] = useState("");
+  const [noticeError, setNoticeError] = useState<string | null>(null);
+  const [noticeSubmitting, setNoticeSubmitting] = useState(false);
+
+  const {
+    normalizedRole: activeRole,
+    isAdmin,
+    isManager,
+    isOwner,
+    isTenant,
+    isManagerOrAdmin,
+  } = getRoleFlags(
+    activeMembership?.role || profile?.role,
+    activeMembership?.isFoundingOwner
+  );
+  const userFlatId = (activeMembership?.flatId || profile?.flatId || "").trim().toUpperCase();
+
+  const isCommonTicket = (tk: TicketRecord) =>
+    tk.scope?.toLowerCase() === "common" || tk.flatId?.toUpperCase() === "COMMON";
+
+  const canApproveEstimate = (tk: TicketRecord) => {
+    if (isAdmin) return true;
+    if (!isOwner || isCommonTicket(tk)) return false;
+    return !userFlatId || tk.flatId?.toUpperCase() === userFlatId;
+  };
+
+  const canViewOtpForTicket = (tk: TicketRecord) => {
+    if (tk.isLocked || !tk.completionOtp || isManager) return false;
+    if (isCommonTicket(tk)) return isAdmin;
+    return (
+      (isOwner || isTenant || isAdmin) &&
+      Boolean(userFlatId) &&
+      tk.flatId?.toUpperCase() === userFlatId
+    );
+  };
 
   // Live Firestore subscriptions (buildingId filter only, client-side sort via toMillis)
   useEffect(() => {
@@ -428,16 +463,17 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
     return () => unsubscribeFlat();
   }, [user, isEmailVerified, isTenant, activeBuildingId, activeMembership?.flatId, profile?.tenantMoveInDate]);
 
-  // Visible tickets after tenant move-in privacy filtering
+  // Visible tickets after role & tenant move-in privacy filtering
   const visibleTickets = useMemo(
     () =>
       filterTicketsForTenantPrivacy(
         tickets,
         activeRole,
         activeMembership?.flatId || profile?.flatId,
-        tenantMoveInMs
+        tenantMoveInMs,
+        activeMembership?.isFoundingOwner
       ),
-    [tickets, activeRole, activeMembership?.flatId, profile?.flatId, tenantMoveInMs]
+    [tickets, activeRole, activeMembership?.flatId, profile?.flatId, tenantMoveInMs, activeMembership?.isFoundingOwner]
   );
 
   // Live KPI metrics computed from loaded visible tickets
@@ -561,7 +597,7 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
 
     const title = createTitle.trim();
     const description = createDesc.trim();
-    const effectiveScope: "flat" | "common" = isManagerOrAdmin ? createScope : "flat";
+    const effectiveScope: "flat" | "common" = createScope;
     const resolvedFlatId =
       effectiveScope === "common"
         ? "COMMON"
@@ -694,7 +730,7 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
     ticket: TicketRecord,
     nextStatus: "in_progress" | "open"
   ) => {
-    if (ticket.isLocked) return;
+    if (ticket.isLocked || !canApproveEstimate(ticket)) return;
     try {
       setMutationError(null);
       await updateDoc(doc(db, "tickets", ticket.id), {
@@ -793,6 +829,49 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
     }
   };
 
+  const handleCreateNotice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user?.uid || !activeBuildingId || !isManagerOrAdmin) return;
+    const title = noticeTitle.trim();
+    const body = noticeBody.trim();
+    if (!title || !body) {
+      setNoticeError("Title and message are required.");
+      return;
+    }
+    try {
+      setNoticeSubmitting(true);
+      setNoticeError(null);
+      const noticeRef = doc(collection(db, "notices"));
+      await setDoc(noticeRef, {
+        id: noticeRef.id,
+        buildingId: activeBuildingId,
+        title,
+        body,
+        createdBy: user.uid,
+        createdAt: Date.now(),
+      });
+      setShowNoticeModal(false);
+      setNoticeTitle("");
+      setNoticeBody("");
+    } catch (err: unknown) {
+      console.error("Failed to post notice:", err);
+      setNoticeError(err instanceof Error ? err.message : "Failed to post notice.");
+    } finally {
+      setNoticeSubmitting(false);
+    }
+  };
+
+  const handleDeleteNotice = async (noticeId: string) => {
+    if (!isAdmin) return;
+    try {
+      setMutationError(null);
+      await deleteDoc(doc(db, "notices", noticeId));
+    } catch (err: unknown) {
+      console.error("Failed to delete notice:", err);
+      setMutationError(err instanceof Error ? err.message : "Failed to delete notice.");
+    }
+  };
+
   const estTotalPreview =
     (Math.max(0, Number(estParts) || 0) +
       Math.max(0, Number(estLabor) || 0) +
@@ -866,23 +945,27 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
             <span>{t("newTicketBtn")}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => exportLedgerToExcel(visibleTickets, adjustments)}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-sm"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>{t("exportExcel")}</span>
-          </button>
+          {!isTenant && (
+            <>
+              <button
+                type="button"
+                onClick={() => exportLedgerToExcel(visibleTickets, adjustments)}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-sm"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                <span>{t("exportExcel")}</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => exportLedgerToPdf(visibleTickets, adjustments, kpis)}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-bold transition-all"
-          >
-            <FileDown className="w-4 h-4" />
-            <span>{t("exportPdf")}</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => exportLedgerToPdf(visibleTickets, adjustments, kpis)}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-bold transition-all"
+              >
+                <FileDown className="w-4 h-4" />
+                <span>{t("exportPdf")}</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -921,7 +1004,15 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
       )}
 
       {/* 4 Live KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div
+        className={`grid grid-cols-1 ${
+          isManagerOrAdmin
+            ? "sm:grid-cols-2 lg:grid-cols-4"
+            : isOwner
+            ? "sm:grid-cols-3"
+            : "sm:grid-cols-2"
+        } gap-4`}
+      >
         <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm">
           <div className="flex items-center justify-between text-slate-500 mb-2">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
@@ -957,41 +1048,45 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
           </div>
         </div>
 
-        <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm">
-          <div className="flex items-center justify-between text-slate-500 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
-              {t("kpiLockedSpend")}
-            </span>
-            <div className="p-2 rounded-xl bg-emerald-50 text-emerald-700">
-              <Lock className="w-4 h-4" />
+        {!isTenant && (
+          <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm">
+            <div className="flex items-center justify-between text-slate-500 mb-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                {t("kpiLockedSpend")}
+              </span>
+              <div className="p-2 rounded-xl bg-emerald-50 text-emerald-700">
+                <Lock className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="text-2xl font-black text-slate-900">
+              ৳ {lockedSpend.toLocaleString()}{" "}
+              <span className="text-xs font-bold text-slate-400">BDT</span>
+            </div>
+            <div className="text-[11px] text-slate-500 font-medium mt-1">
+              {t("kpiLockedSpendSub")}
             </div>
           </div>
-          <div className="text-2xl font-black text-slate-900">
-            ৳ {lockedSpend.toLocaleString()}{" "}
-            <span className="text-xs font-bold text-slate-400">BDT</span>
-          </div>
-          <div className="text-[11px] text-slate-500 font-medium mt-1">
-            {t("kpiLockedSpendSub")}
-          </div>
-        </div>
+        )}
 
-        <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm">
-          <div className="flex items-center justify-between text-slate-500 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
-              {t("kpiPettyCashDue")}
-            </span>
-            <div className="p-2 rounded-xl bg-indigo-50 text-indigo-700">
-              <Wallet className="w-4 h-4" />
+        {isManagerOrAdmin && (
+          <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm">
+            <div className="flex items-center justify-between text-slate-500 mb-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                {t("kpiPettyCashDue")}
+              </span>
+              <div className="p-2 rounded-xl bg-indigo-50 text-indigo-700">
+                <Wallet className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="text-2xl font-black text-slate-900">
+              ৳ {pettyCashDue.toLocaleString()}{" "}
+              <span className="text-xs font-bold text-slate-400">BDT</span>
+            </div>
+            <div className="text-[11px] text-slate-500 font-medium mt-1">
+              {t("kpiPettyCashDueSub")}
             </div>
           </div>
-          <div className="text-2xl font-black text-slate-900">
-            ৳ {pettyCashDue.toLocaleString()}{" "}
-            <span className="text-xs font-bold text-slate-400">BDT</span>
-          </div>
-          <div className="text-[11px] text-slate-500 font-medium mt-1">
-            {t("kpiPettyCashDueSub")}
-          </div>
-        </div>
+        )}
       </div>
 
       {/* Approval & Emergency Audit Queue */}
@@ -1042,7 +1137,7 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
                       </span>
                     </td>
                     <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
-                      {isOwnerOrAdmin && (
+                      {canApproveEstimate(ticket) && (
                         <>
                           <button
                             type="button"
@@ -1194,12 +1289,7 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
                   const total =
                     ticket.totalCost ||
                     ticket.partsCost + (ticket.laborCost ?? ticket.mozuriCost) + ticket.pettyCashCost;
-                  const canViewOtp =
-                    !ticket.isLocked &&
-                    ticket.completionOtp &&
-                    (activeRole === "owner" ||
-                      activeRole === "tenant" ||
-                      ticket.createdBy === user?.uid);
+                  const canViewOtp = canViewOtpForTicket(ticket);
                   const isAwaitingApproval =
                     ticket.status === "awaiting_approval" || ticket.status === "pending_approval";
 
@@ -1315,7 +1405,7 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
                             </button>
                           )}
 
-                          {isOwnerOrAdmin && isAwaitingApproval && (
+                          {canApproveEstimate(ticket) && isAwaitingApproval && (
                             <>
                               <button
                                 type="button"
@@ -1362,8 +1452,8 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
 
       {/* Building Notices & Quick Links (on Dashboard view) */}
       {mode === "dashboard" && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+        <div className={`grid grid-cols-1 ${!isTenant ? "lg:grid-cols-3" : ""} gap-6`}>
+          <div className={`${!isTenant ? "lg:col-span-2" : ""} bg-white rounded-2xl border border-slate-200 shadow-sm p-6`}>
             <div className="flex items-center justify-between gap-2 mb-4">
               <div>
                 <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -1374,6 +1464,21 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
                   Latest notices ({notices.length})
                 </p>
               </div>
+              {isManagerOrAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNoticeTitle("");
+                    setNoticeBody("");
+                    setNoticeError(null);
+                    setShowNoticeModal(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold transition-all"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Post Notice</span>
+                </button>
+              )}
             </div>
 
             {dataLoading ? (
@@ -1395,9 +1500,21 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
                   >
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="text-xs font-bold text-slate-900">{notice.title}</h3>
-                      <span className="text-[10px] text-slate-400 font-mono whitespace-nowrap">
-                        {new Date(toMillis(notice.createdAt)).toLocaleDateString()}
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[10px] text-slate-400 font-mono whitespace-nowrap">
+                          {new Date(toMillis(notice.createdAt)).toLocaleDateString()}
+                        </span>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteNotice(notice.id)}
+                            title="Delete Notice"
+                            className="p-1 rounded hover:bg-red-100 text-slate-400 hover:text-red-600 transition-all"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <p className="text-[11px] text-slate-600 leading-relaxed">{notice.body}</p>
                   </div>
@@ -1406,39 +1523,41 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
             )}
           </div>
 
-          <div className="space-y-4">
-            <Link
-              href="/flats"
-              className="p-5 rounded-2xl bg-white border border-slate-200 hover:border-sky-300 hover:shadow-md transition-all flex items-center justify-between group"
-            >
-              <div className="flex items-center gap-3">
-                <div className="p-3 rounded-xl bg-sky-50 text-sky-800 group-hover:bg-sky-100 transition-all">
-                  <Building className="w-6 h-6" />
+          {!isTenant && (
+            <div className="space-y-4">
+              <Link
+                href="/flats"
+                className="p-5 rounded-2xl bg-white border border-slate-200 hover:border-sky-300 hover:shadow-md transition-all flex items-center justify-between group"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="p-3 rounded-xl bg-sky-50 text-sky-800 group-hover:bg-sky-100 transition-all">
+                    <Building className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">{t("flatsTitle")}</h3>
+                    <p className="text-xs text-slate-500 mt-0.5">{t("flatsSubtitle")}</p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">{t("flatsTitle")}</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">{t("flatsSubtitle")}</p>
-                </div>
-              </div>
-              <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-sky-700 transition-all" />
-            </Link>
+                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-sky-700 transition-all" />
+              </Link>
 
-            <Link
-              href="/ledger"
-              className="p-5 rounded-2xl bg-white border border-slate-200 hover:border-sky-300 hover:shadow-md transition-all flex items-center justify-between group"
-            >
-              <div className="flex items-center gap-3">
-                <div className="p-3 rounded-xl bg-indigo-50 text-indigo-800 group-hover:bg-indigo-100 transition-all">
-                  <ReceiptText className="w-6 h-6" />
+              <Link
+                href="/ledger"
+                className="p-5 rounded-2xl bg-white border border-slate-200 hover:border-sky-300 hover:shadow-md transition-all flex items-center justify-between group"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="p-3 rounded-xl bg-indigo-50 text-indigo-800 group-hover:bg-indigo-100 transition-all">
+                    <ReceiptText className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">{t("ledgerTitle")}</h3>
+                    <p className="text-xs text-slate-500 mt-0.5">{t("ledgerSubtitle")}</p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">{t("ledgerTitle")}</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">{t("ledgerSubtitle")}</p>
-                </div>
-              </div>
-              <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-700 transition-all" />
-            </Link>
-          </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-700 transition-all" />
+              </Link>
+            </div>
+          )}
         </div>
       )}
 
@@ -1465,48 +1584,46 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
             )}
 
             <form onSubmit={handleCreateTicket} className="space-y-3">
-              {isManagerOrAdmin && (
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    {t("ticketScopeLabel")}
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCreateScope("flat");
-                        if (createFlatId === "COMMON") {
-                          setCreateFlatId(activeMembership?.flatId || "");
-                        }
-                      }}
-                      className={`py-2 rounded-xl text-xs font-bold border ${
-                        createScope === "flat"
-                          ? "border-sky-600 bg-sky-50 text-sky-900"
-                          : "border-slate-200 text-slate-600"
-                      }`}
-                    >
-                      {t("scopeFlatOption")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCreateScope("common");
-                        setCreateIsInterFlat(false);
-                        setCreateFlatId("COMMON");
-                      }}
-                      className={`py-2 rounded-xl text-xs font-bold border ${
-                        createScope === "common"
-                          ? "border-sky-600 bg-sky-50 text-sky-900"
-                          : "border-slate-200 text-slate-600"
-                      }`}
-                    >
-                      {t("scopeCommonOption")}
-                    </button>
-                  </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  {t("ticketScopeLabel")}
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreateScope("flat");
+                      if (createFlatId === "COMMON") {
+                        setCreateFlatId(activeMembership?.flatId || "");
+                      }
+                    }}
+                    className={`py-2 rounded-xl text-xs font-bold border ${
+                      createScope === "flat"
+                        ? "border-sky-600 bg-sky-50 text-sky-900"
+                        : "border-slate-200 text-slate-600"
+                    }`}
+                  >
+                    {t("scopeFlatOption")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreateScope("common");
+                      setCreateIsInterFlat(false);
+                      setCreateFlatId("COMMON");
+                    }}
+                    className={`py-2 rounded-xl text-xs font-bold border ${
+                      createScope === "common"
+                        ? "border-sky-600 bg-sky-50 text-sky-900"
+                        : "border-slate-200 text-slate-600"
+                    }`}
+                  >
+                    {t("scopeCommonOption")}
+                  </button>
                 </div>
-              )}
+              </div>
 
-              {(isManagerOrAdmin ? createScope === "flat" : true) && (
+              {createScope === "flat" && (
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     {t("flatUnit")} *
@@ -1564,7 +1681,7 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
                 </div>
               </div>
 
-              {(isManagerOrAdmin ? createScope === "flat" : true) && (
+              {createScope === "flat" && (
                 <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 pt-1">
                   <input
                     type="checkbox"
@@ -1805,6 +1922,83 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
                     t("verifyAndLockBtn")
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Modal 4: Post Notice Modal (Admin / Manager only) */}
+      {showNoticeModal && isManagerOrAdmin && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-6 border border-slate-200">
+            <div className="flex items-center justify-between mb-1">
+              <h3 className="text-lg font-bold text-slate-900">Post Building Notice</h3>
+              <button
+                type="button"
+                onClick={() => setShowNoticeModal(false)}
+                className="p-1 text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-500 mb-4">
+              Visible immediately to all approved residents and managers.
+            </p>
+
+            {noticeError && (
+              <div className="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
+                {noticeError}
+              </div>
+            )}
+
+            <form onSubmit={handleCreateNotice} className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Notice Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Lift Maintenance Schedule"
+                  value={noticeTitle}
+                  onChange={(e) => setNoticeTitle(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Message *
+                </label>
+                <textarea
+                  required
+                  rows={4}
+                  placeholder="Write announcement details..."
+                  value={noticeBody}
+                  onChange={(e) => setNoticeBody(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowNoticeModal(false)}
+                  className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl"
+                >
+                  {t("cancel")}
+                </button>
+                <button
+                  type="submit"
+                  disabled={noticeSubmitting}
+                  className="flex-1 py-2 bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold rounded-xl disabled:opacity-50 flex items-center justify-center gap-1"
+                >
+                  {noticeSubmitting ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    "Publish Notice"
                   )}
                 </button>
               </div>

@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -59,6 +60,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ?: ""
     }
 
+    private val _adminPreviewResidentMode = MutableStateFlow(false)
+
     val firebaseUser = authRepo.authStateFlow.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
@@ -67,6 +70,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val userDoc: StateFlow<User?> = firebaseUser.flatMapLatest { fUser ->
+        _adminPreviewResidentMode.value = false
         if (fUser == null) {
             flowOf(null)
         } else {
@@ -120,7 +124,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val pendingMembers: StateFlow<List<Pair<User, Membership>>> = userDoc.flatMapLatest { u ->
         val bId = resolveActiveBuildingId(u)
         val m = u?.memberships?.get(bId)
-        val isManagerOrAdmin = m?.role == "admin" || m?.role == "manager" || m?.isFoundingOwner == true || u?.isFoundingOwner == true
+        val isManagerOrAdmin = m?.isAdminRole() == true || m?.isPureManagerRole() == true
         if (bId.isEmpty() || m?.status != "approved" || !isManagerOrAdmin) flowOf(emptyList())
         else buildingRepo.getPendingMembersFlow(bId) { err -> _syncError.value = err }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -129,8 +133,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope, SharingStarted.WhileSubscribed(5000), 0
     )
 
-    private val _roleViewMode = MutableStateFlow(RoleViewMode.RESIDENT)
-    val roleViewMode: StateFlow<RoleViewMode> = _roleViewMode.asStateFlow()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val roleViewMode: StateFlow<RoleViewMode> = combine(
+        userDoc,
+        _adminPreviewResidentMode
+    ) { u, previewResident ->
+        if (u == null) return@combine RoleViewMode.RESIDENT
+        val bId = resolveActiveBuildingId(u)
+        val m = u.memberships[bId]
+        val isPureManager = m?.isPureManagerRole() == true
+        val isAdmin = m?.isAdminRole() == true
+        val hasResidentialFlat = m?.hasResidentialFlat() == true
+
+        when {
+            isPureManager -> RoleViewMode.MANAGER
+            isAdmin -> if (previewResident && hasResidentialFlat) RoleViewMode.RESIDENT else RoleViewMode.MANAGER
+            else -> RoleViewMode.RESIDENT
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), RoleViewMode.MANAGER)
 
     private val _actionState = MutableStateFlow<String?>(null)
     val actionState: StateFlow<String?> = _actionState.asStateFlow()
@@ -143,7 +163,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleRoleViewMode() {
-        _roleViewMode.value = if (_roleViewMode.value == RoleViewMode.RESIDENT) RoleViewMode.MANAGER else RoleViewMode.RESIDENT
+        val u = userDoc.value ?: return
+        val bId = resolveActiveBuildingId(u)
+        val m = u.memberships[bId]
+        val isAdmin = m?.isAdminRole() == true
+        val hasResidentialFlat = m?.hasResidentialFlat() == true
+
+        if (isAdmin && hasResidentialFlat) {
+            _adminPreviewResidentMode.value = !_adminPreviewResidentMode.value
+        } else {
+            _adminPreviewResidentMode.value = false
+        }
     }
 
     fun login(emailOrUser: String, pass: String, onSuccess: () -> Unit) {
@@ -244,6 +274,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ticketRepo.clearLocalCache()
             }
             prefs.edit().remove("last_uid").apply()
+            _adminPreviewResidentMode.value = false
             _syncError.value = null
             _errorState.value = null
             authRepo.signOut()
@@ -284,6 +315,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val uid = firebaseUser.value?.uid ?: return@launch
             try {
+                _adminPreviewResidentMode.value = false
                 buildingRepo.setActiveBuilding(uid, buildingId)
             } catch (e: Exception) {
                 _errorState.value = e.message
@@ -296,8 +328,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val bId = resolveActiveBuildingId(userDoc.value)
             if (bId.isEmpty()) return@launch
             val m = userDoc.value?.memberships?.get(bId)
-            if (m?.status != "approved") {
+            if (m?.status?.lowercase() != "approved") {
                 _errorState.value = "Data access blocked: Membership status is not approved."
+                return@launch
+            }
+            if (!m.isAdminRole() && !m.isPureManagerRole()) {
+                _errorState.value = "Permission denied: Only Admin or Manager can approve members."
+                return@launch
+            }
+            val targetMembership = pendingMembers.value.find { it.first.uid == targetUid }?.second
+            if (m.isPureManagerRole() && targetMembership != null &&
+                (targetMembership.isAdminRole() || targetMembership.isPureManagerRole())
+            ) {
+                _errorState.value = "Permission denied: Only Building Admin can approve Admin/Manager requests."
                 return@launch
             }
             try {
@@ -316,8 +359,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val bId = resolveActiveBuildingId(userDoc.value)
             if (bId.isEmpty()) return@launch
             val m = userDoc.value?.memberships?.get(bId)
-            if (m?.status != "approved") {
+            if (m?.status?.lowercase() != "approved") {
                 _errorState.value = "Data access blocked: Membership status is not approved."
+                return@launch
+            }
+            if (!m.isAdminRole() && !m.isPureManagerRole()) {
+                _errorState.value = "Permission denied: Only Admin or Manager can reject members."
+                return@launch
+            }
+            val targetMembership = pendingMembers.value.find { it.first.uid == targetUid }?.second
+            if (m.isPureManagerRole() && targetMembership != null &&
+                (targetMembership.isAdminRole() || targetMembership.isPureManagerRole())
+            ) {
+                _errorState.value = "Permission denied: Only Building Admin can reject Admin/Manager requests."
                 return@launch
             }
             try {
@@ -435,10 +489,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun approveEstimate(ticketId: String) {
         viewModelScope.launch {
-            val bId = userDoc.value?.activeBuildingId ?: return@launch
+            val bId = resolveActiveBuildingId(userDoc.value)
             val m = userDoc.value?.memberships?.get(bId)
             if (m?.status != "approved") {
                 _errorState.value = "Data access blocked: Membership status is not approved."
+                return@launch
+            }
+            if (!m.isAdminRole() && !m.isOwnerRole()) {
+                _errorState.value = "Only flat owners or committee admins can approve estimates."
                 return@launch
             }
             try {
@@ -454,10 +512,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun rejectTicket(ticketId: String) {
         viewModelScope.launch {
-            val bId = userDoc.value?.activeBuildingId ?: return@launch
+            val bId = resolveActiveBuildingId(userDoc.value)
             val m = userDoc.value?.memberships?.get(bId)
             if (m?.status != "approved") {
                 _errorState.value = "Data access blocked: Membership status is not approved."
+                return@launch
+            }
+            if (!m.isAdminRole() && !m.isOwnerRole()) {
+                _errorState.value = "Only flat owners or committee admins can reject estimates."
                 return@launch
             }
             try {
@@ -473,7 +535,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun confirmAndLockBill(ticketId: String) {
         viewModelScope.launch {
-            val bId = userDoc.value?.activeBuildingId ?: return@launch
+            val bId = resolveActiveBuildingId(userDoc.value)
             val m = userDoc.value?.memberships?.get(bId)
             if (m?.status != "approved") {
                 _errorState.value = "Data access blocked: Membership status is not approved."
@@ -496,8 +558,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val bId = resolveActiveBuildingId(userDoc.value)
             if (bId.isEmpty()) return@launch
             val m = userDoc.value?.memberships?.get(bId)
-            if (m?.status != "approved") {
-                _errorState.value = "Data access blocked: Membership status is not approved."
+            if (m?.status != "approved" || (!m.isAdminRole() && !m.isPureManagerRole())) {
+                _errorState.value = "Only building admins or managers can post notices."
                 return@launch
             }
             try {
@@ -521,9 +583,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun loadDemoData(onResult: (Boolean, String?) -> Unit) {
         viewModelScope.launch {
             val uid = firebaseUser.value?.uid
-            val bId = activeBuilding.value?.buildingId
-            if (uid.isNullOrEmpty() || bId.isNullOrEmpty()) {
+            val bId = activeBuilding.value?.buildingId ?: resolveActiveBuildingId(userDoc.value)
+            val m = userDoc.value?.memberships?.get(bId)
+            if (uid.isNullOrEmpty() || bId.isEmpty()) {
                 onResult(false, "No active building or user")
+                return@launch
+            }
+            if (m?.isAdminRole() != true) {
+                onResult(false, "Only building admins can seed demo data.")
                 return@launch
             }
             try {

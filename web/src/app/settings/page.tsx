@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
+import { getRoleFlags } from "@/lib/rbac";
 import Navbar from "@/components/Navbar";
 import {
   clearDhakaDemoData,
@@ -51,9 +52,11 @@ export default function SettingsPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const activeRole = (activeMembership?.role || profile?.role || "").toLowerCase();
-  const isAuthorized =
-    ["admin", "manager"].includes(activeRole) || Boolean(activeMembership?.isFoundingOwner);
+  const { isAdmin, normalizedRole: activeRole } = getRoleFlags(
+    activeMembership?.role || profile?.role,
+    activeMembership?.isFoundingOwner
+  );
+  const isAuthorized = isAdmin;
 
   useEffect(() => {
     if (!authLoading) {

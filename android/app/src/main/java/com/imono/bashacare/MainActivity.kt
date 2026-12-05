@@ -23,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -98,9 +99,22 @@ fun BashaCareMainApp(
             val m = userDoc!!.memberships[bId]
             when {
                 bId.isEmpty() || m == null -> "onboarding"
-                m.status == "pending" -> "pending_approval"
-                roleViewMode == RoleViewMode.MANAGER && (m.role == "admin" || m.role == "manager" || m.isFoundingOwner) -> "manager_home"
+                m.status.lowercase() != "approved" -> "pending_approval"
+                m.isPureManagerRole() -> "manager_home"
+                m.isAdminRole() -> if (m.hasResidentialFlat() && roleViewMode == RoleViewMode.RESIDENT) "resident_home" else "manager_home"
                 else -> "resident_home"
+            }
+        }
+    }
+
+    LaunchedEffect(roleViewMode) {
+        val currentRoute = navController.currentDestination?.route
+        if (currentRoute == "resident_home" || currentRoute == "manager_home") {
+            val targetRoute = if (roleViewMode == RoleViewMode.MANAGER) "manager_home" else "resident_home"
+            if (currentRoute != targetRoute) {
+                navController.navigate(targetRoute) {
+                    popUpTo(0) { inclusive = true }
+                }
             }
         }
     }
@@ -232,7 +246,19 @@ fun BashaCareMainApp(
                 composable("settings") {
                     SettingsScreen(
                         viewModel = viewModel,
-                        onBackClick = { navController.popBackStack() }
+                        onBackClick = {
+                            val bId = viewModel.resolveActiveBuildingId(userDoc)
+                            val m = userDoc?.memberships?.get(bId)
+                            val targetHome = when {
+                                m == null || m.status.lowercase() != "approved" -> "pending_approval"
+                                m.isPureManagerRole() -> "manager_home"
+                                m.isAdminRole() -> if (m.hasResidentialFlat() && roleViewMode == RoleViewMode.RESIDENT) "resident_home" else "manager_home"
+                                else -> "resident_home"
+                            }
+                            navController.navigate(targetHome) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
                     )
                 }
                 composable("create_ticket") {

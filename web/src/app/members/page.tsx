@@ -14,6 +14,7 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { dateInputToEpochMs, toMillis } from "@/lib/exportUtils";
+import { getRoleFlags } from "@/lib/rbac";
 import { useAuth, BuildingMembership } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import Navbar from "@/components/Navbar";
@@ -40,7 +41,7 @@ interface JoinRequestRecord {
   fullName: string;
   email: string;
   phone: string;
-  role: "owner" | "tenant";
+  role: "admin" | "manager" | "owner" | "tenant";
   flatId: string;
   tenantMoveInDate?: number | string | null;
   status: "pending" | "approved" | "rejected";
@@ -76,10 +77,11 @@ export default function MembersPage() {
   const [toastMsg, setToastMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const activeBuildingId = activeMembership?.buildingId;
-  const isAuthorized =
-    activeMembership?.role === "admin" ||
-    activeMembership?.role === "manager" ||
-    activeMembership?.isFoundingOwner;
+  const { isAdmin, isManager, isManagerOrAdmin } = getRoleFlags(
+    activeMembership?.role,
+    activeMembership?.isFoundingOwner
+  );
+  const isAuthorized = isManagerOrAdmin;
 
   // Authentication & Role Gate
   useEffect(() => {
@@ -142,6 +144,15 @@ export default function MembersPage() {
           const data = d.data();
           const status = (data.status as string) || "pending";
           if (status !== "pending") return;
+          const rawReqRole = String(data.role || data.requestedRole || "tenant").toLowerCase();
+          const normalizedReqRole: JoinRequestRecord["role"] =
+            rawReqRole === "admin"
+              ? "admin"
+              : rawReqRole === "manager"
+              ? "manager"
+              : rawReqRole === "owner"
+              ? "owner"
+              : "tenant";
           list.push({
             id: d.id,
             buildingId: (data.buildingId as string) || activeBuildingId,
@@ -152,7 +163,7 @@ export default function MembersPage() {
             fullName: (data.fullName as string) || (data.username as string) || "Resident",
             email: (data.email as string) || "",
             phone: (data.phone as string) || "",
-            role: (data.role || data.requestedRole) === "owner" ? "owner" : "tenant",
+            role: normalizedReqRole,
             flatId: (data.flatId as string) || "",
             tenantMoveInDate: data.tenantMoveInDate as number | string | null | undefined,
             status: "pending",
@@ -196,7 +207,7 @@ export default function MembersPage() {
               fullName: uData.fullName || uData.username || "Resident",
               email: uData.email || "",
               phone: uData.phone || "",
-              role: mem.role === "owner" ? "owner" : "tenant",
+              role: (mem.role || "tenant").toLowerCase() as JoinRequestRecord["role"],
               flatId: mem.flatId || "",
               tenantMoveInDate: 0,
               status: "pending",
@@ -272,6 +283,11 @@ export default function MembersPage() {
   // Handle Approve Join Request
   const handleApproveRequest = async (request: JoinRequestRecord) => {
     if (!activeBuildingId || !user) return;
+    const reqRoleLower = (request.role || "tenant").toLowerCase();
+    if (isManager && !isAdmin && reqRoleLower !== "owner" && reqRoleLower !== "tenant") {
+      showToast("error", "Managers can only approve Owner or Tenant requests.");
+      return;
+    }
     try {
       setActionInProgress(request.id);
       const now = Date.now();
@@ -350,6 +366,11 @@ export default function MembersPage() {
   // Handle Reject Join Request
   const handleRejectRequest = async (request: JoinRequestRecord) => {
     if (!activeBuildingId || !user) return;
+    const reqRoleLower = (request.role || "tenant").toLowerCase();
+    if (isManager && !isAdmin && reqRoleLower !== "owner" && reqRoleLower !== "tenant") {
+      showToast("error", "Managers can only reject Owner or Tenant requests.");
+      return;
+    }
     try {
       setActionInProgress(request.id);
       const now = Date.now();
@@ -379,9 +400,9 @@ export default function MembersPage() {
     }
   };
 
-  // Handle Role Toggle (Founding Owner assigning / promoting Building Manager)
+  // Handle Role Toggle (Admin / Founding Owner assigning or demoting Manager)
   const handleToggleManager = async (member: MemberRecord) => {
-    if (!activeBuildingId || !activeMembership?.isFoundingOwner) return;
+    if (!activeBuildingId || !isAdmin) return;
     if (member.isFoundingOwner) return;
 
     try {
@@ -559,12 +580,22 @@ export default function MembersPage() {
                       <td className="py-3.5 px-4">
                         <span
                           className={`inline-block px-2.5 py-0.5 rounded-full font-bold text-[11px] uppercase ${
-                            req.role === "owner"
+                            req.role === "admin"
+                              ? "bg-purple-100 text-purple-900"
+                              : req.role === "manager"
+                              ? "bg-amber-100 text-amber-900"
+                              : req.role === "owner"
                               ? "bg-sky-100 text-sky-800"
                               : "bg-emerald-100 text-emerald-800"
                           }`}
                         >
-                          {req.role === "owner" ? t("roleOwner") : t("roleTenant")}
+                          {req.role === "admin"
+                            ? t("roleAdmin")
+                            : req.role === "manager"
+                            ? t("roleManager")
+                            : req.role === "owner"
+                            ? t("roleOwner")
+                            : t("roleTenant")}
                         </span>
                         {dateInputToEpochMs(req.tenantMoveInDate) > 0 && (
                           <div className="text-[10px] text-slate-400 mt-0.5 font-mono">
@@ -587,30 +618,36 @@ export default function MembersPage() {
                       </td>
 
                       <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            onClick={() => handleApproveRequest(req)}
-                            disabled={actionInProgress === req.id}
-                            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg transition-all shadow-sm disabled:opacity-50 flex items-center gap-1"
-                          >
-                            {actionInProgress === req.id ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <>
-                                <Check className="w-3.5 h-3.5" />
-                                <span>{t("approveBtn")}</span>
-                              </>
-                            )}
-                          </button>
+                        {isAdmin || (isManager && (req.role === "owner" || req.role === "tenant")) ? (
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              onClick={() => handleApproveRequest(req)}
+                              disabled={actionInProgress === req.id}
+                              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg transition-all shadow-sm disabled:opacity-50 flex items-center gap-1"
+                            >
+                              {actionInProgress === req.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <>
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>{t("approveBtn")}</span>
+                                </>
+                              )}
+                            </button>
 
-                          <button
-                            onClick={() => handleRejectRequest(req)}
-                            disabled={actionInProgress === req.id}
-                            className="px-3 py-1.5 bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-700 font-bold rounded-lg border border-slate-200 hover:border-red-200 transition-all disabled:opacity-50"
-                          >
-                            {t("rejectBtn")}
-                          </button>
-                        </div>
+                            <button
+                              onClick={() => handleRejectRequest(req)}
+                              disabled={actionInProgress === req.id}
+                              className="px-3 py-1.5 bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-700 font-bold rounded-lg border border-slate-200 hover:border-red-200 transition-all disabled:opacity-50"
+                            >
+                              {t("rejectBtn")}
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="inline-block px-2.5 py-1 rounded-md bg-slate-100 text-slate-500 text-[11px] font-bold">
+                            Admin Only
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))}

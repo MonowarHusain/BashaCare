@@ -316,9 +316,14 @@ function OnboardingContent() {
   }
 
   // -------------------------------------------------------------
-  // VIEW 1: Pending Approval Gate Screen
+  // VIEW 1: Pending / Rejected Approval Gate Screen
   // -------------------------------------------------------------
-  if (activeMembership && activeMembership.status === "pending" && !forceNewMode) {
+  if (
+    activeMembership &&
+    (activeMembership.status === "pending" || activeMembership.status === "rejected") &&
+    !forceNewMode
+  ) {
+    const isRejected = activeMembership.status === "rejected";
     return (
       <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col">
         <Navbar />
@@ -326,17 +331,35 @@ function OnboardingContent() {
           <div className="w-full max-w-lg bg-white text-slate-900 rounded-3xl shadow-2xl p-6 sm:p-8 border border-slate-200">
             {/* Status Icon */}
             <div className="text-center mb-6">
-              <div className="inline-flex p-4 rounded-2xl bg-amber-100 text-amber-700 mb-3 shadow-inner">
-                <Clock className="w-9 h-9 animate-pulse" />
+              <div
+                className={`inline-flex p-4 rounded-2xl mb-3 shadow-inner ${
+                  isRejected
+                    ? "bg-red-100 text-red-700"
+                    : "bg-amber-100 text-amber-700"
+                }`}
+              >
+                {isRejected ? (
+                  <AlertCircle className="w-9 h-9" />
+                ) : (
+                  <Clock className="w-9 h-9 animate-pulse" />
+                )}
               </div>
-              <div className="inline-block px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold uppercase tracking-wider mb-2">
-                {t("pendingApproval")}
+              <div
+                className={`inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider mb-2 border ${
+                  isRejected
+                    ? "bg-red-50 border-red-200 text-red-800"
+                    : "bg-amber-50 border-amber-200 text-amber-800"
+                }`}
+              >
+                {isRejected ? "Request Rejected" : t("pendingApproval")}
               </div>
               <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-                {t("pendingApprovalTitle")}
+                {isRejected ? "Membership Request Rejected" : t("pendingApprovalTitle")}
               </h1>
               <p className="text-xs text-slate-500 mt-2 max-w-md mx-auto leading-relaxed">
-                {t("pendingApprovalNotice")}
+                {isRejected
+                  ? "Your membership request for this apartment was declined by the Building Committee or Manager. You may join another apartment below."
+                  : t("pendingApprovalNotice")}
               </p>
             </div>
 

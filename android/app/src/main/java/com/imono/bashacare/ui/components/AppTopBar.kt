@@ -64,21 +64,26 @@ fun HomeHeaderCard(
     var buildingMenuExpanded by remember { mutableStateOf(false) }
 
     val approvedMemberships = remember(user) {
-        user?.memberships?.filter { it.value.status == "approved" } ?: emptyMap()
+        user?.memberships?.filter { it.value.status.equals("approved", ignoreCase = true) } ?: emptyMap()
     }
 
     val bId = activeBuilding?.buildingId ?: ""
     val membership = user?.memberships?.get(bId)
+    val isAdmin = membership?.isAdminRole() == true
+    val isPureManager = membership?.isPureManagerRole() == true
+    val isOwner = membership?.isOwnerRole() == true
+    val isTenant = membership?.isTenantRole() == true
 
-    val roleLabel = remember(roleViewMode, membership) {
-        if (roleViewMode == RoleViewMode.MANAGER) {
-            "Manager"
+    val roleLabel = remember(roleViewMode, membership, isAdmin, isPureManager, isOwner, isTenant) {
+        if (roleViewMode == RoleViewMode.MANAGER && (isAdmin || isPureManager)) {
+            if (isAdmin) "Admin" else "Manager"
         } else {
             val flatStr = if (!membership?.flatId.isNullOrEmpty()) "Flat ${membership?.flatId}" else ""
-            val rStr = when (membership?.role) {
-                "admin", "manager" -> "Manager"
-                "owner" -> "Owner"
-                "tenant" -> "Tenant"
+            val rStr = when {
+                isAdmin -> "Admin"
+                isPureManager -> "Manager"
+                isOwner -> "Owner"
+                isTenant -> "Tenant"
                 else -> "Resident"
             }
             if (flatStr.isNotEmpty()) "$flatStr ($rStr)" else rStr
@@ -86,7 +91,7 @@ fun HomeHeaderCard(
     }
 
     val apartmentCode = activeBuilding?.apartmentCode ?: ""
-    val subtitleText = if (apartmentCode.isNotEmpty()) {
+    val subtitleText = if ((isAdmin || isPureManager) && apartmentCode.isNotEmpty()) {
         "$roleLabel • $apartmentCode"
     } else {
         roleLabel

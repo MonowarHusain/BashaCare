@@ -132,14 +132,16 @@ fun ResidentTileHubScreen(
     val lang = AppLanguageState.currentLanguage
     val bId = activeBuilding?.buildingId ?: ""
     val membership = user?.memberships?.get(bId)
-    val isTenant = membership?.role == "tenant"
+    val isTenant = membership?.isTenantRole() == true
     val moveInDate = activeFlat?.tenantMoveInDate ?: 0L
 
     val myTickets = remember(tickets, membership, isTenant, moveInDate) {
+        val myFlat = membership?.flatId?.trim().orEmpty()
         tickets.filter { ticket ->
-            val isMyFlat = ticket.flatId.equals(membership?.flatId, ignoreCase = true)
-            val isMoveInValid = if (isTenant && moveInDate > 0L) ticket.createdAt >= moveInDate else true
-            isMyFlat && isMoveInValid
+            val isCommon = ticket.scope == "common" || ticket.flatId.equals("Common", ignoreCase = true)
+            val isMyFlat = myFlat.isNotEmpty() && ticket.flatId.trim().equals(myFlat, ignoreCase = true)
+            val isMoveInValid = if (isTenant && !isCommon && moveInDate > 0L) ticket.createdAt >= moveInDate else true
+            (isCommon || isMyFlat) && isMoveInValid
         }
     }
 
@@ -357,24 +359,26 @@ fun ResidentTileHubScreen(
                             )
                         }
 
-                        // Col 3: Locked Spend
-                        Column(modifier = Modifier.weight(1.2f)) {
-                            Text(
-                                text = if (lang == Language.EN) "Locked Spend" else "পরিশোধিত বিল",
-                                style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "৳ $lockedSpend",
-                                style = TextStyle(
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = ColorSuccess
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        // Col 3: Locked Spend (Hidden for Tenants)
+                        if (!isTenant) {
+                            Column(modifier = Modifier.weight(1.2f)) {
+                                Text(
+                                    text = if (lang == Language.EN) "Locked Spend" else "পরিশোধিত বিল",
+                                    style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "৳ $lockedSpend",
+                                    style = TextStyle(
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = ColorSuccess
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -633,14 +637,19 @@ fun ResidentRepairsScreen(
     val lang = AppLanguageState.currentLanguage
     val bId = activeBuilding?.buildingId ?: ""
     val membership = user?.memberships?.get(bId)
-    val isTenant = membership?.role == "tenant"
+    val isAdmin = membership?.isAdminRole() == true
+    val isPureManager = membership?.isPureManagerRole() == true
+    val isOwner = membership?.isOwnerRole() == true
+    val isTenant = membership?.isTenantRole() == true
     val moveInDate = activeFlat?.tenantMoveInDate ?: 0L
 
     val filteredTickets = remember(tickets, membership, isTenant, moveInDate) {
+        val myFlat = membership?.flatId?.trim().orEmpty()
         tickets.filter { ticket ->
-            val isMyFlat = ticket.flatId.equals(membership?.flatId, ignoreCase = true)
-            val isMoveInValid = if (isTenant && moveInDate > 0L) ticket.createdAt >= moveInDate else true
-            isMyFlat && isMoveInValid
+            val isCommon = ticket.scope == "common" || ticket.flatId.equals("Common", ignoreCase = true)
+            val isMyFlat = myFlat.isNotEmpty() && ticket.flatId.trim().equals(myFlat, ignoreCase = true)
+            val isMoveInValid = if (isTenant && !isCommon && moveInDate > 0L) ticket.createdAt >= moveInDate else true
+            (isCommon || isMyFlat) && isMoveInValid
         }
     }
 
@@ -695,27 +704,29 @@ fun ResidentRepairsScreen(
                     }
                 }
 
-                Card(
-                    modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(
-                            text = if (lang == Language.EN) "Total Spend" else "মোট ব্যয়",
-                            style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "৳ $totalCostSum",
-                            style = TextStyle(
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurface
+                if (!isTenant) {
+                    Card(
+                        modifier = Modifier.weight(1f),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(
+                                text = if (lang == Language.EN) "Total Spend" else "মোট ব্যয়",
+                                style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             )
-                        )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "৳ $totalCostSum",
+                                style = TextStyle(
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            )
+                        }
                     }
                 }
             }
@@ -755,7 +766,16 @@ fun ResidentRepairsScreen(
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(filteredTickets) { ticket ->
-                        TicketItemCard(ticket = ticket, onClick = { onTicketClick(ticket.id) })
+                        val isCommon = ticket.scope == "common" || ticket.flatId.equals("Common", ignoreCase = true)
+                        val myFlat = membership?.flatId?.trim().orEmpty()
+                        val isMyFlat = !isCommon && myFlat.isNotEmpty() && ticket.flatId.trim().equals(myFlat, ignoreCase = true)
+                        val canShowOtp = !isPureManager && (if (isCommon) isAdmin else (isMyFlat && (isOwner || isTenant || isAdmin)))
+                        TicketItemCard(
+                            ticket = ticket,
+                            showOtp = canShowOtp,
+                            showCost = !isTenant,
+                            onClick = { onTicketClick(ticket.id) }
+                        )
                     }
                 }
             }
@@ -775,7 +795,7 @@ fun NoticesScreen(
 
     val bId = activeBuilding?.buildingId ?: ""
     val membership = user?.memberships?.get(bId)
-    val isManager = membership?.role == "admin" || membership?.role == "manager"
+    val isManager = membership?.isAdminRole() == true || membership?.isPureManagerRole() == true
 
     var isPostNoticeDialogOpen by remember { mutableStateOf(false) }
 
@@ -935,6 +955,8 @@ fun QuickGuideDialog(
 @Composable
 fun TicketItemCard(
     ticket: Ticket,
+    showOtp: Boolean = false,
+    showCost: Boolean = true,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1023,8 +1045,8 @@ fun TicketItemCard(
                 )
             }
 
-            // Line 3: Tinted Summary Strip (Vendor & Monospace ৳ total)
-            if (ticket.vendorName.isNotBlank() || ticket.totalCost > 0) {
+            // Line 3: Tinted Summary Strip (Vendor & Monospace ৳ total, hidden for tenants)
+            if (showCost && (ticket.vendorName.isNotBlank() || ticket.totalCost > 0)) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(
                     shape = RoundedCornerShape(8.dp),
@@ -1057,7 +1079,7 @@ fun TicketItemCard(
             }
 
             // Line 4: Highlighted OTP Code Bar for Residents on open/active tickets
-            if ((ticket.status == "open" || ticket.status == "in_progress") && ticket.completionOtp.isNotBlank()) {
+            if (showOtp && (ticket.status == "open" || ticket.status == "in_progress") && ticket.completionOtp.isNotBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(
                     shape = RoundedCornerShape(8.dp),
@@ -1413,7 +1435,17 @@ fun TicketDetailResidentScreen(
 
     val bId = activeBuilding?.buildingId ?: ""
     val membership = user?.memberships?.get(bId)
-    val isOwner = membership?.role == "owner" || membership?.role == "admin"
+    val isAdmin = membership?.isAdminRole() == true
+    val isPureManager = membership?.isPureManagerRole() == true
+    val isOwner = membership?.isOwnerRole() == true
+    val isTenant = membership?.isTenantRole() == true
+    val isCommonTicket = ticket?.let { it.scope == "common" || it.flatId.equals("Common", ignoreCase = true) } == true
+    val myFlat = membership?.flatId?.trim().orEmpty()
+    val isMyFlat = !isCommonTicket && myFlat.isNotEmpty() && ticket?.flatId?.trim().equals(myFlat, ignoreCase = true)
+    val canViewOtp = !isPureManager && !ticket?.completionOtp.isNullOrBlank() &&
+        (if (isCommonTicket) isAdmin else (isMyFlat && (isOwner || isTenant || isAdmin)))
+    val canApprove = !isPureManager && (if (isCommonTicket) isAdmin else (isOwner && isMyFlat) || isAdmin)
+    val canViewFinancials = !isTenant
     val actionState by viewModel.actionState.collectAsState()
 
     var showConfirmDialogOver2000 by remember { mutableStateOf(false) }
@@ -1470,8 +1502,8 @@ fun TicketDetailResidentScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Large 32sp Monospace OTP Card for Open/In-Progress Tickets
-            if (ticket.status == "open" || ticket.status == "in_progress") {
+            // Large 32sp Monospace OTP Card for Open/In-Progress Tickets (Anti-Fraud Gated)
+            if ((ticket.status == "open" || ticket.status == "in_progress") && canViewOtp) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1531,7 +1563,7 @@ fun TicketDetailResidentScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            if (ticket.status == "awaiting_approval") {
+            if (canViewFinancials && ticket.status == "awaiting_approval") {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1558,7 +1590,7 @@ fun TicketDetailResidentScreen(
                             )
                         )
 
-                        if (isOwner && !ticket.isLocked) {
+                        if (canApprove && !ticket.isLocked) {
                             Spacer(modifier = Modifier.height(16.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Button(
@@ -1597,7 +1629,7 @@ fun TicketDetailResidentScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
-            if (ticket.status == "awaiting_verification" || ticket.status == "completed") {
+            if (canViewFinancials && (ticket.status == "awaiting_verification" || ticket.status == "completed")) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1655,7 +1687,7 @@ fun TicketDetailResidentScreen(
                             )
                         )
 
-                        if (ticket.status == "awaiting_verification" && !ticket.isLocked) {
+                        if (canApprove && ticket.status == "awaiting_verification" && !ticket.isLocked) {
                             Spacer(modifier = Modifier.height(16.dp))
                             Button(
                                 onClick = { viewModel.confirmAndLockBill(ticket.id) },

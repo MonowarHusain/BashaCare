@@ -6,6 +6,7 @@ import { collection, onSnapshot, doc, setDoc, query, where } from "firebase/fire
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
+import { getRoleFlags } from "@/lib/rbac";
 import Navbar from "@/components/Navbar";
 import {
   exportLedgerToExcel,
@@ -51,9 +52,15 @@ export default function LedgerPage() {
   const [queryError, setQueryError] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
 
-  const activeRole = (activeMembership?.role || profile?.role || "").toLowerCase();
-  const isAdmin =
-    activeRole === "admin" || Boolean(activeMembership?.isFoundingOwner);
+  const {
+    isAdmin,
+    isTenant,
+    isManagerOrAdmin,
+    normalizedRole: activeRole,
+  } = getRoleFlags(
+    activeMembership?.role || profile?.role,
+    activeMembership?.isFoundingOwner
+  );
 
   // Filters
   const [searchTerm, setSearchTerm] = useState("");
@@ -78,13 +85,15 @@ export default function LedgerPage() {
         router.push("/verify-email");
       } else if (!activeMembership || activeMembership.status !== "approved") {
         router.push("/onboarding");
+      } else if (isTenant) {
+        router.push("/dashboard");
       }
     }
-  }, [user, authLoading, isEmailVerified, activeMembership, router]);
+  }, [user, authLoading, isEmailVerified, activeMembership, isTenant, router]);
 
   // Real-time Firestore subscriptions (buildingId filter only, client-side sort)
   useEffect(() => {
-    if (!user || !isEmailVerified) return;
+    if (!user || !isEmailVerified || isTenant) return;
     if (!activeBuildingId) {
       setLoading(false);
       return;
@@ -186,9 +195,10 @@ export default function LedgerPage() {
         rawTickets,
         activeRole,
         activeMembership?.flatId || profile?.flatId,
-        tenantMoveInMs
+        tenantMoveInMs,
+        activeMembership?.isFoundingOwner
       ),
-    [rawTickets, activeRole, activeMembership?.flatId, profile?.flatId, tenantMoveInMs]
+    [rawTickets, activeRole, activeMembership?.flatId, profile?.flatId, tenantMoveInMs, activeMembership?.isFoundingOwner]
   );
 
   // Handle Save Adjustment Note
@@ -273,7 +283,7 @@ export default function LedgerPage() {
     pettyCashDue: pettyCashSpend,
   };
 
-  if (authLoading || (!user && !authLoading)) {
+  if (authLoading || (!user && !authLoading) || isTenant) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-sky-700" />
@@ -367,7 +377,11 @@ export default function LedgerPage() {
         )}
 
         {/* Ledger Summary Bar */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div
+          className={`grid grid-cols-1 ${
+            isManagerOrAdmin ? "sm:grid-cols-3" : "sm:grid-cols-2"
+          } gap-4`}
+        >
           <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-sm">
             <div className="text-xs font-bold text-slate-500 uppercase">{t("totalSpend")}</div>
             <div className="text-xl font-black text-slate-900 mt-1">৳ {totalSpend.toLocaleString()} BDT</div>
@@ -376,10 +390,12 @@ export default function LedgerPage() {
             <div className="text-xs font-bold text-slate-500 uppercase">{t("chargedToCommon")}</div>
             <div className="text-xl font-black text-indigo-800 mt-1">৳ {commonSpend.toLocaleString()} BDT</div>
           </div>
-          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-sm">
-            <div className="text-xs font-bold text-slate-500 uppercase">{t("paidFromPetty")}</div>
-            <div className="text-xl font-black text-sky-800 mt-1">৳ {pettyCashSpend.toLocaleString()} BDT</div>
-          </div>
+          {isManagerOrAdmin && (
+            <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-sm">
+              <div className="text-xs font-bold text-slate-500 uppercase">{t("paidFromPetty")}</div>
+              <div className="text-xl font-black text-sky-800 mt-1">৳ {pettyCashSpend.toLocaleString()} BDT</div>
+            </div>
+          )}
         </div>
 
         {/* Tabs & Search controls */}
@@ -429,16 +445,18 @@ export default function LedgerPage() {
                 <option value="INTER_FLAT_LEAK">{t("interFlatLeak")}</option>
               </select>
 
-              {/* Paid From filter */}
-              <select
-                value={paidFromFilter}
-                onChange={(e) => setPaidFromFilter(e.target.value)}
-                className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-sky-600 focus:outline-none"
-              >
-                <option value="ALL">All Sources</option>
-                <option value="MANAGER_PETTY_CASH">Petty Cash</option>
-                <option value="COMMITTEE_FUND">Committee Fund</option>
-              </select>
+              {/* Paid From filter (Admin / Manager only) */}
+              {isManagerOrAdmin && (
+                <select
+                  value={paidFromFilter}
+                  onChange={(e) => setPaidFromFilter(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                >
+                  <option value="ALL">All Sources</option>
+                  <option value="MANAGER_PETTY_CASH">Petty Cash</option>
+                  <option value="COMMITTEE_FUND">Committee Fund</option>
+                </select>
+              )}
 
               {/* Lock filter */}
               <select
@@ -474,7 +492,7 @@ export default function LedgerPage() {
                       <th className="py-3 px-4">{t("ticket")}</th>
                       <th className="py-3 px-4">{t("flat")}</th>
                       <th className="py-3 px-4">{t("category")}</th>
-                      <th className="py-3 px-4">{t("paidFrom")}</th>
+                      {isManagerOrAdmin && <th className="py-3 px-4">{t("paidFrom")}</th>}
                       <th className="py-3 px-4">{t("chargedTo")}</th>
                       <th className="py-3 px-4 text-right">{t("parts")}</th>
                       <th className="py-3 px-4 text-right">{t("labor")}</th>
@@ -504,11 +522,13 @@ export default function LedgerPage() {
                           </td>
                           <td className="py-3 px-4 font-extrabold text-sky-900">{tRec.flatId}</td>
                           <td className="py-3 px-4 text-[11px] font-medium">{tRec.category}</td>
-                          <td className="py-3 px-4">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
-                              {tRec.paidFrom === "MANAGER_PETTY_CASH" ? "Petty Cash" : "Committee"}
-                            </span>
-                          </td>
+                          {isManagerOrAdmin && (
+                            <td className="py-3 px-4">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
+                                {tRec.paidFrom === "MANAGER_PETTY_CASH" ? "Petty Cash" : "Committee"}
+                              </span>
+                            </td>
+                          )}
                           <td className="py-3 px-4">
                             <span
                               className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${

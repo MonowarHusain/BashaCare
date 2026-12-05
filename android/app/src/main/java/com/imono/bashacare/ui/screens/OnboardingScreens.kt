@@ -264,9 +264,15 @@ fun PendingApprovalScreen(
     onSwitchBuilding: () -> Unit
 ) {
     val actionState by viewModel.actionState.collectAsState()
+    val userDoc by viewModel.userDoc.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var isRefreshing by remember { mutableStateOf(false) }
+
+    val activeBuildingId = viewModel.resolveActiveBuildingId(userDoc)
+    val activeMembership = userDoc?.memberships?.get(activeBuildingId)
+    val isRejected = activeMembership?.status?.equals("rejected", ignoreCase = true) == true
+    val lang = AppLanguageState.currentLanguage
 
     Column(
         modifier = Modifier
@@ -282,16 +288,27 @@ fun PendingApprovalScreen(
             Icons.Default.HourglassTop,
             contentDescription = null,
             modifier = Modifier.size(80.dp),
-            tint = MaterialTheme.colorScheme.tertiary
+            tint = if (isRejected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary
         )
         Spacer(modifier = Modifier.height(24.dp))
         Text(
-            text = Strings.pendingApprovalTitle(),
+            text = if (isRejected) {
+                if (lang == Language.EN) "Request Rejected" else "আবেদন বাতিল করা হয়েছে"
+            } else {
+                Strings.pendingApprovalTitle()
+            },
             style = MaterialTheme.typography.headlineMedium
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = Strings.pendingApprovalBody(),
+            text = if (isRejected) {
+                if (lang == Language.EN)
+                    "Your membership request was declined by the building admin or manager. You can switch or join another building below."
+                else
+                    "ভবনের অ্যাডমিন বা ম্যানেজার আপনার আবেদনটি অনুমোদন করেননি। আপনি নিচে থেকে অন্য ভবনে যুক্ত হতে পারেন।"
+            } else {
+                Strings.pendingApprovalBody()
+            },
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

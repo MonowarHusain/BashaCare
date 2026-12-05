@@ -76,11 +76,14 @@ fun SettingsScreen(
     var showSignOutDialog by remember { mutableStateOf(false) }
     var isLoadingDemoData by remember { mutableStateOf(false) }
 
-    val bId = activeBuilding?.buildingId ?: ""
+    val bId = viewModel.resolveActiveBuildingId(user)
     val membership = user?.memberships?.get(bId)
-    val isManagerRole = remember(user, activeBuilding) {
-        membership?.role == "admin" || membership?.role == "manager" || membership?.isFoundingOwner == true || user?.isFoundingOwner == true
-    }
+
+    val isPureManager = membership?.isPureManagerRole() == true
+    val isAdmin = membership?.isAdminRole() == true
+    val isManagerRole = isPureManager || isAdmin
+
+    val canSwitchMode = isAdmin && (membership?.hasResidentialFlat() == true)
 
     val apartmentCode = activeBuilding?.apartmentCode ?: ""
     val lang = AppLanguageState.currentLanguage
@@ -139,8 +142,8 @@ fun SettingsScreen(
                 }
             }
 
-            // Apartment Code Section
-            if (apartmentCode.isNotEmpty()) {
+            // Apartment Code Section (Admin & Manager only)
+            if (isManagerRole && apartmentCode.isNotEmpty()) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -320,7 +323,7 @@ fun SettingsScreen(
             }
 
             // Mode Switch (Manager Mode <-> Resident Mode)
-            if (isManagerRole) {
+            if (canSwitchMode) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -358,8 +361,8 @@ fun SettingsScreen(
                 }
             }
 
-            // Load Demo Data Button (visible only to admin or manager when activeBuildingId is non-empty)
-            if (isManagerRole && bId.isNotEmpty()) {
+            // Load Demo Data Button (visible strictly to admin when activeBuildingId is non-empty)
+            if (isAdmin && bId.isNotEmpty()) {
                 Button(
                     onClick = {
                         isLoadingDemoData = true

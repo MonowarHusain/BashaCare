@@ -7,6 +7,7 @@ import { db } from "@/lib/firebase";
 import { dateInputToEpochMs, toMillis } from "@/lib/exportUtils";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
+import { getRoleFlags } from "@/lib/rbac";
 import Navbar from "@/components/Navbar";
 import {
   Building,
@@ -61,10 +62,11 @@ export default function FlatsPage() {
   } = useAuth();
   const { t } = useI18n();
 
-  const activeRole = (activeMembership?.role || profile?.role || "").toLowerCase();
-  const canManageFlats =
-    ["admin", "manager"].includes(activeRole) || Boolean(activeMembership?.isFoundingOwner);
-  const isTenant = activeRole === "tenant";
+  const { isManagerOrAdmin, isOwner, isTenant } = getRoleFlags(
+    activeMembership?.role || profile?.role,
+    activeMembership?.isFoundingOwner
+  );
+  const canManageFlats = isManagerOrAdmin;
 
   const [flats, setFlats] = useState<FlatRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -84,7 +86,7 @@ export default function FlatsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
-  // Verification & Auth Gate
+  // Verification & Auth Gate + Tenant Redirect
   useEffect(() => {
     if (!authLoading) {
       if (!user) {
@@ -93,12 +95,14 @@ export default function FlatsPage() {
         router.push("/verify-email");
       } else if (!activeMembership || activeMembership.status !== "approved") {
         router.push("/onboarding");
+      } else if (isTenant) {
+        router.push("/dashboard");
       }
     }
-  }, [user, authLoading, isEmailVerified, activeMembership, router]);
+  }, [user, authLoading, isEmailVerified, activeMembership, isTenant, router]);
 
   useEffect(() => {
-    if (!user || !isEmailVerified) return;
+    if (!user || !isEmailVerified || isTenant) return;
     if (!activeBuildingId) {
       setLoading(false);
       return;
@@ -118,7 +122,7 @@ export default function FlatsPage() {
           const data = d.data();
           const normalizedFlatId = (data.flatId || data.flatNumber || d.id) as string;
           if (
-            isTenant &&
+            isOwner &&
             activeMembership?.flatId &&
             normalizedFlatId.toUpperCase() !== activeMembership.flatId.toUpperCase()
           ) {
@@ -142,7 +146,7 @@ export default function FlatsPage() {
     );
 
     return () => unsubscribe();
-  }, [user, isEmailVerified, activeBuildingId, isTenant, activeMembership?.flatId]);
+  }, [user, isEmailVerified, activeBuildingId, isOwner, isTenant, activeMembership?.flatId]);
 
   const handleOpenEdit = (flat?: FlatRecord) => {
     if (!canManageFlats) return;
@@ -225,7 +229,7 @@ export default function FlatsPage() {
     );
   });
 
-  if (authLoading || (!user && !authLoading)) {
+  if (authLoading || (!user && !authLoading) || isTenant) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-sky-700" />

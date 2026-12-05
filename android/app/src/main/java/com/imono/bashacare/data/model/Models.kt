@@ -26,7 +26,26 @@ data class Membership(
     var isFoundingOwner: Boolean = false,
     val joinedAt: Long = 0L,
     val approvedAt: Long? = null
-)
+) {
+    fun isAdminRole(): Boolean =
+        role.trim().equals("admin", ignoreCase = true) || isFoundingOwner
+
+    fun isPureManagerRole(): Boolean =
+        !isAdminRole() && role.trim().equals("manager", ignoreCase = true)
+
+    fun isOwnerRole(): Boolean =
+        !isAdminRole() && !isPureManagerRole() && role.trim().equals("owner", ignoreCase = true)
+
+    fun isTenantRole(): Boolean =
+        !isAdminRole() && !isPureManagerRole() && !isOwnerRole()
+
+    fun hasResidentialFlat(): Boolean {
+        val f = flatId.trim()
+        return f.isNotEmpty() &&
+            !f.equals("Office", ignoreCase = true) &&
+            !f.equals("Common", ignoreCase = true)
+    }
+}
 
 data class User(
     @DocumentId

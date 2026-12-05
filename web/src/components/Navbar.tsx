@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth, BuildingMembership } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
+import { getRoleFlags } from "@/lib/rbac";
 import {
   Building2,
   LayoutDashboard,
@@ -55,17 +56,22 @@ export default function Navbar() {
     setTimeout(() => setCopiedCode(false), 2000);
   };
 
-  const activeRole = (activeMembership?.role || profile?.role || "").toLowerCase();
-  const isCommitteeOrManager =
-    ["admin", "manager"].includes(activeRole) || Boolean(activeMembership?.isFoundingOwner);
-  const canAccessSettings = isCommitteeOrManager;
+  const { isAdmin, isTenant, isManagerOrAdmin } = getRoleFlags(
+    activeMembership?.role || profile?.role,
+    activeMembership?.isFoundingOwner
+  );
+  const canAccessSettings = isAdmin;
 
   const navLinks = [
     { href: "/dashboard", label: t("navDashboard"), icon: LayoutDashboard },
     { href: "/tickets", label: t("navTickets"), icon: Wrench },
-    { href: "/flats", label: t("navFlats"), icon: Building },
-    { href: "/ledger", label: t("navLedger"), icon: ReceiptText },
-    ...(isCommitteeOrManager
+    ...(!isTenant
+      ? [
+          { href: "/flats", label: t("navFlats"), icon: Building },
+          { href: "/ledger", label: t("navLedger"), icon: ReceiptText },
+        ]
+      : []),
+    ...(isManagerOrAdmin
       ? [{ href: "/members", label: t("navMembers"), icon: Users }]
       : []),
   ];

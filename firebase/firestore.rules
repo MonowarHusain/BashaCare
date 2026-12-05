@@ -40,11 +40,14 @@ service cloud.firestore {
          getUserData().memberships[buildingId].isFoundingOwner == true);
     }
 
-    function isBuildingManagerOrAdmin(buildingId) {
+    function isBuildingManager(buildingId) {
       return isApprovedMember(buildingId) &&
-        (getUserData().memberships[buildingId].role == "admin" ||
-         getUserData().memberships[buildingId].role == "manager" ||
-         getUserData().memberships[buildingId].isFoundingOwner == true);
+        !isBuildingAdmin(buildingId) &&
+        getUserData().memberships[buildingId].role == "manager";
+    }
+
+    function isBuildingManagerOrAdmin(buildingId) {
+      return isBuildingAdmin(buildingId) || isBuildingManager(buildingId);
     }
 
     function isBuildingOwnerOrAdmin(buildingId) {
@@ -151,39 +154,55 @@ service cloud.firestore {
         (
           isBuildingAdmin(callerActiveBuilding())
             ? (
-                newData.memberships[callerActiveBuilding()].role in ["manager", "owner", "tenant"] &&
+                newData.memberships[callerActiveBuilding()].role in ["admin", "manager", "owner", "tenant"] &&
                 newData.memberships[callerActiveBuilding()].isFoundingOwner != true
               )
             : (
+                // Managers can ONLY approve/reject/update owner and tenant memberships
+                newData.memberships[callerActiveBuilding()].role in ["owner", "tenant"] &&
                 newData.memberships[callerActiveBuilding()].isFoundingOwner != true &&
                 (
-                  newData.memberships[callerActiveBuilding()].role in ["owner", "tenant"] ||
-                  (
-                    oldData.memberships != null &&
-                    callerActiveBuilding() in oldData.memberships &&
-                    newData.memberships[callerActiveBuilding()].role == oldData.memberships[callerActiveBuilding()].role
-                  )
+                  oldData.memberships == null ||
+                  !(callerActiveBuilding() in oldData.memberships) ||
+                  oldData.memberships[callerActiveBuilding()].role in ["owner", "tenant"]
                 )
               )
         );
     }
 
+    function canManagerUpdateTicket(oldData, newData) {
+      return isBuildingManagerOrAdmin(oldData.buildingId) &&
+        (
+          !(oldData.status in ["awaiting_approval", "pending_approval"]) ||
+          isBuildingAdmin(oldData.buildingId) ||
+          (newData.isEmergencyOverride == true && newData.emergencyReason != "")
+        );
+    }
+
     function canMemberUpdateTicket(oldData, newData) {
       return (
-        // Owner / Admin pre-approval decision (> 2,000 BDT)
+        // Owner approves/rejects own flat > 2,000 BDT estimates; Admin approves common or acts as fallback
         isBuildingOwnerOrAdmin(oldData.buildingId) &&
+        (
+          (oldData.scope != "common" && oldData.flatId != "COMMON" && oldData.flatId != "Common") ||
+          isBuildingAdmin(oldData.buildingId)
+        ) &&
         oldData.status in ["awaiting_approval", "pending_approval"] &&
         newData.status in ["in_progress", "open", "rejected"] &&
         newData.isLocked != true &&
         newData.diff(oldData).affectedKeys().hasOnly(['status', 'updatedAt', 'reviewedBy'])
       ) || (
-        // Approved resident (owner/tenant) confirming and locking an awaiting_verification bill
+        // Approved resident (owner/tenant) or admin confirming and locking an awaiting_verification bill
         isApprovedMember(oldData.buildingId) &&
         oldData.status == "awaiting_verification" &&
         newData.status == "completed" &&
         newData.isLocked == true &&
         newData.diff(oldData).affectedKeys().hasOnly(['status', 'isLocked', 'completedAt', 'updatedAt'])
       );
+    }
+
+    function requestJoinRole(data) {
+      return ('role' in data && data.role != null) ? data.role : data.requestedRole;
     }
 
     // 1. Usernames Directory (Resolves username -> email for unified login)
@@ -238,12 +257,25 @@ service cloud.firestore {
         isBuildingManagerOrAdmin(resource.data.buildingId)
       );
       allow create: if isAuthenticated() && (
-        (request.resource.data.uid == request.auth.uid && request.resource.data.status == "pending") ||
-        isBuildingManagerOrAdmin(request.resource.data.buildingId)
+        (
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.status == "pending" &&
+          requestJoinRole(request.resource.data) in ["owner", "tenant"]
+        ) ||
+        isBuildingAdmin(request.resource.data.buildingId) ||
+        (
+          isBuildingManager(request.resource.data.buildingId) &&
+          requestJoinRole(request.resource.data) in ["owner", "tenant"]
+        )
       );
       allow update: if isAuthenticated() && (
-        resource.data.uid == request.auth.uid ||
-        isBuildingManagerOrAdmin(resource.data.buildingId)
+        isBuildingAdmin(resource.data.buildingId) ||
+        (
+          isBuildingManager(resource.data.buildingId) &&
+          requestJoinRole(resource.data) in ["owner", "tenant"] &&
+          requestJoinRole(request.resource.data) in ["owner", "tenant"]
+        ) ||
+        (resource.data.uid == request.auth.uid && resource.data.status == "pending")
       );
       allow delete: if isAuthenticated() && (
         resource.data.uid == request.auth.uid ||
@@ -281,7 +313,7 @@ service cloud.firestore {
         request.resource.data.buildingId == resource.data.buildingId &&
         (!('pettyCashCost' in request.resource.data) || request.resource.data.pettyCashCost <= 500) &&
         (
-          isBuildingManagerOrAdmin(resource.data.buildingId) ||
+          canManagerUpdateTicket(resource.data, request.resource.data) ||
           canMemberUpdateTicket(resource.data, request.resource.data)
         );
       allow delete: if isBuildingAdmin(resource.data.buildingId) &&
@@ -297,11 +329,11 @@ service cloud.firestore {
       }
     }
 
-    // 7. Financial Adjustment Notes (Committee Admins Only, Append-Only)
+    // 7. Financial Adjustment Notes (Committee Admins Only)
     match /adjustment_notes/{noteId} {
       allow read: if isApprovedMember(resource.data.buildingId);
       allow create: if isBuildingAdmin(request.resource.data.buildingId);
-      allow update, delete: if false;
+      allow update, delete: if isBuildingAdmin(resource.data.buildingId);
     }
 
     // 8. Routine Logs (Generator Diesel, Tank, Lift AMC)
@@ -315,7 +347,7 @@ service cloud.firestore {
     match /notices/{noticeId} {
       allow read: if isApprovedMember(resource.data.buildingId);
       allow create, update: if isBuildingManagerOrAdmin(request.resource.data.buildingId);
-      allow delete: if isBuildingManagerOrAdmin(resource.data.buildingId);
+      allow delete: if isBuildingAdmin(resource.data.buildingId);
     }
   }
 }
