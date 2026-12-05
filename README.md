@@ -27,13 +27,13 @@ BashaCare reconciles these challenges through a unified **3-role architecture**:
 
 ## Specification & Architectural Documents
 
-All foundational engineering specifications, UI wireframes, data schemas, and academic compliance disclosures are stored in the [`docs/`](./docs) directory:
+All foundational engineering specifications, UI wireframes, data schemas, and academic compliance disclosures are stored in the [`project-docs/`](./project-docs) directory:
 
 | Document | Format | Description | Direct Link |
 | :--- | :---: | :--- | :--- |
-| **UI/UX Wireframes & 3-Role Workflows** | `PDF` | 3-Role screen flows, state machines, OTP modals, and offline sync UI | [View Wireframe PDF](./docs/bashacare-wireframe.pdf) |
-| **Cloud Firestore Schema & ERD** | `PDF` | Formal Entity-Relationship Diagram, collection schemas, subcollections, and security boundaries | [View Schema PDF](./docs/bashacare-schema-detailed.pdf) |
-| **Engineering & AI Disclosure** | `TXT` | System design and AI-assisted workflow disclosure record | [View Disclosure](./docs/AI_DECLARATION.txt) |
+| **UI/UX Wireframes & 3-Role Workflows** | `PDF` | 3-Role screen flows, state machines, OTP modals, and offline sync UI | [View Wireframe PDF](./project-docs/bashacare-wireframe.pdf) |
+| **Cloud Firestore Schema & ERD** | `PDF` | Formal Entity-Relationship Diagram, collection schemas, subcollections, and security boundaries | [View Schema PDF](./project-docs/bashacare-schema-detailed.pdf) |
+| **Engineering & AI Disclosure** | `TXT` | System design and AI-assisted workflow disclosure record | [View Disclosure](./project-docs/AI_DECLARATION.txt) |
 
 ---
 
@@ -43,10 +43,12 @@ BashaCare is organized as a unified monorepo separating mobile client, committee
 
 ```text
 BashaCare/
-├── docs/                               # Engineering specifications & design artifacts
+├── project-docs/                       # Engineering specifications & design artifacts
 │   ├── bashacare-wireframe.pdf         # Complete 3-role wireframe system
 │   ├── bashacare-schema-detailed.pdf   # Detailed Firestore NoSQL ERD & schema
 │   └── AI_DECLARATION.txt              # Academic AI usage disclosure record
+├── website/                            # Product showcase source (Vite + React + Tailwind)
+├── docs/                               # Built GitHub Pages static bundle (from website/)
 ├── firebase/                           # Shared Cloud Firestore infrastructure
 │   ├── firestore.rules                 # Granular role-based security rules
 │   └── firestore.indexes.json          # Composite index configurations
@@ -233,11 +235,11 @@ BashaCare supports true multi-tenancy: users can belong to multiple apartment co
 Implementation tasks are tracked below across completed codebase scaffolding & local builds vs. remaining live deployment, index publishing, and end-to-end QA tasks.
 
 ### Completed Codebase Scaffolding & Local Builds (`[x]`)
-- [x] ~~**Monorepo Setup & Secret Isolation:** Monorepo directory structure (`web/`, `android/`, `firebase/`, `docs/`) and comprehensive secret ignore rules in root `.gitignore`~~
+- [x] ~~**Monorepo Setup & Secret Isolation:** Monorepo directory structure (`web/`, `android/`, `firebase/`, `project-docs/`, `website/`) and comprehensive secret ignore rules in root `.gitignore`~~
 - [x] ~~**Local Cloud Firestore Security Rules & Indexes:** Role-based security rules (`firebase/firestore.rules`) with username uniqueness and composite index specifications (`firebase/firestore.indexes.json`)~~
 - [x] ~~**Next.js 14 Web Panel Scaffold & Local Build:** Committee web management panel (`web/`) with Next.js 14 App Router, TypeScript, Tailwind CSS, approval queues, immutable ledger, and export modules~~
 - [x] ~~**Native Kotlin / Jetpack Compose Android Client Scaffold & Build:** Mobile application architecture (`android/`) with Material 3 UI screens, Room DB offline cache, WorkManager background sync, and bilingual support~~
-- [x] ~~**System Specifications & AI Disclosures:** 3-role wireframe designs (`docs/bashacare-wireframe.pdf`), Firestore schema ERD (`docs/bashacare-schema-detailed.pdf`), and AI usage documentation (`docs/AI_DECLARATION.txt`)~~
+- [x] ~~**System Specifications & AI Disclosures:** 3-role wireframe designs (`project-docs/bashacare-wireframe.pdf`), Firestore schema ERD (`project-docs/bashacare-schema-detailed.pdf`), and AI usage documentation (`project-docs/AI_DECLARATION.txt`)~~
 
 ### Remaining Tasks & Production Deployment (`[ ]`)
 - [ ] **Live Firebase Security Rules Publishing:** Deploy security rules to live Firebase Console (`firebase deploy --only firestore:rules`)
@@ -328,4 +330,4 @@ firebase deploy --only firestore:rules,firestore:indexes
 
 ## Engineering Standards & Architecture Compliance
 
-BashaCare is engineered with strict separation of concerns, offline-first data consistency, role-based access control, and immutable financial accounting. For design methodologies and tool disclosure records, consult the [AI & Architecture Declaration Document](./docs/AI_DECLARATION.txt).
+BashaCare is engineered with strict separation of concerns, offline-first data consistency, role-based access control, and immutable financial accounting. For design methodologies and tool disclosure records, consult the [AI & Architecture Declaration Document](./project-docs/AI_DECLARATION.txt).

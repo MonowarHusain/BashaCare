@@ -50,8 +50,9 @@ android/.kotlin/
 *.swo
 *~
 
-# Node.js & Next.js
+# Node.js, Vite & Next.js
 node_modules/
+website/node_modules/
 .next/
 out/
 dist/
