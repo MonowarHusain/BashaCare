@@ -1,5 +1,6 @@
 package com.imono.bashacare.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Receipt
@@ -26,16 +28,21 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,7 +52,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -64,21 +73,31 @@ import com.imono.bashacare.ui.theme.PrimaryBlue
 import com.imono.bashacare.ui.viewmodel.MainViewModel
 import com.imono.bashacare.util.FormatUtils
 import com.imono.bashacare.util.ReceiptPdfHelper
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BillsLedgerScreen(
     viewModel: MainViewModel,
     onBackClick: () -> Unit,
-    onOpenReceipt: (String) -> Unit
+    onOpenReceipt: (String) -> Unit,
+    onNavigateToBilling: (() -> Unit)? = null,
+    onNavigateToOperations: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val lang = AppLanguageState.currentLanguage
+    val isBn = lang == Language.BN
+
     val user by viewModel.userDoc.collectAsState()
     val activeBuilding by viewModel.activeBuilding.collectAsState()
     val tickets by viewModel.buildingTickets.collectAsState()
+    val serviceBills by viewModel.serviceBills.collectAsState()
+    val buildingExpenses by viewModel.buildingExpenses.collectAsState()
+    val digestLogs by viewModel.digestLogs.collectAsState()
 
     val bId = activeBuilding?.buildingId ?: ""
     val membership = user?.memberships?.get(bId)
@@ -92,8 +111,21 @@ fun BillsLedgerScreen(
 
     var ownerTabIndex by remember { mutableIntStateOf(0) }
     var selectedMonthFilter by remember { mutableStateOf("All") }
+    var showNrbDigestSheet by remember { mutableStateOf(false) }
 
     val monthFormatter = remember { SimpleDateFormat("MMM yyyy", Locale.US) }
+    val monthKeyFormatter = remember { SimpleDateFormat("yyyy-MM", Locale.US) }
+
+    val currentMonthKey = remember { monthKeyFormatter.format(Date()) }
+
+    val activeMonthKey = remember(selectedMonthFilter) {
+        if (selectedMonthFilter != "All") {
+            try {
+                val d = monthFormatter.parse(selectedMonthFilter)
+                if (d != null) monthKeyFormatter.format(d) else currentMonthKey
+            } catch (_: Exception) { currentMonthKey }
+        } else currentMonthKey
+    }
 
     val relevantTickets = remember(tickets, isAdmin, isPureManager, isOwner, assignedFlats, ownerTabIndex) {
         when {
@@ -134,10 +166,32 @@ fun BillsLedgerScreen(
         tickets.filter { (it.isLocked || it.status == "completed") && it.paidFrom == "petty_cash" }.sumOf { it.pettyCashCost }
     }
 
+    // Cashflow Statement Calculations
+    val monthServiceCollected = remember(serviceBills, selectedMonthFilter, activeMonthKey) {
+        serviceBills.filter { (selectedMonthFilter == "All" || it.monthKey == activeMonthKey) && it.status == "paid" }.sumOf { it.totalDue }
+    }
+
+    val monthDieselExpense = remember(buildingExpenses, selectedMonthFilter, activeMonthKey) {
+        buildingExpenses.filter { (selectedMonthFilter == "All" || it.monthKey == activeMonthKey) && it.type == "diesel" }.sumOf { it.amount }
+    }
+
+    val monthPayrollExpense = remember(buildingExpenses, selectedMonthFilter, activeMonthKey) {
+        buildingExpenses.filter { (selectedMonthFilter == "All" || it.monthKey == activeMonthKey) && it.type != "diesel" }.sumOf { it.amount }
+    }
+
+    val monthNetBalance = monthServiceCollected - lockedSpendSum - monthDieselExpense - monthPayrollExpense
+
+    val latestDigest = remember(digestLogs) { digestLogs.maxByOrNull { it.sentAt } }
+    val latestDigestDateStr = remember(latestDigest) {
+        if (latestDigest != null && latestDigest.sentAt > 0) {
+            SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(latestDigest.sentAt))
+        } else null
+    }
+
     Scaffold(
         topBar = {
             SubScreenTopBar(
-                title = if (lang == Language.EN) "Bills & Financial Ledger" else "বিল ও হিসাব লেজার",
+                title = if (isBn) "বিল ও হিসাব লেজার" else "Bills & Financial Ledger",
                 onBackClick = onBackClick
             )
         },
@@ -159,11 +213,7 @@ fun BillsLedgerScreen(
                         onClick = { ownerTabIndex = 0 },
                         text = {
                             Text(
-                                text = if (lang == Language.EN) {
-                                    if (assignedFlats.size > 1) "My Flats ($flatsLabel)" else "My Flat ($flatsLabel)"
-                                } else {
-                                    "আমার ফ্ল্যাট ($flatsLabel)"
-                                },
+                                text = if (isBn) "আমার ফ্ল্যাট ($flatsLabel)" else "My Flat ($flatsLabel)",
                                 style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             )
                         }
@@ -173,7 +223,7 @@ fun BillsLedgerScreen(
                         onClick = { ownerTabIndex = 1 },
                         text = {
                             Text(
-                                text = if (lang == Language.EN) "Common Fund" else "কমন ফান্ড",
+                                text = if (isBn) "কমন ফান্ড" else "Common Fund",
                                 style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             )
                         }
@@ -182,6 +232,7 @@ fun BillsLedgerScreen(
                 Spacer(modifier = Modifier.height(14.dp))
             }
 
+            // Committee Cashflow Statement Summary Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -190,38 +241,136 @@ fun BillsLedgerScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = if (lang == Language.EN) "Total Certified Spend" else "মোট অনুমোদিত খরচ",
-                        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        text = if (isBn) "কমিটি ক্যাশফ্লো স্টেটমেন্ট (${FormatUtils.toLocaleDigits(if (selectedMonthFilter == "All") currentMonthKey else selectedMonthFilter, lang)})"
+                        else "Committee Cashflow Statement (${FormatUtils.toLocaleDigits(if (selectedMonthFilter == "All") currentMonthKey else selectedMonthFilter, lang)})",
+                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = FormatUtils.formatTaka(lockedSpendSum, lang),
-                        style = TextStyle(
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontFamily = FontFamily.Monospace,
-                            color = ColorSuccess
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(if (isBn) "সার্ভিস চার্জ সংগ্রহ (+):" else "Service Charge Collected (+):", style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
+                        Text(FormatUtils.formatTaka(monthServiceCollected, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ColorSuccess))
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(if (isBn) "লকড মেরামত খরচ (−):" else "Locked Repairs (−):", style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
+                        Text(FormatUtils.formatTaka(lockedSpendSum, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold))
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(if (isBn) "জেনারেটর ডিজেল (−):" else "Generator Diesel (−):", style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
+                        Text(FormatUtils.formatTaka(monthDieselExpense, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold))
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(if (isBn) "স্টাফ বেতন ও খরচ (−):" else "Staff & Overheads (−):", style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
+                        Text(FormatUtils.formatTaka(monthPayrollExpense, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold))
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isBn) "মাসিক নিট ক্যাশ ব্যালেন্স:" else "Net Monthly Balance:",
+                            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         )
-                    )
+                        Text(
+                            text = FormatUtils.formatTaka(monthNetBalance, lang),
+                            style = TextStyle(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFamily = FontFamily.Monospace,
+                                color = if (monthNetBalance >= 0) PrimaryBlue else MaterialTheme.colorScheme.error
+                            )
+                        )
+                    }
+
+                    if (onNavigateToBilling != null || onNavigateToOperations != null) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (onNavigateToBilling != null) {
+                                OutlinedButton(
+                                    onClick = onNavigateToBilling,
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(if (isBn) "সার্ভিস চার্জ" else "Billing", fontSize = 12.sp)
+                                }
+                            }
+                            if (onNavigateToOperations != null) {
+                                OutlinedButton(
+                                    onClick = onNavigateToOperations,
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(if (isBn) "ভবন পরিচালনা" else "Operations", fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
 
                     if (isPureManager || isAdmin) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                        Spacer(modifier = Modifier.height(12.dp))
-
+                        Spacer(modifier = Modifier.height(10.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (lang == Language.EN) "Manager Petty Cash Due:" else "ম্যানেজার পেটি ক্যাশ পাওনা:",
-                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                text = if (isBn) "ম্যানেজার পেটি ক্যাশ পাওনা:" else "Manager Petty Cash Due:",
+                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             )
                             Text(
                                 text = FormatUtils.formatTaka(managerPettyCashDueSum, lang),
-                                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = ColorWarning)
+                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = ColorWarning)
                             )
+                        }
+                    }
+                }
+            }
+
+            // Admin-Only NRB Monthly Email Digest Card
+            if (isAdmin) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, PrimaryBlue.copy(alpha = 0.3f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isBn) "প্রবাসী (NRB) মাসিক ডাইজেস্ট" else "NRB Monthly Email Digest",
+                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            )
+                            if (latestDigestDateStr != null) {
+                                Text(
+                                    text = if (isBn) "সর্বশেষ পাঠানো হয়েছে: ${FormatUtils.toLocaleDigits(latestDigestDateStr, lang)}"
+                                    else "Last Sent: $latestDigestDateStr",
+                                    style = TextStyle(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                showNrbDigestSheet = true
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                        ) {
+                            Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (isBn) "ডাইজেস্ট দিন" else "Send Digest", fontSize = 12.sp)
                         }
                     }
                 }
@@ -233,9 +382,13 @@ fun BillsLedgerScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                items(availableMonths) { monthName ->
+                items(
+                    items = availableMonths,
+                    key = { it },
+                    contentType = { "month_chip" }
+                ) { monthName ->
                     val isSelected = selectedMonthFilter == monthName
-                    val displayLabel = if (monthName == "All") (if (lang == Language.EN) "All Months" else "সব মাস") else monthName
+                    val displayLabel = if (monthName == "All") (if (isBn) "সব মাস" else "All Months") else monthName
 
                     Surface(
                         onClick = { selectedMonthFilter = monthName },
@@ -266,15 +419,19 @@ fun BillsLedgerScreen(
             if (filteredTickets.isEmpty()) {
                 EmptyStateCard(
                     icon = Icons.Default.Receipt,
-                    title = if (lang == Language.EN) "No Bills Recorded" else "কোনো বিল নথিভুক্ত নেই",
-                    subtitle = if (lang == Language.EN) "No maintenance bills found for this selection" else "এই ফিল্টারে কোনো খরচের হিসাব পাওয়া যায়নি"
+                    title = if (isBn) "কোনো বিল নথিভুক্ত নেই" else "No Bills Recorded",
+                    subtitle = if (isBn) "এই ফিল্টারে কোনো খরচের হিসাব পাওয়া যায়নি" else "No maintenance bills found for this selection"
                 )
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(filteredTickets) { ticket ->
+                    items(
+                        items = filteredTickets,
+                        key = { it.id },
+                        contentType = { "bill_card" }
+                    ) { ticket ->
                         LedgerBillCard(
                             ticket = ticket,
                             lang = lang,
@@ -293,6 +450,170 @@ fun BillsLedgerScreen(
             }
         }
     }
+
+    // Sheet: Admin NRB Email Digest Preview & Send
+    if (showNrbDigestSheet) {
+        NrbDigestSheet(
+            viewModel = viewModel,
+            monthKey = activeMonthKey,
+            lang = lang,
+            onDismiss = { showNrbDigestSheet = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NrbDigestSheet(
+    viewModel: MainViewModel,
+    monthKey: String,
+    lang: Language,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val isBn = lang == Language.BN
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    var isLoadingPreview by remember { mutableStateOf(true) }
+    var isSendingLive by remember { mutableStateOf(false) }
+    var previewJson by remember { mutableStateOf<JSONObject?>(null) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(monthKey) {
+        isLoadingPreview = true
+        errorMsg = null
+        viewModel.sendMonthlyDigest(monthKey = monthKey, dryRun = true) { success, json, err ->
+            isLoadingPreview = false
+            if (success && json != null) {
+                previewJson = json
+            } else {
+                errorMsg = err ?: "Failed to generate preview."
+            }
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = if (isBn) "প্রবাসী (NRB) বাড়িওয়ালাদের ইমেইল ডাইজেস্ট" else "NRB Monthly Email Digest",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+            )
+
+            if (isLoadingPreview) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(if (isBn) "ইমেইল প্রিভিউ প্রস্তুত করা হচ্ছে..." else "Preparing email preview...")
+                }
+            } else if (errorMsg != null) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                ) {
+                    Text(
+                        text = errorMsg ?: "Error",
+                        modifier = Modifier.padding(14.dp),
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
+            } else if (previewJson != null) {
+                val json = previewJson!!
+                val recipientCount = json.optInt("recipientCount", 0)
+                val totalCollected = json.optDouble("totalCollected", 0.0)
+                val totalExpense = json.optDouble("totalExpenses", 0.0)
+                val netBalance = json.optDouble("netBalance", 0.0)
+
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = if (isBn) "প্রাপক সংখ্যা: ${FormatUtils.toLocaleDigits(recipientCount.toString(), lang)} জন বাড়িওয়ালা"
+                            else "Recipients: $recipientCount Owner(s)",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(if (isBn) "মোট আয় (সার্ভিস চার্জ):" else "Total Income:")
+                            Text(FormatUtils.formatTaka(totalCollected, lang), fontWeight = FontWeight.Bold)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(if (isBn) "মোট ব্যয় (মেরামত ও পরিচালনা):" else "Total Expenses:")
+                            Text(FormatUtils.formatTaka(totalExpense, lang), fontWeight = FontWeight.Bold)
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(if (isBn) "নিট ক্যাশফ্লো ব্যালেন্স:" else "Net Balance:", fontWeight = FontWeight.Bold)
+                            Text(FormatUtils.formatTaka(netBalance, lang), fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+
+                // Stacked 56.dp Send Button & Cancel
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            isSendingLive = true
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.sendMonthlyDigest(monthKey = monthKey, dryRun = false) { success, _, err ->
+                                isSendingLive = false
+                                if (success) {
+                                    Toast.makeText(context, if (isBn) "প্রবাসী বাড়িওয়ালাদের ইমেইল ডাইজেস্ট পাঠানো হয়েছে!" else "NRB Email Digest sent successfully!", Toast.LENGTH_LONG).show()
+                                    onDismiss()
+                                } else {
+                                    Toast.makeText(context, err ?: "Send failed", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        },
+                        enabled = !isSendingLive && recipientCount > 0,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                    ) {
+                        if (isSendingLive) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White)
+                        } else {
+                            Text(
+                                text = if (isBn) "${FormatUtils.toLocaleDigits(recipientCount.toString(), lang)} জন বাড়িওয়ালাকে ইমেইল ডাইজেস্ট পাঠান"
+                                else "Send Email Digest to $recipientCount Owners",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(if (isBn) "বাতিল" else "Cancel")
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -302,6 +623,7 @@ fun LedgerBillCard(
     onOpenReceipt: () -> Unit,
     onPrintPdf: () -> Unit
 ) {
+    val context = LocalContext.current
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
     val dateStr = FormatUtils.toLocaleDigits(dateFormat.format(Date(if (ticket.completedAt != null) ticket.completedAt else ticket.createdAt)), lang)
 
