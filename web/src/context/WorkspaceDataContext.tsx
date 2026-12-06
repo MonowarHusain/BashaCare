@@ -25,6 +25,8 @@ export interface NoticeRecord {
   buildingId: string;
   title: string;
   body: string;
+  priority?: "normal" | "urgent";
+  category?: string;
   createdBy: string;
   createdAt: number;
 }
@@ -36,7 +38,9 @@ interface WorkspaceDataContextType {
   adjustments: AdjustmentNoteRecord[];
   pendingRequestsCount: number;
   unreadNoticesCount: number;
+  seenNoticeIds: Set<string>;
   markNoticesRead: (ids?: string[]) => void;
+  toggleNoticeRead: (id: string) => void;
   tenantMoveInMs: number;
   tenantMoveInByFlat: Record<string, number>;
   dataLoading: boolean;
@@ -57,7 +61,9 @@ const WorkspaceDataContext = createContext<WorkspaceDataContextType>({
   adjustments: [],
   pendingRequestsCount: 0,
   unreadNoticesCount: 0,
+  seenNoticeIds: new Set<string>(),
   markNoticesRead: () => {},
+  toggleNoticeRead: () => {},
   tenantMoveInMs: 0,
   tenantMoveInByFlat: {},
   dataLoading: false,
@@ -163,6 +169,30 @@ export function WorkspaceDataProvider({ children }: { children: React.ReactNode 
     [user?.uid, activeBuildingId, notices]
   );
 
+  const toggleNoticeRead = useCallback(
+    (id: string) => {
+      if (!user?.uid || !activeBuildingId || !id) return;
+      setSeenNoticeIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) {
+          next.delete(id);
+        } else {
+          next.add(id);
+        }
+        try {
+          localStorage.setItem(
+            `bashacare_seen_notices_${user.uid}_${activeBuildingId}`,
+            JSON.stringify(Array.from(next))
+          );
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    },
+    [user?.uid, activeBuildingId]
+  );
+
   // Live Firestore subscriptions for tickets, notices, adjustments, pending members
   useEffect(() => {
     if (!isWorkspaceReady || !activeBuildingId) {
@@ -221,6 +251,8 @@ export function WorkspaceDataProvider({ children }: { children: React.ReactNode 
               (data.message as string) ||
               (data.content as string) ||
               "",
+            priority: data.priority === "urgent" ? "urgent" : "normal",
+            category: (data.category as string) || "General",
             createdBy: (data.createdBy as string) || "",
             createdAt: toMillis(data.createdAt) || Date.now(),
           });
@@ -402,7 +434,9 @@ export function WorkspaceDataProvider({ children }: { children: React.ReactNode 
         adjustments,
         pendingRequestsCount,
         unreadNoticesCount,
+        seenNoticeIds,
         markNoticesRead,
+        toggleNoticeRead,
         tenantMoveInMs,
         tenantMoveInByFlat,
         dataLoading,

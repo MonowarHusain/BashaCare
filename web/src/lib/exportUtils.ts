@@ -257,38 +257,77 @@ export function exportLedgerToExcel(
   XLSX.writeFile(wb, filename);
 }
 
+export interface PdfExportOptions {
+  buildingName?: string;
+  filterLabel?: string;
+  monthLabel?: string;
+}
+
 export function exportLedgerToPdf(
   tickets: TicketRecord[],
   adjustments: AdjustmentNoteRecord[],
   kpis: { commonSpend: number; pendingApprovals: number; pettyCashDue: number },
-  filename: string = "BashaCare_Financial_Statement.pdf"
+  filename: string = "BashaCare_Financial_Statement.pdf",
+  options?: PdfExportOptions
 ) {
   const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+  const buildingLabel = options?.buildingName || "BashaCare Apartment";
+  const filterInfo = [
+    options?.filterLabel ? `View: ${options.filterLabel}` : null,
+    options?.monthLabel && options.monthLabel !== "ALL"
+      ? `Month: ${options.monthLabel}`
+      : "Month: All",
+  ]
+    .filter(Boolean)
+    .join(" • ");
 
   // Header Title
-  doc.setFontSize(18);
-  doc.setTextColor(15, 23, 42); // slate-900
-  doc.text("BashaCare — Apartment Maintenance & Financial Ledger", 40, 40);
+  doc.setFontSize(17);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`${buildingLabel} — Financial Ledger`, 40, 38);
 
-  doc.setFontSize(10);
-  doc.setTextColor(100, 116, 139); // slate-500
-  doc.text(`Generated on: ${new Date().toLocaleString()} | Residential Building Maintenance System (Bangladesh)`, 40, 56);
+  doc.setFontSize(9.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(
+    `${filterInfo} • Generated: ${new Date().toLocaleString()}`,
+    40,
+    54
+  );
 
   // Summary KPI box
   doc.setDrawColor(226, 232, 240);
   doc.setFillColor(248, 250, 252);
-  doc.roundedRect(40, 70, 762, 50, 6, 6, "FD");
+  doc.roundedRect(40, 68, 762, 46, 6, 6, "FD");
 
-  doc.setFontSize(10);
+  const partsSum = tickets.reduce((s, t) => s + (t.partsCost || 0), 0);
+  const laborSum = tickets.reduce(
+    (s, t) => s + (t.laborCost ?? t.mozuriCost ?? 0),
+    0
+  );
+  const pettySum = tickets.reduce((s, t) => s + (t.pettyCashCost || 0), 0);
+  const grandTotal = tickets.reduce(
+    (s, t) =>
+      s +
+      (t.totalCost ||
+        (t.partsCost || 0) + (t.laborCost ?? t.mozuriCost ?? 0) + (t.pettyCashCost || 0)),
+    0
+  );
+
+  doc.setFontSize(9.5);
   doc.setTextColor(30, 41, 59);
-  doc.text(`Common Fund Spend: ${kpis.commonSpend.toLocaleString()} BDT`, 60, 100);
-  doc.text(`Pending Approvals (> 2,000 BDT): ${kpis.pendingApprovals}`, 320, 100);
-  doc.text(`Manager Petty Cash Due: ${kpis.pettyCashDue.toLocaleString()} BDT`, 580, 100);
+  doc.text(`Total Spend: ${grandTotal.toLocaleString()} BDT`, 56, 95);
+  doc.text(`Common Fund: ${kpis.commonSpend.toLocaleString()} BDT`, 245, 95);
+  doc.text(`Pending Approvals: ${kpis.pendingApprovals}`, 455, 95);
+  doc.text(`Petty Cash Due: ${kpis.pettyCashDue.toLocaleString()} BDT`, 620, 95);
 
   // Tickets Table
   const tableData = tickets.map((t) => [
     t.id.slice(0, 8),
-    new Date(toMillis(t.createdAt)).toLocaleDateString(),
+    new Date(toMillis(t.createdAt)).toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }),
     t.title,
     t.flatId,
     t.status,
@@ -297,12 +336,15 @@ export function exportLedgerToPdf(
     (t.partsCost || 0).toLocaleString(),
     (t.laborCost ?? t.mozuriCost ?? 0).toLocaleString(),
     (t.pettyCashCost || 0).toLocaleString(),
-    (t.totalCost || (t.partsCost || 0) + (t.mozuriCost || 0) + (t.pettyCashCost || 0)).toLocaleString(),
-    t.isLocked ? "Locked" : "Open",
+    (
+      t.totalCost ||
+      (t.partsCost || 0) + (t.laborCost ?? t.mozuriCost ?? 0) + (t.pettyCashCost || 0)
+    ).toLocaleString(),
+    t.isLocked ? "Locked" : "Active",
   ]);
 
   autoTable(doc, {
-    startY: 135,
+    startY: 128,
     head: [[
       "ID",
       "Date",
@@ -318,12 +360,43 @@ export function exportLedgerToPdf(
       "State",
     ]],
     body: tableData,
+    foot: [[
+      "",
+      "",
+      `TOTAL (${tickets.length} items)`,
+      "",
+      "",
+      "",
+      "",
+      partsSum.toLocaleString(),
+      laborSum.toLocaleString(),
+      pettySum.toLocaleString(),
+      grandTotal.toLocaleString(),
+      "",
+    ]],
     theme: "striped",
-    headStyles: { fillColor: [2, 132, 199], textColor: [255, 255, 255], fontSize: 8 },
+    headStyles: { fillColor: [0, 122, 255], textColor: [255, 255, 255], fontSize: 8 },
+    footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: "bold", fontSize: 8 },
     bodyStyles: { fontSize: 8 },
+    columnStyles: {
+      7: { halign: "right" },
+      8: { halign: "right" },
+      9: { halign: "right" },
+      10: { halign: "right", fontStyle: "bold" },
+    },
     styles: { overflow: "linebreak", cellPadding: 4 },
+    didDrawPage: (data) => {
+      const pageSize = doc.internal.pageSize;
+      const pageHeight = pageSize.getHeight();
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139);
+      doc.text(
+        `Generated by BashaCare • iMono | Page ${data.pageNumber}`,
+        40,
+        pageHeight - 20
+      );
+    },
   });
 
-  // Save the PDF
   doc.save(filename);
 }

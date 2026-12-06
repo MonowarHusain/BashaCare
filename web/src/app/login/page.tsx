@@ -177,25 +177,25 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900">
+    <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex flex-col text-zinc-900 dark:text-zinc-50">
       <Navbar />
 
       <main className="flex-1 flex items-center justify-center p-4 py-12">
-        <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-slate-200 p-8">
+        <div className="w-full max-w-md bg-white dark:bg-[#141417] rounded-xl border border-black/[0.08] dark:border-white/[0.08] p-7 sm:p-8 shadow-xs">
           <div className="text-center mb-6">
-            <div className="inline-flex p-3 rounded-2xl bg-sky-100 text-sky-800 mb-2 shadow-sm">
-              <LogIn className="w-7 h-7" />
+            <div className="inline-flex p-2.5 rounded-xl bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF] mb-2.5">
+              <LogIn className="w-6 h-6" />
             </div>
-            <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+            <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50 tracking-tight">
               {t("signInTitle")}
             </h1>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
               {t("signInSubtitle")}
             </p>
           </div>
 
           {errorMsg && (
-            <div className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold leading-relaxed">
+            <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-700 dark:text-red-300 text-xs font-medium leading-relaxed">
               {errorMsg}
             </div>
           )}
@@ -205,10 +205,10 @@ export default function LoginPage() {
             type="button"
             onClick={handleGoogleSignIn}
             disabled={googleLoading || loading}
-            className="w-full py-2.5 px-4 border border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 text-slate-800 font-bold rounded-xl text-xs flex items-center justify-center gap-2.5 transition-all shadow-sm disabled:opacity-50"
+            className="w-full py-2.5 px-4 border border-black/[0.1] dark:border-white/[0.1] bg-white dark:bg-[#1C1C21] hover:bg-zinc-50 dark:hover:bg-white/[0.06] text-zinc-800 dark:text-zinc-100 font-medium rounded-lg text-xs flex items-center justify-center gap-2.5 transition-colors disabled:opacity-50"
           >
             {googleLoading ? (
-              <Loader2 className="w-4 h-4 animate-spin text-sky-700" />
+              <Loader2 className="w-4 h-4 animate-spin text-[#007AFF]" />
             ) : (
               <>
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
@@ -237,10 +237,10 @@ export default function LoginPage() {
           {/* Subtle "or" divider */}
           <div className="relative my-4">
             <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-slate-200" />
+              <div className="w-full border-t border-black/[0.08] dark:border-white/[0.08]" />
             </div>
             <div className="relative flex justify-center text-[11px] uppercase">
-              <span className="bg-white px-2.5 text-slate-400 font-bold">
+              <span className="bg-white dark:bg-[#141417] px-2.5 text-zinc-400 font-medium">
                 {t("orDivider")}
               </span>
             </div>
@@ -249,7 +249,7 @@ export default function LoginPage() {
           <form onSubmit={handleLogin} className="space-y-4">
             {/* Email or Username */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                 {t("identifierLabel")} *
               </label>
               <div className="relative">
@@ -259,22 +259,22 @@ export default function LoginPage() {
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   placeholder={t("identifierPlaceholder")}
-                  className="w-full px-3 py-2 pl-9 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                  className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
                 />
-                <User className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <User className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
               </div>
             </div>
 
             {/* Password */}
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
                   {t("passwordLabel")} *
                 </label>
                 <button
                   type="button"
                   onClick={() => setShowForgotModal(true)}
-                  className="text-xs text-sky-700 hover:text-sky-800 font-bold hover:underline"
+                  className="text-xs text-[#007AFF] hover:underline font-medium"
                 >
                   {t("forgotPassword")}
                 </button>
@@ -286,16 +286,16 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={t("passwordPlaceholder")}
-                  className="w-full px-3 py-2 pl-9 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                  className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
                 />
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
               </div>
             </div>
 
             <button
               type="submit"
               disabled={loading || googleLoading}
-              className="w-full mt-2 py-3 bg-sky-700 hover:bg-sky-800 text-white font-bold rounded-xl text-sm flex items-center justify-center gap-2 transition-all shadow-md shadow-sky-700/25 disabled:opacity-50"
+              className="w-full mt-2 py-2.5 bg-[#007AFF] hover:bg-[#0066D6] text-white font-semibold rounded-lg text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
             >
               {loading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -308,14 +308,14 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div className="mt-6 text-center text-xs text-slate-500">
+          <div className="mt-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
             {t("dontHaveAccount")}{" "}
-            <Link href="/register" className="font-bold text-sky-700 hover:underline">
+            <Link href="/register" className="font-semibold text-[#007AFF] hover:underline">
               {t("registerHere")}
             </Link>
           </div>
 
-          <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
+          <div className="mt-6 pt-4 border-t border-black/[0.06] dark:border-white/[0.06] flex items-center justify-center gap-1.5 text-[11px] text-zinc-400">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
             <span>Role-Protected Access • Firebase Auth Security</span>
           </div>
@@ -340,25 +340,25 @@ export default function LoginPage() {
 
       {/* Forgot Password Modal */}
       {showForgotModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white rounded-2xl shadow-2xl p-6 border border-slate-200">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-white dark:bg-[#141417] rounded-xl shadow-2xl p-6 border border-black/[0.08] dark:border-white/[0.08]">
             <div className="text-center mb-4">
-              <div className="inline-flex p-3 rounded-xl bg-sky-100 text-sky-800 mb-2">
-                <KeyRound className="w-6 h-6" />
+              <div className="inline-flex p-2.5 rounded-xl bg-[#007AFF]/10 text-[#007AFF] mb-2">
+                <KeyRound className="w-5 h-5" />
               </div>
-              <h3 className="text-lg font-bold text-slate-900">{t("forgotPassword")}</h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-50">{t("forgotPassword")}</h3>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                 Enter your registered email or username to receive a password reset link.
               </p>
             </div>
 
             {resetError && (
-              <div className="mb-3 p-3 rounded-lg bg-red-50 text-red-700 text-xs font-semibold">
+              <div className="mb-3 p-3 rounded-lg bg-red-500/10 text-red-700 dark:text-red-300 text-xs font-medium">
                 {resetError}
               </div>
             )}
             {resetSuccess && (
-              <div className="mb-3 p-3 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-semibold flex items-start gap-1.5">
+              <div className="mb-3 p-3 rounded-lg bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 text-xs font-medium flex items-start gap-1.5">
                 <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                 <span>{resetSuccess}</span>
               </div>
@@ -372,7 +372,7 @@ export default function LoginPage() {
                   value={resetIdentifier}
                   onChange={(e) => setResetIdentifier(e.target.value)}
                   placeholder="Username or email address"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                  className="w-full px-3 py-2 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
                 />
                 <div className="flex gap-2">
                   <button
@@ -382,14 +382,14 @@ export default function LoginPage() {
                       setResetError("");
                       setResetSuccess("");
                     }}
-                    className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl"
+                    className="flex-1 py-2 border border-black/[0.08] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300 text-xs font-medium rounded-lg"
                   >
                     {t("cancel")}
                   </button>
                   <button
                     type="submit"
                     disabled={resetLoading}
-                    className="flex-1 py-2 bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold rounded-xl disabled:opacity-50 flex items-center justify-center gap-1"
+                    className="flex-1 py-2 bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold rounded-lg disabled:opacity-50 flex items-center justify-center gap-1"
                   >
                     {resetLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Send Link"}
                   </button>
@@ -402,7 +402,7 @@ export default function LoginPage() {
                   setShowForgotModal(false);
                   setResetSuccess("");
                 }}
-                className="w-full py-2 bg-sky-700 text-white text-xs font-bold rounded-xl"
+                className="w-full py-2 bg-[#007AFF] text-white text-xs font-semibold rounded-lg"
               >
                 Close
               </button>

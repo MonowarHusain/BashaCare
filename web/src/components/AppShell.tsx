@@ -63,7 +63,7 @@ export default function AppShell({
   const [copiedCode, setCopiedCode] = useState(false);
   const switcherRef = useRef<HTMLDivElement>(null);
 
-  const { isAdmin, isTenant, isManagerOrAdmin, normalizedRole } = getRoleFlags(
+  const { isTenant, isManagerOrAdmin, normalizedRole } = getRoleFlags(
     activeMembership?.role || profile?.role,
     activeMembership?.isFoundingOwner
   );
@@ -159,16 +159,12 @@ export default function AppShell({
           },
         ]
       : []),
-    ...(isAdmin
-      ? [
-          {
-            href: "/settings",
-            label: lang === "bn" ? "সেটিংস" : "Settings",
-            icon: Settings,
-            badge: 0,
-          },
-        ]
-      : []),
+    {
+      href: "/settings",
+      label: lang === "bn" ? "সেটিংস" : "Settings",
+      icon: Settings,
+      badge: 0,
+    },
   ];
 
   const initials = (profile?.fullName || user?.displayName || user?.email || "BC")

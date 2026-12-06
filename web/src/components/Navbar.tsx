@@ -60,11 +60,11 @@ export default function Navbar() {
     setTimeout(() => setCopiedCode(false), 2000);
   };
 
-  const { isAdmin, isTenant, isManagerOrAdmin } = getRoleFlags(
+  const { isTenant, isManagerOrAdmin } = getRoleFlags(
     activeMembership?.role || profile?.role,
     activeMembership?.isFoundingOwner
   );
-  const canAccessSettings = isAdmin;
+  const canAccessSettings = true;
 
   const navLinks = [
     { href: "/dashboard", label: t("navDashboard"), icon: LayoutDashboard },
@@ -85,17 +85,17 @@ export default function Navbar() {
     : [];
 
   return (
-    <header className="border-b border-slate-200 bg-white/95 backdrop-blur sticky top-0 z-50">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+    <header className="border-b border-black/[0.08] dark:border-white/[0.08] bg-[#FBFBFD]/90 dark:bg-[#0B0B0D]/90 backdrop-blur sticky top-0 z-50">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
         {/* Brand Logo & Name */}
         <div className="flex items-center gap-4">
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-sky-700 text-white shadow-sm">
-              <Building2 className="w-5 h-5" />
+            <div className="p-1.5 rounded-lg bg-[#007AFF] text-white">
+              <Building2 className="w-4 h-4" />
             </div>
             <div>
-              <span className="font-extrabold text-lg text-slate-900 tracking-tight">BashaCare</span>
-              <span className="text-xs text-sky-800 font-semibold ml-1.5 hidden sm:inline">(বাসা-কেয়ার)</span>
+              <span className="font-semibold text-base text-zinc-900 dark:text-zinc-50 tracking-tight">BashaCare</span>
+              <span className="text-xs text-[#007AFF] font-medium ml-1.5 hidden sm:inline">(বাসা-কেয়ার)</span>
             </div>
           </Link>
 
@@ -246,10 +246,10 @@ export default function Navbar() {
           {/* EN / বাংলা Language Toggle */}
           <button
             onClick={toggleLang}
-            className="flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 transition-all"
+            className="flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141417] hover:bg-black/[0.03] dark:hover:bg-white/[0.04] text-zinc-700 dark:text-zinc-200 transition-colors"
             title="Toggle Language / ভাষা পরিবর্তন"
           >
-            <Languages className="w-3.5 h-3.5 text-sky-700" />
+            <Languages className="w-3.5 h-3.5 text-[#007AFF]" />
             <span>{lang === "en" ? "বাংলা" : "EN"}</span>
           </button>
 
@@ -257,7 +257,7 @@ export default function Navbar() {
           <button
             type="button"
             onClick={toggleTheme}
-            className="p-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 transition-all"
+            className="p-1.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141417] hover:bg-black/[0.03] dark:hover:bg-white/[0.04] text-zinc-700 dark:text-zinc-200 transition-colors"
             aria-label="Toggle theme"
           >
             {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}

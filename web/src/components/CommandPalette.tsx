@@ -50,7 +50,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const { isAdmin, isTenant, isManagerOrAdmin } = getRoleFlags(
+  const { isTenant, isManagerOrAdmin } = getRoleFlags(
     activeMembership?.role || profile?.role,
     activeMembership?.isFoundingOwner
   );
@@ -141,21 +141,17 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
             },
           ]
         : []),
-      ...(isAdmin
-        ? [
-            {
-              id: "nav-settings",
-              group: "Pages" as const,
-              title: lang === "bn" ? "সেটিংস (Settings)" : "Settings",
-              subtitle: "Building metadata & demo dataset",
-              icon: <Settings className="w-4 h-4" />,
-              onSelect: () => {
-                router.push("/settings");
-                onClose();
-              },
-            },
-          ]
-        : []),
+      {
+        id: "nav-settings",
+        group: "Pages" as const,
+        title: lang === "bn" ? "সেটিংস (Settings)" : "Settings",
+        subtitle: "Profile, building, display & security",
+        icon: <Settings className="w-4 h-4" />,
+        onSelect: () => {
+          router.push("/settings");
+          onClose();
+        },
+      },
     ];
 
     const quickActions: CommandItem[] = [
@@ -256,7 +252,6 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
     queryText,
     lang,
     theme,
-    isAdmin,
     isTenant,
     isManagerOrAdmin,
     visibleTickets,

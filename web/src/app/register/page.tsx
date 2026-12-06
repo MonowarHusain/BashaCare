@@ -176,25 +176,25 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900">
+    <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex flex-col text-zinc-900 dark:text-zinc-50">
       <Navbar />
 
       <main className="flex-1 flex items-center justify-center p-4 py-12">
-        <div className="w-full max-w-lg bg-white rounded-2xl shadow-xl border border-slate-200 p-8">
+        <div className="w-full max-w-lg bg-white dark:bg-[#141417] rounded-xl border border-black/[0.08] dark:border-white/[0.08] p-7 sm:p-8 shadow-xs">
           <div className="text-center mb-6">
-            <div className="inline-flex p-3 rounded-2xl bg-sky-100 text-sky-800 mb-2 shadow-sm">
-              <UserPlus className="w-7 h-7" />
+            <div className="inline-flex p-2.5 rounded-xl bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF] mb-2">
+              <UserPlus className="w-6 h-6" />
             </div>
-            <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+            <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50 tracking-tight">
               {t("createAccountTitle")}
             </h1>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
               {t("createAccountSubtitle")}
             </p>
           </div>
 
           {errorMsg && (
-            <div className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold leading-relaxed">
+            <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-700 dark:text-red-300 text-xs font-medium leading-relaxed">
               {errorMsg}
             </div>
           )}
@@ -204,10 +204,10 @@ export default function RegisterPage() {
             type="button"
             onClick={handleGoogleSignUp}
             disabled={googleLoading || loading}
-            className="w-full py-2.5 px-4 border border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 text-slate-800 font-bold rounded-xl text-xs flex items-center justify-center gap-2.5 transition-all shadow-sm disabled:opacity-50"
+            className="w-full py-2.5 px-4 border border-black/[0.1] dark:border-white/[0.1] bg-white dark:bg-[#1C1C21] hover:bg-zinc-50 dark:hover:bg-white/[0.06] text-zinc-800 dark:text-zinc-100 font-medium rounded-lg text-xs flex items-center justify-center gap-2.5 transition-colors disabled:opacity-50"
           >
             {googleLoading ? (
-              <Loader2 className="w-4 h-4 animate-spin text-sky-700" />
+              <Loader2 className="w-4 h-4 animate-spin text-[#007AFF]" />
             ) : (
               <>
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
@@ -236,10 +236,10 @@ export default function RegisterPage() {
           {/* Subtle "or" divider */}
           <div className="relative my-4">
             <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-slate-200" />
+              <div className="w-full border-t border-black/[0.08] dark:border-white/[0.08]" />
             </div>
             <div className="relative flex justify-center text-[11px] uppercase">
-              <span className="bg-white px-2.5 text-slate-400 font-bold">
+              <span className="bg-white dark:bg-[#141417] px-2.5 text-zinc-400 font-medium">
                 {t("orDivider")}
               </span>
             </div>
@@ -248,7 +248,7 @@ export default function RegisterPage() {
           <form onSubmit={handleRegister} className="space-y-4">
             {/* Full Name */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                 {t("fullName")} *
               </label>
               <div className="relative">
@@ -258,15 +258,15 @@ export default function RegisterPage() {
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="e.g. Resident Name"
-                  className="w-full px-3 py-2 pl-9 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                  className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
                 />
-                <User className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <User className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
               </div>
             </div>
 
             {/* Username */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                 {t("username")} *
               </label>
               <div className="relative">
@@ -276,18 +276,18 @@ export default function RegisterPage() {
                   value={username}
                   onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
                   placeholder="e.g. monowar_husain"
-                  className="w-full px-3 py-2 pl-9 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-sky-600 focus:outline-none font-mono"
+                  className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none font-mono"
                 />
-                <AtSign className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <AtSign className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
               </div>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                Lowercase alphanumeric letters & underscores only.
+              <p className="text-[11px] text-zinc-400 mt-0.5">
+                Lowercase alphanumeric letters &amp; underscores only.
               </p>
             </div>
 
             {/* Email */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                 Email Address *
               </label>
               <div className="relative">
@@ -297,15 +297,15 @@ export default function RegisterPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="resident@example.com"
-                  className="w-full px-3 py-2 pl-9 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                  className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
                 />
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <Mail className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
               </div>
             </div>
 
             {/* Phone */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                 {t("phone")} *
               </label>
               <div className="relative">
@@ -315,15 +315,15 @@ export default function RegisterPage() {
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="01712345678"
-                  className="w-full px-3 py-2 pl-9 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                  className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none tabular-nums"
                 />
-                <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <Phone className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
               </div>
             </div>
 
             {/* Password */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                 {t("passwordLabel")} (Min. 6 characters) *
               </label>
               <div className="relative">
@@ -334,15 +334,15 @@ export default function RegisterPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full px-3 py-2 pl-9 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                  className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
                 />
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
               </div>
             </div>
 
             {/* Role Selection */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                 Role (ভূমিকা নির্বাচন) *
               </label>
               <div className="grid grid-cols-2 gap-2 text-xs">
@@ -356,10 +356,10 @@ export default function RegisterPage() {
                     key={item.id}
                     type="button"
                     onClick={() => setRole(item.id as RoleType)}
-                    className={`p-3 rounded-xl border text-left transition-all ${
+                    className={`p-3 rounded-lg border text-left transition-colors ${
                       role === item.id
-                        ? "border-sky-700 bg-sky-50 text-sky-950 font-bold ring-1 ring-sky-700 shadow-sm"
-                        : "border-slate-200 hover:border-slate-300 text-slate-700"
+                        ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF] font-semibold"
+                        : "border-black/[0.08] dark:border-white/[0.08] hover:bg-black/[0.02] dark:hover:bg-white/[0.03] text-zinc-700 dark:text-zinc-300"
                     }`}
                   >
                     <div>{item.title}</div>
@@ -371,7 +371,7 @@ export default function RegisterPage() {
             {/* Flat ID (Optional for Manager) */}
             {role !== "manager" && (
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                   {t("flatId")} *
                 </label>
                 <div className="relative">
@@ -381,9 +381,9 @@ export default function RegisterPage() {
                     value={flatId}
                     onChange={(e) => setFlatId(e.target.value)}
                     placeholder="e.g. 4A or Unit 5B"
-                    className="w-full px-3 py-2 pl-9 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-sky-600 focus:outline-none uppercase font-bold"
+                    className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none uppercase font-semibold"
                   />
-                  <Building className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <Building className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
                 </div>
               </div>
             )}
@@ -391,7 +391,7 @@ export default function RegisterPage() {
             <button
               type="submit"
               disabled={loading || googleLoading}
-              className="w-full mt-3 py-3 bg-sky-700 hover:bg-sky-800 text-white font-bold rounded-xl text-sm flex items-center justify-center gap-2 transition-all shadow-md shadow-sky-700/25 disabled:opacity-50"
+              className="w-full mt-3 py-2.5 bg-[#007AFF] hover:bg-[#0066D6] text-white font-semibold rounded-lg text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
             >
               {loading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -404,16 +404,16 @@ export default function RegisterPage() {
             </button>
           </form>
 
-          <div className="mt-6 text-center text-xs text-slate-500">
+          <div className="mt-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
             {t("alreadyHaveAccount")}{" "}
-            <Link href="/login" className="font-bold text-sky-700 hover:underline">
+            <Link href="/login" className="font-semibold text-[#007AFF] hover:underline">
               {t("navLogin")}
             </Link>
           </div>
 
-          <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
+          <div className="mt-6 pt-4 border-t border-black/[0.06] dark:border-white/[0.06] flex items-center justify-center gap-1.5 text-[11px] text-zinc-400">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Built-in Firebase Authentication & Security</span>
+            <span>Built-in Firebase Authentication &amp; Security</span>
           </div>
         </div>
       </main>

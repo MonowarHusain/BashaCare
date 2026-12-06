@@ -1,66 +1,69 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { collection, onSnapshot, doc, setDoc, query, where } from "firebase/firestore";
+import { doc, setDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import { useAuth } from "@/context/AuthContext";
+import { useAuth, getAssignedFlats } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
-import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
-import AppShell from "@/components/AppShell";
 import { usePreferences } from "@/context/PreferencesContext";
-import { formatTaka } from "@/lib/formatters";
+import { useWorkspaceData } from "@/context/WorkspaceDataContext";
+import { useToast } from "@/components/ToastProvider";
+import { getRoleFlags } from "@/lib/rbac";
+import { formatNumber, formatShortDate, formatTaka } from "@/lib/formatters";
+import AppShell from "@/components/AppShell";
 import {
   exportLedgerToExcel,
   exportLedgerToPdf,
-  filterTicketsForTenantPrivacy,
-  mapFirestoreTicket,
-  toMillis,
   TicketRecord,
-  AdjustmentNoteRecord,
+  toMillis,
 } from "@/lib/exportUtils";
 import {
-  ReceiptText,
-  FileSpreadsheet,
+  AlertCircle,
+  AlertTriangle,
+  FileBadge,
   FileDown,
-  Printer,
+  FileSpreadsheet,
+  Loader2,
+  Lock,
   Plus,
   Search,
-  Lock,
   Unlock,
-  AlertTriangle,
-  AlertCircle,
-  Loader2,
-  FileBadge,
+  Wallet,
   X,
 } from "lucide-react";
 
+type AdminLedgerTab = "all" | "flats" | "common" | "petty" | "adjustments";
+type OwnerLedgerTab = "my_flats" | "common";
+
+function getMonthKey(ms: number): string {
+  const d = new Date(ms || Date.now());
+  return d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+}
+
+function getTicketTotal(tk: TicketRecord): number {
+  return (
+    tk.totalCost ||
+    (tk.partsCost || 0) + (tk.laborCost ?? tk.mozuriCost ?? 0) + (tk.pettyCashCost || 0)
+  );
+}
+
 export default function LedgerPage() {
   const router = useRouter();
-  const {
-    user,
-    profile,
-    activeBuildingId,
-    activeMembership,
-    loading: authLoading,
-    isEmailVerified,
-  } = useAuth();
+  const { user, profile, activeBuildingId, activeMembership, loading: authLoading, isEmailVerified } =
+    useAuth();
   const { t } = useI18n();
   const { lang } = usePreferences();
-
-  const [rawTickets, setRawTickets] = useState<TicketRecord[]>([]);
-  const [tenantMoveInByFlat, setTenantMoveInByFlat] = useState<Record<string, number>>({});
-  const [adjustments, setAdjustments] = useState<AdjustmentNoteRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [queryError, setQueryError] = useState<string | null>(null);
-  const [mutationError, setMutationError] = useState<string | null>(null);
-
   const {
-    isAdmin,
-    isTenant,
-    isManagerOrAdmin,
-    normalizedRole: activeRole,
-  } = getRoleFlags(
+    visibleTickets,
+    adjustments,
+    dataLoading,
+    queryError,
+    openTicketDrawer,
+  } = useWorkspaceData();
+  const { toast } = useToast();
+
+  const { isAdmin, isManager, isOwner, isTenant, isManagerOrAdmin } = getRoleFlags(
     activeMembership?.role || profile?.role,
     activeMembership?.isFoundingOwner
   );
@@ -73,14 +76,18 @@ export default function LedgerPage() {
     [activeMembership, profile?.flatId]
   );
 
-  // Filters
-  const [searchTerm, setSearchTerm] = useState("");
-  const [scopeFilter, setScopeFilter] = useState("ALL");
-  const [paidFromFilter, setPaidFromFilter] = useState("ALL");
-  const [lockFilter, setLockFilter] = useState("ALL");
-  const [activeTab, setActiveTab] = useState<"tickets" | "adjustments">("tickets");
+  // Role-scoped tabs
+  const [adminTab, setAdminTab] = useState<AdminLedgerTab>("all");
+  const [ownerTab, setOwnerTab] = useState<OwnerLedgerTab>("my_flats");
+  const [selectedOwnerFlat, setSelectedOwnerFlat] = useState<string>("ALL");
+  const [managerShowAdjustments, setManagerShowAdjustments] = useState(false);
 
-  // Adjustment Modal
+  // Filters
+  const [monthFilter, setMonthFilter] = useState<string>("ALL");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [lockedOnly, setLockedOnly] = useState(false);
+
+  // Admin Adjustment Modal
   const [showAdjModal, setShowAdjModal] = useState(false);
   const [adjTicketId, setAdjTicketId] = useState("");
   const [adjAmount, setAdjAmount] = useState("");
@@ -88,218 +95,218 @@ export default function LedgerPage() {
   const [adjReason, setAdjReason] = useState("");
   const [adjSubmitting, setAdjSubmitting] = useState(false);
 
+  // Strict Tenant Block
   useEffect(() => {
     if (!authLoading) {
       if (!user) {
-        router.push("/login");
+        router.replace("/login");
       } else if (!isEmailVerified) {
-        router.push("/verify-email");
+        router.replace("/verify-email");
       } else if (profile?.mustChangePassword) {
-        router.push("/complete-profile");
+        router.replace("/complete-profile");
       } else if (!activeMembership || activeMembership.status !== "approved") {
-        router.push("/onboarding");
+        router.replace("/onboarding");
       } else if (isTenant) {
-        router.push("/dashboard");
+        router.replace("/dashboard");
       }
     }
   }, [user, profile?.mustChangePassword, authLoading, isEmailVerified, activeMembership, isTenant, router]);
 
-  // Real-time Firestore subscriptions (buildingId filter only, client-side sort)
-  useEffect(() => {
-    if (!user || !isEmailVerified || isTenant) return;
-    if (!activeBuildingId) {
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setQueryError(null);
-
-    const tQuery = query(collection(db, "tickets"), where("buildingId", "==", activeBuildingId));
-    const unsubTickets = onSnapshot(
-      tQuery,
-      (tSnap) => {
-        const ticketList: TicketRecord[] = [];
-        tSnap.forEach((d) => {
-          ticketList.push(mapFirestoreTicket(d.id, d.data()));
-        });
-        ticketList.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
-        setRawTickets(ticketList);
-        setLoading(false);
-      },
-      (err) => {
-        console.error("Could not subscribe to ledger tickets:", err);
-        setQueryError((prev) =>
-          prev ? `${prev} | Tickets: ${err.message}` : `Failed to load ledger tickets: ${err.message}`
-        );
-        setLoading(false);
-      }
-    );
-
-    const aQuery = query(
-      collection(db, "adjustment_notes"),
-      where("buildingId", "==", activeBuildingId)
-    );
-    const unsubAdj = onSnapshot(
-      aQuery,
-      (aSnap) => {
-        const adjList: AdjustmentNoteRecord[] = [];
-        aSnap.forEach((d) => {
-          const data = d.data();
-          adjList.push({
-            id: d.id,
-            buildingId: data.buildingId,
-            ticketId: data.ticketId,
-            amount: Number(data.amount) || 0,
-            type: data.type || "credit",
-            reason: data.reason || "",
-            authorizedBy: data.authorizedBy || "Treasurer",
-            createdAt: toMillis(data.createdAt) || Date.now(),
-          });
-        });
-        adjList.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
-        setAdjustments(adjList);
-      },
-      (err) => {
-        console.error("Could not subscribe to adjustment notes:", err);
-        setQueryError((prev) =>
-          prev
-            ? `${prev} | Adjustments: ${err.message}`
-            : `Failed to load adjustment notes: ${err.message}`
+  // Role-scoped base tickets
+  const roleScopedTickets = useMemo(() => {
+    if (isAdmin) {
+      if (adminTab === "flats") {
+        return visibleTickets.filter(
+          (tk) => tk.scope?.toLowerCase() !== "common" && tk.flatId?.toUpperCase() !== "COMMON"
         );
       }
-    );
-
-    return () => {
-      unsubTickets();
-      unsubAdj();
-    };
-  }, [user, isEmailVerified, activeBuildingId, isTenant]);
-
-  // Tenant move-in privacy listeners on flats/{buildingId}_{flatId}
-  useEffect(() => {
-    if (!user || !isEmailVerified || activeRole !== "tenant" || !activeBuildingId || assignedFlats.length === 0) {
-      setTenantMoveInByFlat({});
-      return;
+      if (adminTab === "common") {
+        return visibleTickets.filter(
+          (tk) =>
+            tk.scope?.toLowerCase() === "common" ||
+            tk.flatId?.toUpperCase() === "COMMON" ||
+            tk.chargedTo === "COMMON_FUND"
+        );
+      }
+      if (adminTab === "petty") {
+        return visibleTickets.filter(
+          (tk) => tk.paidFrom === "MANAGER_PETTY_CASH" || (tk.pettyCashCost || 0) > 0
+        );
+      }
+      return visibleTickets;
     }
 
-    const fallbackMoveMs = toMillis(profile?.tenantMoveInDate);
-    const unsubs = assignedFlats.map((flat) =>
-      onSnapshot(
-        doc(db, "flats", `${activeBuildingId}_${flat}`),
-        (flatSnap) => {
-          const moveMs = flatSnap.exists()
-            ? toMillis(flatSnap.data().tenantMoveInDate || profile?.tenantMoveInDate)
-            : fallbackMoveMs;
-          setTenantMoveInByFlat((prev) => ({ ...prev, [flat]: moveMs }));
-        },
-        (err) => {
-          console.error("Ledger flat privacy listener error:", err);
-          setTenantMoveInByFlat((prev) => ({ ...prev, [flat]: fallbackMoveMs }));
-        }
-      )
-    );
+    if (isOwner) {
+      if (ownerTab === "common") {
+        return visibleTickets.filter(
+          (tk) => tk.scope?.toLowerCase() === "common" || tk.flatId?.toUpperCase() === "COMMON"
+        );
+      }
+      const ownFlatsTickets = visibleTickets.filter((tk) => {
+        const isCommon =
+          tk.scope?.toLowerCase() === "common" || tk.flatId?.toUpperCase() === "COMMON";
+        if (isCommon) return false;
+        const tkFlat = (tk.flatId || "").trim().toUpperCase();
+        return assignedFlats.includes(tkFlat);
+      });
+      if (selectedOwnerFlat !== "ALL" && assignedFlats.includes(selectedOwnerFlat)) {
+        return ownFlatsTickets.filter(
+          (tk) => (tk.flatId || "").trim().toUpperCase() === selectedOwnerFlat
+        );
+      }
+      return ownFlatsTickets;
+    }
 
-    return () => {
-      unsubs.forEach((u) => u());
-    };
-  }, [user, isEmailVerified, activeRole, activeBuildingId, assignedFlats, profile?.tenantMoveInDate]);
+    // Manager
+    return visibleTickets;
+  }, [isAdmin, isOwner, adminTab, ownerTab, selectedOwnerFlat, visibleTickets, assignedFlats]);
 
-  const tickets = useMemo(
+  // Detected month pills from role-scoped tickets
+  const availableMonths = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const tk of roleScopedTickets) {
+      const ms = toMillis(tk.createdAt);
+      const key = getMonthKey(ms);
+      if (!map.has(key) || (map.get(key) || 0) < ms) {
+        map.set(key, ms);
+      }
+    }
+    return Array.from(map.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([k]) => k);
+  }, [roleScopedTickets]);
+
+  // Apply month, lock toggle, and search filters
+  const filteredTickets = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return roleScopedTickets.filter((tk) => {
+      if (lockedOnly && !tk.isLocked) return false;
+      if (monthFilter !== "ALL") {
+        if (getMonthKey(toMillis(tk.createdAt)) !== monthFilter) return false;
+      }
+      if (!q) return true;
+      return (
+        tk.title.toLowerCase().includes(q) ||
+        tk.flatId.toLowerCase().includes(q) ||
+        (tk.vendorName || "").toLowerCase().includes(q) ||
+        tk.id.toLowerCase().includes(q)
+      );
+    });
+  }, [roleScopedTickets, lockedOnly, monthFilter, searchTerm]);
+
+  // KPI Totals across filteredTickets
+  const totals = useMemo(() => {
+    let lockedSpend = 0;
+    let parts = 0;
+    let labor = 0;
+    let petty = 0;
+    let allSpend = 0;
+
+    for (const tk of filteredTickets) {
+      const tkTotal = getTicketTotal(tk);
+      allSpend += tkTotal;
+      if (tk.isLocked || tk.status === "completed") {
+        lockedSpend += tkTotal;
+      }
+      parts += tk.partsCost || 0;
+      labor += tk.laborCost ?? tk.mozuriCost ?? 0;
+      petty += tk.pettyCashCost || 0;
+    }
+    return { lockedSpend, parts, labor, petty, allSpend };
+  }, [filteredTickets]);
+
+  const unsettledPettyCashDue = useMemo(
     () =>
-      filterTicketsForTenantPrivacy(
-        rawTickets,
-        activeRole,
-        assignedFlats,
-        tenantMoveInByFlat,
-        activeMembership?.isFoundingOwner
-      ),
-    [rawTickets, activeRole, assignedFlats, tenantMoveInByFlat, activeMembership?.isFoundingOwner]
+      visibleTickets
+        .filter(
+          (tk) =>
+            tk.paidFrom === "MANAGER_PETTY_CASH" &&
+            tk.status !== "rejected" &&
+            (tk.isLocked || tk.status === "completed" || (tk.pettyCashCost || 0) > 0)
+        )
+        .reduce((sum, tk) => sum + (tk.pettyCashCost || getTicketTotal(tk)), 0),
+    [visibleTickets]
   );
 
-  // Handle Save Adjustment Note
+  const pdfKpis = useMemo(
+    () => ({
+      commonSpend: visibleTickets
+        .filter((t) => t.chargedTo === "COMMON_FUND")
+        .reduce((s, t) => s + getTicketTotal(t), 0),
+      pendingApprovals: visibleTickets.filter(
+        (t) => t.status === "awaiting_approval" || t.status === "pending_approval"
+      ).length,
+      pettyCashDue: unsettledPettyCashDue,
+    }),
+    [visibleTickets, unsettledPettyCashDue]
+  );
+
+  const activeFilterLabel = useMemo(() => {
+    if (isAdmin) {
+      return adminTab === "all"
+        ? "All Spend"
+        : adminTab === "flats"
+        ? "Flat Repairs"
+        : adminTab === "common"
+        ? "Common Fund"
+        : adminTab === "petty"
+        ? "Petty Cash"
+        : "Treasurer Adjustments";
+    }
+    if (isOwner) {
+      return ownerTab === "common"
+        ? "Common Fund"
+        : selectedOwnerFlat !== "ALL"
+        ? `Flat ${selectedOwnerFlat}`
+        : `My Flats (${assignedFlats.join(", ")})`;
+    }
+    return "Operational Repair Spend";
+  }, [isAdmin, isOwner, adminTab, ownerTab, selectedOwnerFlat, assignedFlats]);
+
   const handleSaveAdjustment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isAdmin) {
-      setMutationError("Only Building Committee Admins or Founding Owners can record adjustment notes.");
-      setShowAdjModal(false);
+    if (!isAdmin) return;
+    const numericAmount = parseFloat(adjAmount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0 || !adjReason.trim()) {
+      toast.error("Valid positive amount and audit reason are required.");
       return;
     }
-    if (!adjAmount || !adjReason) return;
 
     try {
       setAdjSubmitting(true);
-      setMutationError(null);
       const noteId = `ADJ-${Date.now()}`;
       await setDoc(doc(db, "adjustment_notes", noteId), {
         noteId,
         buildingId: activeBuildingId || "DEFAULT",
         ticketId: adjTicketId.trim() || null,
-        amount: parseFloat(adjAmount),
+        amount: numericAmount,
         type: adjType,
         reason: adjReason.trim(),
         authorizedBy: profile?.fullName || user?.displayName || "Committee Treasurer",
         authorizedByUid: user?.uid,
         createdAt: Date.now(),
       });
-
+      toast.success("Treasurer adjustment note recorded.");
       setShowAdjModal(false);
       setAdjTicketId("");
       setAdjAmount("");
       setAdjReason("");
-    } catch (e: unknown) {
-      console.error("Failed to record adjustment note:", e);
-      const message = e instanceof Error ? e.message : "Failed to record adjustment note.";
-      setMutationError(`Failed to save adjustment note: ${message}`);
-      setShowAdjModal(false);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to save adjustment note.");
     } finally {
       setAdjSubmitting(false);
     }
   };
 
-  // Filtered tickets
-  const filteredTickets = tickets.filter((t) => {
-    const term = searchTerm.toLowerCase();
-    const matchesSearch =
-      t.title.toLowerCase().includes(term) ||
-      t.flatId.toLowerCase().includes(term) ||
-      t.id.toLowerCase().includes(term);
-
-    const normalizedScope =
-      t.isInterFlat || t.category === "INTER_FLAT_LEAK"
-        ? "INTER_FLAT_LEAK"
-        : (t.scope || t.category || "FLAT").toUpperCase();
-    const matchesScope = scopeFilter === "ALL" || normalizedScope === scopeFilter;
-    const matchesPaidFrom = paidFromFilter === "ALL" || t.paidFrom === paidFromFilter;
-    const matchesLock =
-      lockFilter === "ALL" ||
-      (lockFilter === "LOCKED" && t.isLocked) ||
-      (lockFilter === "OPEN" && !t.isLocked);
-
-    return matchesSearch && matchesScope && matchesPaidFrom && matchesLock;
-  });
-
-  // Calculate totals
-  const totalSpend = tickets.reduce(
-    (sum, t) => sum + (t.totalCost || t.partsCost + t.mozuriCost + t.pettyCashCost),
-    0
-  );
-  const commonSpend = tickets
-    .filter((t) => t.chargedTo === "COMMON_FUND")
-    .reduce((sum, t) => sum + (t.totalCost || t.partsCost + t.mozuriCost + t.pettyCashCost), 0);
-  const pettyCashSpend = tickets
-    .filter((t) => t.paidFrom === "MANAGER_PETTY_CASH")
-    .reduce((sum, t) => sum + (t.totalCost || t.partsCost + t.mozuriCost + t.pettyCashCost), 0);
-
-  const kpis = {
-    commonSpend,
-    pendingApprovals: tickets.filter(
-      (t) => t.status === "awaiting_approval" || t.status === "pending_approval"
-    ).length,
-    pettyCashDue: pettyCashSpend,
-  };
-
-  if (authLoading || (!user && !authLoading) || isTenant || profile?.mustChangePassword) {
+  if (
+    authLoading ||
+    !user ||
+    !isEmailVerified ||
+    profile?.mustChangePassword ||
+    !activeMembership ||
+    activeMembership.status !== "approved" ||
+    isTenant
+  ) {
     return (
       <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
         <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
@@ -307,275 +314,418 @@ export default function LedgerPage() {
     );
   }
 
+  const showingAdjustmentsTable =
+    (isAdmin && adminTab === "adjustments") || (isManager && managerShowAdjustments);
+
   return (
     <AppShell title={t("ledgerTitle")} subtitle={t("ledgerSubtitle")}>
       <div className="space-y-5">
-        {/* Top Header */}
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-[#26262c]">
+        {/* Top Action Header */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2">
-              <div className="p-2 rounded-lg bg-[#007AFF] text-white">
-                <ReceiptText className="w-4 h-4" />
-              </div>
-              <h2 className="text-xl font-bold text-slate-900 dark:text-zinc-100 tracking-tight">
-                {t("ledgerTitle")}
-              </h2>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
-              {t("ledgerSubtitle")}
+            <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-zinc-100">
+              {lang === "bn" ? "আর্থিক খতিয়ান ও হিসাব" : "Financial Ledger"}
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-zinc-400">
+              {activeMembership.buildingName} • {activeFilterLabel}
             </p>
-            <div className="flex flex-wrap items-center gap-2 mt-2">
-              {activeMembership?.apartmentCode && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900 text-[11px] font-bold text-[#007AFF] font-mono">
-                  Code: {activeMembership.apartmentCode}
-                </span>
-              )}
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c1c21] border border-slate-200 dark:border-[#26262c] text-[11px] font-semibold text-slate-700 dark:text-zinc-300 font-mono">
-                Building ID: {activeBuildingId || "UNSET"}
-              </span>
-            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={() => exportLedgerToExcel(tickets, adjustments)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
+              type="button"
+              onClick={() => exportLedgerToExcel(filteredTickets, adjustments)}
+              className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] hover:bg-slate-50 dark:hover:bg-[#1c1c21] text-xs font-semibold text-slate-700 dark:text-zinc-200"
             >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>{t("exportExcel")}</span>
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Export Excel</span>
             </button>
+
             <button
-              onClick={() => exportLedgerToPdf(tickets, adjustments, kpis)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold transition-colors"
+              type="button"
+              onClick={() =>
+                exportLedgerToPdf(
+                  filteredTickets,
+                  adjustments,
+                  pdfKpis,
+                  "BashaCare_Financial_Statement.pdf",
+                  {
+                    buildingName: activeMembership.buildingName,
+                    filterLabel: activeFilterLabel,
+                    monthLabel: monthFilter,
+                  }
+                )
+              }
+              className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold"
             >
-              <FileDown className="w-4 h-4" />
-              <span>{t("exportPdf")}</span>
+              <FileDown className="w-3.5 h-3.5" />
+              <span>Export PDF Report</span>
             </button>
-            <button
-              onClick={() => window.print()}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#26262c] hover:bg-slate-100 dark:hover:bg-[#1c1c21] text-slate-700 dark:text-zinc-200 text-xs font-semibold transition-colors"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Print View</span>
-            </button>
+
             {isAdmin && (
               <button
+                type="button"
                 onClick={() => setShowAdjModal(true)}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 dark:bg-zinc-100 hover:bg-slate-800 dark:hover:bg-zinc-200 text-white dark:text-slate-900 text-xs font-semibold transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg bg-slate-900 dark:bg-zinc-100 text-white dark:text-slate-900 text-xs font-semibold"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="w-3.5 h-3.5" />
                 <span>{t("newAdjustment")}</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Visible Firestore Query / Mutation Error Banner */}
-        {(queryError || mutationError) && (
-          <div className="p-4 rounded-2xl bg-red-50 border border-red-300 text-red-800 flex items-start gap-3 shadow-sm">
-            <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-            <div className="text-xs space-y-1 break-all flex-1">
-              <div className="font-bold text-red-900">Firestore Error</div>
-              <p className="font-mono">{queryError || mutationError}</p>
+        {/* Manager Unsettled Petty Cash Due Highlight Banner */}
+        {isManager && (
+          <div className="p-4 rounded-xl border border-amber-300 dark:border-amber-900 bg-white dark:bg-[#141417] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400">
+                <Wallet className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                  Unsettled Petty Cash Due
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                  Total manager-paid petty cash awaiting reimbursement from committee fund
+                </p>
+              </div>
             </div>
-            {mutationError && (
-              <button
-                type="button"
-                onClick={() => setMutationError(null)}
-                className="p-1 text-red-600 hover:text-red-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
+            <div className="text-xl font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
+              {formatTaka(unsettledPettyCashDue, lang)}
+            </div>
           </div>
         )}
 
-        {/* Ledger Summary Bar */}
-        <div
-          className={`grid grid-cols-1 ${
-            isManagerOrAdmin ? "sm:grid-cols-3" : "sm:grid-cols-2"
-          } gap-3.5`}
-        >
-          <div className="p-4 rounded-xl bg-white dark:bg-[#141417] border border-slate-200 dark:border-[#26262c]">
-            <div className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400 uppercase">{t("totalSpend")}</div>
-            <div className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-zinc-100 mt-1">
-              {formatTaka(totalSpend, lang)}
-            </div>
+        {/* Query Error */}
+        {queryError && (
+          <div className="p-3.5 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 text-xs flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span className="font-mono break-all">{queryError}</span>
           </div>
-          <div className="p-4 rounded-xl bg-white dark:bg-[#141417] border border-slate-200 dark:border-[#26262c]">
-            <div className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400 uppercase">{t("chargedToCommon")}</div>
-            <div className="text-xl font-bold font-mono tabular-nums text-[#007AFF] mt-1">
-              {formatTaka(commonSpend, lang)}
+        )}
+
+        {/* Role-Scoped View Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {isAdmin && (
+            <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417]">
+              {(
+                [
+                  { id: "all", label: "All Spend" },
+                  { id: "flats", label: "Flat Repairs" },
+                  { id: "common", label: "Common Fund" },
+                  { id: "petty", label: "Petty Cash" },
+                  { id: "adjustments", label: `Adjustments (${adjustments.length})` },
+                ] as { id: AdminLedgerTab; label: string }[]
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setAdminTab(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    adminTab === tab.id
+                      ? "bg-[#007AFF] text-white"
+                      : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
-          </div>
-          {isManagerOrAdmin && (
-            <div className="p-4 rounded-xl bg-white dark:bg-[#141417] border border-slate-200 dark:border-[#26262c]">
-              <div className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400 uppercase">{t("paidFromPetty")}</div>
-              <div className="text-xl font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400 mt-1">
-                {formatTaka(pettyCashSpend, lang)}
+          )}
+
+          {isOwner && (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417]">
+                <button
+                  type="button"
+                  onClick={() => setOwnerTab("my_flats")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    ownerTab === "my_flats"
+                      ? "bg-[#007AFF] text-white"
+                      : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100"
+                  }`}
+                >
+                  {assignedFlats.length > 1
+                    ? `My Flats (${assignedFlats.join(", ")})`
+                    : `My Flat (${assignedFlats[0] || "—"})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOwnerTab("common")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    ownerTab === "common"
+                      ? "bg-[#007AFF] text-white"
+                      : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100"
+                  }`}
+                >
+                  Common Fund
+                </button>
               </div>
+
+              {ownerTab === "my_flats" && assignedFlats.length > 1 && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedOwnerFlat("ALL")}
+                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${
+                      selectedOwnerFlat === "ALL"
+                        ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
+                        : "border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-400"
+                    }`}
+                  >
+                    All My Flats
+                  </button>
+                  {assignedFlats.map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setSelectedOwnerFlat(f)}
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono font-semibold ${
+                        selectedOwnerFlat === f
+                          ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
+                          : "border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-400"
+                      }`}
+                    >
+                      Flat {f}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {isManager && (
+            <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417]">
+              <button
+                type="button"
+                onClick={() => setManagerShowAdjustments(false)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                  !managerShowAdjustments
+                    ? "bg-[#007AFF] text-white"
+                    : "text-slate-600 dark:text-zinc-400"
+                }`}
+              >
+                Repair Spend ({visibleTickets.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setManagerShowAdjustments(true)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                  managerShowAdjustments
+                    ? "bg-[#007AFF] text-white"
+                    : "text-slate-600 dark:text-zinc-400"
+                }`}
+              >
+                Adjustments ({adjustments.length})
+              </button>
             </div>
           )}
         </div>
 
-        {/* Tabs & Search controls */}
-        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-1 bg-slate-200/70 p-1 rounded-xl text-xs font-bold w-full sm:w-auto">
-            <button
-              onClick={() => setActiveTab("tickets")}
-              className={`px-4 py-1.5 rounded-lg transition-all ${
-                activeTab === "tickets" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              {t("maintenanceTickets")} ({tickets.length})
-            </button>
-            <button
-              onClick={() => setActiveTab("adjustments")}
-              className={`px-4 py-1.5 rounded-lg transition-all ${
-                activeTab === "adjustments" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              {t("treasurerNotes")} ({adjustments.length})
-            </button>
+        {/* 4-Card KPI Summary Strip */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417]">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+              Total Locked Spend
+            </div>
+            <div className="mt-1.5 text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-zinc-100">
+              {formatTaka(totals.lockedSpend, lang)}
+            </div>
+            <div className="mt-0.5 text-[11px] text-slate-400 dark:text-zinc-500 tabular-nums">
+              All matching: {formatTaka(totals.allSpend, lang)}
+            </div>
           </div>
 
-          {activeTab === "tickets" && (
-            <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-              {/* Search */}
-              <div className="relative flex-1 sm:w-56">
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417]">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+              Parts Subtotal
+            </div>
+            <div className="mt-1.5 text-xl font-bold font-mono tabular-nums text-[#007AFF]">
+              {formatTaka(totals.parts, lang)}
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417]">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+              Labor Subtotal
+            </div>
+            <div className="mt-1.5 text-xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+              {formatTaka(totals.labor, lang)}
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417]">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+              {isManagerOrAdmin ? "Unsettled Petty Cash" : "Petty Cash Total"}
+            </div>
+            <div className="mt-1.5 text-xl font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
+              {formatTaka(isManagerOrAdmin ? unsettledPettyCashDue : totals.petty, lang)}
+            </div>
+            {isManagerOrAdmin && (
+              <div className="mt-0.5 text-[11px] text-slate-400 dark:text-zinc-500 tabular-nums">
+                Filtered petty: {formatTaka(totals.petty, lang)}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Filter Bar (Month Pills, Search, Locked Only Toggle) */}
+        {!showingAdjustmentsTable && (
+          <div className="p-3.5 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
                 <input
                   type="text"
-                  placeholder={t("searchPlaceholder")}
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                  placeholder="Search flat, issue title, or vendor..."
+                  className="w-full pl-8 pr-3 h-9 rounded-lg border border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#19191d] text-xs text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
                 />
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
               </div>
 
-              {/* Scope filter */}
-              <select
-                value={scopeFilter}
-                onChange={(e) => setScopeFilter(e.target.value)}
-                className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-sky-600 focus:outline-none"
-              >
-                <option value="ALL">{t("allScopes")}</option>
-                <option value="FLAT">{t("flatOnly")}</option>
-                <option value="COMMON">{t("commonOnly")}</option>
-                <option value="INTER_FLAT_LEAK">{t("interFlatLeak")}</option>
-              </select>
-
-              {/* Paid From filter (Admin / Manager only) */}
-              {isManagerOrAdmin && (
-                <select
-                  value={paidFromFilter}
-                  onChange={(e) => setPaidFromFilter(e.target.value)}
-                  className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-sky-600 focus:outline-none"
+              {/* Status Toggle: Locked Only vs Include Active Estimates */}
+              <div className="inline-flex items-center gap-1 p-1 rounded-lg border border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#19191d] shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setLockedOnly(true)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                    lockedOnly
+                      ? "bg-white dark:bg-[#141417] text-slate-900 dark:text-zinc-100 shadow-sm"
+                      : "text-slate-500 dark:text-zinc-400"
+                  }`}
                 >
-                  <option value="ALL">All Sources</option>
-                  <option value="MANAGER_PETTY_CASH">Petty Cash</option>
-                  <option value="COMMITTEE_FUND">Committee Fund</option>
-                </select>
-              )}
-
-              {/* Lock filter */}
-              <select
-                value={lockFilter}
-                onChange={(e) => setLockFilter(e.target.value)}
-                className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-sky-600 focus:outline-none"
-              >
-                <option value="ALL">All Status</option>
-                <option value="LOCKED">Locked 🔒</option>
-                <option value="OPEN">Open 🔓</option>
-              </select>
+                  Locked Only
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLockedOnly(false)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                    !lockedOnly
+                      ? "bg-white dark:bg-[#141417] text-slate-900 dark:text-zinc-100 shadow-sm"
+                      : "text-slate-500 dark:text-zinc-400"
+                  }`}
+                >
+                  Include Active Estimates
+                </button>
+              </div>
             </div>
-          )}
-        </div>
 
-        {/* TAB 1: Tickets Ledger Table */}
-        {activeTab === "tickets" && (
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            {loading ? (
-              <div className="py-16 flex justify-center text-slate-400">
-                <Loader2 className="w-6 h-6 animate-spin text-sky-700" />
+            {/* Scrollable Month Filter Pills */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              <button
+                type="button"
+                onClick={() => setMonthFilter("ALL")}
+                className={`px-2.5 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap ${
+                  monthFilter === "ALL"
+                    ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
+                    : "border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-400"
+                }`}
+              >
+                {lang === "bn" ? "সব মাস" : "All Months"}
+              </button>
+              {availableMonths.map((month) => (
+                <button
+                  key={month}
+                  type="button"
+                  onClick={() => setMonthFilter(month)}
+                  className={`px-2.5 py-1 rounded-lg border text-xs font-mono font-semibold whitespace-nowrap ${
+                    monthFilter === month
+                      ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
+                      : "border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-400"
+                  }`}
+                >
+                  {month}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Ledger Table or Adjustments Table */}
+        {!showingAdjustmentsTable ? (
+          <div className="rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] overflow-hidden">
+            {dataLoading ? (
+              <div className="p-6 space-y-2.5 animate-pulse">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="h-11 rounded-lg bg-slate-100 dark:bg-[#1c1c21]" />
+                ))}
               </div>
             ) : filteredTickets.length === 0 ? (
-              <div className="py-12 text-center text-xs text-slate-400">
-                {t("noTickets")}
+              <div className="py-12 text-center text-xs text-slate-500 dark:text-zinc-400">
+                No ledger records match the active filter criteria.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 uppercase tracking-wider text-[10px]">
+              <div className="overflow-x-auto max-h-[65vh]">
+                <table className="w-full text-xs text-left border-collapse">
+                  <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-[#19191d] text-slate-500 dark:text-zinc-400 font-semibold border-b border-slate-200 dark:border-[#26262c] uppercase tracking-wider text-[10px]">
                     <tr>
-                      <th className="py-3 px-4">{t("date")}</th>
-                      <th className="py-3 px-4">{t("ticket")}</th>
-                      <th className="py-3 px-4">{t("flat")}</th>
-                      <th className="py-3 px-4">{t("category")}</th>
-                      {isManagerOrAdmin && <th className="py-3 px-4">{t("paidFrom")}</th>}
-                      <th className="py-3 px-4">{t("chargedTo")}</th>
-                      <th className="py-3 px-4 text-right">{t("parts")}</th>
-                      <th className="py-3 px-4 text-right">{t("labor")}</th>
-                      <th className="py-3 px-4 text-right">{t("petty")}</th>
-                      <th className="py-3 px-4 text-right">{t("totalCost")}</th>
-                      <th className="py-3 px-4 text-center">{t("lockStatus")}</th>
+                      <th className="py-2.5 px-4">Date</th>
+                      <th className="py-2.5 px-4">Flat</th>
+                      <th className="py-2.5 px-4">Issue &amp; Vendor</th>
+                      <th className="py-2.5 px-4 text-right">Parts</th>
+                      <th className="py-2.5 px-4 text-right">Labor</th>
+                      <th className="py-2.5 px-4 text-right">Petty Cash</th>
+                      <th className="py-2.5 px-4 text-right">Total ৳</th>
+                      <th className="py-2.5 px-4 text-center">State</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 text-slate-800">
-                    {filteredTickets.map((tRec) => {
-                      const cost = tRec.totalCost || tRec.partsCost + tRec.mozuriCost + tRec.pettyCashCost;
+                  <tbody className="divide-y divide-slate-100 dark:divide-[#26262c] tabular-nums">
+                    {filteredTickets.map((tk) => {
+                      const total = getTicketTotal(tk);
+                      const laborCost = tk.laborCost ?? tk.mozuriCost ?? 0;
                       return (
-                        <tr key={tRec.id} className="hover:bg-slate-50/60">
-                          <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
-                            {new Date(toMillis(tRec.createdAt)).toLocaleDateString()}
+                        <tr
+                          key={tk.id}
+                          onClick={() => openTicketDrawer(tk.id)}
+                          className="cursor-pointer hover:bg-slate-50 dark:hover:bg-[#19191d] transition-colors"
+                        >
+                          <td className="py-3 px-4 font-mono text-[11px] text-slate-500 dark:text-zinc-400 whitespace-nowrap">
+                            {formatShortDate(toMillis(tk.createdAt), lang)}
                           </td>
-                          <td className="py-3 px-4 font-semibold">
-                            <div className="flex items-center gap-1.5 text-slate-900">
-                              <span>{tRec.title}</span>
-                              {tRec.isEmergencyOverride && (
-                                <span title="Emergency Override">
-                                  <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#1c1c21] border border-slate-200 dark:border-[#26262c] font-mono text-[11px] font-bold text-slate-800 dark:text-zinc-200">
+                              {tk.flatId}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="font-semibold text-slate-900 dark:text-zinc-100 flex items-center gap-1.5 flex-wrap">
+                              <span>{tk.title}</span>
+                              {tk.isEmergencyOverride && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-[10px] font-semibold">
+                                  <AlertTriangle className="w-2.5 h-2.5" />
+                                  Emergency
                                 </span>
                               )}
                             </div>
-                            <div className="text-[10px] text-slate-400 font-mono">#{tRec.id.slice(0, 8)}</div>
+                            <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                              {tk.vendorName || "Unassigned"} •{" "}
+                              {tk.paidFrom === "MANAGER_PETTY_CASH" ? "Petty Cash" : "Committee"}
+                            </div>
                           </td>
-                          <td className="py-3 px-4 font-extrabold text-sky-900">{tRec.flatId}</td>
-                          <td className="py-3 px-4 text-[11px] font-medium">{tRec.category}</td>
-                          {isManagerOrAdmin && (
-                            <td className="py-3 px-4">
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
-                                {tRec.paidFrom === "MANAGER_PETTY_CASH" ? "Petty Cash" : "Committee"}
-                              </span>
-                            </td>
-                          )}
-                          <td className="py-3 px-4">
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                tRec.chargedTo === "COMMON_FUND"
-                                  ? "bg-indigo-100 text-indigo-800"
-                                  : "bg-emerald-100 text-emerald-800"
-                              }`}
-                            >
-                              {tRec.chargedTo === "COMMON_FUND" ? "Common Fund" : "Flat Private"}
-                            </span>
+                          <td className="py-3 px-4 text-right font-mono text-slate-700 dark:text-zinc-300 whitespace-nowrap">
+                            {formatTaka(tk.partsCost || 0, lang)}
                           </td>
-                          <td className="py-3 px-4 text-right font-mono">৳ {tRec.partsCost.toLocaleString()}</td>
-                          <td className="py-3 px-4 text-right font-mono">৳ {tRec.mozuriCost.toLocaleString()}</td>
-                          <td className="py-3 px-4 text-right font-mono">৳ {tRec.pettyCashCost.toLocaleString()}</td>
-                          <td className="py-3 px-4 text-right font-black text-sky-950 font-mono">
-                            ৳ {cost.toLocaleString()}
+                          <td className="py-3 px-4 text-right font-mono text-slate-700 dark:text-zinc-300 whitespace-nowrap">
+                            {formatTaka(laborCost, lang)}
                           </td>
-                          <td className="py-3 px-4 text-center">
-                            {tRec.isLocked ? (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                                <Lock className="w-3 h-3" />
-                                <span>{t("locked")}</span>
+                          <td className="py-3 px-4 text-right font-mono text-slate-700 dark:text-zinc-300 whitespace-nowrap">
+                            {formatTaka(tk.pettyCashCost || 0, lang)}
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono font-bold text-slate-900 dark:text-zinc-100 whitespace-nowrap">
+                            {formatTaka(total, lang)}
+                          </td>
+                          <td className="py-3 px-4 text-center whitespace-nowrap">
+                            {tk.isLocked ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                <Lock className="w-2.5 h-2.5" />
+                                Locked
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-                                <Unlock className="w-3 h-3" />
-                                <span>{t("open")}</span>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                                <Unlock className="w-2.5 h-2.5" />
+                                Active
                               </span>
                             )}
                           </td>
@@ -583,55 +733,80 @@ export default function LedgerPage() {
                       );
                     })}
                   </tbody>
+                  <tfoot className="bg-slate-50 dark:bg-[#19191d] border-t border-slate-200 dark:border-[#26262c] font-bold tabular-nums">
+                    <tr>
+                      <td colSpan={3} className="py-3 px-4 text-xs text-slate-700 dark:text-zinc-200">
+                        Total ({formatNumber(filteredTickets.length, lang)} entries)
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono text-slate-900 dark:text-zinc-100">
+                        {formatTaka(totals.parts, lang)}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono text-slate-900 dark:text-zinc-100">
+                        {formatTaka(totals.labor, lang)}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono text-slate-900 dark:text-zinc-100">
+                        {formatTaka(totals.petty, lang)}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono text-[#007AFF]">
+                        {formatTaka(totals.allSpend, lang)}
+                      </td>
+                      <td />
+                    </tr>
+                  </tfoot>
                 </table>
               </div>
             )}
           </div>
-        )}
-
-        {/* TAB 2: Treasurer Adjustment Notes Table */}
-        {activeTab === "adjustments" && (
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        ) : (
+          <div className="rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] overflow-hidden">
             {adjustments.length === 0 ? (
-              <div className="py-12 text-center text-xs text-slate-400">
+              <div className="py-12 text-center text-xs text-slate-500 dark:text-zinc-400">
                 {t("noAdjustments")}
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 uppercase tracking-wider text-[10px]">
+                  <thead className="bg-slate-50 dark:bg-[#19191d] text-slate-500 dark:text-zinc-400 font-semibold border-b border-slate-200 dark:border-[#26262c] uppercase tracking-wider text-[10px]">
                     <tr>
-                      <th className="py-3 px-4">Note ID</th>
-                      <th className="py-3 px-4">{t("date")}</th>
-                      <th className="py-3 px-4">Linked Ticket</th>
-                      <th className="py-3 px-4">{t("adjustmentType")}</th>
-                      <th className="py-3 px-4">{t("amountBdt")}</th>
-                      <th className="py-3 px-4">{t("auditReason")}</th>
-                      <th className="py-3 px-4">Authorized By</th>
+                      <th className="py-2.5 px-4">Note ID</th>
+                      <th className="py-2.5 px-4">Date</th>
+                      <th className="py-2.5 px-4">Linked Ticket</th>
+                      <th className="py-2.5 px-4">Type</th>
+                      <th className="py-2.5 px-4 text-right">Amount ৳</th>
+                      <th className="py-2.5 px-4">Audit Reason</th>
+                      <th className="py-2.5 px-4">Authorized By</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 text-slate-800">
+                  <tbody className="divide-y divide-slate-100 dark:divide-[#26262c] tabular-nums">
                     {adjustments.map((a) => (
-                      <tr key={a.id} className="hover:bg-slate-50/60">
-                        <td className="py-3 px-4 font-mono font-bold text-slate-900">{a.id}</td>
-                        <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
-                          {new Date(toMillis(a.createdAt)).toLocaleDateString()}
+                      <tr key={a.id} className="hover:bg-slate-50 dark:hover:bg-[#19191d]">
+                        <td className="py-3 px-4 font-mono font-semibold text-slate-900 dark:text-zinc-100">
+                          {a.id}
                         </td>
-                        <td className="py-3 px-4 font-mono text-slate-600">{a.ticketId || "N/A"}</td>
+                        <td className="py-3 px-4 font-mono text-[11px] text-slate-500 dark:text-zinc-400">
+                          {formatShortDate(toMillis(a.createdAt), lang)}
+                        </td>
+                        <td className="py-3 px-4 font-mono text-slate-600 dark:text-zinc-300">
+                          {a.ticketId || "—"}
+                        </td>
                         <td className="py-3 px-4">
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
                               a.type === "credit"
-                                ? "bg-emerald-100 text-emerald-800"
-                                : "bg-red-100 text-red-800"
+                                ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"
+                                : "bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300"
                             }`}
                           >
-                            {a.type.toUpperCase()}
+                            {a.type}
                           </span>
                         </td>
-                        <td className="py-3 px-4 font-bold font-mono">৳ {a.amount.toLocaleString()} BDT</td>
-                        <td className="py-3 px-4">{a.reason}</td>
-                        <td className="py-3 px-4 font-semibold text-slate-700">{a.authorizedBy}</td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-slate-900 dark:text-zinc-100">
+                          {formatTaka(a.amount, lang)}
+                        </td>
+                        <td className="py-3 px-4 text-slate-700 dark:text-zinc-300">{a.reason}</td>
+                        <td className="py-3 px-4 font-medium text-slate-700 dark:text-zinc-300">
+                          {a.authorizedBy}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -642,95 +817,115 @@ export default function LedgerPage() {
         )}
       </div>
 
-      {/* Adjustment Note Modal */}
-      {showAdjModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-6 border border-slate-200">
-            <div className="flex items-center gap-2 mb-1">
-              <FileBadge className="w-5 h-5 text-sky-700" />
-              <h3 className="text-lg font-bold text-slate-900">{t("newAdjustment")}</h3>
+      {/* Admin Adjustment Note Modal */}
+      {showAdjModal && isAdmin && (
+        <div
+          className="fixed inset-0 z-[75] bg-black/45 flex items-center justify-center p-4"
+          onClick={() => !adjSubmitting && setShowAdjModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] p-5 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <FileBadge className="w-4 h-4 text-[#007AFF]" />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-zinc-100">
+                  {t("newAdjustment")}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAdjModal(false)}
+                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <p className="text-xs text-slate-500 mb-4">{t("ledgerSubtitle")}</p>
 
             <form onSubmit={handleSaveAdjustment} className="space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">{t("adjustmentType")}</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setAdjType("credit")}
-                    className={`py-2 rounded-xl text-xs font-bold border transition-all ${
-                      adjType === "credit"
-                        ? "border-emerald-600 bg-emerald-50 text-emerald-800 ring-1 ring-emerald-600"
-                        : "border-slate-200 text-slate-600"
-                    }`}
-                  >
-                    {t("credit")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAdjType("debit")}
-                    className={`py-2 rounded-xl text-xs font-bold border transition-all ${
-                      adjType === "debit"
-                        ? "border-red-600 bg-red-50 text-red-800 ring-1 ring-red-600"
-                        : "border-slate-200 text-slate-600"
-                    }`}
-                  >
-                    {t("debit")}
-                  </button>
-                </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAdjType("credit")}
+                  className={`py-2 rounded-lg text-xs font-semibold border ${
+                    adjType === "credit"
+                      ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300"
+                      : "border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-400"
+                  }`}
+                >
+                  {t("credit")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdjType("debit")}
+                  className={`py-2 rounded-lg text-xs font-semibold border ${
+                    adjType === "debit"
+                      ? "border-red-600 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300"
+                      : "border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-400"
+                  }`}
+                >
+                  {t("debit")}
+                </button>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">{t("amountBdt")} *</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  {t("amountBdt")} *
+                </label>
                 <input
                   type="number"
                   step="any"
+                  min="1"
                   required
                   placeholder="e.g. 1500"
                   value={adjAmount}
                   onChange={(e) => setAdjAmount(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-bold focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#19191d] text-xs font-mono font-bold text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">{t("linkedTicket")}</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  {t("linkedTicket")}
+                </label>
                 <input
                   type="text"
-                  placeholder="e.g. TICKET-12345"
+                  placeholder="Optional ticket ID"
                   value={adjTicketId}
                   onChange={(e) => setAdjTicketId(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#19191d] text-xs font-mono text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">{t("auditReason")} *</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  {t("auditReason")} *
+                </label>
                 <textarea
                   required
                   rows={3}
-                  placeholder="Explain why this financial adjustment was made..."
+                  placeholder="Explain adjustment or petty cash settlement..."
                   value={adjReason}
                   onChange={(e) => setAdjReason(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#19191d] text-xs text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
                 />
               </div>
 
-              <div className="flex gap-2 pt-2">
+              <div className="flex gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setShowAdjModal(false)}
-                  className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl"
+                  className="flex-1 py-2 rounded-lg border border-slate-200 dark:border-[#26262c] text-xs font-semibold text-slate-700 dark:text-zinc-300"
                 >
                   {t("cancel")}
                 </button>
                 <button
                   type="submit"
                   disabled={adjSubmitting}
-                  className="flex-1 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl disabled:opacity-50 flex items-center justify-center gap-1"
+                  className="flex-1 py-2 rounded-lg bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold disabled:opacity-50"
                 >
-                  {adjSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : t("commitNote")}
+                  {adjSubmitting ? "Saving..." : t("commitNote")}
                 </button>
               </div>
             </form>
