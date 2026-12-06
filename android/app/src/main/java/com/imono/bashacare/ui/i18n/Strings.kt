@@ -594,4 +594,34 @@ object Strings {
         Language.EN -> "Verify & Send Receipt"
         Language.BN -> "যাচাই করুন ও রসিদ পাঠান"
     }
+
+    fun voiceSelectionTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Voice"
+        Language.BN -> "কণ্ঠস্বর"
+    }
+
+    fun voiceAutoBest(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Auto (Best Available)"
+        Language.BN -> "স্বয়ংক্রিয় (সেরা ভয়েস)"
+    }
+
+    fun voiceAutoBestShort(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Auto (Best)"
+        Language.BN -> "স্বয়ংক্রিয় (সেরা)"
+    }
+
+    fun installBanglaVoiceTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Install Better Bangla Voice"
+        Language.BN -> "উন্নত বাংলা ভয়েস ডাউনলোড"
+    }
+
+    fun installBanglaVoiceSubtitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Free Google voice pack for clearer Bangla"
+        Language.BN -> "স্পষ্ট বাংলা উচ্চারণের জন্য ফ্রি গুগল ভয়েস প্যাক"
+    }
+
+    fun ttsSampleUtterance(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Flat 5B, total bill ৳ 3,550. Completion code is 4, 8, 2, 9."
+        Language.BN -> "ফ্ল্যাট 5B, মোট বিল ৳ ৩,৫৫০। কোড হলো চার, আট, দুই, নয়।"
+    }
 }

@@ -1,11 +1,13 @@
 package com.imono.bashacare.ui.screens
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,16 +30,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DataObject
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.HelpOutline
@@ -47,26 +53,36 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,7 +121,10 @@ import com.imono.bashacare.ui.theme.FontScaleOption
 import com.imono.bashacare.ui.theme.PrimaryBlue
 import com.imono.bashacare.ui.viewmodel.MainViewModel
 import com.imono.bashacare.util.FormatUtils
+import com.imono.bashacare.util.SpeechHelper
+import com.imono.bashacare.util.VoiceOption
 import com.imono.bashacare.util.rememberSpeechHelper
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
@@ -162,6 +181,7 @@ fun SettingsScreen(
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showQuickGuideDialog by remember { mutableStateOf(false) }
     var showSignOutDialog by remember { mutableStateOf(false) }
+    var showVoicePickerSheet by remember { mutableStateOf(false) }
 
     var isLoadingDemoData by remember { mutableStateOf(false) }
 
@@ -170,6 +190,11 @@ fun SettingsScreen(
     var alertsEnabled by remember { mutableStateOf(prefs.getBoolean("alerts_enabled", true)) }
     var hapticsEnabled by remember { mutableStateOf(prefs.getBoolean("haptics_enabled", true)) }
     var voiceSpeed by remember { mutableStateOf(prefs.getFloat("tts_speech_rate", 0.95f)) }
+    var preferredVoiceName by remember { mutableStateOf(prefs.getString("preferred_voice_name", "").orEmpty()) }
+    var preferredVoiceLabel by remember { mutableStateOf(prefs.getString("preferred_voice_label", "").orEmpty()) }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -193,6 +218,7 @@ fun SettingsScreen(
                 onBackClick = onBackClick
             )
         },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         LazyColumn(
@@ -616,11 +642,7 @@ fun SettingsScreen(
 
                                     OutlinedButton(
                                         onClick = {
-                                            val testTxt = if (lang == Language.BN)
-                                                "বাসাকেয়ার ভয়েস পড়ার পদ্ধতি সচল রয়েছে"
-                                            else
-                                                "BashaCare voice read aloud test"
-                                            speechHelper.speak("settings_test", testTxt)
+                                            speechHelper.speak("settings_test", Strings.ttsSampleUtterance(lang))
                                         },
                                         modifier = Modifier.heightIn(min = 36.dp),
                                         shape = RoundedCornerShape(8.dp),
@@ -629,6 +651,67 @@ fun SettingsScreen(
                                         Text(if (lang == Language.EN) "🔊 Test" else "🔊 পরীক্ষা", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue))
                                     }
                                 }
+                            }
+                        )
+
+                        SettingDivider()
+
+                        // Voice Selection Row
+                        val activeVoiceSummary = if (preferredVoiceName.isBlank()) {
+                            Strings.voiceAutoBestShort(lang)
+                        } else {
+                            preferredVoiceLabel.ifBlank { preferredVoiceName }
+                        }
+                        SettingRowItem(
+                            title = Strings.voiceSelectionTitle(lang),
+                            subtitle = activeVoiceSummary,
+                            icon = Icons.Default.RecordVoiceOver,
+                            onClick = { showVoicePickerSheet = true },
+                            trailing = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        )
+
+                        SettingDivider()
+
+                        // Free Google Voice Pack Installer Shortcut
+                        SettingRowItem(
+                            title = Strings.installBanglaVoiceTitle(lang),
+                            subtitle = Strings.installBanglaVoiceSubtitle(lang),
+                            icon = Icons.Default.Download,
+                            onClick = {
+                                val installIntent = Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
+                                try {
+                                    context.startActivity(installIntent)
+                                } catch (_: ActivityNotFoundException) {
+                                    try {
+                                        context.startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+                                    } catch (_: ActivityNotFoundException) {
+                                        try {
+                                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                                        } catch (_: ActivityNotFoundException) {
+                                            coroutineScope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    if (lang == Language.EN)
+                                                        "Open Android Settings > Text-to-speech output to install voice data"
+                                                    else
+                                                        "ভয়েস প্যাক ইনস্টল করতে ফোনের Settings > Text-to-speech এ যান"
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            trailing = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         )
 
@@ -883,6 +966,27 @@ fun SettingsScreen(
         QuickGuideDialog(onDismiss = { showQuickGuideDialog = false })
     }
 
+    if (showVoicePickerSheet) {
+        VoicePickerSheet(
+            lang = lang,
+            speechHelper = speechHelper,
+            selectedVoiceName = preferredVoiceName,
+            onSelectVoice = { voiceName, voiceLabel ->
+                preferredVoiceName = voiceName
+                preferredVoiceLabel = voiceLabel
+                prefs.edit()
+                    .putString("preferred_voice_name", voiceName)
+                    .putString("preferred_voice_label", voiceLabel)
+                    .apply()
+                showVoicePickerSheet = false
+            },
+            onDismiss = {
+                speechHelper.stop()
+                showVoicePickerSheet = false
+            }
+        )
+    }
+
     if (showSignOutDialog) {
         AlertDialog(
             onDismissRequest = { showSignOutDialog = false },
@@ -931,5 +1035,193 @@ fun SettingsScreen(
             },
             containerColor = MaterialTheme.colorScheme.surface
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VoicePickerSheet(
+    lang: Language,
+    speechHelper: SpeechHelper,
+    selectedVoiceName: String,
+    onSelectVoice: (voiceName: String, voiceLabel: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var voices by remember { mutableStateOf<List<VoiceOption>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+
+    LaunchedEffect(lang) {
+        isLoading = true
+        speechHelper.loadAvailableVoices(lang) { loaded ->
+            voices = loaded
+            isLoading = false
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = Strings.voiceSelectionTitle(lang),
+                style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            )
+            Text(
+                text = if (speechHelper.isUsingGoogleEngine) {
+                    if (lang == Language.EN) "Engine: Google Speech Services" else "ইঞ্জিন: গুগল স্পিচ সার্ভিস"
+                } else {
+                    if (lang == Language.EN) "Engine: Device Default TTS" else "ইঞ্জিন: ডিভাইস ডিফল্ট টিটিএস"
+                },
+                style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            )
+
+            // Auto (Best Available) option
+            VoiceOptionRow(
+                label = Strings.voiceAutoBest(lang),
+                badgeText = if (lang == Language.EN) "Recommended" else "সুপারিশকৃত",
+                isSelected = selectedVoiceName.isBlank(),
+                isPreviewPlaying = speechHelper.currentlySpeakingId == "preview_auto",
+                onClick = { onSelectVoice("", "") },
+                onPreview = {
+                    speechHelper.previewVoice(
+                        id = "preview_auto",
+                        sampleText = Strings.ttsSampleUtterance(lang),
+                        voiceName = null,
+                        targetLang = lang
+                    )
+                }
+            )
+
+            if (isLoading) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 16.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = PrimaryBlue)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = if (lang == Language.EN) "Loading installed voices..." else "ভয়েস লোড হচ্ছে...",
+                        style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    )
+                }
+            } else if (voices.isEmpty()) {
+                Text(
+                    text = if (lang == Language.EN)
+                        "No additional offline voices installed yet. Use 'Install Better Bangla Voice' below."
+                    else
+                        "অতিরিক্ত অফলাইন ভয়েস ইনস্টল করা নেই। নিচে 'উন্নত বাংলা ভয়েস ডাউনলোড' ব্যবহার করুন।",
+                    style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant),
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(voices, key = { it.name }) { opt ->
+                        VoiceOptionRow(
+                            label = opt.displayName,
+                            badgeText = opt.qualityLabel,
+                            isSelected = selectedVoiceName == opt.name,
+                            isPreviewPlaying = speechHelper.currentlySpeakingId == "preview_${opt.name}",
+                            onClick = { onSelectVoice(opt.name, opt.displayName) },
+                            onPreview = {
+                                speechHelper.previewVoice(
+                                    id = "preview_${opt.name}",
+                                    sampleText = Strings.ttsSampleUtterance(lang),
+                                    voiceName = opt.name,
+                                    targetLang = lang
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceOptionRow(
+    label: String,
+    badgeText: String,
+    isSelected: Boolean,
+    isPreviewPlaying: Boolean,
+    onClick: () -> Unit,
+    onPreview: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(10.dp),
+        color = if (isSelected) PrimaryBlue.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outlineVariant
+        ),
+        shadowElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (isSelected) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = PrimaryBlue,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = label,
+                        style = TextStyle(
+                            fontSize = 14.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = badgeText,
+                        style = TextStyle(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    )
+                }
+            }
+
+            IconButton(onClick = onPreview) {
+                Icon(
+                    imageVector = if (isPreviewPlaying) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                    contentDescription = "Preview Voice",
+                    tint = PrimaryBlue,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
     }
 }
