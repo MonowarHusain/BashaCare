@@ -25,6 +25,12 @@ import com.imono.bashacare.data.repository.InviteRepository
 import com.imono.bashacare.data.repository.InviteResult
 import com.imono.bashacare.data.repository.NoticeRepository
 import com.imono.bashacare.data.repository.TicketRepository
+import com.imono.bashacare.data.repository.TicketMediaRepository
+import com.imono.bashacare.data.local.PendingMediaJob
+import com.imono.bashacare.data.local.PendingMediaQueue
+import com.imono.bashacare.util.ImageCompressor
+import com.imono.bashacare.worker.MediaClosureSyncWorker
+import android.net.Uri
 import com.imono.bashacare.util.BashaCareConstants
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +59,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val ticketRepo = TicketRepository(application)
     private val noticeRepo = NoticeRepository(application)
     private val accountingRepo = AccountingRepository()
+    private val ticketMediaRepo = TicketMediaRepository()
+    private val pendingMediaQueue = PendingMediaQueue.getInstance(application)
+
+    val pendingMediaJobs: StateFlow<List<PendingMediaJob>> = pendingMediaQueue.jobs
+    val otpErrors: StateFlow<Map<String, String>> = ticketMediaRepo.otpErrors
 
     private val _readNoticeIds = MutableStateFlow<Set<String>>(
         prefs.getStringSet("seen_notice_ids", emptySet()) ?: emptySet()
@@ -1250,6 +1261,102 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (e is CancellationException) throw e
                 onResult(false, null, e.localizedMessage ?: "Digest error.")
             }
+        }
+    }
+
+    fun enqueueTicketPhoto(
+        buildingId: String,
+        ticketId: String,
+        sourceUri: Uri,
+        isReceipt: Boolean,
+        existingRemoteCount: Int = 0,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val context = getApplication<Application>()
+                val compressedFile = ImageCompressor.compressToPendingWebP(context, sourceUri)
+                if (isReceipt) {
+                    pendingMediaQueue.enqueueReceiptPhoto(buildingId, ticketId, compressedFile)
+                } else {
+                    val job = pendingMediaQueue.enqueueIssuePhoto(buildingId, ticketId, compressedFile, existingRemoteCount)
+                    if (job == null) {
+                        compressedFile.delete()
+                        withContext(Dispatchers.Main) {
+                            onError("Maximum 2 issue photos allowed per ticket.")
+                        }
+                        return@launch
+                    }
+                }
+                MediaClosureSyncWorker.enqueue(context)
+                withContext(Dispatchers.Main) {
+                    onSuccess()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onError(e.localizedMessage ?: "Failed to process photo")
+                }
+            }
+        }
+    }
+
+    fun enqueueOrSubmitCloseGate(
+        buildingId: String,
+        ticketId: String,
+        otp: String? = null,
+        receiptUri: Uri? = null,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val context = getApplication<Application>()
+                var queuedAnything = false
+                if (receiptUri != null) {
+                    val compressedFile = ImageCompressor.compressToPendingWebP(context, receiptUri)
+                    pendingMediaQueue.enqueueReceiptPhoto(buildingId, ticketId, compressedFile)
+                    queuedAnything = true
+                }
+                if (!otp.isNullOrBlank()) {
+                    pendingMediaQueue.enqueueOfflineOtp(buildingId, ticketId, otp)
+                    queuedAnything = true
+                }
+                if (queuedAnything) {
+                    MediaClosureSyncWorker.enqueue(context)
+                }
+                withContext(Dispatchers.Main) {
+                    onSuccess()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onError(e.localizedMessage ?: "Failed to submit close gate")
+                }
+            }
+        }
+    }
+
+    fun verifyTicketReceipt(
+        buildingId: String,
+        ticketId: String,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = ticketMediaRepo.verifyReceipt(buildingId, ticketId)
+            withContext(Dispatchers.Main) {
+                result.fold(
+                    onSuccess = { onSuccess() },
+                    onFailure = { onError(it.localizedMessage ?: "Verification failed") }
+                )
+            }
+        }
+    }
+
+    fun syncPendingMediaNow() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val context = getApplication<Application>()
+            MediaClosureSyncWorker.enqueue(context)
         }
     }
 }
