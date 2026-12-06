@@ -1,11 +1,18 @@
-export type PaymentMethod = "bKash" | "Nagad" | "Rocket" | "Bank" | "Cash" | "";
+import type {
+  BillStatus,
+  ExpenseType,
+  PaymentMethod,
+} from "@/lib/constants";
+import { calculateServiceBillTotal } from "@/lib/domainMath";
 
-export type ServiceBillStatus = "unpaid" | "submitted" | "paid";
+export type { PaymentMethod };
+export type ServiceBillStatus = BillStatus;
+export type BuildingExpenseType = ExpenseType;
 
 export interface ServiceBill {
   id: string;
   buildingId: string;
-  monthKey: string; // YYYY-MM e.g. "2026-12"
+  monthKey: string;
   flatNumber: string;
   baseCharge: number;
   wasaShare: number;
@@ -26,13 +33,6 @@ export interface ServiceBill {
   receiptNumber: string;
   createdAt: number;
 }
-
-export type BuildingExpenseType =
-  | "diesel"
-  | "staff_salary"
-  | "lift_amc"
-  | "utility"
-  | "other";
 
 export interface BuildingExpense {
   id: string;
@@ -96,28 +96,7 @@ export interface DigestLog {
   summary: CommitteeBalanceSummary;
 }
 
-/**
- * Compute monthly service bill total with optional vacant flat percentage discount
- * applied to the base service charge.
- */
-export function computeServiceBillTotal(params: {
-  baseCharge: number;
-  wasaShare: number;
-  generatorShare: number;
-  otherCharge: number;
-  isVacant: boolean;
-  vacantDiscountPercent: number;
-}): number {
-  const base = Math.max(0, Number(params.baseCharge) || 0);
-  const wasa = Math.max(0, Number(params.wasaShare) || 0);
-  const gen = Math.max(0, Number(params.generatorShare) || 0);
-  const other = Math.max(0, Number(params.otherCharge) || 0);
-  const discPct = params.isVacant
-    ? Math.min(100, Math.max(0, Number(params.vacantDiscountPercent) || 0))
-    : 0;
-  const effectiveBase = Math.round(base * (1 - discPct / 100));
-  return Math.round(effectiveBase + wasa + gen + other);
-}
+export const computeServiceBillTotal = calculateServiceBillTotal;
 
 /**
  * Format YYYY-MM month key into readable label (e.g. "Dec 2026").

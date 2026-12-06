@@ -1,4 +1,9 @@
-export type CanonicalRole = "admin" | "manager" | "owner" | "tenant";
+import type { UserRole } from "@/lib/constants";
+import { FlatMembershipLike, getAssignedFlats } from "@/lib/domainMath";
+
+export type CanonicalRole = UserRole;
+export { getAssignedFlats };
+export type { FlatMembershipLike };
 
 export interface RoleFlags {
   normalizedRole: CanonicalRole;
@@ -39,30 +44,4 @@ export function getRoleFlags(
     isTenant,
     isManagerOrAdmin: isAdmin || isManager,
   };
-}
-
-export interface FlatMembershipLike {
-  flatId?: string | null;
-  flatIds?: string[] | null;
-}
-
-/**
- * Returns unique, non-empty uppercase flat identifiers assigned to a membership.
- * Falls back to `[flatId]` for backward compatibility with single-flat documents.
- */
-export function getAssignedFlats(membership?: FlatMembershipLike | null): string[] {
-  if (!membership) return [];
-  const rawList = Array.isArray(membership.flatIds) ? membership.flatIds : [];
-  const uniqueFromArray = Array.from(
-    new Set(
-      rawList
-        .map((item) => String(item || "").trim().toUpperCase())
-        .filter((item) => item.length > 0)
-    )
-  );
-  if (uniqueFromArray.length > 0) {
-    return uniqueFromArray;
-  }
-  const fallbackSingle = String(membership.flatId || "").trim().toUpperCase();
-  return fallbackSingle ? [fallbackSingle] : [];
 }

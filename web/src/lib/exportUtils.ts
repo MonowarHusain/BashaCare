@@ -1,6 +1,8 @@
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import type { TicketStatus } from "@/lib/constants";
+import { isTicketVisibleToTenant } from "@/lib/domainMath";
 import { getRoleFlags } from "@/lib/rbac";
 import {
   BuildingExpense,
@@ -25,14 +27,7 @@ export interface TicketRecord {
   scope?: string;
   isInterFlat?: boolean;
   preferredSlot?: string;
-  status:
-    | "open"
-    | "awaiting_approval"
-    | "pending_approval"
-    | "in_progress"
-    | "awaiting_verification"
-    | "completed"
-    | "rejected";
+  status: TicketStatus;
   vendorName?: string;
   vendorPhone?: string;
   partsCost: number;
@@ -197,10 +192,7 @@ export function filterTicketsForTenantPrivacy(
       typeof tenantMoveInMs === "number"
         ? tenantMoveInMs
         : tenantMoveInMs[tkFlat] || 0;
-    if (isTenant && moveMs > 0 && toMillis(ticket.createdAt) < moveMs) {
-      return false;
-    }
-    return true;
+    return isTicketVisibleToTenant(ticket, isTenant ? moveMs : 0);
   });
 }
 
