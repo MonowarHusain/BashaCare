@@ -36,4 +36,5 @@ object BashaCareConstants {
     const val ENDPOINT_INVITE_MEMBER = "$BASE_API_URL/api/invite-member"
     const val ENDPOINT_VERIFY_BILL_PAYMENT = "$BASE_API_URL/api/verify-bill-payment"
     const val ENDPOINT_SEND_MONTHLY_DIGEST = "$BASE_API_URL/api/send-monthly-digest"
+    const val ENDPOINT_TTS = "$BASE_API_URL/api/tts"
 }
