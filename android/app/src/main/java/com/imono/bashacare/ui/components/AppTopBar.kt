@@ -52,6 +52,8 @@ import com.imono.bashacare.ui.i18n.AppLanguageState
 import com.imono.bashacare.ui.i18n.Language
 import com.imono.bashacare.ui.i18n.Strings
 import com.imono.bashacare.ui.theme.AppThemeState
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Menu
 import com.imono.bashacare.ui.viewmodel.RoleViewMode
 
 @Composable
@@ -59,7 +61,9 @@ fun HomeHeaderCard(
     user: User?,
     activeBuilding: Building?,
     roleViewMode: RoleViewMode = RoleViewMode.RESIDENT,
-    onSwitchBuilding: (String) -> Unit = {}
+    onSwitchBuilding: (String) -> Unit = {},
+    onMenuClick: (() -> Unit)? = null,
+    onReadSummaryClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var buildingMenuExpanded by remember { mutableStateOf(false) }
@@ -117,6 +121,22 @@ fun HomeHeaderCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Menu Button (Left)
+                if (onMenuClick != null) {
+                    IconButton(
+                        onClick = onMenuClick,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Menu,
+                            contentDescription = "Menu",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+
                 // Left: Building Name + Monospace Subtitle
                 Column(
                     modifier = Modifier
@@ -177,11 +197,31 @@ fun HomeHeaderCard(
 
                 Spacer(modifier = Modifier.width(10.dp))
 
-                // Right: Compact বাংলা / EN pill + Sun/Moon theme toggle button (36.dp)
+                // Right: Compact 🔊 Read Summary + বাংলা / EN pill + Sun/Moon theme toggle button
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (onReadSummaryClick != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            IconButton(
+                                onClick = onReadSummaryClick,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = "Read Summary",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+
                     OutlinedButton(
                         onClick = { AppLanguageState.toggle() },
                         modifier = Modifier.height(36.dp),
