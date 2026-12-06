@@ -8,7 +8,8 @@ import { useI18n } from "@/context/I18nContext";
 import { useWorkspaceData } from "@/context/WorkspaceDataContext";
 import { useToast } from "@/components/ToastProvider";
 import { getRoleFlags } from "@/lib/rbac";
-import { Loader2, X, Wrench } from "lucide-react";
+import { useSpeechInput } from "@/lib/useSpeechInput";
+import { Loader2, Mic, Square, Wrench, X } from "lucide-react";
 
 const DHAKA_PRESETS: {
   titleEn: string;
@@ -55,6 +56,13 @@ export default function CreateTicketModal() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const speechInput = useSpeechInput(lang, (spoken) => {
+    setDescription((prev) => {
+      const existing = prev.trim();
+      return existing ? `${existing} ${spoken}` : spoken;
+    });
+  });
+
   useEffect(() => {
     if (createModalOpen) {
       setTitle("");
@@ -65,8 +73,10 @@ export default function CreateTicketModal() {
       setIsInterFlat(false);
       setPreferredSlot("9AM-12PM");
       setError(null);
+    } else if (speechInput.isListening) {
+      speechInput.stopListening();
     }
-  }, [createModalOpen, assignedFlats, activeMembership?.flatId, profile?.flatId]);
+  }, [createModalOpen, assignedFlats, activeMembership?.flatId, profile?.flatId, speechInput]);
 
   useEffect(() => {
     if (!createModalOpen) return;
@@ -162,15 +172,15 @@ export default function CreateTicketModal() {
       onClick={() => !submitting && closeCreateTicketModal()}
     >
       <div
-        className="w-full max-w-lg rounded-xl bg-white dark:bg-[#141417] border border-slate-200 dark:border-[#26262c] shadow-2xl p-6 max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#1C1C1E] border border-[#D1D1D6] dark:border-[#2C2C2E] p-6 max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-1">
           <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-lg bg-[#007AFF]/10 text-[#007AFF]">
+            <div className="p-2 rounded-xl bg-[#007AFF]/10 text-[#007AFF]">
               <Wrench className="w-4 h-4" />
             </div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-zinc-100">
+            <h3 className="text-base font-bold text-[#111114] dark:text-[#F2F2F7]">
               {t("raiseTicketTitle")}
             </h3>
           </div>
@@ -178,21 +188,22 @@ export default function CreateTicketModal() {
             type="button"
             disabled={submitting}
             onClick={closeCreateTicketModal}
-            className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#48484A] hover:text-[#111114] dark:text-[#AEAEB2] dark:hover:text-[#F2F2F7]"
+            aria-label="Close modal"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
-        <p className="text-xs text-slate-500 dark:text-zinc-400 mb-4">
+        <p className="text-xs text-[#48484A] dark:text-[#AEAEB2] mb-4">
           {t("raiseTicketSubtitle")}
         </p>
 
         {/* 1-Tap Dhaka Issue Presets */}
         <div className="mb-4">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-2">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#48484A] dark:text-[#AEAEB2] mb-2">
             {lang === "bn" ? "সাধারণ সমস্যা (১-ট্যাপ)" : "Quick Issue Presets"}
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-2">
             {DHAKA_PRESETS.map((preset) => {
               const label = lang === "bn" ? preset.titleBn : preset.titleEn;
               const selected = title === label;
@@ -214,10 +225,10 @@ export default function CreateTicketModal() {
                       setDescription(label);
                     }
                   }}
-                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors ${
+                  className={`min-h-[44px] px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors ${
                     selected
-                      ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
-                      : "border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#1c1c21] text-slate-700 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-zinc-600"
+                      ? "border-[#007AFF] bg-[#007AFF]/12 text-[#007AFF] font-semibold"
+                      : "border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#F2F2F7] dark:bg-black text-[#111114] dark:text-[#F2F2F7] hover:border-[#007AFF]"
                   }`}
                 >
                   {label}
@@ -368,7 +379,7 @@ export default function CreateTicketModal() {
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+            <label className="block text-xs font-semibold text-[#111114] dark:text-[#F2F2F7] mb-1.5">
               {t("ticketTitleLabel")} *
             </label>
             <input
@@ -377,38 +388,82 @@ export default function CreateTicketModal() {
               placeholder="e.g. Bathroom tap leakage"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#1c1c21] text-slate-900 dark:text-zinc-100 rounded-lg text-xs focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
+              className="w-full min-h-[48px] px-3.5 py-2 border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-black text-[#111114] dark:text-[#F2F2F7] rounded-xl text-sm focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-              {t("ticketDescLabel")} *
-            </label>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-xs font-semibold text-[#111114] dark:text-[#F2F2F7]">
+                {t("ticketDescLabel")} *
+              </label>
+              {speechInput.isSupported && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (speechInput.isListening) speechInput.stopListening();
+                    else speechInput.startListening();
+                  }}
+                  className={`min-h-[48px] inline-flex items-center gap-2 px-3.5 rounded-xl border text-xs font-semibold transition-colors ${
+                    speechInput.isListening
+                      ? "border-red-500 bg-red-600 text-white animate-pulse"
+                      : "border-[#007AFF]/40 bg-[#007AFF]/10 text-[#007AFF] hover:bg-[#007AFF]/15"
+                  }`}
+                >
+                  {speechInput.isListening ? (
+                    <>
+                      <Square className="w-3.5 h-3.5 fill-current" />
+                      <span>
+                        {lang === "bn" ? "থামুন (শুনছি...)" : "Stop Listening"}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Mic className="w-4 h-4" />
+                      <span>
+                        {lang === "bn" ? "কথা বলে লিখুন" : "Speak Problem"}
+                      </span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+
+            {speechInput.isListening && speechInput.transcript && (
+              <div className="px-3 py-2 rounded-xl border border-[#007AFF]/30 bg-[#007AFF]/5 text-xs text-[#111114] dark:text-[#F2F2F7]">
+                {speechInput.transcript}
+              </div>
+            )}
+            {speechInput.error && (
+              <div className="text-xs font-medium text-red-600 dark:text-red-400">
+                {speechInput.error}
+              </div>
+            )}
+
             <textarea
               required
               rows={3}
               placeholder="Describe the maintenance issue cleanly..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#1c1c21] text-slate-900 dark:text-zinc-100 rounded-lg text-xs focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
+              className="w-full px-3.5 py-2.5 border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-black text-[#111114] dark:text-[#F2F2F7] rounded-xl text-sm focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
             />
           </div>
 
-          <div className="flex gap-2 pt-2">
+          <div className="flex gap-2.5 pt-2">
             <button
               type="button"
               onClick={closeCreateTicketModal}
-              className="flex-1 py-2.5 border border-slate-200 dark:border-[#26262c] hover:bg-slate-50 dark:hover:bg-[#1c1c21] text-slate-700 dark:text-zinc-300 text-xs font-semibold rounded-lg"
+              className="flex-1 min-h-[48px] border border-[#D1D1D6] dark:border-[#2C2C2E] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E] text-[#111114] dark:text-[#F2F2F7] text-xs font-semibold rounded-xl"
             >
               {t("cancel")}
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="flex-1 py-2.5 bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold rounded-lg disabled:opacity-50 flex items-center justify-center gap-1.5"
+              className="flex-1 min-h-[48px] bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold rounded-xl disabled:opacity-50 flex items-center justify-center gap-1.5"
             >
-              {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : t("submitTicketBtn")}
+              {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : t("submitTicketBtn")}
             </button>
           </div>
         </form>
