@@ -7,6 +7,7 @@ import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth, BuildingMembership, getAssignedFlats } from "@/context/AuthContext";
 import { usePreferences } from "@/context/PreferencesContext";
+import { useSeniorPreferences } from "@/context/SeniorPreferencesContext";
 import { useWorkspaceData } from "@/context/WorkspaceDataContext";
 import { useToast } from "@/components/ToastProvider";
 import { getRoleFlags } from "@/lib/rbac";
@@ -54,6 +55,7 @@ export default function AppShell({
   const pathname = usePathname();
   const { user, profile, activeMembership, switchBuilding, logout } = useAuth();
   const { theme, lang, toggleTheme, toggleLang } = usePreferences();
+  const { scale, easyMode, setScale, toggleEasyMode } = useSeniorPreferences();
   const {
     visibleTickets,
     pendingRequestsCount,
@@ -155,19 +157,19 @@ export default function AppShell({
   const navItems = [
     {
       href: "/dashboard",
-      label: lang === "bn" ? "ড্যাশবোর্ড" : "Dashboard",
+      label: lang === "bn" ? "হোম (ড্যাশবোর্ড)" : "Home",
       icon: LayoutDashboard,
       badge: 0,
     },
     {
       href: "/tickets",
-      label: lang === "bn" ? "টিকিট" : "Tickets",
+      label: lang === "bn" ? "সমস্যা ও টিকিট" : "Tickets",
       icon: Wrench,
       badge: activeTicketBadge,
     },
     {
       href: "/billing",
-      label: lang === "bn" ? "সার্ভিস চার্জ" : "Service Charge",
+      label: lang === "bn" ? "সার্ভিস বিল" : "Bills",
       icon: CreditCard,
       badge: billingBadgeCount,
     },
@@ -193,7 +195,7 @@ export default function AppShell({
           },
           {
             href: "/ledger",
-            label: lang === "bn" ? "খতিয়ান" : "Ledger",
+            label: lang === "bn" ? "খতিয়ান ও হিসাব" : "Ledger",
             icon: ReceiptText,
             badge: 0,
           },
@@ -331,7 +333,7 @@ export default function AppShell({
       </div>
 
       {/* Navigation Links */}
-      <nav className="flex-1 p-2.5 space-y-0.5 overflow-y-auto">
+      <nav className="flex-1 p-2.5 space-y-1 overflow-y-auto">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = pathname === item.href;
@@ -340,10 +342,10 @@ export default function AppShell({
               key={item.href}
               href={item.href}
               onClick={() => setMobileNavOpen(false)}
-              className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+              className={`min-h-[44px] flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                 isActive
-                  ? "bg-[#007AFF]/10 text-[#007AFF] font-semibold"
-                  : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-[#1c1c21] hover:text-slate-900 dark:hover:text-zinc-100"
+                  ? "bg-[#007AFF]/12 text-[#007AFF] font-semibold"
+                  : "text-[#3A3A3C] dark:text-[#AEAEB2] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E] hover:text-[#111114] dark:hover:text-[#F2F2F7]"
               }`}
             >
               <span className="flex items-center gap-2.5 truncate">
@@ -394,9 +396,9 @@ export default function AppShell({
   );
 
   return (
-    <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] text-slate-900 dark:text-zinc-100 flex">
+    <div className="min-h-screen bg-[#F2F2F7] dark:bg-black text-[#111114] dark:text-[#F2F2F7] flex">
       {/* Desktop Left Sidebar (240px) */}
-      <aside className="hidden lg:flex lg:w-[240px] lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] z-30 no-print">
+      <aside className="hidden lg:flex lg:w-[248px] lg:flex-col lg:fixed lg:inset-y-0 border-r border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] z-30 no-print">
         {sidebarContent}
       </aside>
 
@@ -407,17 +409,20 @@ export default function AppShell({
           onClick={() => setMobileNavOpen(false)}
         >
           <aside
-            className="w-[260px] h-full bg-white dark:bg-[#141417] border-r border-slate-200 dark:border-[#26262c]"
+            className="w-[272px] h-full bg-white dark:bg-[#1C1C1E] border-r border-[#D1D1D6] dark:border-[#2C2C2E]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-end p-2 border-b border-slate-200 dark:border-[#26262c]">
+            <div className="flex items-center justify-between px-3 py-2 border-b border-[#D1D1D6] dark:border-[#2C2C2E]">
+              <span className="text-sm font-semibold text-[#111114] dark:text-[#F2F2F7]">
+                {lang === "bn" ? "মেনু" : "Navigation"}
+              </span>
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(false)}
-                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#48484A] hover:text-[#111114] dark:text-[#AEAEB2] dark:hover:text-[#F2F2F7]"
                 aria-label="Close navigation"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
             {sidebarContent}
@@ -426,84 +431,133 @@ export default function AppShell({
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 lg:pl-[240px] flex flex-col min-w-0">
-        {/* Slim Sticky Top Bar (56px) */}
-        <header className="sticky top-0 z-20 h-14 border-b border-slate-200 dark:border-[#26262c] bg-white/95 dark:bg-[#141417]/95 backdrop-blur px-4 sm:px-6 flex items-center justify-between gap-3 no-print">
+      <div className="flex-1 lg:pl-[248px] flex flex-col min-w-0">
+        {/* Top Header Bar */}
+        <header className="sticky top-0 z-20 min-h-[60px] py-2 border-b border-[#D1D1D6] dark:border-[#2C2C2E] bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur px-4 sm:px-6 flex flex-wrap items-center justify-between gap-2.5 no-print">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden p-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-300"
+              className="lg:hidden min-h-[44px] px-3 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] text-[#111114] dark:text-[#F2F2F7] inline-flex items-center gap-1.5 text-xs font-semibold"
               aria-label="Open navigation"
             >
               <Menu className="w-4 h-4" />
+              <span>{lang === "bn" ? "মেনু" : "Menu"}</span>
             </button>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-xs">
-                <span className="hidden sm:inline text-slate-400 dark:text-zinc-500 truncate max-w-[160px]">
+                <span className="hidden sm:inline text-[#48484A] dark:text-[#AEAEB2] truncate max-w-[160px] font-medium">
                   {activeMembership?.buildingName || "BashaCare"}
                 </span>
-                <span className="hidden sm:inline text-slate-300 dark:text-zinc-600">/</span>
-                <h1 className="text-sm font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                <span className="hidden sm:inline text-[#C7C7CC] dark:text-[#48484A]">/</span>
+                <h1 className="text-base font-bold text-[#111114] dark:text-[#F2F2F7] truncate">
                   {title}
                 </h1>
               </div>
               {subtitle && (
-                <p className="text-[11px] text-slate-500 dark:text-zinc-400 truncate hidden md:block">
+                <p className="text-xs text-[#48484A] dark:text-[#AEAEB2] truncate hidden md:block">
                   {subtitle}
                 </p>
               )}
             </div>
           </div>
 
-          {/* Center / Right Utilities */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Accessibility & Utility Controls */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {headerActions}
+
+            {/* A- | A | A+ Text Scaler */}
+            <div
+              className="inline-flex items-center p-0.5 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#F2F2F7] dark:bg-black"
+              role="group"
+              aria-label={lang === "bn" ? "লেখার আকার" : "Text size"}
+            >
+              <button
+                type="button"
+                onClick={() => setScale("normal")}
+                aria-label="Normal text size"
+                aria-pressed={scale === "normal"}
+                className={`min-h-[44px] px-2.5 rounded-lg text-xs font-bold transition-colors ${
+                  scale === "normal"
+                    ? "bg-[#007AFF] text-white"
+                    : "text-[#3A3A3C] dark:text-[#AEAEB2] hover:text-[#111114] dark:hover:text-[#F2F2F7]"
+                }`}
+              >
+                A-
+              </button>
+              <button
+                type="button"
+                onClick={() => setScale("large")}
+                aria-label="Large text size"
+                aria-pressed={scale === "large"}
+                className={`min-h-[44px] px-2.5 rounded-lg text-sm font-bold transition-colors ${
+                  scale === "large"
+                    ? "bg-[#007AFF] text-white"
+                    : "text-[#3A3A3C] dark:text-[#AEAEB2] hover:text-[#111114] dark:hover:text-[#F2F2F7]"
+                }`}
+              >
+                A
+              </button>
+              <button
+                type="button"
+                onClick={() => setScale("xlarge")}
+                aria-label="Extra large text size"
+                aria-pressed={scale === "xlarge"}
+                className={`min-h-[44px] px-2.5 rounded-lg text-base font-bold transition-colors ${
+                  scale === "xlarge"
+                    ? "bg-[#007AFF] text-white"
+                    : "text-[#3A3A3C] dark:text-[#AEAEB2] hover:text-[#111114] dark:hover:text-[#F2F2F7]"
+                }`}
+              >
+                A+
+              </button>
+            </div>
+
+            {/* Easy Mode Pill Toggle */}
+            <button
+              type="button"
+              onClick={toggleEasyMode}
+              aria-pressed={easyMode}
+              className={`min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl border text-xs font-semibold transition-colors ${
+                easyMode
+                  ? "border-[#007AFF] bg-[#007AFF] text-white"
+                  : "border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] text-[#111114] dark:text-[#F2F2F7] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E]"
+              }`}
+            >
+              <span>{lang === "bn" ? "সহজ ভিউ" : "Easy View"}</span>
+            </button>
 
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
-              className="hidden sm:inline-flex items-center gap-2 px-3 h-8 rounded-lg border border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#1c1c21] hover:border-slate-300 dark:hover:border-zinc-600 text-xs text-slate-500 dark:text-zinc-400 transition-colors"
+              className="hidden xl:inline-flex items-center gap-2 px-3 min-h-[44px] rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#F2F2F7] dark:bg-black hover:border-[#8E8E93] text-xs font-medium text-[#3A3A3C] dark:text-[#AEAEB2] transition-colors"
             >
               <Search className="w-3.5 h-3.5" />
-              <span>Search or jump...</span>
-              <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-[#141417] border border-slate-200 dark:border-[#26262c] font-mono text-[10px] text-slate-500 dark:text-zinc-400">
+              <span>{lang === "bn" ? "খুঁজুন" : "Search"}</span>
+              <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-[#1C1C1E] border border-[#D1D1D6] dark:border-[#2C2C2E] font-mono text-[10px]">
                 ⌘K
               </kbd>
             </button>
 
             <button
               type="button"
-              onClick={() => setCommandOpen(true)}
-              className="sm:hidden p-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-300"
-              aria-label="Search or jump"
-            >
-              <Search className="w-4 h-4" />
-            </button>
-
-            <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg border border-emerald-200 dark:border-emerald-900/80 bg-emerald-50 dark:bg-emerald-950/30 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>Live Sync</span>
-            </span>
-
-            <button
-              type="button"
               onClick={toggleLang}
-              className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-slate-200 dark:border-[#26262c] hover:bg-slate-100 dark:hover:bg-[#1c1c21] text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors"
-              title="Switch Language"
+              className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E] text-xs font-semibold text-[#111114] dark:text-[#F2F2F7] transition-colors"
             >
-              <Languages className="w-3.5 h-3.5 text-[#007AFF]" />
+              <Languages className="w-4 h-4 text-[#007AFF]" />
               <span>{lang === "en" ? "বাংলা" : "EN"}</span>
             </button>
 
             <button
               type="button"
               onClick={toggleTheme}
-              className="w-8 h-8 rounded-lg border border-slate-200 dark:border-[#26262c] hover:bg-slate-100 dark:hover:bg-[#1c1c21] flex items-center justify-center text-slate-700 dark:text-zinc-200 transition-colors"
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E] text-xs font-semibold text-[#111114] dark:text-[#F2F2F7] transition-colors"
               aria-label="Toggle theme"
-              title={theme === "dark" ? "Light mode" : "Dark mode"}
             >
-              {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              <span className="hidden sm:inline">
+                {theme === "dark" ? (lang === "bn" ? "লাইট" : "Light") : lang === "bn" ? "ডার্ক" : "Dark"}
+              </span>
             </button>
           </div>
         </header>

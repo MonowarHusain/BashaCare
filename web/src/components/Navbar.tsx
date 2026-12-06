@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useAuth, BuildingMembership } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { usePreferences } from "@/context/PreferencesContext";
+import { useSeniorPreferences } from "@/context/SeniorPreferencesContext";
 import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
 import {
   Building2,
@@ -36,6 +37,7 @@ export default function Navbar() {
   const { user, profile, activeMembership, switchBuilding, isEmailVerified, logout } = useAuth();
   const { lang, toggleLang, t } = useI18n();
   const { theme, toggleTheme } = usePreferences();
+  const { scale, easyMode, setScale, toggleEasyMode } = useSeniorPreferences();
 
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -67,16 +69,16 @@ export default function Navbar() {
   const canAccessSettings = true;
 
   const navLinks = [
-    { href: "/dashboard", label: t("navDashboard"), icon: LayoutDashboard },
-    { href: "/tickets", label: t("navTickets"), icon: Wrench },
+    { href: "/dashboard", label: lang === "bn" ? "হোম" : "Home", icon: LayoutDashboard },
+    { href: "/tickets", label: lang === "bn" ? "টিকিট" : "Tickets", icon: Wrench },
     ...(!isTenant
       ? [
-          { href: "/flats", label: t("navFlats"), icon: Building },
-          { href: "/ledger", label: t("navLedger"), icon: ReceiptText },
+          { href: "/flats", label: lang === "bn" ? "ফ্ল্যাট" : "Flats", icon: Building },
+          { href: "/ledger", label: lang === "bn" ? "বিল ও খতিয়ান" : "Bills & Ledger", icon: ReceiptText },
         ]
       : []),
     ...(isManagerOrAdmin
-      ? [{ href: "/members", label: t("navMembers"), icon: Users }]
+      ? [{ href: "/members", label: lang === "bn" ? "সদস্য" : "Members", icon: Users }]
       : []),
   ];
 
@@ -85,8 +87,8 @@ export default function Navbar() {
     : [];
 
   return (
-    <header className="border-b border-black/[0.08] dark:border-white/[0.08] bg-[#FBFBFD]/90 dark:bg-[#0B0B0D]/90 backdrop-blur sticky top-0 z-50">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+    <header className="border-b border-[#D1D1D6] dark:border-[#2C2C2E] bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur sticky top-0 z-50 no-print">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 min-h-[60px] py-2 flex flex-wrap items-center justify-between gap-2">
         {/* Brand Logo & Name */}
         <div className="flex items-center gap-4">
           <Link href="/" className="flex items-center gap-2.5">
@@ -212,10 +214,10 @@ export default function Navbar() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
+                  className={`min-h-[44px] flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
                     active
-                      ? "bg-sky-50 text-sky-800 border border-sky-200"
-                      : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                      ? "bg-[#007AFF]/12 text-[#007AFF] border border-[#007AFF]/30"
+                      : "text-[#3A3A3C] dark:text-[#AEAEB2] hover:text-[#111114] dark:hover:text-[#F2F2F7] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E]"
                   }`}
                 >
                   <Icon className="w-4 h-4" />
@@ -227,29 +229,86 @@ export default function Navbar() {
         )}
 
         {/* Right side controls */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="inline-flex items-center p-0.5 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#F2F2F7] dark:bg-black"
+            role="group"
+            aria-label="Text size"
+          >
+            <button
+              type="button"
+              onClick={() => setScale("normal")}
+              aria-label="Normal text size"
+              aria-pressed={scale === "normal"}
+              className={`min-h-[44px] px-2.5 rounded-lg text-xs font-bold transition-colors ${
+                scale === "normal"
+                  ? "bg-[#007AFF] text-white"
+                  : "text-[#3A3A3C] dark:text-[#AEAEB2]"
+              }`}
+            >
+              A-
+            </button>
+            <button
+              type="button"
+              onClick={() => setScale("large")}
+              aria-label="Large text size"
+              aria-pressed={scale === "large"}
+              className={`min-h-[44px] px-2.5 rounded-lg text-sm font-bold transition-colors ${
+                scale === "large"
+                  ? "bg-[#007AFF] text-white"
+                  : "text-[#3A3A3C] dark:text-[#AEAEB2]"
+              }`}
+            >
+              A
+            </button>
+            <button
+              type="button"
+              onClick={() => setScale("xlarge")}
+              aria-label="Extra large text size"
+              aria-pressed={scale === "xlarge"}
+              className={`min-h-[44px] px-2.5 rounded-lg text-base font-bold transition-colors ${
+                scale === "xlarge"
+                  ? "bg-[#007AFF] text-white"
+                  : "text-[#3A3A3C] dark:text-[#AEAEB2]"
+              }`}
+            >
+              A+
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={toggleEasyMode}
+            aria-pressed={easyMode}
+            className={`min-h-[44px] px-3 rounded-xl border text-xs font-semibold transition-colors ${
+              easyMode
+                ? "border-[#007AFF] bg-[#007AFF] text-white"
+                : "border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] text-[#111114] dark:text-[#F2F2F7]"
+            }`}
+          >
+            {lang === "bn" ? "সহজ ভিউ" : "Easy View"}
+          </button>
+
           {user && activeMembership?.status === "approved" && canAccessSettings && (
             <Link
               href="/settings"
-              className={`flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg border transition-all ${
+              className={`min-h-[44px] flex items-center gap-1.5 text-xs font-semibold px-3 rounded-xl border transition-all ${
                 pathname === "/settings"
-                  ? "bg-sky-50 text-sky-800 border-sky-200"
-                  : "border-slate-300 hover:bg-slate-100 text-slate-700"
+                  ? "bg-[#007AFF]/12 text-[#007AFF] border-[#007AFF]/30"
+                  : "border-[#D1D1D6] dark:border-[#2C2C2E] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E] text-[#111114] dark:text-[#F2F2F7]"
               }`}
-              title={t("navSettings")}
             >
-              <Settings className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{t("navSettings")}</span>
+              <Settings className="w-4 h-4" />
+              <span>{t("navSettings")}</span>
             </Link>
           )}
 
           {/* EN / বাংলা Language Toggle */}
           <button
             onClick={toggleLang}
-            className="flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141417] hover:bg-black/[0.03] dark:hover:bg-white/[0.04] text-zinc-700 dark:text-zinc-200 transition-colors"
-            title="Toggle Language / ভাষা পরিবর্তন"
+            className="min-h-[44px] flex items-center gap-1.5 text-xs font-semibold px-3 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E] text-[#111114] dark:text-[#F2F2F7] transition-colors"
           >
-            <Languages className="w-3.5 h-3.5 text-[#007AFF]" />
+            <Languages className="w-4 h-4 text-[#007AFF]" />
             <span>{lang === "en" ? "বাংলা" : "EN"}</span>
           </button>
 
@@ -257,10 +316,13 @@ export default function Navbar() {
           <button
             type="button"
             onClick={toggleTheme}
-            className="p-1.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141417] hover:bg-black/[0.03] dark:hover:bg-white/[0.04] text-zinc-700 dark:text-zinc-200 transition-colors"
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E] text-xs font-semibold text-[#111114] dark:text-[#F2F2F7] transition-colors"
             aria-label="Toggle theme"
           >
-            {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            <span className="hidden sm:inline">
+              {theme === "dark" ? (lang === "bn" ? "লাইট" : "Light") : lang === "bn" ? "ডার্ক" : "Dark"}
+            </span>
           </button>
 
           {user ? (
