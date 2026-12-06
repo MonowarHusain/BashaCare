@@ -27,6 +27,7 @@ import {
 } from "@/types/accounting";
 import AppShell from "@/components/AppShell";
 import ConfirmModal from "@/components/ConfirmModal";
+import DieselLogSection from "@/components/operations/DieselLogSection";
 import LogDieselDrawer from "@/components/operations/LogDieselDrawer";
 import LogExpenseDrawer from "@/components/operations/LogExpenseDrawer";
 import AddScheduleDrawer, {
@@ -195,49 +196,6 @@ function OperationsPageContent() {
 
     return () => unsub();
   }, [activeBuildingId, user, activeMembership]);
-
-  // Diesel Calculations & Consecutive Burn Rate
-  const dieselLogsDesc = useMemo(
-    () => expenses.filter((e) => e.type === "diesel").sort((a, b) => b.date - a.date),
-    [expenses]
-  );
-
-  const dieselDerived = useMemo(() => {
-    const asc = [...dieselLogsDesc].sort((a, b) => a.date - b.date);
-    const deltaById: Record<string, { deltaHrs: number; lPerHr: number } | null> = {};
-
-    let prevWithHours: BuildingExpense | null = null;
-    let totalBurnLiters = 0;
-    let totalBurnHours = 0;
-
-    for (const entry of asc) {
-      const hasHours =
-        typeof entry.generatorHours === "number" && Number.isFinite(entry.generatorHours);
-      if (hasHours && prevWithHours && prevWithHours.generatorHours !== undefined) {
-        const deltaHrs = entry.generatorHours! - prevWithHours.generatorHours;
-        const liters = Number(entry.dieselLiters) || 0;
-        if (deltaHrs > 0 && liters > 0) {
-          deltaById[entry.id] = { deltaHrs, lPerHr: liters / deltaHrs };
-          totalBurnLiters += liters;
-          totalBurnHours += deltaHrs;
-        } else {
-          deltaById[entry.id] = null;
-        }
-      } else {
-        deltaById[entry.id] = null;
-      }
-      if (hasHours) {
-        prevWithHours = entry;
-      }
-    }
-
-    const totalSpend = dieselLogsDesc.reduce((s, e) => s + e.amount, 0);
-    const totalLiters = dieselLogsDesc.reduce((s, e) => s + (e.dieselLiters || 0), 0);
-    const avgCostPerLiter = totalLiters > 0 ? Math.round(totalSpend / totalLiters) : 0;
-    const avgBurnRate = totalBurnHours > 0 ? totalBurnLiters / totalBurnHours : 0;
-
-    return { deltaById, totalSpend, totalLiters, avgCostPerLiter, avgBurnRate };
-  }, [dieselLogsDesc]);
 
   // Month Pills & Payroll Expenses
   const monthPills = useMemo(() => {
@@ -552,125 +510,13 @@ function OperationsPageContent() {
 
         {/* TAB 1: Generator Diesel Log */}
         {activeTab === "diesel" && !isTenant && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] p-4">
-                <div className="text-[11px] font-medium text-zinc-500">Total Diesel Spend</div>
-                <div className="text-xl font-bold text-zinc-900 dark:text-zinc-50 tabular-nums mt-1">
-                  {formatTaka(dieselDerived.totalSpend, lang)}
-                </div>
-              </div>
-              <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] p-4">
-                <div className="text-[11px] font-medium text-zinc-500">Total Liters Purchased</div>
-                <div className="text-xl font-bold text-zinc-900 dark:text-zinc-50 tabular-nums mt-1">
-                  {toLocaleDigits(dieselDerived.totalLiters.toFixed(1).replace(/\.0$/, ""), lang)} L
-                </div>
-              </div>
-              <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] p-4">
-                <div className="text-[11px] font-medium text-zinc-500">Avg Cost / Liter</div>
-                <div className="text-xl font-bold text-zinc-900 dark:text-zinc-50 tabular-nums mt-1">
-                  {dieselDerived.avgCostPerLiter > 0
-                    ? `${formatTaka(dieselDerived.avgCostPerLiter, lang)}/L`
-                    : "—"}
-                </div>
-              </div>
-              <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] p-4">
-                <div className="text-[11px] font-medium text-zinc-500">Avg Fuel Burn</div>
-                <div className="text-xl font-bold text-[#007AFF] tabular-nums mt-1">
-                  {dieselDerived.avgBurnRate > 0
-                    ? `${dieselDerived.avgBurnRate.toFixed(2)} L/hr`
-                    : "—"}
-                </div>
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] overflow-hidden">
-              {loadingExpenses ? (
-                <div className="p-8 text-center text-xs text-zinc-500">
-                  <Loader2 className="w-5 h-5 animate-spin mx-auto text-[#007AFF] mb-2" />
-                  <span>Loading generator diesel logs...</span>
-                </div>
-              ) : dieselLogsDesc.length === 0 ? (
-                <div className="p-10 text-center space-y-2">
-                  <Fuel className="w-7 h-7 text-zinc-400 mx-auto" />
-                  <div className="text-xs font-medium text-zinc-500">
-                    No diesel refills logged yet.
-                  </div>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead>
-                      <tr className="border-b border-black/[0.08] dark:border-white/[0.08] bg-[#FBFBFD] dark:bg-[#18181C] text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                        <th className="py-2.5 px-4">Date</th>
-                        <th className="py-2.5 px-4">Pump / Vendor</th>
-                        <th className="py-2.5 px-4 text-right">Liters</th>
-                        <th className="py-2.5 px-4 text-right">Hour-Meter</th>
-                        <th className="py-2.5 px-4 text-right">Burn Rate</th>
-                        <th className="py-2.5 px-4 text-right">Cost</th>
-                        {isAdmin && <th className="py-2.5 px-4 text-right">Action</th>}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-black/[0.06] dark:divide-white/[0.06]">
-                      {dieselLogsDesc.map((entry) => {
-                        const burn = dieselDerived.deltaById[entry.id];
-                        return (
-                          <tr
-                            key={entry.id}
-                            className="hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
-                          >
-                            <td className="py-3 px-4 tabular-nums font-medium text-zinc-900 dark:text-zinc-100">
-                              {formatShortDate(entry.date, lang)}
-                              <div className="text-[11px] text-zinc-400">
-                                By {entry.loggedByName}
-                              </div>
-                            </td>
-                            <td className="py-3 px-4">
-                              <div className="text-zinc-800 dark:text-zinc-200">
-                                {entry.pumpOrVendor || "Fuel Station"}
-                              </div>
-                              {entry.notes && (
-                                <div className="text-[11px] text-zinc-400">{entry.notes}</div>
-                              )}
-                            </td>
-                            <td className="py-3 px-4 text-right tabular-nums font-semibold">
-                              {toLocaleDigits(entry.dieselLiters || 0, lang)} L
-                            </td>
-                            <td className="py-3 px-4 text-right tabular-nums font-mono text-zinc-700 dark:text-zinc-300">
-                              {entry.generatorHours != null ? `${entry.generatorHours}h` : "—"}
-                            </td>
-                            <td className="py-3 px-4 text-right tabular-nums">
-                              {burn ? (
-                                <span className="px-2 py-0.5 rounded bg-[#007AFF]/10 text-[#007AFF] text-[11px] font-medium">
-                                  {burn.lPerHr.toFixed(2)} L/hr ({burn.deltaHrs}h)
-                                </span>
-                              ) : (
-                                <span className="text-zinc-400">Baseline</span>
-                              )}
-                            </td>
-                            <td className="py-3 px-4 text-right tabular-nums font-semibold text-zinc-900 dark:text-zinc-50">
-                              {formatTaka(entry.amount, lang)}
-                            </td>
-                            {isAdmin && (
-                              <td className="py-3 px-4 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => setDeleteExpenseTarget(entry)}
-                                  className="p-1.5 rounded hover:bg-red-500/10 text-zinc-400 hover:text-red-600"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </td>
-                            )}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
+          <DieselLogSection
+            expenses={expenses}
+            loading={loadingExpenses}
+            isAdmin={isAdmin}
+            lang={lang}
+            onDeleteRequest={setDeleteExpenseTarget}
+          />
         )}
 
         {/* TAB 2: Staff Payroll & Fixed Overheads */}

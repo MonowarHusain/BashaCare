@@ -21,23 +21,22 @@ import { useI18n } from "@/context/I18nContext";
 import { usePreferences } from "@/context/PreferencesContext";
 import { useToast } from "@/components/ToastProvider";
 import AppShell from "@/components/AppShell";
+import { RoleBadge } from "@/components/Badges";
 import ConfirmModal from "@/components/ConfirmModal";
+import InviteMemberDrawer from "@/components/members/InviteMemberDrawer";
 import {
   Copy,
   Check,
   ShieldCheck,
-  Shield,
   Loader2,
   Phone,
   Mail,
   AlertCircle,
   CheckCircle,
   UserPlus,
-  AlertTriangle,
   X,
   Search,
   Home,
-  GitMerge,
   Clock,
   Users,
 } from "lucide-react";
@@ -73,15 +72,6 @@ interface MemberRecord {
   mustChangePassword: boolean;
   status: "approved";
   approvedAt?: number;
-}
-
-interface ExistingInviteUser {
-  uid: string;
-  fullName: string;
-  email: string;
-  existingRoleInBuilding: string | null;
-  existingFlatsInBuilding: string[];
-  hasOtherBuildings: boolean;
 }
 
 type RoleFilterTab = "all" | "owner" | "tenant" | "manager" | "admin" | "pending";
@@ -120,13 +110,6 @@ function MembersPageContent() {
 
   // Slide-Over Invite & Merge Drawer
   const [showInviteDrawer, setShowInviteDrawer] = useState(false);
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteTempName, setInviteTempName] = useState("");
-  const [inviteRole, setInviteRole] = useState<"owner" | "tenant" | "manager" | "admin">("owner");
-  const [inviteFlatId, setInviteFlatId] = useState("");
-  const [inviteSubmitting, setInviteSubmitting] = useState(false);
-  const [inviteError, setInviteError] = useState<string | null>(null);
-  const [conflictUser, setConflictUser] = useState<ExistingInviteUser | null>(null);
 
   const activeBuildingId = activeMembership?.buildingId;
   const { isAdmin, isManager, isManagerOrAdmin } = getRoleFlags(
@@ -503,84 +486,7 @@ function MembersPageContent() {
   };
 
   const openInviteDrawer = () => {
-    setInviteEmail("");
-    setInviteTempName("");
-    setInviteRole("owner");
-    setInviteFlatId("");
-    setInviteError(null);
-    setConflictUser(null);
     setShowInviteDrawer(true);
-  };
-
-  const submitInvite = async (mergeExisting: boolean) => {
-    if (!activeBuildingId || !user) return;
-    setInviteError(null);
-    if (!mergeExisting) {
-      setConflictUser(null);
-    }
-
-    const cleanEmail = inviteEmail.trim().toLowerCase();
-    const cleanName = inviteTempName.trim();
-    const cleanFlat = inviteFlatId.trim().toUpperCase();
-    const requiresFlat = inviteRole === "owner" || inviteRole === "tenant";
-
-    if (!cleanEmail || !cleanName) {
-      setInviteError("Email and Temporary Name are required.");
-      return;
-    }
-    if (requiresFlat && !cleanFlat) {
-      setInviteError("Fixed Flat Number is required for Owner and Tenant invites.");
-      return;
-    }
-
-    try {
-      setInviteSubmitting(true);
-      const token = await user.getIdToken();
-      const res = await fetch("/api/invite-member", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          buildingId: activeBuildingId,
-          email: cleanEmail,
-          tempName: cleanName,
-          role: inviteRole,
-          flatId: cleanFlat || (inviteRole === "manager" || inviteRole === "admin" ? "Office" : ""),
-          mergeExisting,
-        }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-
-      if (res.status === 409 && data?.code === "EMAIL_ALREADY_REGISTERED") {
-        setConflictUser(data.existingUser as ExistingInviteUser);
-        return;
-      }
-
-      if (!res.ok) {
-        setInviteError(data?.error || data?.message || "Failed to send invite.");
-        return;
-      }
-
-      const targetFlatLabel = cleanFlat || "Office";
-      if (data?.status === "merged") {
-        const msg = `Flat ${targetFlatLabel} merged and notification email sent to ${cleanEmail}`;
-        setInviteSuccessBanner(msg);
-        toast.success(msg);
-      } else {
-        const msg = `Invite email sent to ${cleanEmail} with temporary password`;
-        setInviteSuccessBanner(msg);
-        toast.success(msg);
-      }
-      setConflictUser(null);
-      setShowInviteDrawer(false);
-    } catch (err: unknown) {
-      setInviteError(err instanceof Error ? err.message : "Network error while inviting member.");
-    } finally {
-      setInviteSubmitting(false);
-    }
   };
 
   const roleCounts = useMemo(() => {
@@ -659,19 +565,6 @@ function MembersPageContent() {
       highlight: roleCounts.pending > 0,
     },
   ];
-
-  const getRoleBadgeClass = (role: string) => {
-    switch (role) {
-      case "admin":
-        return "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/20";
-      case "manager":
-        return "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20";
-      case "owner":
-        return "bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF] border-[#007AFF]/20";
-      default:
-        return "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20";
-    }
-  };
 
   const getRoleLabel = (role: string) => {
     if (role === "admin") return t("roleAdmin");
@@ -893,13 +786,7 @@ function MembersPageContent() {
                           </td>
 
                           <td className="py-3 px-4">
-                            <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-medium ${getRoleBadgeClass(
-                                req.role
-                              )}`}
-                            >
-                              {getRoleLabel(req.role)}
-                            </span>
+                            <RoleBadge role={req.role} label={getRoleLabel(req.role)} showIcon={false} />
                             {dateInputToEpochMs(req.tenantMoveInDate) > 0 && (
                               <div className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
                                 Move-in: {formatShortDate(dateInputToEpochMs(req.tenantMoveInDate), lang)}
@@ -1059,15 +946,7 @@ function MembersPageContent() {
                         </td>
 
                         <td className="py-3 px-4">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-medium ${getRoleBadgeClass(
-                              member.role
-                            )}`}
-                          >
-                            {member.role === "admin" && <Shield className="w-3 h-3" />}
-                            {member.role === "manager" && <ShieldCheck className="w-3 h-3" />}
-                            <span>{getRoleLabel(member.role)}</span>
-                          </span>
+                          <RoleBadge role={member.role} label={getRoleLabel(member.role)} />
                         </td>
 
                         <td className="py-3 px-4">
@@ -1167,204 +1046,16 @@ function MembersPageContent() {
         onCancel={() => setRoleToggleTarget(null)}
       />
 
-      {/* 480px Slide-Over Invite & Merge Member Drawer */}
-      {showInviteDrawer && isManagerOrAdmin && (
-        <div className="fixed inset-0 z-50 flex justify-end">
-          <div
-            className="fixed inset-0 bg-black/40 backdrop-blur-[1px]"
-            onClick={() => setShowInviteDrawer(false)}
-          />
-          <aside className="relative z-10 w-full max-w-[480px] h-full bg-white dark:bg-[#141417] border-l border-black/[0.08] dark:border-white/[0.08] flex flex-col shadow-2xl">
-            <div className="px-5 py-4 border-b border-black/[0.08] dark:border-white/[0.08] flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#007AFF]/10 text-[#007AFF] flex items-center justify-center">
-                  <UserPlus className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-                    {lang === "bn" ? "সদস্য আমন্ত্রণ ও ফ্ল্যাট মার্জ" : "Invite & Merge Member"}
-                  </h3>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Auto-register via Resend email or link a flat to an existing account
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowInviteDrawer(false)}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-5 space-y-4">
-              {inviteError && (
-                <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/25 text-red-700 dark:text-red-300 text-xs font-medium flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{inviteError}</span>
-                </div>
-              )}
-
-              {conflictUser && (
-                <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-3">
-                  <div className="flex items-start gap-2.5">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                    <div className="text-xs space-y-1 text-amber-950 dark:text-amber-100">
-                      <div className="font-semibold">Account already exists on BashaCare</div>
-                      <p className="text-amber-800 dark:text-amber-200">
-                        <strong>{conflictUser.fullName || conflictUser.email}</strong> ({conflictUser.email})
-                      </p>
-                      <p className="text-amber-800 dark:text-amber-200">
-                        Existing flats in this building:{" "}
-                        <strong className="font-mono">
-                          {conflictUser.existingFlatsInBuilding.length > 0
-                            ? conflictUser.existingFlatsInBuilding.join(", ")
-                            : "None yet"}
-                        </strong>
-                        {conflictUser.existingRoleInBuilding
-                          ? ` (${conflictUser.existingRoleInBuilding})`
-                          : ""}
-                      </p>
-                      {conflictUser.hasOtherBuildings && (
-                        <p className="text-[11px] text-amber-700 dark:text-amber-300">
-                          Also belongs to another building on BashaCare.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={inviteSubmitting}
-                    onClick={() => submitInvite(true)}
-                    className="w-full py-2.5 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5"
-                  >
-                    {inviteSubmitting ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <>
-                        <GitMerge className="w-3.5 h-3.5" />
-                        <span>
-                          Merge Flat {(inviteFlatId.trim() || "Office").toUpperCase()} with Existing Account
-                        </span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              )}
-
-              <form
-                id="invite-member-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  submitInvite(false);
-                }}
-                className="space-y-4"
-              >
-                <div>
-                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Email Address *
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={inviteEmail}
-                    onChange={(e) => {
-                      setInviteEmail(e.target.value);
-                      setConflictUser(null);
-                    }}
-                    placeholder="resident@example.com"
-                    className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Temporary Full Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={inviteTempName}
-                    onChange={(e) => setInviteTempName(e.target.value)}
-                    placeholder="e.g. Rahim Uddin"
-                    className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Assigned Role *
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {(
-                      isAdmin
-                        ? (["owner", "tenant", "manager", "admin"] as const)
-                        : (["owner", "tenant"] as const)
-                    ).map((roleOption) => (
-                      <button
-                        key={roleOption}
-                        type="button"
-                        onClick={() => setInviteRole(roleOption)}
-                        className={`py-2 px-3 rounded-lg text-xs font-medium border capitalize transition-colors ${
-                          inviteRole === roleOption
-                            ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF]"
-                            : "border-black/[0.08] dark:border-white/[0.08] text-zinc-600 dark:text-zinc-300 hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
-                        }`}
-                      >
-                        {roleOption}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Fixed Flat Number{" "}
-                    {inviteRole === "owner" || inviteRole === "tenant"
-                      ? "*"
-                      : "(Optional — defaults to Office)"}
-                  </label>
-                  <input
-                    type="text"
-                    required={inviteRole === "owner" || inviteRole === "tenant"}
-                    value={inviteFlatId}
-                    onChange={(e) => setInviteFlatId(e.target.value)}
-                    placeholder={
-                      inviteRole === "owner" || inviteRole === "tenant" ? "e.g. 4B" : "Office"
-                    }
-                    className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 uppercase font-semibold tracking-wider focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-                  />
-                </div>
-              </form>
-            </div>
-
-            <div className="px-5 py-3.5 border-t border-black/[0.08] dark:border-white/[0.08] flex items-center justify-end gap-2 bg-[#FBFBFD] dark:bg-[#18181C]">
-              <button
-                type="button"
-                onClick={() => setShowInviteDrawer(false)}
-                className="px-3.5 py-2 rounded-lg text-xs font-medium border border-black/[0.08] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300 hover:bg-black/[0.03] dark:hover:bg-white/[0.05]"
-              >
-                {t("cancel")}
-              </button>
-              <button
-                type="submit"
-                form="invite-member-form"
-                disabled={inviteSubmitting}
-                className="px-4 py-2 rounded-lg bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center gap-1.5"
-              >
-                {inviteSubmitting ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <>
-                    <Mail className="w-3.5 h-3.5" />
-                    <span>{lang === "bn" ? "আমন্ত্রণ পাঠান" : "Send Invite"}</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </aside>
-        </div>
+      {isManagerOrAdmin && activeBuildingId && (
+        <InviteMemberDrawer
+          open={showInviteDrawer}
+          onClose={() => setShowInviteDrawer(false)}
+          activeBuildingId={activeBuildingId}
+          user={user}
+          isAdmin={isAdmin}
+          cancelLabel={t("cancel")}
+          onSuccessBanner={(msg) => setInviteSuccessBanner(msg)}
+        />
       )}
     </AppShell>
   );

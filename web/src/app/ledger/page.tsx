@@ -1,18 +1,20 @@
 "use client";
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { collection, doc, onSnapshot, query, setDoc, where } from "firebase/firestore";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth, getAssignedFlats } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { usePreferences } from "@/context/PreferencesContext";
 import { useWorkspaceData } from "@/context/WorkspaceDataContext";
-import { useToast } from "@/components/ToastProvider";
 import { getRoleFlags } from "@/lib/rbac";
+import { calculateCommitteeCashflow } from "@/lib/domainMath";
 import { formatNumber, formatShortDate, formatTaka } from "@/lib/formatters";
 import AppShell from "@/components/AppShell";
+import { StatusBadge } from "@/components/Badges";
+import AdjustmentNoteModal from "@/components/ledger/AdjustmentNoteModal";
+import CommitteeCashflowCard from "@/components/ledger/CommitteeCashflowCard";
 import NrbDigestModal from "@/components/ledger/NrbDigestModal";
 import {
   exportLedgerToExcel,
@@ -30,18 +32,13 @@ import {
 import {
   AlertCircle,
   AlertTriangle,
-  ArrowUpRight,
-  FileBadge,
   FileDown,
   FileSpreadsheet,
   Loader2,
-  Lock,
   Mail,
   Plus,
   Search,
-  Unlock,
   Wallet,
-  X,
 } from "lucide-react";
 
 type AdminLedgerTab = "all" | "flats" | "common" | "petty" | "adjustments";
@@ -73,7 +70,6 @@ function LedgerPageContent() {
     queryError,
     openTicketDrawer,
   } = useWorkspaceData();
-  const { toast } = useToast();
 
   const { isAdmin, isManager, isOwner, isTenant, isManagerOrAdmin } = getRoleFlags(
     activeMembership?.role || profile?.role,
@@ -101,11 +97,6 @@ function LedgerPageContent() {
 
   // Admin Adjustment Modal
   const [showAdjModal, setShowAdjModal] = useState(false);
-  const [adjTicketId, setAdjTicketId] = useState("");
-  const [adjAmount, setAdjAmount] = useState("");
-  const [adjType, setAdjType] = useState<"credit" | "debit">("credit");
-  const [adjReason, setAdjReason] = useState("");
-  const [adjSubmitting, setAdjSubmitting] = useState(false);
 
   // Committee Cashflow & NRB Digest state
   const [serviceBills, setServiceBills] = useState<ServiceBill[]>([]);
@@ -288,41 +279,15 @@ function LedgerPageContent() {
   }, [buildingExpenses, monthFilter]);
 
   const committeeCashflow = useMemo<CommitteeBalanceSummary>(() => {
-    const totalServiceBilled = filteredServiceBills.reduce((s, b) => s + b.totalDue, 0);
-    const totalServiceCollected = filteredServiceBills
-      .filter((b) => b.status === "paid")
-      .reduce((s, b) => s + b.totalDue, 0);
-    const unpaidFlatsCount = filteredServiceBills.filter((b) => b.status !== "paid").length;
-
-    const totalLockedRepairs = visibleTickets
-      .filter((tk) => {
-        if (!tk.isLocked && tk.status !== "completed") return false;
-        if (monthFilter === "ALL") return true;
-        return getMonthKey(toMillis(tk.createdAt)) === monthFilter;
-      })
-      .reduce((s, tk) => s + getTicketTotal(tk), 0);
-
-    const totalDieselCost = filteredBuildingExpenses
-      .filter((e) => e.type === "diesel")
-      .reduce((s, e) => s + e.amount, 0);
-    const totalStaffAndOverheads = filteredBuildingExpenses
-      .filter((e) => e.type !== "diesel")
-      .reduce((s, e) => s + e.amount, 0);
-
-    const totalExpenses = totalLockedRepairs + totalDieselCost + totalStaffAndOverheads;
-    const netBalance = totalServiceCollected - totalExpenses;
-
-    return {
+    const ticketsForMonth = visibleTickets.filter(
+      (tk) => monthFilter === "ALL" || getMonthKey(toMillis(tk.createdAt)) === monthFilter
+    );
+    return calculateCommitteeCashflow({
+      bills: filteredServiceBills,
+      tickets: ticketsForMonth,
+      expenses: filteredBuildingExpenses,
       monthKey: monthFilter === "ALL" ? "ALL" : monthFilterAsIso,
-      totalServiceBilled,
-      totalServiceCollected,
-      unpaidFlatsCount,
-      totalLockedRepairs,
-      totalDieselCost,
-      totalStaffAndOverheads,
-      totalExpenses,
-      netBalance,
-    };
+    });
   }, [
     filteredServiceBills,
     filteredBuildingExpenses,
@@ -417,41 +382,6 @@ function LedgerPageContent() {
     }
     return "Operational Repair Spend";
   }, [isAdmin, isOwner, adminTab, ownerTab, selectedOwnerFlat, assignedFlats]);
-
-  const handleSaveAdjustment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!isAdmin) return;
-    const numericAmount = parseFloat(adjAmount);
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0 || !adjReason.trim()) {
-      toast.error("Valid positive amount and audit reason are required.");
-      return;
-    }
-
-    try {
-      setAdjSubmitting(true);
-      const noteId = `ADJ-${Date.now()}`;
-      await setDoc(doc(db, "adjustment_notes", noteId), {
-        noteId,
-        buildingId: activeBuildingId || "DEFAULT",
-        ticketId: adjTicketId.trim() || null,
-        amount: numericAmount,
-        type: adjType,
-        reason: adjReason.trim(),
-        authorizedBy: profile?.fullName || user?.displayName || "Committee Treasurer",
-        authorizedByUid: user?.uid,
-        createdAt: Date.now(),
-      });
-      toast.success("Treasurer adjustment note recorded.");
-      setShowAdjModal(false);
-      setAdjTicketId("");
-      setAdjAmount("");
-      setAdjReason("");
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Failed to save adjustment note.");
-    } finally {
-      setAdjSubmitting(false);
-    }
-  };
 
   if (
     authLoading ||
@@ -552,75 +482,11 @@ function LedgerPageContent() {
           </div>
         </div>
 
-        {/* Monthly Committee Cashflow Statement Card */}
-        <section className="rounded-xl border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141417] p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                Monthly Committee Cashflow Statement ({monthFilter === "ALL" ? "All Months" : monthFilter})
-              </h3>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Unified Service Charge Collections vs. Maintenance Repairs, Diesel &amp; Fixed Overheads
-              </p>
-            </div>
-            <div className="flex items-center gap-3 text-xs">
-              <Link
-                href="/billing"
-                className="inline-flex items-center gap-1 font-medium text-[#007AFF] hover:underline"
-              >
-                <span>Service Billing</span>
-                <ArrowUpRight className="w-3 h-3" />
-              </Link>
-              <Link
-                href="/operations"
-                className="inline-flex items-center gap-1 font-medium text-[#007AFF] hover:underline"
-              >
-                <span>Operations</span>
-                <ArrowUpRight className="w-3 h-3" />
-              </Link>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 text-xs">
-            <div className="p-3 rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.06] dark:border-white/[0.06]">
-              <div className="text-[11px] text-zinc-500">Service Collected (+)</div>
-              <div className="text-base font-bold text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">
-                {formatTaka(committeeCashflow.totalServiceCollected, lang)}
-              </div>
-            </div>
-            <div className="p-3 rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.06] dark:border-white/[0.06]">
-              <div className="text-[11px] text-zinc-500">Locked Repairs (−)</div>
-              <div className="text-base font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums mt-0.5">
-                {formatTaka(committeeCashflow.totalLockedRepairs, lang)}
-              </div>
-            </div>
-            <div className="p-3 rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.06] dark:border-white/[0.06]">
-              <div className="text-[11px] text-zinc-500">Generator Diesel (−)</div>
-              <div className="text-base font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums mt-0.5">
-                {formatTaka(committeeCashflow.totalDieselCost, lang)}
-              </div>
-            </div>
-            <div className="p-3 rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.06] dark:border-white/[0.06]">
-              <div className="text-[11px] text-zinc-500">Staff &amp; Overheads (−)</div>
-              <div className="text-base font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums mt-0.5">
-                {formatTaka(committeeCashflow.totalStaffAndOverheads, lang)}
-              </div>
-            </div>
-            <div className="p-3 rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] col-span-2 md:col-span-1">
-              <div className="text-[11px] font-medium text-zinc-500">Net Monthly Balance</div>
-              <div
-                className={`text-base font-bold tabular-nums mt-0.5 ${
-                  committeeCashflow.netBalance >= 0
-                    ? "text-emerald-600 dark:text-emerald-400"
-                    : "text-red-600 dark:text-red-400"
-                }`}
-              >
-                {committeeCashflow.netBalance < 0 ? "-" : ""}
-                {formatTaka(Math.abs(committeeCashflow.netBalance), lang)}
-              </div>
-            </div>
-          </div>
-        </section>
+        <CommitteeCashflowCard
+          monthLabel={monthFilter === "ALL" ? "All Months" : monthFilter}
+          cashflow={committeeCashflow}
+          lang={lang}
+        />
 
         {/* Manager Unsettled Petty Cash Due Highlight Banner */}
         {isManager && (
@@ -964,17 +830,11 @@ function LedgerPageContent() {
                             {formatTaka(total, lang)}
                           </td>
                           <td className="py-3 px-4 text-center whitespace-nowrap">
-                            {tk.isLocked ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                                <Lock className="w-2.5 h-2.5" />
-                                Locked
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                                <Unlock className="w-2.5 h-2.5" />
-                                Active
-                              </span>
-                            )}
+                            <StatusBadge
+                              status={tk.isLocked ? "completed" : "active"}
+                              isLocked={tk.isLocked}
+                              label={tk.isLocked ? "Locked" : "Active"}
+                            />
                           </td>
                         </tr>
                       );
@@ -1064,120 +924,20 @@ function LedgerPageContent() {
         )}
       </div>
 
-      {/* Admin Adjustment Note Modal */}
-      {showAdjModal && isAdmin && (
-        <div
-          className="fixed inset-0 z-[75] bg-black/45 flex items-center justify-center p-4"
-          onClick={() => !adjSubmitting && setShowAdjModal(false)}
-        >
-          <div
-            className="w-full max-w-md rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] p-5 shadow-2xl space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <FileBadge className="w-4 h-4 text-[#007AFF]" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-zinc-100">
-                  {t("newAdjustment")}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAdjModal(false)}
-                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveAdjustment} className="space-y-3">
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAdjType("credit")}
-                  className={`py-2 rounded-lg text-xs font-semibold border ${
-                    adjType === "credit"
-                      ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300"
-                      : "border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-400"
-                  }`}
-                >
-                  {t("credit")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAdjType("debit")}
-                  className={`py-2 rounded-lg text-xs font-semibold border ${
-                    adjType === "debit"
-                      ? "border-red-600 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300"
-                      : "border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-400"
-                  }`}
-                >
-                  {t("debit")}
-                </button>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  {t("amountBdt")} *
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  min="1"
-                  required
-                  placeholder="e.g. 1500"
-                  value={adjAmount}
-                  onChange={(e) => setAdjAmount(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#19191d] text-xs font-mono font-bold text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  {t("linkedTicket")}
-                </label>
-                <input
-                  type="text"
-                  placeholder="Optional ticket ID"
-                  value={adjTicketId}
-                  onChange={(e) => setAdjTicketId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#19191d] text-xs font-mono text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  {t("auditReason")} *
-                </label>
-                <textarea
-                  required
-                  rows={3}
-                  placeholder="Explain adjustment or petty cash settlement..."
-                  value={adjReason}
-                  onChange={(e) => setAdjReason(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#19191d] text-xs text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
-                />
-              </div>
-
-              <div className="flex gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowAdjModal(false)}
-                  className="flex-1 py-2 rounded-lg border border-slate-200 dark:border-[#26262c] text-xs font-semibold text-slate-700 dark:text-zinc-300"
-                >
-                  {t("cancel")}
-                </button>
-                <button
-                  type="submit"
-                  disabled={adjSubmitting}
-                  className="flex-1 py-2 rounded-lg bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold disabled:opacity-50"
-                >
-                  {adjSubmitting ? "Saving..." : t("commitNote")}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {isAdmin && (
+        <AdjustmentNoteModal
+          open={showAdjModal}
+          onClose={() => setShowAdjModal(false)}
+          buildingId={activeBuildingId}
+          authorizedBy={profile?.fullName || user?.displayName || "Committee Treasurer"}
+          authorizedByUid={user.uid}
+          titleLabel={t("newAdjustment")}
+          amountLabel={t("amountBdt")}
+          linkedTicketLabel={t("linkedTicket")}
+          reasonLabel={t("auditReason")}
+          commitLabel={t("commitNote")}
+          cancelLabel={t("cancel")}
+        />
       )}
       {isAdmin && (
         <NrbDigestModal

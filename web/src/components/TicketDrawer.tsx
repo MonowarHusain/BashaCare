@@ -9,6 +9,9 @@ import { useI18n } from "@/context/I18nContext";
 import { useWorkspaceData } from "@/context/WorkspaceDataContext";
 import { useToast } from "@/components/ToastProvider";
 import ConfirmModal from "@/components/ConfirmModal";
+import { StatusBadge as SharedStatusBadge } from "@/components/Badges";
+import { APPROVAL_THRESHOLD_BDT, PETTY_CASH_CAP_BDT } from "@/lib/constants";
+import { isPettyCashWithinCap, requiresOwnerApproval } from "@/lib/domainMath";
 import { getRoleFlags } from "@/lib/rbac";
 import { formatShortDate, formatSpacedOtp, formatTaka } from "@/lib/formatters";
 import { TicketRecord, toMillis } from "@/lib/exportUtils";
@@ -37,47 +40,19 @@ export function getTicketStepIndex(ticket: TicketRecord): number {
 }
 
 export function StatusBadge({ status, isLocked }: { status: string; isLocked?: boolean }) {
-  if (isLocked || status === "completed") {
-    return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold">
-        <Lock className="w-3 h-3" />
-        <span>Locked</span>
-      </span>
-    );
-  }
-  if (status === "awaiting_approval" || status === "pending_approval") {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-900 text-amber-700 dark:text-amber-300 text-[11px] font-semibold">
-        Awaiting Approval
-      </span>
-    );
-  }
-  if (status === "awaiting_verification") {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-900 text-indigo-700 dark:text-indigo-300 text-[11px] font-semibold">
-        OTP Ready
-      </span>
-    );
-  }
-  if (status === "in_progress") {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-900 text-[#007AFF] text-[11px] font-semibold">
-        Working
-      </span>
-    );
-  }
-  if (status === "rejected") {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-[11px] font-semibold">
-        Rejected
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c1c21] border border-slate-200 dark:border-[#26262c] text-slate-700 dark:text-zinc-300 text-[11px] font-semibold">
-      Open
-    </span>
-  );
+  const label =
+    isLocked || status === "completed"
+      ? "Locked"
+      : status === "awaiting_approval" || status === "pending_approval"
+      ? "Awaiting Approval"
+      : status === "awaiting_verification"
+      ? "OTP Ready"
+      : status === "in_progress"
+      ? "Working"
+      : status === "rejected"
+      ? "Rejected"
+      : "Open";
+  return <SharedStatusBadge status={status} isLocked={isLocked} label={label} />;
 }
 
 function downloadSingleTicketReceiptPdf(ticket: TicketRecord, buildingName: string) {
@@ -261,7 +236,7 @@ export default function TicketDrawer() {
 
   const handleSaveEstimate = async (markVerificationReady: boolean) => {
     if (ticket.isLocked || !isManagerOrAdmin) return;
-    if (estPettyNum > 500) {
+    if (!isPettyCashWithinCap(estPettyNum)) {
       setFormError(t("pettyCashLimitError"));
       return;
     }
@@ -272,9 +247,7 @@ export default function TicketDrawer() {
 
     const nextStatus = markVerificationReady
       ? "awaiting_verification"
-      : isEmergency
-      ? "in_progress"
-      : estTotalPreview > 2000
+      : requiresOwnerApproval(estTotalPreview, isEmergency)
       ? "awaiting_approval"
       : "in_progress";
 
@@ -314,7 +287,7 @@ export default function TicketDrawer() {
   const handleVerifyOtpAndLock = async (e: React.FormEvent) => {
     e.preventDefault();
     if (ticket.isLocked || !isManagerOrAdmin) return;
-    if (estPettyNum > 500) {
+    if (!isPettyCashWithinCap(estPettyNum)) {
       setFormError(t("pettyCashLimitError"));
       return;
     }
@@ -719,12 +692,12 @@ export default function TicketDrawer() {
                       </div>
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
-                          Petty (≤500)
+                          Petty (≤{PETTY_CASH_CAP_BDT})
                         </label>
                         <input
                           type="number"
                           min="0"
-                          max="500"
+                          max={PETTY_CASH_CAP_BDT}
                           step="any"
                           value={petty}
                           onChange={(e) => setPetty(e.target.value)}
@@ -783,9 +756,9 @@ export default function TicketDrawer() {
                         onClick={() => handleSaveEstimate(false)}
                         className="flex-1 py-2 px-3 rounded-lg bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold disabled:opacity-50"
                       >
-                        {busy ? "Saving..." : estTotalPreview > 2000 && !isEmergency ? "Submit Estimate (>৳2,000)" : "Save & Start Work"}
+                        {busy ? "Saving..." : requiresOwnerApproval(estTotalPreview, isEmergency) ? `Submit Estimate (>৳${APPROVAL_THRESHOLD_BDT.toLocaleString()})` : "Save & Start Work"}
                       </button>
-                      {(ticket.status === "in_progress" || estTotalPreview <= 2000 || isEmergency) && (
+                      {(ticket.status === "in_progress" || !requiresOwnerApproval(estTotalPreview, isEmergency)) && (
                         <button
                           type="button"
                           disabled={busy}
