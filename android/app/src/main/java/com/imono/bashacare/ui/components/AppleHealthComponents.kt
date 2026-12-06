@@ -1,6 +1,8 @@
 package com.imono.bashacare.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,27 +11,29 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.imono.bashacare.ui.i18n.AppLanguageState
@@ -40,8 +44,10 @@ import com.imono.bashacare.ui.theme.LocalEasyMode
 fun HealthSummaryCard(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    iconTint: Color = MaterialTheme.colorScheme.primary,
     categoryLabel: String,
     metricText: String? = null,
+    captionText: String? = null,
     statusText: String? = null,
     statusContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     statusTextColor: Color = MaterialTheme.colorScheme.primary,
@@ -50,19 +56,30 @@ fun HealthSummaryCard(
     content: (@Composable () -> Unit)? = null
 ) {
     val isEasy = LocalEasyMode.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale = if (isPressed) 0.98f else 1.0f
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        onClick = { onActionClick?.invoke() },
+        enabled = onActionClick != null,
+        interactionSource = interactionSource,
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        shadowElevation = 0.dp
+        shadowElevation = 0.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(if (isEasy) 20.dp else 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(if (isEasy) 18.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -78,31 +95,48 @@ fun HealthSummaryCard(
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
+                            tint = iconTint,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     Text(
                         text = categoryLabel,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
+                        style = TextStyle(
+                            fontSize = if (isEasy) 16.sp else 15.sp,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
-                        )
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                if (!statusText.isNullOrBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = statusContainerColor
-                    ) {
-                        Text(
-                            text = statusText,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = statusTextColor
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (!statusText.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = statusContainerColor
+                        ) {
+                            Text(
+                                text = statusText,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = statusTextColor
+                                )
                             )
+                        }
+                    }
+
+                    if (onActionClick != null) {
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Open",
+                            tint = Color(0xFF8E8E93),
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -112,37 +146,27 @@ fun HealthSummaryCard(
                 Text(
                     text = metricText,
                     style = TextStyle(
-                        fontSize = if (isEasy) 34.sp else 30.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = if (isEasy) 34.sp else 32.sp,
+                        fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontFeatureSettings = "tnum"
                     )
                 )
             }
 
-            content?.invoke()
-
-            if (!actionButtonText.isNullOrBlank() && onActionClick != null) {
-                Button(
-                    onClick = onActionClick,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = if (isEasy) 56.dp else 48.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                ) {
-                    Text(
-                        text = actionButtonText,
-                        style = TextStyle(
-                            fontSize = if (isEasy) 18.sp else 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                }
+            if (!captionText.isNullOrBlank()) {
+                Text(
+                    text = captionText,
+                    style = TextStyle(
+                        fontSize = if (isEasy) 14.sp else 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
+
+            content?.invoke()
         }
     }
 }
