@@ -7,6 +7,7 @@ import { db } from "@/lib/firebase";
 import { useAuth, getAssignedFlats } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { usePreferences } from "@/context/PreferencesContext";
+import { useSeniorPreferences } from "@/context/SeniorPreferencesContext";
 import { useWorkspaceData } from "@/context/WorkspaceDataContext";
 import { getRoleFlags } from "@/lib/rbac";
 import { calculateCommitteeCashflow } from "@/lib/domainMath";
@@ -36,7 +37,9 @@ import {
   FileSpreadsheet,
   Loader2,
   Mail,
+  MessageCircle,
   Plus,
+  Printer,
   Search,
   Wallet,
 } from "lucide-react";
@@ -63,6 +66,7 @@ function LedgerPageContent() {
     useAuth();
   const { t } = useI18n();
   const { lang } = usePreferences();
+  const { easyMode } = useSeniorPreferences();
   const {
     visibleTickets,
     adjustments,
@@ -431,7 +435,36 @@ function LedgerPageContent() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 no-print">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] hover:border-[#007AFF] text-xs font-semibold text-[#111114] dark:text-[#F2F2F7]"
+            >
+              <Printer className="w-4 h-4 text-[#007AFF]" />
+              <span>{lang === "bn" ? "রসিদ প্রিন্ট" : "Print Large Receipt"}</span>
+            </button>
+
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(
+                lang === "bn"
+                  ? `BashaCare হিসাব (${activeMembership.buildingName})\nসময়কাল: ${monthFilter}\nমোট খরচ: ${formatTaka(
+                      totals.allSpend,
+                      "bn"
+                    )}\nমোট এন্ট্রি: ${formatNumber(filteredTickets.length, "bn")} টি`
+                  : `BashaCare Financial Summary (${activeMembership.buildingName})\nPeriod: ${monthFilter}\nTotal Spend: ${formatTaka(
+                      totals.allSpend,
+                      "en"
+                    )}\nEntries: ${filteredTickets.length}`
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>{lang === "bn" ? "হোয়াটসঅ্যাপে পাঠান" : "Share on WhatsApp"}</span>
+            </a>
+
             <button
               type="button"
               onClick={() =>
@@ -445,9 +478,9 @@ function LedgerPageContent() {
                   }
                 )
               }
-              className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] hover:bg-slate-50 dark:hover:bg-[#1c1c21] text-xs font-semibold text-slate-700 dark:text-zinc-200"
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E] text-xs font-semibold text-[#111114] dark:text-[#F2F2F7]"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
               <span>Export Excel</span>
             </button>
 
@@ -467,7 +500,7 @@ function LedgerPageContent() {
                   }
                 )
               }
-              className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold"
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold"
             >
               <FileDown className="w-3.5 h-3.5" />
               <span>Export PDF Report</span>
@@ -788,35 +821,129 @@ function LedgerPageContent() {
           </div>
         )}
 
-        {/* Ledger Table or Adjustments Table */}
+        {/* Ledger Table or Inset-Grouped Easy Cards */}
         {!showingAdjustmentsTable ? (
-          <div className="rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] overflow-hidden">
+          <div className="rounded-2xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] overflow-hidden print-only-card">
             {dataLoading ? (
               <div className="p-6 space-y-2.5 animate-pulse">
                 {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="h-11 rounded-lg bg-slate-100 dark:bg-[#1c1c21]" />
+                  <div key={i} className="h-14 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E]" />
                 ))}
               </div>
             ) : filteredTickets.length === 0 ? (
-              <div className="py-12 text-center text-xs text-slate-500 dark:text-zinc-400">
+              <div className="py-12 text-center text-sm text-[#48484A] dark:text-[#AEAEB2]">
                 No ledger records match the active filter criteria.
+              </div>
+            ) : easyMode ? (
+              <div className="p-3 space-y-3">
+                {filteredTickets.map((tk) => {
+                  const total = getTicketTotal(tk);
+                  const laborCost = tk.laborCost ?? tk.mozuriCost ?? 0;
+                  const shareText =
+                    lang === "bn"
+                      ? `BashaCare রসিদ\nফ্ল্যাট: ${tk.flatId}\nবিষয়: ${tk.title}\nমোট: ${formatTaka(
+                          total,
+                          "bn"
+                        )}\nঅবস্থা: ${tk.isLocked ? "লক ও সম্পন্ন" : "চলমান"}`
+                      : `BashaCare Receipt\nFlat: ${tk.flatId}\nIssue: ${tk.title}\nTotal: ${formatTaka(
+                          total,
+                          "en"
+                        )}\nStatus: ${tk.isLocked ? "Locked" : "Active"}`;
+
+                  return (
+                    <div
+                      key={tk.id}
+                      onClick={() => openTicketDrawer(tk.id)}
+                      className="cursor-pointer min-h-[64px] rounded-2xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#F2F2F7]/60 dark:bg-black/40 p-4 space-y-3 hover:border-[#007AFF] transition-colors"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="px-2 py-0.5 rounded-md bg-white dark:bg-[#1C1C1E] border border-[#D1D1D6] dark:border-[#2C2C2E] font-mono text-xs font-bold text-[#111114] dark:text-[#F2F2F7]">
+                              {tk.flatId}
+                            </span>
+                            <StatusBadge
+                              status={tk.isLocked ? "completed" : "active"}
+                              isLocked={tk.isLocked}
+                              label={
+                                tk.isLocked
+                                  ? lang === "bn"
+                                    ? "লক সম্পন্ন"
+                                    : "Locked"
+                                  : lang === "bn"
+                                  ? "চলমান"
+                                  : "Active"
+                              }
+                            />
+                            {tk.receiptPhotoUrl &&
+                              (tk.receiptVerificationStatus === "verified" ? (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+                                  {lang === "bn" ? "রসিদ যাচাইকৃত" : "Receipt Verified"}
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-xs font-semibold">
+                                  {lang === "bn" ? "রসিদ যাচাই বাকি" : "Receipt Unverified"}
+                                </span>
+                              ))}
+                          </div>
+                          <div className="text-sm font-bold text-[#111114] dark:text-[#F2F2F7]">
+                            {tk.title}
+                          </div>
+                          <div className="text-xs text-[#48484A] dark:text-[#AEAEB2]">
+                            {formatShortDate(toMillis(tk.createdAt), lang)} •{" "}
+                            {tk.vendorName || "Unassigned"} •{" "}
+                            {lang === "bn" ? "যন্ত্রাংশ" : "Parts"}: {formatTaka(tk.partsCost || 0, lang)} •{" "}
+                            {lang === "bn" ? "মজুরি" : "Labor"}: {formatTaka(laborCost, lang)}
+                          </div>
+                        </div>
+
+                        <div className="text-right font-mono text-xl font-bold text-[#111114] dark:text-[#F2F2F7] tabular-nums shrink-0">
+                          {formatTaka(total, lang)}
+                        </div>
+                      </div>
+
+                      <div
+                        className="flex flex-wrap items-center gap-2 pt-1 no-print"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => window.print()}
+                          className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] text-xs font-semibold text-[#111114] dark:text-[#F2F2F7]"
+                        >
+                          <Printer className="w-3.5 h-3.5 text-[#007AFF]" />
+                          <span>{lang === "bn" ? "রসিদ প্রিন্ট" : "Print Large Receipt"}</span>
+                        </button>
+                        <a
+                          href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>{lang === "bn" ? "হোয়াটসঅ্যাপে পাঠান" : "Share on WhatsApp"}</span>
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <div className="overflow-x-auto max-h-[65vh]">
                 <table className="w-full text-xs text-left border-collapse">
-                  <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-[#19191d] text-slate-500 dark:text-zinc-400 font-semibold border-b border-slate-200 dark:border-[#26262c] uppercase tracking-wider text-[10px]">
+                  <thead className="sticky top-0 z-10 bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#48484A] dark:text-[#AEAEB2] font-semibold border-b border-[#D1D1D6] dark:border-[#2C2C2E] uppercase tracking-wider text-[10px]">
                     <tr>
-                      <th className="py-2.5 px-4">Date</th>
-                      <th className="py-2.5 px-4">Flat</th>
-                      <th className="py-2.5 px-4">Issue &amp; Vendor</th>
-                      <th className="py-2.5 px-4 text-right">Parts</th>
-                      <th className="py-2.5 px-4 text-right">Labor</th>
-                      <th className="py-2.5 px-4 text-right">Petty Cash</th>
-                      <th className="py-2.5 px-4 text-right">Total ৳</th>
-                      <th className="py-2.5 px-4 text-center">State</th>
+                      <th className="py-3 px-4">Date</th>
+                      <th className="py-3 px-4">Flat</th>
+                      <th className="py-3 px-4">Issue &amp; Vendor</th>
+                      <th className="py-3 px-4 text-right">Parts</th>
+                      <th className="py-3 px-4 text-right">Labor</th>
+                      <th className="py-3 px-4 text-right">Petty Cash</th>
+                      <th className="py-3 px-4 text-right">Total ৳</th>
+                      <th className="py-3 px-4 text-center">State</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-[#26262c] tabular-nums">
+                  <tbody className="divide-y divide-[#E5E5EA] dark:divide-[#2C2C2E] tabular-nums">
                     {filteredTickets.map((tk) => {
                       const total = getTicketTotal(tk);
                       const laborCost = tk.laborCost ?? tk.mozuriCost ?? 0;
@@ -824,18 +951,18 @@ function LedgerPageContent() {
                         <tr
                           key={tk.id}
                           onClick={() => openTicketDrawer(tk.id)}
-                          className="cursor-pointer hover:bg-slate-50 dark:hover:bg-[#19191d] transition-colors"
+                          className="min-h-[64px] cursor-pointer hover:bg-[#F2F2F7]/70 dark:hover:bg-[#2C2C2E]/60 transition-colors"
                         >
-                          <td className="py-3 px-4 font-mono text-[11px] text-slate-500 dark:text-zinc-400 whitespace-nowrap">
+                          <td className="py-4 px-4 font-mono text-[11px] text-[#48484A] dark:text-[#AEAEB2] whitespace-nowrap">
                             {formatShortDate(toMillis(tk.createdAt), lang)}
                           </td>
-                          <td className="py-3 px-4 whitespace-nowrap">
-                            <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#1c1c21] border border-slate-200 dark:border-[#26262c] font-mono text-[11px] font-bold text-slate-800 dark:text-zinc-200">
+                          <td className="py-4 px-4 whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded bg-[#F2F2F7] dark:bg-[#2C2C2E] border border-[#D1D1D6] dark:border-[#3A3A3C] font-mono text-[11px] font-bold text-[#111114] dark:text-[#F2F2F7]">
                               {tk.flatId}
                             </span>
                           </td>
-                          <td className="py-3 px-4">
-                            <div className="font-semibold text-slate-900 dark:text-zinc-100 flex items-center gap-1.5 flex-wrap">
+                          <td className="py-4 px-4">
+                            <div className="font-semibold text-[#111114] dark:text-[#F2F2F7] flex items-center gap-1.5 flex-wrap">
                               <span>{tk.title}</span>
                               {tk.isEmergencyOverride && (
                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-[10px] font-semibold">
@@ -849,29 +976,29 @@ function LedgerPageContent() {
                                     Receipt Verified
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-semibold">
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">
                                     Receipt Unverified
                                   </span>
                                 ))}
                             </div>
-                            <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                            <div className="text-[11px] text-[#48484A] dark:text-[#AEAEB2]">
                               {tk.vendorName || "Unassigned"} •{" "}
                               {tk.paidFrom === "MANAGER_PETTY_CASH" ? "Petty Cash" : "Committee"}
                             </div>
                           </td>
-                          <td className="py-3 px-4 text-right font-mono text-slate-700 dark:text-zinc-300 whitespace-nowrap">
+                          <td className="py-4 px-4 text-right font-mono text-[#3A3A3C] dark:text-[#AEAEB2] whitespace-nowrap">
                             {formatTaka(tk.partsCost || 0, lang)}
                           </td>
-                          <td className="py-3 px-4 text-right font-mono text-slate-700 dark:text-zinc-300 whitespace-nowrap">
+                          <td className="py-4 px-4 text-right font-mono text-[#3A3A3C] dark:text-[#AEAEB2] whitespace-nowrap">
                             {formatTaka(laborCost, lang)}
                           </td>
-                          <td className="py-3 px-4 text-right font-mono text-slate-700 dark:text-zinc-300 whitespace-nowrap">
+                          <td className="py-4 px-4 text-right font-mono text-[#3A3A3C] dark:text-[#AEAEB2] whitespace-nowrap">
                             {formatTaka(tk.pettyCashCost || 0, lang)}
                           </td>
-                          <td className="py-3 px-4 text-right font-mono font-bold text-slate-900 dark:text-zinc-100 whitespace-nowrap">
+                          <td className="py-4 px-4 text-right font-mono font-bold text-[#111114] dark:text-[#F2F2F7] whitespace-nowrap">
                             {formatTaka(total, lang)}
                           </td>
-                          <td className="py-3 px-4 text-center whitespace-nowrap">
+                          <td className="py-4 px-4 text-center whitespace-nowrap">
                             <StatusBadge
                               status={tk.isLocked ? "completed" : "active"}
                               isLocked={tk.isLocked}

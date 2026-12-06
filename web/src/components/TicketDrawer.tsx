@@ -31,6 +31,7 @@ import {
   KeyRound,
   Loader2,
   Lock,
+  MessageCircle,
   Phone,
   Printer,
   Receipt,
@@ -1205,33 +1206,77 @@ export default function TicketDrawer() {
               </div>
             )}
 
-            {/* 4. Locked Immutable Audit Banner + Print/Save Receipt */}
-            {ticket.isLocked && (
-              <div className="p-4 rounded-xl border border-emerald-300 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/25 space-y-3">
-                <div className="flex items-start gap-2.5">
-                  <Lock className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                  <div>
-                    <div className="text-xs font-bold text-emerald-900 dark:text-emerald-300">
-                      Verified &amp; Permanently Locked
+            {/* 4. Locked Immutable Audit Banner + Large-Print Receipt & WhatsApp Share */}
+            {(ticket.isLocked || Boolean(ticket.receiptPhotoUrl)) && (
+              <div
+                className={`p-4 rounded-2xl border space-y-3 print-only-card ${
+                  ticket.isLocked
+                    ? "border-emerald-300 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/25"
+                    : "border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E]"
+                }`}
+              >
+                {ticket.isLocked && (
+                  <div className="flex items-start gap-2.5">
+                    <Lock className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-xs font-bold text-emerald-900 dark:text-emerald-300">
+                        Verified &amp; Permanently Locked
+                      </div>
+                      <p className="text-xs text-emerald-800 dark:text-emerald-400 mt-0.5">
+                        Flat {ticket.flatId} • {ticket.title} • {formatTaka(totalCost, lang)}
+                      </p>
                     </div>
-                    <p className="text-[11px] text-emerald-800 dark:text-emerald-400 mt-0.5">
-                      This record is immutable and certified in the building maintenance ledger.
-                    </p>
                   </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 no-print">
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="min-h-[44px] py-2 px-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-[#D1D1D6] dark:border-[#2C2C2E] hover:border-[#007AFF] text-[#111114] dark:text-[#F2F2F7] text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Printer className="w-4 h-4 text-[#007AFF]" />
+                    <span>{lang === "bn" ? "রসিদ প্রিন্ট" : "Print Large Receipt"}</span>
+                  </button>
+
+                  <a
+                    href={`https://wa.me/?text=${encodeURIComponent(
+                      lang === "bn"
+                        ? `BashaCare রসিদ (${activeMembership?.buildingName || "Apartment"})\nফ্ল্যাট: ${
+                            ticket.flatId
+                          }\nসমস্যা: ${ticket.title}\nমোট খরচ: ${formatTaka(totalCost, "bn")}\nঅবস্থা: ${
+                            ticket.isLocked ? "সম্পন্ন ও লক" : "রসিদ যুক্ত"
+                          }`
+                        : `BashaCare Receipt (${activeMembership?.buildingName || "Apartment"})\nFlat: ${
+                            ticket.flatId
+                          }\nIssue: ${ticket.title}\nTotal Cost: ${formatTaka(totalCost, "en")}\nStatus: ${
+                            ticket.isLocked ? "Verified & Locked" : "Receipt Attached"
+                          }`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[44px] py-2 px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/40 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>{lang === "bn" ? "হোয়াটসঅ্যাপে পাঠান" : "Share on WhatsApp"}</span>
+                  </a>
                 </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadSingleTicketReceiptPdf(
-                      ticket,
-                      activeMembership?.buildingName || "BashaCare Apartment"
-                    )
-                  }
-                  className="w-full py-2 px-3 rounded-lg bg-white dark:bg-[#141417] border border-emerald-300 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>Print / Save Receipt (PDF)</span>
-                </button>
+
+                {ticket.isLocked && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadSingleTicketReceiptPdf(
+                        ticket,
+                        activeMembership?.buildingName || "BashaCare Apartment"
+                      )
+                    }
+                    className="no-print w-full min-h-[44px] py-2 px-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-emerald-300 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>Download PDF Receipt</span>
+                  </button>
+                )}
               </div>
             )}
           </div>

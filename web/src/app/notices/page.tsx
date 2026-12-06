@@ -338,10 +338,10 @@ export default function NoticesPage() {
                 <div
                   key={n.id}
                   onClick={() => handleCardInteract(n)}
-                  className={`cursor-pointer rounded-xl border bg-white dark:bg-[#141417] p-4 space-y-3 transition-colors hover:border-black/[0.16] dark:hover:border-white/[0.16] ${
+                  className={`cursor-pointer rounded-2xl border bg-white dark:bg-[#1C1C1E] p-5 space-y-3 transition-colors hover:border-[#007AFF] ${
                     urgent
-                      ? "border-black/[0.08] dark:border-white/[0.08] border-l-[3px] border-l-red-500"
-                      : "border-black/[0.08] dark:border-white/[0.08]"
+                      ? "border-[#D1D1D6] dark:border-[#2C2C2E] border-l-[4px] border-l-red-500"
+                      : "border-[#D1D1D6] dark:border-[#2C2C2E]"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -391,10 +391,10 @@ export default function NoticesPage() {
                         <button
                           type="button"
                           onClick={(e) => handleToggleSpeak(e, n)}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors ${
+                          className={`min-h-[48px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${
                             isSpeaking || isLoadingSpeech
-                              ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF]"
-                              : "border-black/[0.08] dark:border-white/[0.08] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.05]"
+                              ? "border-[#007AFF] bg-[#007AFF]/12 text-[#007AFF] dark:text-[#0A84FF]"
+                              : "border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#F2F2F7] dark:bg-black text-[#111114] dark:text-[#F2F2F7] hover:border-[#007AFF]"
                           }`}
                         >
                           {isLoadingSpeech ? (
