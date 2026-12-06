@@ -25,7 +25,9 @@ class FormatUtilsTest {
     }
 
     @Test
-    fun formatTaka_handlesNanAndInfinitySafely() {
+    fun formatTaka_handlesZeroNanAndInfinitySafely() {
+        assertEquals("৳ 0", FormatUtils.formatTaka(0.0, Language.EN))
+        assertEquals("৳ ০", FormatUtils.formatTaka(0.0, Language.BN))
         assertEquals("৳ 0", FormatUtils.formatTaka(Double.NaN, Language.EN))
         assertEquals("৳ ০", FormatUtils.formatTaka(Double.POSITIVE_INFINITY, Language.BN))
         assertEquals("৳ ০", 0.formatTaka(Language.BN))

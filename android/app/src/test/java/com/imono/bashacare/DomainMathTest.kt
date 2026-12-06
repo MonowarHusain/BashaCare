@@ -99,6 +99,30 @@ class DomainMathTest {
     }
 
     @Test
+    fun calculateDieselBurnRateLph_returnsZeroSafelyForSingleEntryOrZeroHours() {
+        val singleEntry = DomainMath.calculateDieselBurnRateLph(
+            listOf(DieselBurnInput(id = "only", date = 1000L, dieselLiters = 50.0, generatorHours = 100.0, amount = 5500.0))
+        )
+        assertEquals(50.0, singleEntry.totalLiters, 0.001)
+        assertEquals(0.0, singleEntry.avgBurnRateLph, 0.001)
+        assertTrue(singleEntry.segmentById.isEmpty())
+
+        val zeroHourEntries = DomainMath.calculateDieselBurnRateLph(
+            listOf(
+                DieselBurnInput(id = "z1", date = 1000L, dieselLiters = 20.0, generatorHours = 0.0, amount = 2200.0),
+                DieselBurnInput(id = "z2", date = 2000L, dieselLiters = 25.0, generatorHours = 0.0, amount = 2750.0)
+            )
+        )
+        assertEquals(45.0, zeroHourEntries.totalLiters, 0.001)
+        assertEquals(0.0, zeroHourEntries.avgBurnRateLph, 0.001)
+        assertTrue(zeroHourEntries.segmentById.isEmpty())
+
+        val empty = DomainMath.calculateDieselBurnRateLph(emptyList())
+        assertEquals(0.0, empty.totalSpend, 0.001)
+        assertEquals(0.0, empty.avgCostPerLiter, 0.001)
+    }
+
+    @Test
     fun calculateCommitteeCashflow_aggregatesIncomeRepairsDieselAndOverheads() {
         val bills = listOf(
             CashflowBillInput(totalDue = 5500.0, status = BashaCareConstants.BILL_STATUS_PAID),

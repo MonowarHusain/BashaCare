@@ -107,6 +107,18 @@ test("calculateDieselBurnRateLph and calculateCommitteeCashflow compute accurate
   assert.equal(diesel.avgBurnRateLph, 3);
   assert.equal(diesel.deltaById.e2.lPerHr, 3);
 
+  const singleDiesel = domainMath.calculateDieselBurnRateLph([
+    { id: "only", type: "diesel", date: 1000, dieselLiters: 50, generatorHours: 100, amount: 5500 },
+  ]);
+  assert.equal(singleDiesel.avgBurnRateLph, 0);
+
+  const zeroHoursDiesel = domainMath.calculateDieselBurnRateLph([
+    { id: "z1", type: "diesel", date: 1000, dieselLiters: 20, generatorHours: 0, amount: 2200 },
+    { id: "z2", type: "diesel", date: 2000, dieselLiters: 25, generatorHours: 0, amount: 2750 },
+  ]);
+  assert.equal(zeroHoursDiesel.totalLiters, 45);
+  assert.equal(zeroHoursDiesel.avgBurnRateLph, 0);
+
   const cashflow = domainMath.calculateCommitteeCashflow({
     bills: [
       { totalDue: 5500, status: "paid" },
@@ -127,5 +139,8 @@ test("calculateDieselBurnRateLph and calculateCommitteeCashflow compute accurate
 test("formatTaka and toLocaleDigits format BDT cleanly in EN and BN", () => {
   assert.equal(formatters.formatTaka(2500, "en"), "৳ 2,500");
   assert.equal(formatters.formatTaka(2500, "bn"), "৳ ২,৫০০");
+  assert.equal(formatters.formatTaka(1234.5, "en"), "৳ 1,234.5");
+  assert.equal(formatters.formatTaka(0, "en"), "৳ 0");
+  assert.equal(formatters.formatTaka(Number.NaN, "bn"), "৳ ০");
   assert.equal(formatters.toLocaleDigits("7314", "bn"), "৭৩১৪");
 });
