@@ -644,4 +644,34 @@ object Strings {
         Language.EN -> "No local Bangla voice pack installed on this phone"
         Language.BN -> "আপনার ফোনে কোনো অফলাইন বাংলা ভয়েস ইনস্টল করা নেই"
     }
+
+    fun issuePhotosLabel(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Issue Photos"
+        Language.BN -> "সমস্যার ছবি"
+    }
+
+    fun addPhotoBtn(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "+ Add Photo"
+        Language.BN -> "+ ছবি যোগ করুন"
+    }
+
+    fun unverifiedReceiptsLabel(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Unverified Receipts"
+        Language.BN -> "যাচাইহীন রসিদ"
+    }
+
+    fun verifyReceiptBtn(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Verify Receipt"
+        Language.BN -> "রসিদ যাচাই করুন"
+    }
+
+    fun receiptVerifiedBadge(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Receipt Verified"
+        Language.BN -> "রসিদ যাচাইকৃত"
+    }
+
+    fun pendingSyncBadge(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Pending Sync"
+        Language.BN -> "সিঙ্ক বাকি"
+    }
 }

@@ -143,6 +143,7 @@ fun SettingsScreen(
     val notices by viewModel.buildingNotices.collectAsState()
     val readNoticeIds by viewModel.readNoticeIds.collectAsState()
     val pendingSyncCount by viewModel.pendingSyncCount.collectAsState()
+    val pendingMediaJobs by viewModel.pendingMediaJobs.collectAsState()
 
     val bId = viewModel.resolveActiveBuildingId(user)
     val membership = user?.memberships?.get(bId)
@@ -749,22 +750,24 @@ fun SettingsScreen(
                 Column {
                     SettingSectionHeader(if (lang == Language.EN) "Offline & Field Data" else "অফলাইন ও ফিল্ড ডাটা")
                     SettingGroupCard {
+                        val totalPending = pendingSyncCount + pendingMediaJobs.size
                         // Sync Status Row
                         SettingRowItem(
-                            title = if (pendingSyncCount == 0)
-                                (if (lang == Language.EN) "Room Sync: Online" else "রুমে সব সিঙ্ক করা আছে")
+                            title = if (totalPending == 0)
+                                (if (lang == Language.EN) "Sync Status: Online" else "সব ডাটা সিঙ্ক করা আছে")
                             else
-                                (if (lang == Language.EN) "Room Sync: $pendingSyncCount Pending" else "রুমে $pendingSyncCount টি সিঙ্ক বাকি"),
-                            subtitle = if (pendingSyncCount == 0)
-                                (if (lang == Language.EN) "All local repair tickets synced" else "সকল স্থানীয় ডাটা সার্ভারে আপটুডেট")
+                                (if (lang == Language.EN) "$totalPending offline items pending sync" else "$totalPending টি আইটেম সিঙ্ক বাকি"),
+                            subtitle = if (totalPending == 0)
+                                (if (lang == Language.EN) "All tickets & photos synced" else "সকল স্থানীয় ডাটা ও মিডিয়া সার্ভারে আপটুডেট")
                             else
-                                (if (lang == Language.EN) "Pending offline changes queue" else "অফলাইনে এন্ট্রি করা পরিবর্তন সিঙ্কের অপেক্ষায়"),
+                                (if (lang == Language.EN) "Room: $pendingSyncCount • Photos/OTPs: ${pendingMediaJobs.size}" else "রুম: $pendingSyncCount • মিডিয়া/ওটিপি: ${pendingMediaJobs.size}"),
                             icon = Icons.Default.MarkEmailRead,
-                            iconTint = if (pendingSyncCount == 0) ColorSuccess else ColorWarning,
+                            iconTint = if (totalPending == 0) ColorSuccess else ColorWarning,
                             trailing = {
                                 OutlinedButton(
                                     onClick = {
                                         viewModel.triggerManualSync()
+                                        viewModel.syncPendingMediaNow()
                                         Toast.makeText(context, if (lang == Language.EN) "Sync triggered" else "সিঙ্ক শুরু হয়েছে", Toast.LENGTH_SHORT).show()
                                     },
                                     modifier = Modifier.heightIn(min = 36.dp),

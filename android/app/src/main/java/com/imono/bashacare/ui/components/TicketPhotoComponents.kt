@@ -20,17 +20,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,8 +50,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,6 +64,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import com.imono.bashacare.data.local.PendingMediaJob
+import com.imono.bashacare.data.model.Ticket
 import java.io.File
 import java.util.UUID
 
@@ -329,6 +342,261 @@ fun PhotoLightboxDialog(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DualGateClosurePanel(
+    ticket: Ticket,
+    pendingJobs: List<PendingMediaJob>,
+    otpErrors: Map<String, String>,
+    onAddReceiptClick: () -> Unit,
+    onSubmitOtp: (String) -> Unit
+) {
+    val ticketJobs = remember(pendingJobs, ticket.id) { pendingJobs.filter { it.ticketId == ticket.id } }
+    val hasQueuedOtp = remember(ticketJobs) { ticketJobs.any { it.kind == "OFFLINE_OTP" } }
+    val hasQueuedReceipt = remember(ticketJobs) { ticketJobs.any { it.kind == "RECEIPT_PHOTO" } }
+    val otpError = otpErrors[ticket.id]
+
+    var otpInput by remember { mutableStateOf("") }
+    var offlineOtpNotice by remember { mutableStateOf(false) }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Dual-Gate Ticket Closure",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            if (!otpError.isNullOrBlank()) {
+                Surface(
+                    color = Color(0xFFF8D7DA),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, Color(0xFFF5C6CB)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = otpError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF721C24),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
+            // Gate 1 Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Gate 1 — Resident OTP",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                val (gate1Text, gate1Bg, gate1Fg) = when {
+                    ticket.otpVerified || ticket.isLocked || ticket.status == "completed" -> Triple("✓ Verified", Color(0xFFD4EDDA), Color(0xFF155724))
+                    hasQueuedOtp -> Triple("☁ Pending Sync", Color(0xFFFFF3CD), Color(0xFF856404))
+                    else -> Triple("⏳ Missing", Color(0xFFE2E3E5), Color(0xFF383D41))
+                }
+
+                Surface(color = gate1Bg, shape = RoundedCornerShape(12.dp)) {
+                    Text(
+                        text = gate1Text,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = gate1Fg,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            if (!ticket.otpVerified && !ticket.isLocked && ticket.status != "completed") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = otpInput,
+                        onValueChange = { if (it.length <= 4) otpInput = it },
+                        label = { Text("4-Digit OTP") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            if (otpInput.isNotBlank()) {
+                                onSubmitOtp(otpInput)
+                                offlineOtpNotice = true
+                                otpInput = ""
+                            }
+                        },
+                        enabled = otpInput.length == 4,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Submit")
+                    }
+                }
+                if (offlineOtpNotice) {
+                    Text(
+                        text = "Saved offline — will verify & close automatically when online.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            HorizontalDivider()
+
+            // Gate 2 Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Gate 2 — Vendor Receipt",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                val (gate2Text, gate2Bg, gate2Fg) = when {
+                    ticket.totalCost == 0.0 -> Triple("✓ Exempt (৳0)", Color(0xFFD4EDDA), Color(0xFF155724))
+                    ticket.receiptPhotoUrl.isNotBlank() -> Triple("✓ Uploaded", Color(0xFFD4EDDA), Color(0xFF155724))
+                    hasQueuedReceipt -> Triple("☁ Pending Sync", Color(0xFFFFF3CD), Color(0xFF856404))
+                    else -> Triple("⏳ Required", Color(0xFFF8D7DA), Color(0xFF721C24))
+                }
+
+                Surface(color = gate2Bg, shape = RoundedCornerShape(12.dp)) {
+                    Text(
+                        text = gate2Text,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = gate2Fg,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            if (ticket.totalCost > 0 && ticket.receiptPhotoUrl.isBlank() && !hasQueuedReceipt && !ticket.isLocked) {
+                OutlinedButton(
+                    onClick = onAddReceiptClick,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Icon(Icons.Default.Receipt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Upload Receipt Photo")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ReceiptAuditCard(
+    ticket: Ticket,
+    userRole: String,
+    onVerifyClick: () -> Unit,
+    onPhotoClick: (String) -> Unit
+) {
+    if (ticket.receiptPhotoUrl.isBlank()) return
+
+    val haptic = LocalHapticFeedback.current
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Vendor Receipt",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+
+                val isVerified = ticket.receiptVerificationStatus == "verified"
+                val badgeText = if (isVerified) {
+                    if (ticket.receiptVerifiedByName.isNotBlank()) "Verified by ${ticket.receiptVerifiedByName}" else "Receipt Verified"
+                } else {
+                    "Unverified Receipt"
+                }
+                val badgeBg = if (isVerified) Color(0xFFD4EDDA) else Color(0xFFFFF3CD)
+                val badgeFg = if (isVerified) Color(0xFF155724) else Color(0xFF856404)
+
+                Surface(color = badgeBg, shape = RoundedCornerShape(12.dp)) {
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = badgeFg,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(100.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                    .clickable { onPhotoClick(ticket.receiptPhotoUrl) }
+            ) {
+                AsyncImage(
+                    model = ticket.receiptPhotoUrl,
+                    contentDescription = "Receipt Photo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            val isManager = userRole.trim().equals("manager", ignoreCase = true)
+            val isVerified = ticket.receiptVerificationStatus == "verified"
+
+            if (!isManager && !isVerified) {
+                Button(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onVerifyClick()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) {
+                    Text(
+                        text = "Verify Receipt",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
