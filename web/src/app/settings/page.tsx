@@ -506,7 +506,12 @@ export default function SettingsPage() {
                       }}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#007AFF]/40 text-xs font-medium text-[#007AFF] hover:bg-[#007AFF]/5 transition-colors"
                     >
-                      {speech.speakingId === "settings_test_voice" ? (
+                      {speech.loadingId === "settings_test_voice" ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>{lang === "bn" ? "লোড হচ্ছে..." : "Loading..."}</span>
+                        </>
+                      ) : speech.speakingId === "settings_test_voice" ? (
                         <>
                           <Square className="w-3 h-3 fill-current" />
                           <span>{lang === "bn" ? "থামুন" : "Stop"}</span>
@@ -522,27 +527,33 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pl-6">
-                  <label
-                    htmlFor="web-tts-voice-select"
-                    className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400"
-                  >
-                    {lang === "bn" ? "পছন্দের কণ্ঠস্বর" : "Voice"}
-                  </label>
-                  <select
-                    id="web-tts-voice-select"
-                    value={speech.selectedVoiceURI}
-                    onChange={(e) => speech.setSelectedVoiceURI(e.target.value)}
-                    className="w-full sm:w-72 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-[#FBFBFD] dark:bg-[#0B0B0D] px-2.5 py-1.5 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-[#007AFF]"
-                  >
-                    <option value="">
-                      {lang === "bn" ? "স্বয়ংক্রিয় (সেরা ভয়েস)" : "Auto (Best Available)"}
-                    </option>
-                    {speech.availableVoices.map((v) => (
-                      <option key={v.voiceURI} value={v.voiceURI}>
-                        {v.name} ({v.lang})
-                      </option>
-                    ))}
-                  </select>
+                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                    {lang === "bn" ? "ভয়েস ব্যক্তিত্ব" : "Voice Persona"}
+                  </span>
+                  <div className="inline-grid grid-cols-2 p-0.5 rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08]">
+                    <button
+                      type="button"
+                      onClick={() => speech.setVoiceGender("female")}
+                      className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                        speech.voiceGender === "female"
+                          ? "bg-white dark:bg-[#1C1C21] text-zinc-900 dark:text-zinc-50 shadow-xs"
+                          : "text-zinc-500 dark:text-zinc-400"
+                      }`}
+                    >
+                      {lang === "bn" ? "মহিলা (নবনীতা / Kore)" : "Female (Nabanita / Kore)"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => speech.setVoiceGender("male")}
+                      className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                        speech.voiceGender === "male"
+                          ? "bg-white dark:bg-[#1C1C21] text-zinc-900 dark:text-zinc-50 shadow-xs"
+                          : "text-zinc-500 dark:text-zinc-400"
+                      }`}
+                    >
+                      {lang === "bn" ? "পুরুষ (প্রদীপ / Charon)" : "Male (Pradeep / Charon)"}
+                    </button>
+                  </div>
                 </div>
               </div>
             )}

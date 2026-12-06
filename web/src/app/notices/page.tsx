@@ -77,8 +77,14 @@ export default function NoticesPage() {
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Upgraded browser speech synthesis
-  const { isSupported: ttsSupported, speakingId, speak, stop: stopSpeech } = useWebSpeech(lang);
+  // Upgraded neural + offline browser speech synthesis
+  const {
+    isSupported: ttsSupported,
+    loadingId: speechLoadingId,
+    speakingId,
+    speak,
+    stop: stopSpeech,
+  } = useWebSpeech(lang);
 
   useEffect(() => {
     if (!showPostDrawer) return;
@@ -136,7 +142,7 @@ export default function NoticesPage() {
     e.stopPropagation();
     if (!ttsSupported) return;
 
-    if (speakingId === notice.id) {
+    if (speakingId === notice.id || speechLoadingId === notice.id) {
       stopSpeech();
       return;
     }
@@ -187,7 +193,7 @@ export default function NoticesPage() {
     if (!isAdmin || !deleteTargetId) return;
     try {
       setDeleting(true);
-      if (speakingId === deleteTargetId && ttsSupported) {
+      if ((speakingId === deleteTargetId || speechLoadingId === deleteTargetId) && ttsSupported) {
         stopSpeech();
       }
       await deleteDoc(doc(db, "notices", deleteTargetId));
@@ -325,6 +331,7 @@ export default function NoticesPage() {
               const urgent = isUrgentNotice(n);
               const unread = !seenNoticeIds.has(n.id);
               const expanded = expandedIds.has(n.id);
+              const isLoadingSpeech = speechLoadingId === n.id;
               const isSpeaking = speakingId === n.id;
 
               return (
@@ -385,12 +392,17 @@ export default function NoticesPage() {
                           type="button"
                           onClick={(e) => handleToggleSpeak(e, n)}
                           className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors ${
-                            isSpeaking
+                            isSpeaking || isLoadingSpeech
                               ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF]"
                               : "border-black/[0.08] dark:border-white/[0.08] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.05]"
                           }`}
                         >
-                          {isSpeaking ? (
+                          {isLoadingSpeech ? (
+                            <>
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                              <span>{lang === "bn" ? "লোড হচ্ছে..." : "Loading..."}</span>
+                            </>
+                          ) : isSpeaking ? (
                             <>
                               <Square className="w-3 h-3 fill-current" />
                               <span>{lang === "bn" ? "থামুন" : "Stop"}</span>

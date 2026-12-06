@@ -573,12 +573,18 @@ export default function TicketDrawer() {
                         type="button"
                         onClick={() => void speech.speakOtp(`drawer_otp_${ticket.id}`, ticket.completionOtp || "")}
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${
-                          speech.speakingId === `drawer_otp_${ticket.id}`
+                          speech.speakingId === `drawer_otp_${ticket.id}` ||
+                          speech.loadingId === `drawer_otp_${ticket.id}`
                             ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
                             : "bg-white dark:bg-[#141417] border-slate-200 dark:border-[#26262c] text-slate-700 dark:text-zinc-200 hover:border-[#007AFF]"
                         }`}
                       >
-                        {speech.speakingId === `drawer_otp_${ticket.id}` ? (
+                        {speech.loadingId === `drawer_otp_${ticket.id}` ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            <span>{lang === "bn" ? "লোড হচ্ছে..." : "Loading..."}</span>
+                          </>
+                        ) : speech.speakingId === `drawer_otp_${ticket.id}` ? (
                           <>
                             <Square className="w-3 h-3 fill-current" />
                             <span>{lang === "bn" ? "থামুন" : "Stop"}</span>
