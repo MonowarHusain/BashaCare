@@ -191,7 +191,6 @@ fun SettingsScreen(
     var alertsEnabled by remember { mutableStateOf(prefs.getBoolean("alerts_enabled", true)) }
     var hapticsEnabled by remember { mutableStateOf(prefs.getBoolean("haptics_enabled", true)) }
     var voiceSpeed by remember { mutableStateOf(speechHelper.getSpeechRate()) }
-    var voiceGender by remember { mutableStateOf(speechHelper.getVoiceGender()) }
     var preferredVoiceNameBn by remember { mutableStateOf(speechHelper.readPreferredVoiceName(Language.BN).orEmpty()) }
     var preferredVoiceLabelBn by remember { mutableStateOf(speechHelper.readPreferredVoiceLabel(Language.BN)) }
 
@@ -615,38 +614,6 @@ fun SettingsScreen(
 
                         SettingDivider()
 
-                        // Neural Voice Persona
-                        SettingRowItem(
-                            title = Strings.neuralVoicePersonaTitle(lang),
-                            subtitle = Strings.neuralVoicePersonaSubtitle(lang),
-                            icon = Icons.Default.RecordVoiceOver,
-                            trailing = {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    SegmentedPillOption(
-                                        text = if (lang == Language.EN) "Female (Kore)" else "নারী (Kore)",
-                                        isSelected = voiceGender == "female",
-                                        onClick = {
-                                            voiceGender = "female"
-                                            speechHelper.setVoiceGender("female")
-                                        }
-                                    )
-                                    SegmentedPillOption(
-                                        text = if (lang == Language.EN) "Male (Charon)" else "পুরুষ (Charon)",
-                                        isSelected = voiceGender == "male",
-                                        onClick = {
-                                            voiceGender = "male"
-                                            speechHelper.setVoiceGender("male")
-                                        }
-                                    )
-                                }
-                            }
-                        )
-
-                        SettingDivider()
-
                         // Voice Read-Aloud Speed
                         SettingRowItem(
                             title = if (lang == Language.EN) "Voice Read-Aloud Speed" else "ভয়েস পড়ার গতি",
@@ -687,18 +654,10 @@ fun SettingsScreen(
                                         shape = RoundedCornerShape(8.dp),
                                         border = BorderStroke(1.dp, PrimaryBlue)
                                     ) {
-                                        if (speechHelper.loadingId == "settings_test") {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp,
-                                                color = PrimaryBlue
-                                            )
-                                        } else {
-                                            Text(
-                                                text = if (lang == Language.EN) "🔊 Test" else "🔊 পরীক্ষা",
-                                                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
-                                            )
-                                        }
+                                        Text(
+                                            text = if (lang == Language.EN) "🔊 Test" else "🔊 পরীক্ষা",
+                                            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                                        )
                                     }
                                 }
                             }
@@ -1135,13 +1094,11 @@ private fun VoicePickerSheet(
                 label = Strings.voiceAutoBest(lang),
                 badgeText = if (lang == Language.EN) "Recommended" else "সুপারিশকৃত",
                 isSelected = selectedVoiceName.isBlank(),
-                isPreviewPlaying = speechHelper.currentlySpeakingId == "preview_auto",
+                isPreviewPlaying = speechHelper.currentlySpeakingId == "preview_",
                 onClick = { onSelectVoice("", "") },
                 onPreview = {
                     speechHelper.previewVoice(
-                        id = "preview_auto",
-                        sampleText = Strings.ttsSampleUtterance(Language.BN),
-                        voiceName = null,
+                        voiceName = "",
                         targetLang = Language.BN
                     )
                 }
@@ -1219,8 +1176,6 @@ private fun VoicePickerSheet(
                             onClick = { onSelectVoice(opt.name, opt.displayName) },
                             onPreview = {
                                 speechHelper.previewVoice(
-                                    id = "preview_${opt.name}",
-                                    sampleText = Strings.ttsSampleUtterance(Language.BN),
                                     voiceName = opt.name,
                                     targetLang = Language.BN
                                 )

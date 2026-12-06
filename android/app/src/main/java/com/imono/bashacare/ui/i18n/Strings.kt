@@ -636,12 +636,12 @@ object Strings {
     }
 
     fun offlineBanglaVoiceTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "Offline Bangla Voice"
-        Language.BN -> "অফলাইন বাংলা কণ্ঠস্বর"
+        Language.EN -> "Bangla Voice"
+        Language.BN -> "বাংলা কণ্ঠস্বর"
     }
 
     fun noOfflineBanglaVoiceDetected(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "No offline Bangla voice pack detected on this phone"
+        Language.EN -> "No local Bangla voice pack installed on this phone"
         Language.BN -> "আপনার ফোনে কোনো অফলাইন বাংলা ভয়েস ইনস্টল করা নেই"
     }
 }
