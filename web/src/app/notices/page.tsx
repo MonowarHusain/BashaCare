@@ -10,6 +10,7 @@ import { NoticeRecord, useWorkspaceData } from "@/context/WorkspaceDataContext";
 import { useToast } from "@/components/ToastProvider";
 import { getRoleFlags } from "@/lib/rbac";
 import { formatShortDate, toLocaleDigits } from "@/lib/formatters";
+import { useWebSpeech } from "@/lib/webSpeech";
 import AppShell from "@/components/AppShell";
 import ConfirmModal from "@/components/ConfirmModal";
 import {
@@ -76,20 +77,8 @@ export default function NoticesPage() {
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Native Web Speech API TTS
-  const [ttsSupported, setTtsSupported] = useState(false);
-  const [speakingId, setSpeakingId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      setTtsSupported(true);
-    }
-    return () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-    };
-  }, []);
+  // Upgraded browser speech synthesis
+  const { isSupported: ttsSupported, speakingId, speak, stop: stopSpeech } = useWebSpeech(lang);
 
   useEffect(() => {
     if (!showPostDrawer) return;
@@ -146,27 +135,19 @@ export default function NoticesPage() {
   const handleToggleSpeak = (e: React.MouseEvent, notice: NoticeRecord) => {
     e.stopPropagation();
     if (!ttsSupported) return;
-    const synth = window.speechSynthesis;
 
     if (speakingId === notice.id) {
-      synth.cancel();
-      setSpeakingId(null);
+      stopSpeech();
       return;
     }
 
-    synth.cancel();
     if (!seenNoticeIds.has(notice.id)) {
       markNoticesRead([notice.id]);
     }
 
     const text = `${notice.title}. ${notice.body}`;
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = hasBanglaText(text) || lang === "bn" ? "bn-BD" : "en-US";
-    utterance.rate = 0.98;
-    utterance.onend = () => setSpeakingId((curr) => (curr === notice.id ? null : curr));
-    utterance.onerror = () => setSpeakingId((curr) => (curr === notice.id ? null : curr));
-    setSpeakingId(notice.id);
-    synth.speak(utterance);
+    const noticeLang = hasBanglaText(text) || lang === "bn" ? "bn" : "en";
+    void speak(notice.id, text, noticeLang);
   };
 
   const handleCreateNotice = async (e: React.FormEvent) => {
@@ -207,8 +188,7 @@ export default function NoticesPage() {
     try {
       setDeleting(true);
       if (speakingId === deleteTargetId && ttsSupported) {
-        window.speechSynthesis.cancel();
-        setSpeakingId(null);
+        stopSpeech();
       }
       await deleteDoc(doc(db, "notices", deleteTargetId));
       toast.success(lang === "bn" ? "নোটিশ মুছে ফেলা হয়েছে।" : "Notice deleted.");

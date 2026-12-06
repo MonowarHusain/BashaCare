@@ -15,6 +15,7 @@ import { isPettyCashWithinCap, requiresOwnerApproval } from "@/lib/domainMath";
 import { getRoleFlags } from "@/lib/rbac";
 import { formatShortDate, formatSpacedOtp, formatTaka } from "@/lib/formatters";
 import { TicketRecord, toMillis } from "@/lib/exportUtils";
+import { useWebSpeech } from "@/lib/webSpeech";
 import {
   AlertTriangle,
   Check,
@@ -26,7 +27,9 @@ import {
   Phone,
   Printer,
   ShieldCheck,
+  Square,
   User,
+  Volume2,
   Wrench,
   X,
   XCircle,
@@ -111,6 +114,7 @@ export default function TicketDrawer() {
   const { lang, t } = useI18n();
   const { selectedTicket, closeTicketDrawer } = useWorkspaceData();
   const { toast } = useToast();
+  const speech = useWebSpeech(lang);
 
   const { isAdmin, isManager, isOwner, isTenant, isManagerOrAdmin } = getRoleFlags(
     activeMembership?.role || profile?.role,
@@ -558,19 +562,44 @@ export default function TicketDrawer() {
             {/* 1. Resident / Admin OTP Card (NEVER visible to Manager) */}
             {canViewOtp && ticket.status === "awaiting_verification" && (
               <div className="p-4 rounded-xl border border-[#007AFF]/40 bg-[#007AFF]/5 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[#007AFF] flex items-center gap-1.5">
                     <KeyRound className="w-4 h-4" />
                     <span>4-Digit Completion OTP</span>
                   </span>
-                  <button
-                    type="button"
-                    onClick={handleCopyOtp}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-[#141417] border border-slate-200 dark:border-[#26262c] text-[11px] font-semibold text-slate-700 dark:text-zinc-200 hover:border-[#007AFF]"
-                  >
-                    {copiedOtp ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                    <span>{copiedOtp ? "Copied" : "Copy OTP"}</span>
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {speech.isSupported && (
+                      <button
+                        type="button"
+                        onClick={() => void speech.speakOtp(`drawer_otp_${ticket.id}`, ticket.completionOtp || "")}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${
+                          speech.speakingId === `drawer_otp_${ticket.id}`
+                            ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
+                            : "bg-white dark:bg-[#141417] border-slate-200 dark:border-[#26262c] text-slate-700 dark:text-zinc-200 hover:border-[#007AFF]"
+                        }`}
+                      >
+                        {speech.speakingId === `drawer_otp_${ticket.id}` ? (
+                          <>
+                            <Square className="w-3 h-3 fill-current" />
+                            <span>{lang === "bn" ? "থামুন" : "Stop"}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Volume2 className="w-3 h-3" />
+                            <span>{lang === "bn" ? "শুনুন" : "Listen"}</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleCopyOtp}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-[#141417] border border-slate-200 dark:border-[#26262c] text-[11px] font-semibold text-slate-700 dark:text-zinc-200 hover:border-[#007AFF]"
+                    >
+                      {copiedOtp ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                      <span>{copiedOtp ? "Copied" : "Copy OTP"}</span>
+                    </button>
+                  </div>
                 </div>
                 <div className="py-3 rounded-lg bg-white dark:bg-[#141417] border border-slate-200 dark:border-[#26262c] text-center font-mono text-2xl font-extrabold tracking-[0.35em] text-slate-900 dark:text-zinc-100">
                   {formatSpacedOtp(ticket.completionOtp, lang)}

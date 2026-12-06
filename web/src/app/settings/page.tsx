@@ -7,6 +7,7 @@ import { useI18n } from "@/context/I18nContext";
 import { formatTaka, toLocaleDigits } from "@/lib/formatters";
 import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
 import { usePreferences } from "@/context/PreferencesContext";
+import { TTS_RATE_NORMAL, TTS_RATE_SLOW, useWebSpeech } from "@/lib/webSpeech";
 import { useToast } from "@/components/ToastProvider";
 import AppShell from "@/components/AppShell";
 import { RoleBadge } from "@/components/Badges";
@@ -25,7 +26,9 @@ import {
   Loader2,
   LogOut,
   Monitor,
+  Square,
   Type,
+  Volume2,
 } from "lucide-react";
 
 function getInitials(name: string): string {
@@ -51,6 +54,7 @@ export default function SettingsPage() {
   const { t } = useI18n();
   const { theme, lang, textScale, setTheme, setLang, setTextScale } = usePreferences();
   const { toast } = useToast();
+  const speech = useWebSpeech(lang);
 
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [switchingBuildingId, setSwitchingBuildingId] = useState<string | null>(null);
@@ -449,6 +453,99 @@ export default function SettingsPage() {
                   : `Flat 5B • ${formatTaka(3550, "en")} — Bathroom ceiling dampness`}
               </span>
             </div>
+
+            {speech.isSupported && (
+              <div className="px-4 py-3.5 flex flex-col gap-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <Volume2 className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
+                    <div>
+                      <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                        {lang === "bn" ? "ভয়েস ও রিড-অ্যালাউড" : "Voice & Read-Aloud"}
+                      </div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {lang === "bn"
+                          ? "নোটিশ এবং ওটিপি শোনার জন্য ব্রাউজারের ভয়েস ও গতি"
+                          : "Browser voice and speaking speed for notices & OTP"}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="inline-grid grid-cols-2 p-0.5 rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08]">
+                      <button
+                        type="button"
+                        onClick={() => speech.setSpeechRate(TTS_RATE_SLOW)}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                          speech.speechRate < 0.9
+                            ? "bg-white dark:bg-[#1C1C21] text-zinc-900 dark:text-zinc-50 shadow-xs"
+                            : "text-zinc-500 dark:text-zinc-400"
+                        }`}
+                      >
+                        {lang === "bn" ? "ধীর ০.৮৫x" : "Slow 0.85x"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => speech.setSpeechRate(TTS_RATE_NORMAL)}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                          speech.speechRate >= 0.9
+                            ? "bg-white dark:bg-[#1C1C21] text-zinc-900 dark:text-zinc-50 shadow-xs"
+                            : "text-zinc-500 dark:text-zinc-400"
+                        }`}
+                      >
+                        {lang === "bn" ? "সাধারণ" : "Normal"}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const sample =
+                          lang === "bn"
+                            ? "ফ্ল্যাট 5B, মোট বিল ৳ ৩,৫৫০। কোড হলো চার, আট, দুই, নয়।"
+                            : "Flat 5B, total bill ৳ 3,550.";
+                        void speech.speak("settings_test_voice", sample, lang);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#007AFF]/40 text-xs font-medium text-[#007AFF] hover:bg-[#007AFF]/5 transition-colors"
+                    >
+                      {speech.speakingId === "settings_test_voice" ? (
+                        <>
+                          <Square className="w-3 h-3 fill-current" />
+                          <span>{lang === "bn" ? "থামুন" : "Stop"}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Volume2 className="w-3.5 h-3.5" />
+                          <span>{lang === "bn" ? "পরীক্ষা" : "Test Voice"}</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pl-6">
+                  <label
+                    htmlFor="web-tts-voice-select"
+                    className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400"
+                  >
+                    {lang === "bn" ? "পছন্দের কণ্ঠস্বর" : "Voice"}
+                  </label>
+                  <select
+                    id="web-tts-voice-select"
+                    value={speech.selectedVoiceURI}
+                    onChange={(e) => speech.setSelectedVoiceURI(e.target.value)}
+                    className="w-full sm:w-72 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-[#FBFBFD] dark:bg-[#0B0B0D] px-2.5 py-1.5 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-[#007AFF]"
+                  >
+                    <option value="">
+                      {lang === "bn" ? "স্বয়ংক্রিয় (সেরা ভয়েস)" : "Auto (Best Available)"}
+                    </option>
+                    {speech.availableVoices.map((v) => (
+                      <option key={v.voiceURI} value={v.voiceURI}>
+                        {v.name} ({v.lang})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
           </section>
         </div>
 
