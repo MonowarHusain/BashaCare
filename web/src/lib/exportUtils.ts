@@ -2,6 +2,11 @@ import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { getRoleFlags } from "@/lib/rbac";
+import {
+  BuildingExpense,
+  CommitteeBalanceSummary,
+  ServiceBill,
+} from "@/types/accounting";
 
 export interface TicketRecord {
   id: string;
@@ -211,10 +216,16 @@ export interface AdjustmentNoteRecord {
   createdAt: number;
 }
 
+export interface ExcelExportExtras {
+  serviceBills?: ServiceBill[];
+  buildingExpenses?: BuildingExpense[];
+}
+
 export function exportLedgerToExcel(
   tickets: TicketRecord[],
   adjustments: AdjustmentNoteRecord[],
-  filename: string = "BashaCare_Financial_Ledger.xlsx"
+  filename: string = "BashaCare_Financial_Ledger.xlsx",
+  extras?: ExcelExportExtras
 ) {
   // 1. Tickets Sheet
   const ticketRows = tickets.map((t) => ({
@@ -254,6 +265,45 @@ export function exportLedgerToExcel(
   XLSX.utils.book_append_sheet(wb, wsTickets, "Maintenance Ledger");
   XLSX.utils.book_append_sheet(wb, wsAdjustments, "Treasurer Adjustments");
 
+  // 4. Service Charges Worksheet (if provided)
+  if (extras?.serviceBills) {
+    const billRows = extras.serviceBills.map((b) => ({
+      "Month": b.monthKey,
+      "Flat": b.flatNumber,
+      "Base Charge (BDT)": b.baseCharge,
+      "Vacant": b.isVacant ? "YES" : "NO",
+      "Discount (%)": b.vacantDiscountPercent,
+      "WASA Share (BDT)": b.wasaShare,
+      "Generator Share (BDT)": b.generatorShare,
+      "Other (BDT)": b.otherCharge,
+      "Total Due (BDT)": b.totalDue,
+      "Status": b.status.toUpperCase(),
+      "Payment Method": b.paymentMethod || "—",
+      "TrxID": b.trxId || "—",
+      "Paid By": b.paidByName || "—",
+      "Receipt No": b.receiptNumber || "—",
+    }));
+    const wsBills = XLSX.utils.json_to_sheet(billRows);
+    XLSX.utils.book_append_sheet(wb, wsBills, "Service Charges");
+  }
+
+  // 5. Building Operations Worksheet (if provided)
+  if (extras?.buildingExpenses) {
+    const expenseRows = extras.buildingExpenses.map((e) => ({
+      "Month": e.monthKey,
+      "Date": new Date(toMillis(e.date)).toLocaleDateString(),
+      "Category": e.type,
+      "Title": e.title,
+      "Amount (BDT)": e.amount,
+      "Diesel Liters": e.dieselLiters ?? "",
+      "Generator Hours": e.generatorHours ?? "",
+      "Vendor / Role": e.staffRole || e.pumpOrVendor || "—",
+      "Logged By": e.loggedByName || "—",
+    }));
+    const wsOps = XLSX.utils.json_to_sheet(expenseRows);
+    XLSX.utils.book_append_sheet(wb, wsOps, "Building Operations");
+  }
+
   XLSX.writeFile(wb, filename);
 }
 
@@ -261,6 +311,7 @@ export interface PdfExportOptions {
   buildingName?: string;
   filterLabel?: string;
   monthLabel?: string;
+  committeeCashflow?: CommitteeBalanceSummary;
 }
 
 export function exportLedgerToPdf(
@@ -320,6 +371,22 @@ export function exportLedgerToPdf(
   doc.text(`Pending Approvals: ${kpis.pendingApprovals}`, 455, 95);
   doc.text(`Petty Cash Due: ${kpis.pettyCashDue.toLocaleString()} BDT`, 620, 95);
 
+  let tableStartY = 128;
+  if (options?.committeeCashflow) {
+    const cf = options.committeeCashflow;
+    doc.setDrawColor(226, 232, 240);
+    doc.setFillColor(251, 251, 253);
+    doc.roundedRect(40, 122, 762, 32, 5, 5, "FD");
+    doc.setFontSize(8.5);
+    doc.setTextColor(30, 41, 59);
+    doc.text(
+      `Committee Cashflow — Service Collected: +${cf.totalServiceCollected.toLocaleString()} BDT  |  Locked Repairs: -${cf.totalLockedRepairs.toLocaleString()} BDT  |  Diesel: -${cf.totalDieselCost.toLocaleString()} BDT  |  Staff & Overheads: -${cf.totalStaffAndOverheads.toLocaleString()} BDT  |  Net Balance: ${cf.netBalance.toLocaleString()} BDT`,
+      54,
+      142
+    );
+    tableStartY = 166;
+  }
+
   // Tickets Table
   const tableData = tickets.map((t) => [
     t.id.slice(0, 8),
@@ -344,7 +411,7 @@ export function exportLedgerToPdf(
   ]);
 
   autoTable(doc, {
-    startY: 128,
+    startY: tableStartY,
     head: [[
       "ID",
       "Date",

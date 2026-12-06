@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
-import { doc, setDoc } from "firebase/firestore";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { collection, doc, onSnapshot, query, setDoc, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth, getAssignedFlats } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
@@ -12,6 +13,7 @@ import { useToast } from "@/components/ToastProvider";
 import { getRoleFlags } from "@/lib/rbac";
 import { formatNumber, formatShortDate, formatTaka } from "@/lib/formatters";
 import AppShell from "@/components/AppShell";
+import NrbDigestModal from "@/components/ledger/NrbDigestModal";
 import {
   exportLedgerToExcel,
   exportLedgerToPdf,
@@ -19,13 +21,22 @@ import {
   toMillis,
 } from "@/lib/exportUtils";
 import {
+  BuildingExpense,
+  CommitteeBalanceSummary,
+  formatMonthKeyLabel,
+  getRecentMonthKeys,
+  ServiceBill,
+} from "@/types/accounting";
+import {
   AlertCircle,
   AlertTriangle,
+  ArrowUpRight,
   FileBadge,
   FileDown,
   FileSpreadsheet,
   Loader2,
   Lock,
+  Mail,
   Plus,
   Search,
   Unlock,
@@ -48,8 +59,9 @@ function getTicketTotal(tk: TicketRecord): number {
   );
 }
 
-export default function LedgerPage() {
+function LedgerPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user, profile, activeBuildingId, activeMembership, loading: authLoading, isEmailVerified } =
     useAuth();
   const { t } = useI18n();
@@ -94,6 +106,64 @@ export default function LedgerPage() {
   const [adjType, setAdjType] = useState<"credit" | "debit">("credit");
   const [adjReason, setAdjReason] = useState("");
   const [adjSubmitting, setAdjSubmitting] = useState(false);
+
+  // Committee Cashflow & NRB Digest state
+  const [serviceBills, setServiceBills] = useState<ServiceBill[]>([]);
+  const [buildingExpenses, setBuildingExpenses] = useState<BuildingExpense[]>([]);
+  const [showDigestModal, setShowDigestModal] = useState(false);
+
+  // Deep link ?digest=1
+  useEffect(() => {
+    if (searchParams.get("digest") === "1" && isAdmin && !authLoading) {
+      setShowDigestModal(true);
+    }
+  }, [searchParams, isAdmin, authLoading]);
+
+  // Subscribe to service_bills and building_expenses for Committee Cashflow
+  useEffect(() => {
+    if (
+      !activeBuildingId ||
+      !user ||
+      !activeMembership ||
+      activeMembership.status !== "approved" ||
+      isTenant
+    ) {
+      setServiceBills([]);
+      setBuildingExpenses([]);
+      return;
+    }
+
+    const unsubBills = onSnapshot(
+      query(collection(db, "service_bills"), where("buildingId", "==", activeBuildingId)),
+      (snap) => {
+        const list: ServiceBill[] = [];
+        snap.forEach((d) => {
+          const data = d.data() as ServiceBill;
+          list.push({ ...data, id: d.id, totalDue: Number(data.totalDue) || 0 });
+        });
+        setServiceBills(list);
+      },
+      () => setServiceBills([])
+    );
+
+    const unsubExpenses = onSnapshot(
+      query(collection(db, "building_expenses"), where("buildingId", "==", activeBuildingId)),
+      (snap) => {
+        const list: BuildingExpense[] = [];
+        snap.forEach((d) => {
+          const data = d.data() as BuildingExpense;
+          list.push({ ...data, id: d.id, amount: Number(data.amount) || 0 });
+        });
+        setBuildingExpenses(list);
+      },
+      () => setBuildingExpenses([])
+    );
+
+    return () => {
+      unsubBills();
+      unsubExpenses();
+    };
+  }, [activeBuildingId, user, activeMembership, isTenant]);
 
   // Strict Tenant Block
   useEffect(() => {
@@ -161,7 +231,7 @@ export default function LedgerPage() {
     return visibleTickets;
   }, [isAdmin, isOwner, adminTab, ownerTab, selectedOwnerFlat, visibleTickets, assignedFlats]);
 
-  // Detected month pills from role-scoped tickets
+  // Detected month pills from role-scoped tickets, service_bills, and building_expenses
   const availableMonths = useMemo(() => {
     const map = new Map<string, number>();
     for (const tk of roleScopedTickets) {
@@ -171,10 +241,95 @@ export default function LedgerPage() {
         map.set(key, ms);
       }
     }
+    for (const b of serviceBills) {
+      const label = formatMonthKeyLabel(b.monthKey, "en");
+      const ms = new Date(`${b.monthKey}-01T12:00:00Z`).getTime() || 0;
+      if (label && (!map.has(label) || (map.get(label) || 0) < ms)) {
+        map.set(label, ms);
+      }
+    }
+    for (const e of buildingExpenses) {
+      const label = formatMonthKeyLabel(e.monthKey, "en");
+      const ms = new Date(`${e.monthKey}-01T12:00:00Z`).getTime() || 0;
+      if (label && (!map.has(label) || (map.get(label) || 0) < ms)) {
+        map.set(label, ms);
+      }
+    }
     return Array.from(map.entries())
       .sort((a, b) => b[1] - a[1])
       .map(([k]) => k);
-  }, [roleScopedTickets]);
+  }, [roleScopedTickets, serviceBills, buildingExpenses]);
+
+  const monthFilterAsIso = useMemo(() => {
+    if (monthFilter === "ALL") return getRecentMonthKeys(1)[0];
+    const matchBill = serviceBills.find(
+      (b) => formatMonthKeyLabel(b.monthKey, "en") === monthFilter
+    );
+    if (matchBill) return matchBill.monthKey;
+    const matchExp = buildingExpenses.find(
+      (e) => formatMonthKeyLabel(e.monthKey, "en") === monthFilter
+    );
+    if (matchExp) return matchExp.monthKey;
+    const parsed = new Date(`1 ${monthFilter}`);
+    if (!Number.isNaN(parsed.getTime())) {
+      return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, "0")}`;
+    }
+    return getRecentMonthKeys(1)[0];
+  }, [monthFilter, serviceBills, buildingExpenses]);
+
+  const filteredServiceBills = useMemo(() => {
+    if (monthFilter === "ALL") return serviceBills;
+    return serviceBills.filter((b) => formatMonthKeyLabel(b.monthKey, "en") === monthFilter);
+  }, [serviceBills, monthFilter]);
+
+  const filteredBuildingExpenses = useMemo(() => {
+    if (monthFilter === "ALL") return buildingExpenses;
+    return buildingExpenses.filter((e) => formatMonthKeyLabel(e.monthKey, "en") === monthFilter);
+  }, [buildingExpenses, monthFilter]);
+
+  const committeeCashflow = useMemo<CommitteeBalanceSummary>(() => {
+    const totalServiceBilled = filteredServiceBills.reduce((s, b) => s + b.totalDue, 0);
+    const totalServiceCollected = filteredServiceBills
+      .filter((b) => b.status === "paid")
+      .reduce((s, b) => s + b.totalDue, 0);
+    const unpaidFlatsCount = filteredServiceBills.filter((b) => b.status !== "paid").length;
+
+    const totalLockedRepairs = visibleTickets
+      .filter((tk) => {
+        if (!tk.isLocked && tk.status !== "completed") return false;
+        if (monthFilter === "ALL") return true;
+        return getMonthKey(toMillis(tk.createdAt)) === monthFilter;
+      })
+      .reduce((s, tk) => s + getTicketTotal(tk), 0);
+
+    const totalDieselCost = filteredBuildingExpenses
+      .filter((e) => e.type === "diesel")
+      .reduce((s, e) => s + e.amount, 0);
+    const totalStaffAndOverheads = filteredBuildingExpenses
+      .filter((e) => e.type !== "diesel")
+      .reduce((s, e) => s + e.amount, 0);
+
+    const totalExpenses = totalLockedRepairs + totalDieselCost + totalStaffAndOverheads;
+    const netBalance = totalServiceCollected - totalExpenses;
+
+    return {
+      monthKey: monthFilter === "ALL" ? "ALL" : monthFilterAsIso,
+      totalServiceBilled,
+      totalServiceCollected,
+      unpaidFlatsCount,
+      totalLockedRepairs,
+      totalDieselCost,
+      totalStaffAndOverheads,
+      totalExpenses,
+      netBalance,
+    };
+  }, [
+    filteredServiceBills,
+    filteredBuildingExpenses,
+    visibleTickets,
+    monthFilter,
+    monthFilterAsIso,
+  ]);
 
   // Apply month, lock toggle, and search filters
   const filteredTickets = useMemo(() => {
@@ -334,7 +489,17 @@ export default function LedgerPage() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => exportLedgerToExcel(filteredTickets, adjustments)}
+              onClick={() =>
+                exportLedgerToExcel(
+                  filteredTickets,
+                  adjustments,
+                  "BashaCare_Financial_Ledger.xlsx",
+                  {
+                    serviceBills: filteredServiceBills,
+                    buildingExpenses: filteredBuildingExpenses,
+                  }
+                )
+              }
               className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] hover:bg-slate-50 dark:hover:bg-[#1c1c21] text-xs font-semibold text-slate-700 dark:text-zinc-200"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
@@ -353,6 +518,7 @@ export default function LedgerPage() {
                     buildingName: activeMembership.buildingName,
                     filterLabel: activeFilterLabel,
                     monthLabel: monthFilter,
+                    committeeCashflow,
                   }
                 )
               }
@@ -363,17 +529,98 @@ export default function LedgerPage() {
             </button>
 
             {isAdmin && (
-              <button
-                type="button"
-                onClick={() => setShowAdjModal(true)}
-                className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg bg-slate-900 dark:bg-zinc-100 text-white dark:text-slate-900 text-xs font-semibold"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{t("newAdjustment")}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowDigestModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg border border-[#007AFF]/30 bg-[#007AFF]/10 hover:bg-[#007AFF]/15 text-[#007AFF] dark:text-[#0A84FF] text-xs font-semibold"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>Send NRB Monthly Digest</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowAdjModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg bg-slate-900 dark:bg-zinc-100 text-white dark:text-slate-900 text-xs font-semibold"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{t("newAdjustment")}</span>
+                </button>
+              </>
             )}
           </div>
         </div>
+
+        {/* Monthly Committee Cashflow Statement Card */}
+        <section className="rounded-xl border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141417] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Monthly Committee Cashflow Statement ({monthFilter === "ALL" ? "All Months" : monthFilter})
+              </h3>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                Unified Service Charge Collections vs. Maintenance Repairs, Diesel &amp; Fixed Overheads
+              </p>
+            </div>
+            <div className="flex items-center gap-3 text-xs">
+              <Link
+                href="/billing"
+                className="inline-flex items-center gap-1 font-medium text-[#007AFF] hover:underline"
+              >
+                <span>Service Billing</span>
+                <ArrowUpRight className="w-3 h-3" />
+              </Link>
+              <Link
+                href="/operations"
+                className="inline-flex items-center gap-1 font-medium text-[#007AFF] hover:underline"
+              >
+                <span>Operations</span>
+                <ArrowUpRight className="w-3 h-3" />
+              </Link>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 text-xs">
+            <div className="p-3 rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.06] dark:border-white/[0.06]">
+              <div className="text-[11px] text-zinc-500">Service Collected (+)</div>
+              <div className="text-base font-bold text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">
+                {formatTaka(committeeCashflow.totalServiceCollected, lang)}
+              </div>
+            </div>
+            <div className="p-3 rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.06] dark:border-white/[0.06]">
+              <div className="text-[11px] text-zinc-500">Locked Repairs (−)</div>
+              <div className="text-base font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums mt-0.5">
+                {formatTaka(committeeCashflow.totalLockedRepairs, lang)}
+              </div>
+            </div>
+            <div className="p-3 rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.06] dark:border-white/[0.06]">
+              <div className="text-[11px] text-zinc-500">Generator Diesel (−)</div>
+              <div className="text-base font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums mt-0.5">
+                {formatTaka(committeeCashflow.totalDieselCost, lang)}
+              </div>
+            </div>
+            <div className="p-3 rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.06] dark:border-white/[0.06]">
+              <div className="text-[11px] text-zinc-500">Staff &amp; Overheads (−)</div>
+              <div className="text-base font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums mt-0.5">
+                {formatTaka(committeeCashflow.totalStaffAndOverheads, lang)}
+              </div>
+            </div>
+            <div className="p-3 rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] col-span-2 md:col-span-1">
+              <div className="text-[11px] font-medium text-zinc-500">Net Monthly Balance</div>
+              <div
+                className={`text-base font-bold tabular-nums mt-0.5 ${
+                  committeeCashflow.netBalance >= 0
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-red-600 dark:text-red-400"
+                }`}
+              >
+                {committeeCashflow.netBalance < 0 ? "-" : ""}
+                {formatTaka(Math.abs(committeeCashflow.netBalance), lang)}
+              </div>
+            </div>
+          </div>
+        </section>
 
         {/* Manager Unsettled Petty Cash Due Highlight Banner */}
         {isManager && (
@@ -932,6 +1179,29 @@ export default function LedgerPage() {
           </div>
         </div>
       )}
+      {isAdmin && (
+        <NrbDigestModal
+          open={showDigestModal}
+          onClose={() => setShowDigestModal(false)}
+          buildingId={activeBuildingId}
+          buildingName={activeMembership.buildingName || "BashaCare Building"}
+          defaultMonthKey={monthFilterAsIso}
+        />
+      )}
     </AppShell>
+  );
+}
+
+export default function LedgerPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
+          <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
+        </div>
+      }
+    >
+      <LedgerPageContent />
+    </Suspense>
   );
 }
