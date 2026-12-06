@@ -20,16 +20,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -39,15 +38,12 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -61,11 +57,14 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.imono.bashacare.data.model.BuildingExpense
 import com.imono.bashacare.data.model.MaintenanceSchedule
+import com.imono.bashacare.ui.components.AddScheduleSheet
+import com.imono.bashacare.ui.components.LogDieselSheet
+import com.imono.bashacare.ui.components.LogExpenseSheet
+import com.imono.bashacare.ui.components.UtilitarianKpiStatBox
 import com.imono.bashacare.ui.i18n.Language
 import com.imono.bashacare.ui.viewmodel.MainViewModel
 import com.imono.bashacare.util.FormatUtils
@@ -257,17 +256,17 @@ fun OperationsScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    OperationsKpiStatBox(
+                                    UtilitarianKpiStatBox(
                                         modifier = Modifier.weight(1f),
-                                        title = if (isBn) "মোট খরচ (৳)" else "Total Spend",
+                                        label = if (isBn) "মোট খরচ (৳)" else "Total Spend",
                                         value = FormatUtils.formatTaka(totalSpend, lang),
-                                        color = MaterialTheme.colorScheme.primary
+                                        valueColor = MaterialTheme.colorScheme.primary
                                     )
-                                    OperationsKpiStatBox(
+                                    UtilitarianKpiStatBox(
                                         modifier = Modifier.weight(1f),
-                                        title = if (isBn) "মোট ডিজেল (L)" else "Total Liters",
+                                        label = if (isBn) "মোট ডিজেল (L)" else "Total Liters",
                                         value = FormatUtils.toLocaleDigits("${totalLiters.toInt()} L", lang),
-                                        color = MaterialTheme.colorScheme.secondary
+                                        valueColor = MaterialTheme.colorScheme.secondary
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -275,17 +274,17 @@ fun OperationsScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    OperationsKpiStatBox(
+                                    UtilitarianKpiStatBox(
                                         modifier = Modifier.weight(1f),
-                                        title = if (isBn) "গড় মূল্য (৳/L)" else "Avg Price",
+                                        label = if (isBn) "গড় মূল্য (৳/L)" else "Avg Price",
                                         value = FormatUtils.formatTaka(avgPricePerLiter, lang),
-                                        color = MaterialTheme.colorScheme.tertiary
+                                        valueColor = MaterialTheme.colorScheme.tertiary
                                     )
-                                    OperationsKpiStatBox(
+                                    UtilitarianKpiStatBox(
                                         modifier = Modifier.weight(1f),
-                                        title = if (isBn) "গড় বার্ন রেট" else "Avg Burn Rate",
+                                        label = if (isBn) "গড় বার্ন রেট" else "Avg Burn Rate",
                                         value = if (burnRateLhr > 0) FormatUtils.toLocaleDigits(String.format(Locale.US, "%.1f L/hr", burnRateLhr), lang) else "N/A",
-                                        color = MaterialTheme.colorScheme.error
+                                        valueColor = MaterialTheme.colorScheme.error
                                     )
                                 }
 
@@ -707,34 +706,6 @@ fun OperationsScreen(
 }
 
 @Composable
-private fun OperationsKpiStatBox(
-    modifier: Modifier = Modifier,
-    title: String,
-    value: String,
-    color: androidx.compose.ui.graphics.Color
-) {
-    Surface(
-        modifier = modifier,
-        color = color.copy(alpha = 0.08f),
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.2f))
-    ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelSmall,
-                color = color
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = color
-            )
-        }
-    }
-}
-
-@Composable
 private fun PaddingBox(content: @Composable () -> Unit) {
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
         content()
@@ -935,7 +906,7 @@ private fun ScheduleItemCard(
                     onClick = onListen,
                     shape = RoundedCornerShape(8.dp)
                 ) {
-                    Icon(Icons.Default.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(if (isBn) "🔊 শুনুন" else "🔊 Listen", fontSize = 12.sp)
                 }
@@ -956,300 +927,6 @@ private fun ScheduleItemCard(
                         Text(if (isBn) "সম্পন্ন" else "Complete")
                     }
                 }
-            }
-        }
-    }
-}
-
-// Leaf-State Bottom Sheet: Log Diesel Refill
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun LogDieselSheet(
-    monthKey: String,
-    lang: Language,
-    onDismiss: () -> Unit,
-    onSubmit: (liters: Double, cost: Double, hrs: Double, vendor: String, notes: String) -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val isBn = lang == Language.BN
-
-    var litersStr by remember { mutableStateOf("") }
-    var costStr by remember { mutableStateOf("") }
-    var hrsStr by remember { mutableStateOf("") }
-    var vendorStr by remember { mutableStateOf("") }
-    var notesStr by remember { mutableStateOf("") }
-
-    val litersVal = litersStr.toDoubleOrNull() ?: 0.0
-    val costVal = costStr.toDoubleOrNull() ?: 0.0
-    val hrsVal = hrsStr.toDoubleOrNull() ?: 0.0
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Text(
-                text = if (isBn) "ডিজেল রিফিল রেজিস্টার" else "Log Generator Diesel Refill",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = litersStr,
-                    onValueChange = { litersStr = it },
-                    label = { Text(if (isBn) "ডিজেল (লিটার)" else "Liters (L)") },
-                    modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                )
-                OutlinedTextField(
-                    value = costStr,
-                    onValueChange = { costStr = it },
-                    label = { Text(if (isBn) "মোট খরচ (৳)" else "Total Cost (৳)") },
-                    modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                )
-            }
-
-            OutlinedTextField(
-                value = hrsStr,
-                onValueChange = { hrsStr = it },
-                label = { Text(if (isBn) "জেনারেটর আওয়ার-মিটার রিডিং" else "Generator Hour-Meter Reading") },
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-            )
-
-            OutlinedTextField(
-                value = vendorStr,
-                onValueChange = { vendorStr = it },
-                label = { Text(if (isBn) "পাম্প বা ভেন্ডারের নাম" else "Pump / Vendor Name") },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Button(
-                onClick = {
-                    if (litersVal > 0 && costVal > 0) {
-                        onSubmit(litersVal, costVal, hrsVal, vendorStr.trim(), notesStr.trim())
-                    }
-                },
-                enabled = litersVal > 0 && costVal > 0,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text(
-                    text = if (isBn) "ডিজেল এন্ট্রি ড্যাশবোর্ডে যোগ করুন" else "Save Diesel Entry",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                )
-            }
-        }
-    }
-}
-
-// Leaf-State Bottom Sheet: Log General Expense
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun LogExpenseSheet(
-    monthKey: String,
-    lang: Language,
-    onDismiss: () -> Unit,
-    onSubmit: (type: String, title: String, role: String, amount: Double, vendor: String, notes: String) -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val isBn = lang == Language.BN
-
-    var selectedType by remember { mutableStateOf("payroll") } // "payroll", "lift_amc", "utility", "other"
-    var titleStr by remember { mutableStateOf("") }
-    var roleStr by remember { mutableStateOf("") }
-    var amountStr by remember { mutableStateOf("") }
-    var vendorStr by remember { mutableStateOf("") }
-    var notesStr by remember { mutableStateOf("") }
-
-    val amountVal = amountStr.toDoubleOrNull() ?: 0.0
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Text(
-                text = if (isBn) "খরচ রেজিস্টার করুন" else "Log Building Expense",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-            )
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val types = listOf(
-                    "payroll" to if (isBn) "স্টাফ বেতন" else "Salary",
-                    "lift_amc" to if (isBn) "লিফট AMC" else "Lift AMC",
-                    "utility" to if (isBn) "ইউটিলিটি" else "Utility",
-                    "other" to if (isBn) "অন্যান্য" else "Other"
-                )
-                types.forEach { (tKey, label) ->
-                    val isSel = selectedType == tKey
-                    FilterChip(
-                        selected = isSel,
-                        onClick = { selectedType = tKey },
-                        label = { Text(label) }
-                    )
-                }
-            }
-
-            OutlinedTextField(
-                value = titleStr,
-                onValueChange = { titleStr = it },
-                label = { Text(if (isBn) "খরচের নাম / বিষয়" else "Expense Title") },
-                placeholder = { Text(if (isBn) "যেমন: সিকিউরিটি গার্ড বেতন" else "e.g. Night Guard Salary") },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            if (selectedType == "payroll") {
-                OutlinedTextField(
-                    value = roleStr,
-                    onValueChange = { roleStr = it },
-                    label = { Text(if (isBn) "স্টাফ পদবী" else "Staff Role") },
-                    placeholder = { Text(if (isBn) "যেমন: গার্ড / কেয়ারটেকার" else "e.g. Caretaker") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            OutlinedTextField(
-                value = amountStr,
-                onValueChange = { amountStr = it },
-                label = { Text(if (isBn) "পরিমাণ (৳)" else "Amount (৳)") },
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-            )
-
-            Button(
-                onClick = {
-                    if (titleStr.trim().isNotEmpty() && amountVal > 0) {
-                        onSubmit(selectedType, titleStr.trim(), roleStr.trim(), amountVal, vendorStr.trim(), notesStr.trim())
-                    }
-                },
-                enabled = titleStr.trim().isNotEmpty() && amountVal > 0,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text(
-                    text = if (isBn) "খরচ সংরক্ষণ করুন" else "Save Expense Entry",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                )
-            }
-        }
-    }
-}
-
-// Leaf-State Bottom Sheet: Add Maintenance Schedule
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AddScheduleSheet(
-    lang: Language,
-    onDismiss: () -> Unit,
-    onSubmit: (title: String, category: String, intervalMonths: Int, vendorName: String, vendorPhone: String, notes: String) -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val isBn = lang == Language.BN
-
-    var titleStr by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf("Water Tank") }
-    var intervalStr by remember { mutableStateOf("6") }
-    var vendorNameStr by remember { mutableStateOf("") }
-    var vendorPhoneStr by remember { mutableStateOf("") }
-    var notesStr by remember { mutableStateOf("") }
-
-    val categories = listOf("Water Tank", "Lift", "Generator", "Fire Extinguisher", "Civil")
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Text(
-                text = if (isBn) "নতুন রক্ষণাবেক্ষণ সূচি" else "New Maintenance Schedule",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-            )
-
-            OutlinedTextField(
-                value = titleStr,
-                onValueChange = { titleStr = it },
-                label = { Text(if (isBn) "কাজ বা বিষয়ের নাম" else "Schedule Title") },
-                placeholder = { Text(if (isBn) "যেমন: ছাদের ওয়াটার ট্যাংক ওয়াশ" else "e.g. Overhead Tank Cleaning") },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Text(if (isBn) "ক্যাটাগরি:" else "Category:", style = MaterialTheme.typography.labelMedium)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(categories, key = { it }) { cat ->
-                    val isSel = selectedCategory == cat
-                    FilterChip(
-                        selected = isSel,
-                        onClick = { selectedCategory = cat },
-                        label = { Text(cat) }
-                    )
-                }
-            }
-
-            OutlinedTextField(
-                value = intervalStr,
-                onValueChange = { intervalStr = it },
-                label = { Text(if (isBn) "কতো মাস পর পর? (Interval in Months)" else "Interval (Months)") },
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = vendorNameStr,
-                    onValueChange = { vendorNameStr = it },
-                    label = { Text(if (isBn) "ভেন্ডারের নাম" else "Vendor Name") },
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = vendorPhoneStr,
-                    onValueChange = { vendorPhoneStr = it },
-                    label = { Text(if (isBn) "ফোন নম্বর" else "Vendor Phone") },
-                    modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
-                )
-            }
-
-            Button(
-                onClick = {
-                    val interval = intervalStr.toIntOrNull() ?: 1
-                    if (titleStr.trim().isNotEmpty()) {
-                        onSubmit(titleStr.trim(), selectedCategory, interval, vendorNameStr.trim(), vendorPhoneStr.trim(), notesStr.trim())
-                    }
-                },
-                enabled = titleStr.trim().isNotEmpty(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text(
-                    text = if (isBn) "সূচি সংরক্ষণ করুন" else "Save Schedule",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                )
             }
         }
     }

@@ -500,7 +500,7 @@ fun ResidentTileHubScreen(
                                 )
                             ) {
                                 Icon(
-                                    imageVector = if (isSpeaking) Icons.Default.Stop else Icons.Default.VolumeUp,
+                                    imageVector = if (isSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
                                     contentDescription = "Listen",
                                     tint = PrimaryBlue,
                                     modifier = Modifier.size(20.dp)

@@ -74,6 +74,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var isInitialNoticesLoad = true
     private var previousNoticeIds = setOf<String>()
 
+    private var isInitialBillsLoad = true
+    private var previousBillStatusMap = mapOf<String, String>()
+
     private var isInitialMembersLoad = true
     private var previousMemberCount = 0
 
@@ -376,6 +379,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                     previousMemberCount = members.size
+                }
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+            }
+        }
+
+        // Collect service_bills for local alerts
+        viewModelScope.launch(Dispatchers.Default) {
+            try {
+                serviceBills.collect { bills ->
+                    if (isInitialBillsLoad) {
+                        if (bills.isNotEmpty()) {
+                            isInitialBillsLoad = false
+                            previousBillStatusMap = bills.associate { it.id to it.status }
+                        }
+                        return@collect
+                    }
+
+                    val u = userDoc.value ?: return@collect
+                    val bId = resolveActiveBuildingId(u)
+                    val m = u.memberships[bId] ?: return@collect
+                    val isAdmin = m.isAdminRole()
+                    val isManager = m.isPureManagerRole()
+                    val myFlats = getAssignedFlats(m).map { it.uppercase() }
+
+                    bills.forEach { bill ->
+                        val prevStatus = previousBillStatusMap[bill.id]
+                        if (prevStatus != null && prevStatus != bill.status) {
+                            if (bill.status == "submitted" && (isAdmin || isManager)) {
+                                com.imono.bashacare.util.LocalAlertManager.sendNotification(
+                                    getApplication(),
+                                    "New TrxID Submitted",
+                                    "Flat ${bill.flatNumber} submitted TrxID (${bill.trxId}) for ${bill.monthKey} bill."
+                                )
+                            }
+                            if (bill.status == "paid" && bill.flatNumber.uppercase() in myFlats) {
+                                com.imono.bashacare.util.LocalAlertManager.sendNotification(
+                                    getApplication(),
+                                    "Service Bill Verified",
+                                    "Your ${bill.monthKey} bill for Flat ${bill.flatNumber} has been verified & paid."
+                                )
+                            }
+                        }
+                    }
+                    previousBillStatusMap = bills.associate { it.id to it.status }
                 }
             } catch (e: Throwable) {
                 if (e is CancellationException) throw e
