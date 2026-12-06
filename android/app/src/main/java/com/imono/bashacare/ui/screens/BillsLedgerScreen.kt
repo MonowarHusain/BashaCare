@@ -1,6 +1,9 @@
 package com.imono.bashacare.ui.screens
 
 import android.widget.Toast
+import com.imono.bashacare.ui.components.ReceiptAuditCard
+import com.imono.bashacare.ui.components.PhotoLightboxDialog
+import com.imono.bashacare.ui.components.DisplayPhoto
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -153,9 +156,24 @@ fun BillsLedgerScreen(
         listOf("All") + monthsSet.toList().sortedDescending()
     }
 
+    var showUnverifiedOnly by remember { mutableStateOf(false) }
+    var selectedLightboxPhoto by remember { mutableStateOf<DisplayPhoto?>(null) }
+
+    val unverifiedCount = remember(relevantTickets) {
+        relevantTickets.count { it.receiptPhotoUrl.isNotBlank() && it.receiptVerificationStatus != "verified" }
+    }
+
     val filteredTickets = remember(relevantTickets, selectedMonthFilter) {
         if (selectedMonthFilter == "All") relevantTickets
         else relevantTickets.filter { t -> monthFormatter.format(Date(t.createdAt)) == selectedMonthFilter }
+    }
+
+    val displayTickets = remember(filteredTickets, showUnverifiedOnly) {
+        if (showUnverifiedOnly) {
+            filteredTickets.filter { it.receiptPhotoUrl.isNotBlank() && it.receiptVerificationStatus != "verified" }
+        } else {
+            filteredTickets
+        }
     }
 
     val lockedSpendSum = remember(filteredTickets) {
@@ -412,11 +430,35 @@ fun BillsLedgerScreen(
                         }
                     }
                 }
+                item {
+                    val unverifiedLabel = if (isBn) "যাচাইহীন রসিদ ($unverifiedCount)" else "Unverified Receipts ($unverifiedCount)"
+                    Surface(
+                        onClick = { showUnverifiedOnly = !showUnverifiedOnly },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (showUnverifiedOnly) Color(0xFFFFF3CD) else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, if (showUnverifiedOnly) Color(0xFF856404) else MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.heightIn(min = 40.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = unverifiedLabel,
+                                style = TextStyle(
+                                    fontSize = 13.sp,
+                                    fontWeight = if (showUnverifiedOnly) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (showUnverifiedOnly) Color(0xFF856404) else MaterialTheme.colorScheme.onSurface
+                                )
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            if (filteredTickets.isEmpty()) {
+            if (displayTickets.isEmpty()) {
                 EmptyStateCard(
                     icon = Icons.Default.Receipt,
                     title = if (isBn) "কোনো বিল নথিভুক্ত নেই" else "No Bills Recorded",
@@ -428,12 +470,15 @@ fun BillsLedgerScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(
-                        items = filteredTickets,
+                        items = displayTickets,
                         key = { it.id },
                         contentType = { "bill_card" }
                     ) { ticket ->
+                        val userRole = membership?.role ?: "tenant"
+                        val bId = activeBuilding?.buildingId ?: ""
                         LedgerBillCard(
                             ticket = ticket,
+                            userRole = userRole,
                             lang = lang,
                             onOpenReceipt = { onOpenReceipt(ticket.id) },
                             onPrintPdf = {
@@ -443,7 +488,16 @@ fun BillsLedgerScreen(
                                     buildingName = activeBuilding?.name ?: "Apartment",
                                     lang = lang
                                 )
-                            }
+                            },
+                            onVerifyClick = {
+                                viewModel.verifyTicketReceipt(
+                                    buildingId = bId,
+                                    ticketId = ticket.id,
+                                    onSuccess = { Toast.makeText(context, "Receipt Verified!", Toast.LENGTH_SHORT).show() },
+                                    onError = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+                                )
+                            },
+                            onPhotoClick = { selectedLightboxPhoto = DisplayPhoto(it, false) }
                         )
                     }
                 }
@@ -458,6 +512,13 @@ fun BillsLedgerScreen(
             monthKey = activeMonthKey,
             lang = lang,
             onDismiss = { showNrbDigestSheet = false }
+        )
+    }
+
+    if (selectedLightboxPhoto != null) {
+        PhotoLightboxDialog(
+            photo = selectedLightboxPhoto!!,
+            onDismissRequest = { selectedLightboxPhoto = null }
         )
     }
 }
@@ -619,9 +680,12 @@ private fun NrbDigestSheet(
 @Composable
 fun LedgerBillCard(
     ticket: Ticket,
+    userRole: String,
     lang: Language,
     onOpenReceipt: () -> Unit,
-    onPrintPdf: () -> Unit
+    onPrintPdf: () -> Unit,
+    onVerifyClick: () -> Unit,
+    onPhotoClick: (String) -> Unit
 ) {
     val context = LocalContext.current
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
@@ -714,6 +778,16 @@ fun LedgerBillCard(
                         Text(if (lang == Language.EN) "Receipt" else "রসিদ", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White))
                     }
                 }
+            }
+
+            if (ticket.receiptPhotoUrl.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                ReceiptAuditCard(
+                    ticket = ticket,
+                    userRole = userRole,
+                    onVerifyClick = onVerifyClick,
+                    onPhotoClick = onPhotoClick
+                )
             }
         }
     }

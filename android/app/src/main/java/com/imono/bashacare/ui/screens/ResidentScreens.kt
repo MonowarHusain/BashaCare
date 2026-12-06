@@ -5,6 +5,12 @@ import android.content.Intent
 import android.net.Uri
 import android.speech.RecognizerIntent
 import android.widget.Toast
+import com.imono.bashacare.ui.components.PhotoSourceSheet
+import com.imono.bashacare.ui.components.TicketPhotoStrip
+import com.imono.bashacare.ui.components.PhotoLightboxDialog
+import com.imono.bashacare.ui.components.DisplayPhoto
+import com.imono.bashacare.ui.components.DualGateClosurePanel
+import com.imono.bashacare.ui.components.ReceiptAuditCard
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -925,9 +931,14 @@ fun ResidentRepairsScreen(
         }
     }
 
+    val statusFilterList = listOf("All", "open", "awaiting_approval", "in_progress", "awaiting_verification", "Unverified Receipts", "completed")
+
     val statusFilteredTickets = remember(filteredTickets, selectedStatusFilter) {
-        if (selectedStatusFilter == "All") filteredTickets
-        else filteredTickets.filter { it.status == selectedStatusFilter }
+        when (selectedStatusFilter) {
+            "All" -> filteredTickets
+            "Unverified Receipts" -> filteredTickets.filter { it.receiptPhotoUrl.isNotBlank() && it.receiptVerificationStatus != "verified" }
+            else -> filteredTickets.filter { it.status == selectedStatusFilter }
+        }
     }
 
     val activeCount = remember(filteredTickets) {
@@ -936,8 +947,6 @@ fun ResidentRepairsScreen(
     val totalCostSum = remember(filteredTickets) {
         filteredTickets.sumOf { it.totalCost }
     }
-
-    val statusFilterList = listOf("All", "open", "awaiting_approval", "in_progress", "awaiting_verification", "completed")
 
     Scaffold(
         topBar = {
@@ -1022,13 +1031,18 @@ fun ResidentRepairsScreen(
                     contentType = { "status_filter" }
                 ) { statusKey ->
                     val isSelected = selectedStatusFilter == statusKey
-                    val count = if (statusKey == "All") filteredTickets.size else filteredTickets.count { it.status == statusKey }
+                    val count = when (statusKey) {
+                        "All" -> filteredTickets.size
+                        "Unverified Receipts" -> filteredTickets.count { it.receiptPhotoUrl.isNotBlank() && it.receiptVerificationStatus != "verified" }
+                        else -> filteredTickets.count { it.status == statusKey }
+                    }
                     val label = when (statusKey) {
                         "All" -> if (lang == Language.EN) "All" else "সব"
                         "open" -> if (lang == Language.EN) "Open" else "খোলা"
                         "awaiting_approval" -> if (lang == Language.EN) "Approval" else "অনুমোদন"
                         "in_progress" -> if (lang == Language.EN) "Working" else "চলমান"
                         "awaiting_verification" -> if (lang == Language.EN) "OTP Ready" else "ওটিপি প্রস্তুত"
+                        "Unverified Receipts" -> if (lang == Language.EN) "Unverified Receipts" else "যাচাইহীন রসিদ"
                         "completed" -> if (lang == Language.EN) "Locked" else "লকড"
                         else -> statusKey
                     }
@@ -1918,6 +1932,15 @@ fun TicketDetailResidentScreen(
     val canViewFinancials = !isTenant
     val actionState by viewModel.actionState.collectAsState()
 
+    val pendingJobs by viewModel.pendingMediaJobs.collectAsState()
+    val otpErrors by viewModel.otpErrors.collectAsState()
+    val ticketJobs = remember(pendingJobs, ticket?.id) { pendingJobs.filter { it.ticketId == ticket?.id } }
+    val pendingIssueJobs = remember(ticketJobs) { ticketJobs.filter { it.kind == "ISSUE_PHOTO" } }
+
+    var showPhotoPicker by remember { mutableStateOf(false) }
+    var isReceiptUploadTarget by remember { mutableStateOf(false) }
+    var selectedLightboxPhoto by remember { mutableStateOf<DisplayPhoto?>(null) }
+
     var showConfirmDialogOver2000 by remember { mutableStateOf(false) }
 
     if (ticket == null) {
@@ -2038,6 +2061,84 @@ fun TicketDetailResidentScreen(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(text = ticket.description, style = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
                 }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Issue Photos Section
+            val totalIssuePhotos = ticket.issuePhotoUrls.size + pendingIssueJobs.size
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (lang == Language.EN) "Issue Photos ($totalIssuePhotos/2)" else "সমস্যার ছবি ($totalIssuePhotos/২)",
+                        style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    )
+                    if (!ticket.isLocked && totalIssuePhotos < 2) {
+                        OutlinedButton(
+                            onClick = {
+                                isReceiptUploadTarget = false
+                                showPhotoPicker = true
+                            },
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(if (lang == Language.EN) "+ Add Photo" else "+ ছবি যোগ করুন")
+                        }
+                    }
+                }
+
+                TicketPhotoStrip(
+                    remoteUrls = ticket.issuePhotoUrls,
+                    pendingJobs = pendingIssueJobs,
+                    onPhotoClick = { selectedLightboxPhoto = it }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Dual-Gate Closure Panel
+            if (ticket.status == "awaiting_verification") {
+                DualGateClosurePanel(
+                    ticket = ticket,
+                    pendingJobs = pendingJobs,
+                    otpErrors = otpErrors,
+                    onAddReceiptClick = {
+                        isReceiptUploadTarget = true
+                        showPhotoPicker = true
+                    },
+                    onSubmitOtp = { otp ->
+                        viewModel.enqueueOrSubmitCloseGate(
+                            buildingId = bId,
+                            ticketId = ticket.id,
+                            otp = otp
+                        )
+                    }
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+
+            // Receipt Audit Card
+            if (ticket.receiptPhotoUrl.isNotBlank()) {
+                ReceiptAuditCard(
+                    ticket = ticket,
+                    userRole = membership?.role ?: "tenant",
+                    onVerifyClick = {
+                        viewModel.verifyTicketReceipt(
+                            buildingId = bId,
+                            ticketId = ticket.id,
+                            onSuccess = { Toast.makeText(context, "Receipt Verified!", Toast.LENGTH_SHORT).show() },
+                            onError = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+                        )
+                    },
+                    onPhotoClick = { selectedLightboxPhoto = DisplayPhoto(it, false) }
+                )
+                Spacer(modifier = Modifier.height(16.dp))
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -2241,6 +2342,28 @@ fun TicketDetailResidentScreen(
                 }
             }
         }
+    }
+
+    if (showPhotoPicker) {
+        PhotoSourceSheet(
+            onDismissRequest = { showPhotoPicker = false },
+            onPhotoCaptured = { uri ->
+                viewModel.enqueueTicketPhoto(
+                    buildingId = bId,
+                    ticketId = ticket.id,
+                    sourceUri = uri,
+                    isReceipt = isReceiptUploadTarget,
+                    existingRemoteCount = ticket.issuePhotoUrls.size
+                )
+            }
+        )
+    }
+
+    if (selectedLightboxPhoto != null) {
+        PhotoLightboxDialog(
+            photo = selectedLightboxPhoto!!,
+            onDismissRequest = { selectedLightboxPhoto = null }
+        )
     }
 
     if (showConfirmDialogOver2000) {

@@ -6,6 +6,12 @@ import android.content.Intent
 import android.net.Uri
 import android.speech.RecognizerIntent
 import android.widget.Toast
+import com.imono.bashacare.ui.components.PhotoSourceSheet
+import com.imono.bashacare.ui.components.TicketPhotoStrip
+import com.imono.bashacare.ui.components.PhotoLightboxDialog
+import com.imono.bashacare.ui.components.DisplayPhoto
+import com.imono.bashacare.ui.components.DualGateClosurePanel
+import com.imono.bashacare.ui.components.ReceiptAuditCard
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -734,9 +740,14 @@ fun ManagerRepairsScreen(
 
     var selectedStatusFilter by remember { mutableStateOf("All") }
 
+    val statusFilterList = listOf("All", "open", "awaiting_approval", "in_progress", "awaiting_verification", "Unverified Receipts", "completed")
+
     val statusFilteredTickets = remember(tickets, selectedStatusFilter) {
-        if (selectedStatusFilter == "All") tickets
-        else tickets.filter { it.status == selectedStatusFilter }
+        when (selectedStatusFilter) {
+            "All" -> tickets
+            "Unverified Receipts" -> tickets.filter { it.receiptPhotoUrl.isNotBlank() && it.receiptVerificationStatus != "verified" }
+            else -> tickets.filter { it.status == selectedStatusFilter }
+        }
     }
 
     val openCount = remember(tickets) {
@@ -745,8 +756,6 @@ fun ManagerRepairsScreen(
     val pendingApprovalCount = remember(tickets) {
         tickets.count { it.status == "awaiting_approval" || it.status == "awaiting_verification" }
     }
-
-    val statusFilterList = listOf("All", "open", "awaiting_approval", "in_progress", "awaiting_verification", "completed")
 
     Scaffold(
         topBar = {
@@ -829,13 +838,18 @@ fun ManagerRepairsScreen(
                     contentType = { "status_filter" }
                 ) { statusKey ->
                     val isSelected = selectedStatusFilter == statusKey
-                    val count = if (statusKey == "All") tickets.size else tickets.count { it.status == statusKey }
+                    val count = when (statusKey) {
+                        "All" -> tickets.size
+                        "Unverified Receipts" -> tickets.count { it.receiptPhotoUrl.isNotBlank() && it.receiptVerificationStatus != "verified" }
+                        else -> tickets.count { it.status == statusKey }
+                    }
                     val label = when (statusKey) {
                         "All" -> if (lang == Language.EN) "All" else "সব"
                         "open" -> if (lang == Language.EN) "Open" else "খোলা"
                         "awaiting_approval" -> if (lang == Language.EN) "Approval" else "অনুমোদন"
                         "in_progress" -> if (lang == Language.EN) "Working" else "চলমান"
                         "awaiting_verification" -> if (lang == Language.EN) "OTP Ready" else "ওটিপি প্রস্তুত"
+                        "Unverified Receipts" -> if (lang == Language.EN) "Unverified Receipts" else "যাচাইহীন রসিদ"
                         "completed" -> if (lang == Language.EN) "Locked" else "লকড"
                         else -> statusKey
                     }
@@ -1744,6 +1758,16 @@ fun CompleteJobScreen(
     val actionState by viewModel.actionState.collectAsState()
     val errorState by viewModel.errorState.collectAsState()
 
+    val pendingJobs by viewModel.pendingMediaJobs.collectAsState()
+    val otpErrors by viewModel.otpErrors.collectAsState()
+    val userDoc by viewModel.userDoc.collectAsState()
+    val bId = activeBuilding?.buildingId ?: ""
+    val membership = userDoc?.memberships?.get(bId)
+
+    var showPhotoPicker by remember { mutableStateOf(false) }
+    var isReceiptUploadTarget by remember { mutableStateOf(false) }
+    var selectedLightboxPhoto by remember { mutableStateOf<DisplayPhoto?>(null) }
+
     if (ticket == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
@@ -1988,6 +2012,42 @@ fun CompleteJobScreen(
                 Spacer(modifier = Modifier.height(20.dp))
             }
 
+            DualGateClosurePanel(
+                ticket = ticket,
+                pendingJobs = pendingJobs,
+                otpErrors = otpErrors,
+                onAddReceiptClick = {
+                    isReceiptUploadTarget = true
+                    showPhotoPicker = true
+                },
+                onSubmitOtp = { otp ->
+                    viewModel.enqueueOrSubmitCloseGate(
+                        buildingId = bId,
+                        ticketId = ticket.id,
+                        otp = otp
+                    )
+                }
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (ticket.receiptPhotoUrl.isNotBlank()) {
+                ReceiptAuditCard(
+                    ticket = ticket,
+                    userRole = membership?.role ?: "manager",
+                    onVerifyClick = {
+                        viewModel.verifyTicketReceipt(
+                            buildingId = bId,
+                            ticketId = ticket.id,
+                            onSuccess = { Toast.makeText(context, "Receipt Verified!", Toast.LENGTH_SHORT).show() },
+                            onError = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+                        )
+                    },
+                    onPhotoClick = { selectedLightboxPhoto = DisplayPhoto(it, false) }
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+
             errorState?.let { err ->
                 Text(text = err, color = ColorDanger, style = TextStyle(fontSize = 14.sp))
                 Spacer(modifier = Modifier.height(12.dp))
@@ -2054,5 +2114,27 @@ fun CompleteJobScreen(
                 }
             }
         }
+    }
+
+    if (showPhotoPicker) {
+        PhotoSourceSheet(
+            onDismissRequest = { showPhotoPicker = false },
+            onPhotoCaptured = { uri ->
+                viewModel.enqueueTicketPhoto(
+                    buildingId = bId,
+                    ticketId = ticket.id,
+                    sourceUri = uri,
+                    isReceipt = isReceiptUploadTarget,
+                    existingRemoteCount = ticket.issuePhotoUrls.size
+                )
+            }
+        )
+    }
+
+    if (selectedLightboxPhoto != null) {
+        PhotoLightboxDialog(
+            photo = selectedLightboxPhoto!!,
+            onDismissRequest = { selectedLightboxPhoto = null }
+        )
     }
 }
