@@ -1444,65 +1444,49 @@ fun NoticesScreen(
                         val speechId = "notice_${notice.id}"
                         val isSpeaking = speechHelper.currentlySpeakingId == speechId
 
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            shape = RoundedCornerShape(16.dp)
+                        HealthSummaryCard(
+                            icon = Icons.Default.Announcement,
+                            categoryLabel = notice.title,
+                            statusText = if (lang == Language.EN) "Notice" else "নোটিশ",
+                            statusContainerColor = StatusOpenContainer,
+                            statusTextColor = StatusOpenText
                         ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Announcement,
-                                            contentDescription = null,
-                                            tint = PrimaryBlue,
-                                            modifier = Modifier.size(24.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = notice.title,
-                                            style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                        )
-                                    }
-
-                                    OutlinedButton(
-                                        onClick = {
-                                            speechHelper.speak(speechId, "${notice.title}. ${notice.body}")
-                                        },
-                                        modifier = Modifier.heightIn(min = 44.dp),
-                                        shape = RoundedCornerShape(20.dp),
-                                        border = BorderStroke(1.dp, PrimaryBlue),
-                                        colors = ButtonDefaults.outlinedButtonColors(
-                                            containerColor = if (isSpeaking) PrimaryBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
-                                            contentColor = PrimaryBlue
-                                        )
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
-                                            contentDescription = "Listen",
-                                            tint = PrimaryBlue,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = if (isSpeaking) (if (lang == Language.EN) "Stop" else "থামান") else (if (lang == Language.EN) "Listen" else "শুনুন"),
-                                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = notice.body,
-                                    style = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = notice.body,
+                                style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Button(
+                                onClick = {
+                                    speechHelper.speak(speechId, "${notice.title}. ${notice.body}", lang)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isSpeaking) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = if (isSpeaking) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimaryContainer
                                 )
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (isSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isSpeaking)
+                                            (if (lang == Language.EN) "Stop Audio" else "পড়া বন্ধ করুন")
+                                        else
+                                            (if (lang == Language.EN) "🔊 Listen to Notice" else "🔊 নোটিশ শুনুন"),
+                                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    )
+                                }
                             }
                         }
                     }

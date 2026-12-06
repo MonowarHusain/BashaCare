@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -144,6 +145,8 @@ fun SettingsScreen(
     val readNoticeIds by viewModel.readNoticeIds.collectAsState()
     val pendingSyncCount by viewModel.pendingSyncCount.collectAsState()
     val pendingMediaJobs by viewModel.pendingMediaJobs.collectAsState()
+    val textScaleLevel by viewModel.textScaleLevel.collectAsState()
+    val easyModeEnabled by viewModel.easyModeEnabled.collectAsState()
 
     val bId = viewModel.resolveActiveBuildingId(user)
     val membership = user?.memberships?.get(bId)
@@ -497,20 +500,49 @@ fun SettingsScreen(
                         // Text Scale
                         SettingRowItem(
                             title = if (lang == Language.EN) "Text Scale" else "লেখার সাইজ",
-                            subtitle = if (lang == Language.EN) "Senior-friendly font size" else "পড়ার সুবিধার্থে বড় লেখা",
+                            subtitle = if (lang == Language.EN) "Senior-friendly font scale" else "পড়ার সুবিধার্থে বড় লেখা",
                             icon = Icons.Default.FormatSize,
                             trailing = {
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    FontScaleOption.entries.forEach { option ->
-                                        val isSelected = AppThemeState.fontScaleOption == option
-                                        val label = if (lang == Language.EN) option.labelEn else option.labelBn
+                                    val scales = listOf(
+                                        1.0f to "A-",
+                                        1.15f to "A",
+                                        1.30f to "A+"
+                                    )
+                                    scales.forEach { (scaleVal, labelStr) ->
+                                        val isSelected = Math.abs(textScaleLevel - scaleVal) < 0.05f
                                         SegmentedPillOption(
-                                            text = label,
+                                            text = labelStr,
                                             isSelected = isSelected,
-                                            onClick = { AppThemeState.setFontScale(context, option) }
+                                            onClick = {
+                                                viewModel.setTextScaleLevel(scaleVal)
+                                                AppThemeState.setFontScale(
+                                                    context,
+                                                    when (scaleVal) {
+                                                        1.15f -> FontScaleOption.LARGE
+                                                        1.30f -> FontScaleOption.EXTRA_LARGE
+                                                        else -> FontScaleOption.NORMAL
+                                                    }
+                                                )
+                                            }
                                         )
                                     }
                                 }
+                            }
+                        )
+
+                        SettingDivider()
+
+                        // Easy View Mode
+                        SettingRowItem(
+                            title = if (lang == Language.EN) "Easy View Mode" else "সহজ ভিউ মোড",
+                            subtitle = if (lang == Language.EN) "56dp touch targets & high contrast" else "সহজ বড় বাটন ও স্পর্শ সুবিধা",
+                            icon = Icons.Default.Visibility,
+                            trailing = {
+                                Switch(
+                                    checked = easyModeEnabled,
+                                    onCheckedChange = { viewModel.setEasyModeEnabled(it) }
+                                )
                             }
                         )
 

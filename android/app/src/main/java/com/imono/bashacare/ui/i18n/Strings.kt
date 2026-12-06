@@ -674,4 +674,39 @@ object Strings {
         Language.EN -> "Pending Sync"
         Language.BN -> "সিঙ্ক বাকি"
     }
+
+    fun shareRecord(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Share"
+        Language.BN -> "শেয়ার করুন"
+    }
+
+    fun readSummary(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Read My Summary"
+        Language.BN -> "সারসংক্ষেপ শুনুন"
+    }
+
+    fun easyViewMode(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Easy View"
+        Language.BN -> "সহজ ভিউ"
+    }
+
+    fun textSize(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Text Size"
+        Language.BN -> "লেখার আকার"
+    }
+
+    fun unverifiedReceiptStatus(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Unverified Receipt"
+        Language.BN -> "রসিদ যাচাই বাকি"
+    }
+
+    fun paidStatus(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Paid"
+        Language.BN -> "পরিশোধিত"
+    }
+
+    fun dueStatus(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Due"
+        Language.BN -> "বকেয়া"
+    }
 }

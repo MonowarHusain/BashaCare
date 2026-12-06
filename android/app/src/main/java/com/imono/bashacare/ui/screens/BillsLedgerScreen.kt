@@ -27,6 +27,9 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Receipt
+import androidx.compose.material.icons.filled.Share
+import com.imono.bashacare.ui.theme.LocalEasyMode
+import com.imono.bashacare.util.ShareHelper
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -688,6 +691,7 @@ fun LedgerBillCard(
     onPhotoClick: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val isEasy = LocalEasyMode.current
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
     val dateStr = FormatUtils.toLocaleDigits(dateFormat.format(Date(if (ticket.completedAt != null) ticket.completedAt else ticket.createdAt)), lang)
 
@@ -699,7 +703,7 @@ fun LedgerBillCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         shape = RoundedCornerShape(16.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(if (isEasy) 18.dp else 16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -730,8 +734,8 @@ fun LedgerBillCard(
 
             Text(
                 text = ticket.title,
-                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
-                maxLines = 1,
+                style = TextStyle(fontSize = if (isEasy) 18.sp else 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
+                maxLines = if (isEasy) 2 else 1,
                 overflow = TextOverflow.Ellipsis
             )
 
@@ -744,38 +748,116 @@ fun LedgerBillCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            if (isEasy) {
+                // Stacked layout for Easy Mode
                 Text(
                     text = FormatUtils.formatTaka(ticket.totalCost, lang),
-                    style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace, color = PrimaryBlue)
+                    style = TextStyle(
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = FontFamily.Monospace,
+                        color = PrimaryBlue,
+                        fontFeatureSettings = "tnum"
+                    )
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { ShareHelper.shareTicketRecord(context, ticket, lang) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = "Share", modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(if (lang == Language.EN) "Share" else "শেয়ার", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold))
+                    }
+
                     OutlinedButton(
                         onClick = onPrintPdf,
-                        modifier = Modifier.heightIn(min = 40.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, PrimaryBlue),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue)
                     ) {
-                        Icon(Icons.Default.Print, contentDescription = "PDF", modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Print, contentDescription = "PDF", modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (lang == Language.EN) "PDF" else "পিডিএফ", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                        Text(if (lang == Language.EN) "PDF" else "পিডিএফ", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold))
                     }
 
                     Button(
                         onClick = onOpenReceipt,
-                        modifier = Modifier.heightIn(min = 40.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
                     ) {
-                        Icon(Icons.Default.Receipt, contentDescription = "Receipt", modifier = Modifier.size(16.dp), tint = Color.White)
+                        Icon(Icons.Default.Receipt, contentDescription = "Receipt", modifier = Modifier.size(18.dp), tint = Color.White)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (lang == Language.EN) "Receipt" else "রসিদ", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White))
+                        Text(if (lang == Language.EN) "Receipt" else "রসিদ", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White))
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = FormatUtils.formatTaka(ticket.totalCost, lang),
+                        style = TextStyle(
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = FontFamily.Monospace,
+                            color = PrimaryBlue,
+                            fontFeatureSettings = "tnum"
+                        )
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = { ShareHelper.shareTicketRecord(context, ticket, lang) },
+                            modifier = Modifier.heightIn(min = 40.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = "Share", modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (lang == Language.EN) "Share" else "শেয়ার", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                        }
+
+                        OutlinedButton(
+                            onClick = onPrintPdf,
+                            modifier = Modifier.heightIn(min = 40.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, PrimaryBlue),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue)
+                        ) {
+                            Icon(Icons.Default.Print, contentDescription = "PDF", modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (lang == Language.EN) "PDF" else "পিডিএফ", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                        }
+
+                        Button(
+                            onClick = onOpenReceipt,
+                            modifier = Modifier.heightIn(min = 40.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                        ) {
+                            Icon(Icons.Default.Receipt, contentDescription = "Receipt", modifier = Modifier.size(16.dp), tint = Color.White)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (lang == Language.EN) "Receipt" else "রসিদ", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White))
+                        }
                     }
                 }
             }
