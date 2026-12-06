@@ -94,6 +94,7 @@ function LedgerPageContent() {
   const [monthFilter, setMonthFilter] = useState<string>("ALL");
   const [searchTerm, setSearchTerm] = useState("");
   const [lockedOnly, setLockedOnly] = useState(false);
+  const [unverifiedReceiptsOnly, setUnverifiedReceiptsOnly] = useState(false);
 
   // Admin Adjustment Modal
   const [showAdjModal, setShowAdjModal] = useState(false);
@@ -296,11 +297,25 @@ function LedgerPageContent() {
     monthFilterAsIso,
   ]);
 
-  // Apply month, lock toggle, and search filters
+  const unverifiedReceiptsCount = useMemo(
+    () =>
+      roleScopedTickets.filter(
+        (tk) => Boolean(tk.receiptPhotoUrl) && tk.receiptVerificationStatus !== "verified"
+      ).length,
+    [roleScopedTickets]
+  );
+
+  // Apply month, lock toggle, receipt audit, and search filters
   const filteredTickets = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return roleScopedTickets.filter((tk) => {
       if (lockedOnly && !tk.isLocked) return false;
+      if (
+        unverifiedReceiptsOnly &&
+        (!tk.receiptPhotoUrl || tk.receiptVerificationStatus === "verified")
+      ) {
+        return false;
+      }
       if (monthFilter !== "ALL") {
         if (getMonthKey(toMillis(tk.createdAt)) !== monthFilter) return false;
       }
@@ -312,7 +327,7 @@ function LedgerPageContent() {
         tk.id.toLowerCase().includes(q)
       );
     });
-  }, [roleScopedTickets, lockedOnly, monthFilter, searchTerm]);
+  }, [roleScopedTickets, lockedOnly, unverifiedReceiptsOnly, monthFilter, searchTerm]);
 
   // KPI Totals across filteredTickets
   const totals = useMemo(() => {
@@ -698,30 +713,47 @@ function LedgerPageContent() {
                 />
               </div>
 
-              {/* Status Toggle: Locked Only vs Include Active Estimates */}
-              <div className="inline-flex items-center gap-1 p-1 rounded-lg border border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#19191d] shrink-0">
+              {/* Unverified Receipts Audit Pill + Locked Toggle */}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setLockedOnly(true)}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                    lockedOnly
-                      ? "bg-white dark:bg-[#141417] text-slate-900 dark:text-zinc-100 shadow-sm"
-                      : "text-slate-500 dark:text-zinc-400"
+                  onClick={() => setUnverifiedReceiptsOnly((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
+                    unverifiedReceiptsOnly
+                      ? "border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                      : "border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] text-slate-600 dark:text-zinc-400"
                   }`}
                 >
-                  Locked Only
+                  <span>Unverified Receipts</span>
+                  <span className="font-mono text-[10px] tabular-nums opacity-85">
+                    {formatNumber(unverifiedReceiptsCount, lang)}
+                  </span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setLockedOnly(false)}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                    !lockedOnly
-                      ? "bg-white dark:bg-[#141417] text-slate-900 dark:text-zinc-100 shadow-sm"
-                      : "text-slate-500 dark:text-zinc-400"
-                  }`}
-                >
-                  Include Active Estimates
-                </button>
+
+                <div className="inline-flex items-center gap-1 p-1 rounded-lg border border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#19191d]">
+                  <button
+                    type="button"
+                    onClick={() => setLockedOnly(true)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                      lockedOnly
+                        ? "bg-white dark:bg-[#141417] text-slate-900 dark:text-zinc-100 shadow-sm"
+                        : "text-slate-500 dark:text-zinc-400"
+                    }`}
+                  >
+                    Locked Only
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLockedOnly(false)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                      !lockedOnly
+                        ? "bg-white dark:bg-[#141417] text-slate-900 dark:text-zinc-100 shadow-sm"
+                        : "text-slate-500 dark:text-zinc-400"
+                    }`}
+                  >
+                    Include Active Estimates
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -811,6 +843,16 @@ function LedgerPageContent() {
                                   Emergency
                                 </span>
                               )}
+                              {tk.receiptPhotoUrl &&
+                                (tk.receiptVerificationStatus === "verified" ? (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">
+                                    Receipt Verified
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-semibold">
+                                    Receipt Unverified
+                                  </span>
+                                ))}
                             </div>
                             <div className="text-[11px] text-slate-500 dark:text-zinc-400">
                               {tk.vendorName || "Unassigned"} •{" "}

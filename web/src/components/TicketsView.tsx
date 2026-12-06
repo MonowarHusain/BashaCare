@@ -25,7 +25,8 @@ type StatusFilter =
   | "awaiting_approval"
   | "in_progress"
   | "awaiting_verification"
-  | "completed";
+  | "completed"
+  | "unverified_receipts";
 
 type CategoryFilter = "ALL" | "Plumbing" | "Electrical" | "Lift" | "General";
 
@@ -48,9 +49,15 @@ export default function TicketsView() {
 
   const initialStatus = (searchParams.get("status") as StatusFilter) || "all";
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(
-    ["all", "open", "awaiting_approval", "in_progress", "awaiting_verification", "completed"].includes(
-      initialStatus
-    )
+    [
+      "all",
+      "open",
+      "awaiting_approval",
+      "in_progress",
+      "awaiting_verification",
+      "completed",
+      "unverified_receipts",
+    ].includes(initialStatus)
       ? initialStatus
       : "all"
   );
@@ -61,9 +68,15 @@ export default function TicketsView() {
     const s = searchParams.get("status") as StatusFilter | null;
     if (
       s &&
-      ["all", "open", "awaiting_approval", "in_progress", "awaiting_verification", "completed"].includes(
-        s
-      )
+      [
+        "all",
+        "open",
+        "awaiting_approval",
+        "in_progress",
+        "awaiting_verification",
+        "completed",
+        "unverified_receipts",
+      ].includes(s)
     ) {
       setStatusFilter(s);
     }
@@ -83,6 +96,9 @@ export default function TicketsView() {
       completed: visibleTickets.filter(
         (tk) => tk.status === "completed" || tk.isLocked
       ).length,
+      unverified_receipts: visibleTickets.filter(
+        (tk) => Boolean(tk.receiptPhotoUrl) && tk.receiptVerificationStatus !== "verified"
+      ).length,
     }),
     [visibleTickets]
   );
@@ -94,7 +110,10 @@ export default function TicketsView() {
         statusFilter === "all" ||
         tk.status === statusFilter ||
         (statusFilter === "awaiting_approval" && tk.status === "pending_approval") ||
-        (statusFilter === "completed" && tk.isLocked);
+        (statusFilter === "completed" && tk.isLocked) ||
+        (statusFilter === "unverified_receipts" &&
+          Boolean(tk.receiptPhotoUrl) &&
+          tk.receiptVerificationStatus !== "verified");
       if (!matchesStatus) return false;
 
       if (categoryFilter !== "ALL") {
@@ -144,6 +163,7 @@ export default function TicketsView() {
     { key: "in_progress", label: "Working", count: statusCounts.in_progress },
     { key: "awaiting_verification", label: "OTP Ready", count: statusCounts.awaiting_verification },
     { key: "completed", label: "Locked", count: statusCounts.completed },
+    { key: "unverified_receipts", label: "Unverified Receipts", count: statusCounts.unverified_receipts },
   ];
 
   return (
@@ -314,6 +334,16 @@ export default function TicketsView() {
                               OTP Ready
                             </span>
                           )}
+                          {tk.receiptPhotoUrl &&
+                            (tk.receiptVerificationStatus === "verified" ? (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">
+                                Receipt Verified
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-semibold">
+                                Receipt Unverified
+                              </span>
+                            ))}
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-zinc-400">
                           {tk.category}
