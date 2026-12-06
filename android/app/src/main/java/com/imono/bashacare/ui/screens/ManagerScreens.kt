@@ -635,7 +635,6 @@ fun ManagerTileHubScreen(
                     }
                 }
             }
-            }
 
             // 4. "Recent Activity" Preview Section
             Column(
@@ -702,6 +701,7 @@ fun ManagerTileHubScreen(
                 }
             }
         }
+    }
 
     if (showContactsSheet) {
         ContactsBottomSheet(
