@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import React, { Suspense, useState, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   collection,
   query,
@@ -17,7 +17,7 @@ import { dateInputToEpochMs, toMillis } from "@/lib/exportUtils";
 import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
 import { useAuth, BuildingMembership } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
-import Navbar from "@/components/Navbar";
+import AppShell from "@/components/AppShell";
 import {
   Building2,
   Copy,
@@ -75,8 +75,9 @@ interface ExistingInviteUser {
   hasOtherBuildings: boolean;
 }
 
-export default function MembersPage() {
+function MembersPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user, profile, activeMembership, loading: authLoading, isEmailVerified } = useAuth();
   const { t } = useI18n();
 
@@ -106,6 +107,13 @@ export default function MembersPage() {
     activeMembership?.isFoundingOwner
   );
   const isAuthorized = isManagerOrAdmin;
+
+  // Open invite modal automatically if ?invite=1
+  useEffect(() => {
+    if (searchParams.get("invite") === "1" && isManagerOrAdmin && !authLoading) {
+      setShowInviteModal(true);
+    }
+  }, [searchParams, isManagerOrAdmin, authLoading]);
 
   // Authentication & Role Gate
   useEffect(() => {
@@ -541,11 +549,25 @@ export default function MembersPage() {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      <Navbar />
+  if (
+    authLoading ||
+    !user ||
+    !isEmailVerified ||
+    profile?.mustChangePassword ||
+    !activeMembership ||
+    activeMembership.status !== "approved" ||
+    !isAuthorized
+  ) {
+    return (
+      <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
+        <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
+      </div>
+    );
+  }
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8">
+  return (
+    <AppShell title={t("membersTitle")} subtitle={t("membersSubtitle")}>
+      <div className="space-y-6">
         {/* Toast Feedback */}
         {toastMsg && (
           <div
@@ -936,7 +958,7 @@ export default function MembersPage() {
             </div>
           )}
         </div>
-      </main>
+      </div>
 
       {/* Invite Member Modal (Admin & Manager only) */}
       {showInviteModal && isManagerOrAdmin && (
@@ -1118,6 +1140,20 @@ export default function MembersPage() {
           </div>
         </div>
       )}
-    </div>
+    </AppShell>
+  );
+}
+
+export default function MembersPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
+          <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
+        </div>
+      }
+    >
+      <MembersPageContent />
+    </Suspense>
   );
 }

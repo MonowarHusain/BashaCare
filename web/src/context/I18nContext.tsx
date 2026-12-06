@@ -1,7 +1,8 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext } from "react";
 import { Language, translations, TranslationKey } from "@/lib/i18n";
+import { usePreferences } from "@/context/PreferencesContext";
 
 interface I18nContextType {
   lang: Language;
@@ -18,28 +19,7 @@ const I18nContext = createContext<I18nContextType>({
 });
 
 export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<Language>("en");
-
-  useEffect(() => {
-    const saved = localStorage.getItem("bashacare_lang") as Language;
-    if (saved === "en" || saved === "bn") {
-      setLangState(saved);
-    }
-  }, []);
-
-  const setLang = (newLang: Language) => {
-    setLangState(newLang);
-    try {
-      localStorage.setItem("bashacare_lang", newLang);
-    } catch {
-      // ignore
-    }
-  };
-
-  const toggleLang = () => {
-    const nextLang = lang === "en" ? "bn" : "en";
-    setLang(nextLang);
-  };
+  const { lang, setLang, toggleLang } = usePreferences();
 
   const t = (key: TranslationKey): string => {
     const dict = translations[lang] || translations.en;

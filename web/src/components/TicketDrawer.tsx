@@ -1,0 +1,873 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import { doc, updateDoc } from "firebase/firestore";
+import jsPDF from "jspdf";
+import { db } from "@/lib/firebase";
+import { useAuth, getAssignedFlats } from "@/context/AuthContext";
+import { useI18n } from "@/context/I18nContext";
+import { useWorkspaceData } from "@/context/WorkspaceDataContext";
+import { useToast } from "@/components/ToastProvider";
+import ConfirmModal from "@/components/ConfirmModal";
+import { getRoleFlags } from "@/lib/rbac";
+import { formatShortDate, formatSpacedOtp, formatTaka } from "@/lib/formatters";
+import { TicketRecord, toMillis } from "@/lib/exportUtils";
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Copy,
+  KeyRound,
+  Loader2,
+  Lock,
+  Phone,
+  Printer,
+  ShieldCheck,
+  User,
+  Wrench,
+  X,
+  XCircle,
+} from "lucide-react";
+
+export function getTicketStepIndex(ticket: TicketRecord): number {
+  if (ticket.isLocked || ticket.status === "completed") return 3;
+  if (ticket.status === "in_progress" || ticket.status === "awaiting_verification") return 2;
+  if (ticket.status === "awaiting_approval" || ticket.status === "pending_approval") return 1;
+  return 0;
+}
+
+export function StatusBadge({ status, isLocked }: { status: string; isLocked?: boolean }) {
+  if (isLocked || status === "completed") {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold">
+        <Lock className="w-3 h-3" />
+        <span>Locked</span>
+      </span>
+    );
+  }
+  if (status === "awaiting_approval" || status === "pending_approval") {
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-900 text-amber-700 dark:text-amber-300 text-[11px] font-semibold">
+        Awaiting Approval
+      </span>
+    );
+  }
+  if (status === "awaiting_verification") {
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-900 text-indigo-700 dark:text-indigo-300 text-[11px] font-semibold">
+        OTP Ready
+      </span>
+    );
+  }
+  if (status === "in_progress") {
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-900 text-[#007AFF] text-[11px] font-semibold">
+        Working
+      </span>
+    );
+  }
+  if (status === "rejected") {
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-[11px] font-semibold">
+        Rejected
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c1c21] border border-slate-200 dark:border-[#26262c] text-slate-700 dark:text-zinc-300 text-[11px] font-semibold">
+      Open
+    </span>
+  );
+}
+
+function downloadSingleTicketReceiptPdf(ticket: TicketRecord, buildingName: string) {
+  const pdf = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
+  const total =
+    ticket.totalCost ||
+    ticket.partsCost + (ticket.laborCost ?? ticket.mozuriCost) + ticket.pettyCashCost;
+
+  pdf.setFontSize(18);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text("BashaCare — Verified Maintenance Receipt", 48, 56);
+
+  pdf.setFontSize(10);
+  pdf.setTextColor(100, 116, 139);
+  pdf.text(`${buildingName} • Ticket #${ticket.id.slice(0, 10)}`, 48, 76);
+  pdf.text(`Generated: ${new Date().toLocaleString()}`, 48, 92);
+
+  pdf.setDrawColor(226, 232, 240);
+  pdf.line(48, 108, 548, 108);
+
+  pdf.setFontSize(12);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text(`Issue: ${ticket.title}`, 48, 134);
+  pdf.setFontSize(10);
+  pdf.text(`Unit / Flat: ${ticket.flatId}`, 48, 154);
+  pdf.text(`Category: ${ticket.category} (${ticket.scope || "flat"})`, 48, 170);
+  pdf.text(
+    `Vendor: ${ticket.vendorName || "N/A"} ${ticket.vendorPhone ? `(${ticket.vendorPhone})` : ""}`,
+    48,
+    186
+  );
+  pdf.text(
+    `Status: ${ticket.status.toUpperCase()} ${ticket.isLocked ? "• PERMANENTLY LOCKED" : ""}`,
+    48,
+    202
+  );
+
+  pdf.setFillColor(248, 250, 252);
+  pdf.roundedRect(48, 224, 500, 118, 6, 6, "FD");
+  pdf.setFontSize(10);
+  pdf.text(`Parts & Materials:`, 64, 250);
+  pdf.text(`BDT ${ticket.partsCost.toLocaleString()}`, 440, 250);
+  pdf.text(`Labor / Mozuri:`, 64, 272);
+  pdf.text(`BDT ${(ticket.laborCost ?? ticket.mozuriCost).toLocaleString()}`, 440, 272);
+  pdf.text(`Petty Cash (<= 500 cap):`, 64, 294);
+  pdf.text(`BDT ${ticket.pettyCashCost.toLocaleString()}`, 440, 294);
+  pdf.setFontSize(12);
+  pdf.text(`Total Verified Cost:`, 64, 324);
+  pdf.text(`BDT ${total.toLocaleString()}`, 440, 324);
+
+  pdf.save(`BashaCare_Receipt_${ticket.flatId}_${ticket.id.slice(0, 6)}.pdf`);
+}
+
+export default function TicketDrawer() {
+  const { user, profile, activeMembership } = useAuth();
+  const { lang, t } = useI18n();
+  const { selectedTicket, closeTicketDrawer } = useWorkspaceData();
+  const { toast } = useToast();
+
+  const { isAdmin, isManager, isOwner, isTenant, isManagerOrAdmin } = getRoleFlags(
+    activeMembership?.role || profile?.role,
+    activeMembership?.isFoundingOwner
+  );
+
+  const assignedFlats = useMemo(
+    () =>
+      getAssignedFlats(
+        activeMembership || (profile?.flatId ? { flatId: profile.flatId } : null)
+      ),
+    [activeMembership, profile?.flatId]
+  );
+
+  // Manager/Admin inline estimate state
+  const [vendorName, setVendorName] = useState("");
+  const [vendorPhone, setVendorPhone] = useState("");
+  const [parts, setParts] = useState("0");
+  const [labor, setLabor] = useState("0");
+  const [petty, setPetty] = useState("0");
+  const [paidFrom, setPaidFrom] = useState<"petty_cash" | "committee_fund">("petty_cash");
+  const [chargedTo, setChargedTo] = useState<"flat" | "common_fund">("flat");
+  const [isEmergency, setIsEmergency] = useState(false);
+  const [emergencyReason, setEmergencyReason] = useState("");
+
+  // OTP lock input
+  const [otpInput, setOtpInput] = useState("");
+  const [copiedOtp, setCopiedOtp] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [rejectConfirmOpen, setRejectConfirmOpen] = useState(false);
+
+  // Sync form fields when selectedTicket changes
+  useEffect(() => {
+    if (!selectedTicket) return;
+    setVendorName(selectedTicket.vendorName || "");
+    setVendorPhone(selectedTicket.vendorPhone || "");
+    setParts(String(selectedTicket.partsCost || 0));
+    setLabor(String(selectedTicket.laborCost ?? selectedTicket.mozuriCost ?? 0));
+    setPetty(String(selectedTicket.pettyCashCost || 0));
+    setPaidFrom(
+      selectedTicket.paidFrom === "MANAGER_PETTY_CASH" ? "petty_cash" : "committee_fund"
+    );
+    setChargedTo(selectedTicket.chargedTo === "COMMON_FUND" ? "common_fund" : "flat");
+    setIsEmergency(Boolean(selectedTicket.isEmergencyOverride));
+    setEmergencyReason(selectedTicket.emergencyReason || "");
+    setOtpInput("");
+    setFormError(null);
+    setCopiedOtp(false);
+  }, [selectedTicket]);
+
+  // Esc key closes drawer
+  useEffect(() => {
+    if (!selectedTicket) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !rejectConfirmOpen && !busy) {
+        closeTicketDrawer();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedTicket, rejectConfirmOpen, busy, closeTicketDrawer]);
+
+  if (!selectedTicket) return null;
+
+  const ticket = selectedTicket;
+  const isCommon =
+    ticket.scope?.toLowerCase() === "common" || ticket.flatId?.toUpperCase() === "COMMON";
+  const tkFlatUpper = (ticket.flatId || "").trim().toUpperCase();
+  const isMyFlat = assignedFlats.includes(tkFlatUpper);
+
+  const canApproveEstimate =
+    !ticket.isLocked &&
+    (isAdmin || (isOwner && !isCommon && (assignedFlats.length === 0 || isMyFlat)));
+
+  // STRICT RBAC: Manager MUST NEVER see completionOtp
+  const canViewOtp =
+    !ticket.isLocked &&
+    !isManager &&
+    Boolean(ticket.completionOtp) &&
+    (isCommon ? isAdmin : (isOwner || isTenant || isAdmin) && isMyFlat);
+
+  const totalCost =
+    ticket.totalCost ||
+    ticket.partsCost + (ticket.laborCost ?? ticket.mozuriCost) + ticket.pettyCashCost;
+
+  const estPartsNum = Math.max(0, Number(parts) || 0);
+  const estLaborNum = Math.max(0, Number(labor) || 0);
+  const estPettyNum = Math.max(0, Number(petty) || 0);
+  const estTotalPreview = estPartsNum + estLaborNum + estPettyNum;
+
+  const stepIndex = getTicketStepIndex(ticket);
+  const steps = ["Reported", "Approved", "Working", "Locked"];
+
+  const statusGuidance = (() => {
+    if (ticket.isLocked || ticket.status === "completed") {
+      return "Verified via 4-digit OTP and permanently locked in the building financial ledger.";
+    }
+    if (ticket.status === "rejected") {
+      return "Estimate was rejected. Manager may revise and re-submit or close the ticket.";
+    }
+    if (ticket.status === "awaiting_verification") {
+      return isManager
+        ? "Ask the resident for their 4-digit Completion OTP to finalize and lock this bill."
+        : "Job is finished! Read the 4-digit Completion OTP below to the Manager when satisfied.";
+    }
+    if (ticket.status === "awaiting_approval" || ticket.status === "pending_approval") {
+      return "Estimate exceeds ৳ 2,000. Waiting for Flat Owner / Admin approval before work begins.";
+    }
+    if (ticket.status === "in_progress") {
+      return "Repair work is currently in progress. Mark ready for verification once finished.";
+    }
+    return "Ticket reported. Waiting for Manager inspection and cost estimate.";
+  })();
+
+  const handleCopyOtp = () => {
+    if (!ticket.completionOtp || isManager) return;
+    navigator.clipboard.writeText(ticket.completionOtp);
+    setCopiedOtp(true);
+    toast.success("4-digit Completion OTP copied!");
+    setTimeout(() => setCopiedOtp(false), 2000);
+  };
+
+  const handleSaveEstimate = async (markVerificationReady: boolean) => {
+    if (ticket.isLocked || !isManagerOrAdmin) return;
+    if (estPettyNum > 500) {
+      setFormError(t("pettyCashLimitError"));
+      return;
+    }
+    if (isEmergency && !emergencyReason.trim()) {
+      setFormError(t("emergencyReasonRequiredError"));
+      return;
+    }
+
+    const nextStatus = markVerificationReady
+      ? "awaiting_verification"
+      : isEmergency
+      ? "in_progress"
+      : estTotalPreview > 2000
+      ? "awaiting_approval"
+      : "in_progress";
+
+    try {
+      setBusy(true);
+      setFormError(null);
+      await updateDoc(doc(db, "tickets", ticket.id), {
+        vendorName: vendorName.trim(),
+        vendorPhone: vendorPhone.trim(),
+        partsCost: estPartsNum,
+        laborCost: estLaborNum,
+        mozuriCost: estLaborNum,
+        pettyCashCost: estPettyNum,
+        totalCost: estTotalPreview,
+        estimatedCost: estTotalPreview,
+        paidFrom,
+        chargedTo,
+        isEmergencyOverride: isEmergency,
+        emergencyReason: isEmergency ? emergencyReason.trim() : "",
+        status: nextStatus,
+        updatedAt: Date.now(),
+      });
+      toast.success(
+        markVerificationReady
+          ? "Marked Ready for Verification — resident OTP is now active."
+          : nextStatus === "awaiting_approval"
+          ? "Estimate saved (> ৳2,000). Sent to Owner/Admin for approval."
+          : "Estimate saved and ticket moved to Working."
+      );
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : "Failed to update ticket.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleVerifyOtpAndLock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (ticket.isLocked || !isManagerOrAdmin) return;
+    if (estPettyNum > 500) {
+      setFormError(t("pettyCashLimitError"));
+      return;
+    }
+    const expected = (ticket.completionOtp || "").trim();
+    const entered = otpInput.trim();
+    if (!entered || entered !== expected) {
+      setFormError(t("otpMismatchError"));
+      return;
+    }
+
+    try {
+      setBusy(true);
+      setFormError(null);
+      await updateDoc(doc(db, "tickets", ticket.id), {
+        vendorName: vendorName.trim(),
+        vendorPhone: vendorPhone.trim(),
+        partsCost: estPartsNum,
+        laborCost: estLaborNum,
+        mozuriCost: estLaborNum,
+        pettyCashCost: estPettyNum,
+        totalCost: estTotalPreview,
+        estimatedCost: estTotalPreview,
+        paidFrom,
+        chargedTo,
+        status: "completed",
+        isLocked: true,
+        completedAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+      toast.success("OTP verified — ticket permanently locked in ledger!");
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : "Failed to verify OTP.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleApprovalDecision = async (decision: "in_progress" | "open") => {
+    if (!canApproveEstimate) return;
+    try {
+      setBusy(true);
+      setFormError(null);
+      await updateDoc(doc(db, "tickets", ticket.id), {
+        status: decision,
+        updatedAt: Date.now(),
+        reviewedBy: profile?.fullName || user?.displayName || "Resident",
+      });
+      toast.success(
+        decision === "in_progress"
+          ? "Estimate approved — work can now proceed."
+          : "Estimate rejected and returned to Manager."
+      );
+      setRejectConfirmOpen(false);
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : "Failed to update approval.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAuditEmergency = async () => {
+    if (!isAdmin || ticket.isLocked) return;
+    try {
+      setBusy(true);
+      await updateDoc(doc(db, "tickets", ticket.id), {
+        emergencyAudited: true,
+        auditedAt: Date.now(),
+        auditedBy: profile?.fullName || user?.displayName || "Committee Admin",
+      });
+      toast.success("Emergency override acknowledged in audit log.");
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : "Failed to audit override.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div
+        className="fixed inset-0 z-[70] bg-black/40 flex justify-end no-print"
+        onClick={() => !busy && closeTicketDrawer()}
+      >
+        <aside
+          className="w-full sm:w-[520px] h-full bg-white dark:bg-[#141417] border-l border-slate-200 dark:border-[#26262c] shadow-2xl flex flex-col"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Drawer Header */}
+          <div className="px-5 py-4 border-b border-slate-200 dark:border-[#26262c] flex items-start justify-between gap-3 shrink-0">
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c1c21] border border-slate-200 dark:border-[#26262c] text-[11px] font-bold font-mono text-slate-800 dark:text-zinc-200">
+                  {isCommon ? "Common" : `Flat ${ticket.flatId}`}
+                </span>
+                <StatusBadge status={ticket.status} isLocked={ticket.isLocked} />
+                {ticket.isEmergencyOverride && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-[11px] font-semibold">
+                    <AlertTriangle className="w-3 h-3" />
+                    <span>Emergency</span>
+                  </span>
+                )}
+              </div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-zinc-100 leading-snug">
+                {ticket.title}
+              </h2>
+              <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono tabular-nums">
+                {ticket.category} • {formatShortDate(toMillis(ticket.createdAt), lang)}
+                {ticket.preferredSlot ? ` • ${ticket.preferredSlot}` : ""}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={closeTicketDrawer}
+              className="p-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+              aria-label="Close ticket inspector"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Scrollable Body */}
+          <div className="flex-1 overflow-y-auto p-5 space-y-5">
+            {/* 4-Step Progress Stepper */}
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-slate-50/70 dark:bg-[#19191d] space-y-3">
+              <div className="grid grid-cols-4 gap-1.5">
+                {steps.map((label, idx) => {
+                  const done = idx <= stepIndex;
+                  return (
+                    <div key={label} className="space-y-1.5">
+                      <div
+                        className={`h-1.5 rounded-full transition-colors ${
+                          done
+                            ? idx === 3
+                              ? "bg-emerald-500"
+                              : "bg-[#007AFF]"
+                            : "bg-slate-200 dark:bg-[#26262c]"
+                        }`}
+                      />
+                      <div
+                        className={`text-[10px] font-semibold ${
+                          done
+                            ? "text-slate-900 dark:text-zinc-100"
+                            : "text-slate-400 dark:text-zinc-500"
+                        }`}
+                      >
+                        {label}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
+                {statusGuidance}
+              </p>
+            </div>
+
+            {/* Description */}
+            {ticket.description && (
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                  Description
+                </div>
+                <p className="text-xs text-slate-700 dark:text-zinc-300 leading-relaxed bg-white dark:bg-[#141417] p-3.5 rounded-xl border border-slate-200 dark:border-[#26262c]">
+                  {ticket.description}
+                </p>
+              </div>
+            )}
+
+            {/* Emergency Justification */}
+            {ticket.isEmergencyOverride && ticket.emergencyReason && (
+              <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-red-800 dark:text-red-300 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    <span>Emergency Override Reason</span>
+                  </span>
+                  {ticket.emergencyAudited && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+                      Audited
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-red-700 dark:text-red-200">
+                  {ticket.emergencyReason}
+                </p>
+                {isAdmin && !ticket.emergencyAudited && !ticket.isLocked && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleAuditEmergency}
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-zinc-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>Acknowledge Emergency Audit</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Structured Cost Breakdown & Vendor Card */}
+            <div className="rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-slate-200 dark:border-[#26262c] bg-slate-50/70 dark:bg-[#19191d] flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  Cost &amp; Vendor Breakdown
+                </span>
+                <span className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">
+                  {ticket.chargedTo === "COMMON_FUND" ? "Common Fund" : "Flat Charge"} •{" "}
+                  {ticket.paidFrom === "MANAGER_PETTY_CASH" ? "Petty Cash" : "Committee"}
+                </span>
+              </div>
+              <div className="p-4 space-y-2.5 text-xs tabular-nums">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 dark:text-zinc-400">Parts &amp; Materials</span>
+                  <span className="font-mono font-semibold text-slate-900 dark:text-zinc-100">
+                    {formatTaka(ticket.partsCost, lang)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 dark:text-zinc-400">Labor / Mozuri</span>
+                  <span className="font-mono font-semibold text-slate-900 dark:text-zinc-100">
+                    {formatTaka(ticket.laborCost ?? ticket.mozuriCost, lang)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 dark:text-zinc-400">
+                    Petty Cash <span className="text-[10px]">(≤ ৳500)</span>
+                  </span>
+                  <span className="font-mono font-semibold text-slate-900 dark:text-zinc-100">
+                    {formatTaka(ticket.pettyCashCost, lang)}
+                  </span>
+                </div>
+                <div className="pt-2 border-t border-slate-200 dark:border-[#26262c] flex items-center justify-between">
+                  <span className="font-semibold text-slate-900 dark:text-zinc-100">Total Cost</span>
+                  <span className="text-base font-bold font-mono text-[#007AFF]">
+                    {formatTaka(totalCost, lang)}
+                  </span>
+                </div>
+
+                {(ticket.vendorName || ticket.vendorPhone) && (
+                  <div className="pt-2.5 mt-1 border-t border-slate-100 dark:border-[#26262c] flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-slate-700 dark:text-zinc-300">
+                      <User className="w-3.5 h-3.5 text-slate-400" />
+                      <span className="font-medium">{ticket.vendorName || "Assigned Technician"}</span>
+                    </div>
+                    {ticket.vendorPhone && (
+                      <a
+                        href={`tel:${ticket.vendorPhone}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#26262c] hover:bg-slate-50 dark:hover:bg-[#1c1c21] text-[11px] font-mono font-semibold text-[#007AFF]"
+                      >
+                        <Phone className="w-3 h-3" />
+                        <span>{ticket.vendorPhone}</span>
+                      </a>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {formError && (
+              <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-xs font-medium">
+                {formError}
+              </div>
+            )}
+
+            {/* ROLE-AWARE ACTION PANELS */}
+
+            {/* 1. Resident / Admin OTP Card (NEVER visible to Manager) */}
+            {canViewOtp && ticket.status === "awaiting_verification" && (
+              <div className="p-4 rounded-xl border border-[#007AFF]/40 bg-[#007AFF]/5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#007AFF] flex items-center gap-1.5">
+                    <KeyRound className="w-4 h-4" />
+                    <span>4-Digit Completion OTP</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyOtp}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-[#141417] border border-slate-200 dark:border-[#26262c] text-[11px] font-semibold text-slate-700 dark:text-zinc-200 hover:border-[#007AFF]"
+                  >
+                    {copiedOtp ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                    <span>{copiedOtp ? "Copied" : "Copy OTP"}</span>
+                  </button>
+                </div>
+                <div className="py-3 rounded-lg bg-white dark:bg-[#141417] border border-slate-200 dark:border-[#26262c] text-center font-mono text-2xl font-extrabold tracking-[0.35em] text-slate-900 dark:text-zinc-100">
+                  {formatSpacedOtp(ticket.completionOtp, lang)}
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-zinc-400">
+                  Share this code with the Manager at your door ONLY after verifying the repair is complete.
+                </p>
+              </div>
+            )}
+
+            {/* 2. Owner / Admin Estimate Approval (> 2,000 BDT) */}
+            {canApproveEstimate &&
+              (ticket.status === "awaiting_approval" || ticket.status === "pending_approval") && (
+                <div className="p-4 rounded-xl border border-amber-300 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/20 space-y-3">
+                  <div className="text-xs font-bold text-amber-900 dark:text-amber-300">
+                    Estimate Pre-Approval Required ({formatTaka(totalCost, lang)})
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleApprovalDecision("in_progress")}
+                      className="flex-1 py-2.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                      {busy ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Approve Estimate</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setRejectConfirmOpen(true)}
+                      className="py-2.5 px-3.5 rounded-lg border border-red-300 dark:border-red-900 bg-white dark:bg-[#141417] hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400 text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>Reject</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+            {/* 3. Manager / Admin Inline Estimate + OTP Verification Form (when not locked) */}
+            {isManagerOrAdmin && !ticket.isLocked && (
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-slate-50/60 dark:bg-[#19191d] space-y-3.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-900 dark:text-zinc-100 flex items-center gap-1.5">
+                    <Wrench className="w-3.5 h-3.5 text-[#007AFF]" />
+                    <span>
+                      {ticket.status === "awaiting_verification"
+                        ? "Verify Resident OTP & Lock Bill"
+                        : "Log / Update Estimate & Costs"}
+                    </span>
+                  </span>
+                  <span className="text-[11px] font-mono font-bold text-[#007AFF] tabular-nums">
+                    {formatTaka(estTotalPreview, lang)}
+                  </span>
+                </div>
+
+                {ticket.status !== "awaiting_verification" ? (
+                  <>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                          Vendor Name
+                        </label>
+                        <input
+                          type="text"
+                          value={vendorName}
+                          onChange={(e) => setVendorName(e.target.value)}
+                          placeholder="e.g. Kamal Mistri"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] text-xs text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                          Vendor Phone
+                        </label>
+                        <input
+                          type="tel"
+                          value={vendorPhone}
+                          onChange={(e) => setVendorPhone(e.target.value)}
+                          placeholder="017XXXXXXXX"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] text-xs font-mono text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                          Parts (৳)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={parts}
+                          onChange={(e) => setParts(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                          Labor (৳)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={labor}
+                          onChange={(e) => setLabor(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                          Petty (≤500)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="500"
+                          step="any"
+                          value={petty}
+                          onChange={(e) => setPetty(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={paidFrom}
+                        onChange={(e) =>
+                          setPaidFrom(e.target.value as "petty_cash" | "committee_fund")
+                        }
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] text-xs text-slate-900 dark:text-zinc-100"
+                      >
+                        <option value="petty_cash">Manager Petty Cash</option>
+                        <option value="committee_fund">Committee Fund</option>
+                      </select>
+                      <select
+                        value={chargedTo}
+                        onChange={(e) =>
+                          setChargedTo(e.target.value as "flat" | "common_fund")
+                        }
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] text-xs text-slate-900 dark:text-zinc-100"
+                      >
+                        <option value="flat">Charge to Flat</option>
+                        <option value="common_fund">Charge to Common Fund</option>
+                      </select>
+                    </div>
+
+                    <label className="flex items-center gap-2 text-xs font-semibold text-red-700 dark:text-red-400">
+                      <input
+                        type="checkbox"
+                        checked={isEmergency}
+                        onChange={(e) => setIsEmergency(e.target.checked)}
+                        className="rounded border-red-300 text-red-600 focus:ring-red-500"
+                      />
+                      <span>{t("emergencyOverrideLabel")}</span>
+                    </label>
+
+                    {isEmergency && (
+                      <textarea
+                        rows={2}
+                        placeholder="Mandatory emergency justification..."
+                        value={emergencyReason}
+                        onChange={(e) => setEmergencyReason(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-red-300 dark:border-red-900 bg-white dark:bg-[#141417] text-xs text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-red-500 focus:outline-none"
+                      />
+                    )}
+
+                    <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleSaveEstimate(false)}
+                        className="flex-1 py-2 px-3 rounded-lg bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold disabled:opacity-50"
+                      >
+                        {busy ? "Saving..." : estTotalPreview > 2000 && !isEmergency ? "Submit Estimate (>৳2,000)" : "Save & Start Work"}
+                      </button>
+                      {(ticket.status === "in_progress" || estTotalPreview <= 2000 || isEmergency) && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleSaveEstimate(true)}
+                          className="flex-1 py-2 px-3 rounded-lg border border-slate-300 dark:border-[#26262c] bg-white dark:bg-[#141417] hover:bg-slate-100 dark:hover:bg-[#1c1c21] text-slate-800 dark:text-zinc-100 text-xs font-semibold disabled:opacity-50"
+                        >
+                          Request OTP
+                        </button>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <form onSubmit={handleVerifyOtpAndLock} className="space-y-3">
+                    <p className="text-[11px] text-slate-600 dark:text-zinc-400">
+                      Enter the resident&apos;s 4-digit Completion OTP to finalize costs and permanently lock this record.
+                    </p>
+                    <input
+                      type="text"
+                      required
+                      maxLength={4}
+                      inputMode="numeric"
+                      value={otpInput}
+                      onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                      placeholder="4-digit OTP"
+                      className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-[#26262c] bg-white dark:bg-[#141417] text-center font-mono text-lg font-bold tracking-[0.35em] text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy || otpInput.trim().length < 4}
+                      className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
+                    >
+                      {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
+                      <span>Verify OTP &amp; Lock Record</span>
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
+
+            {/* 4. Locked Immutable Audit Banner + Print/Save Receipt */}
+            {ticket.isLocked && (
+              <div className="p-4 rounded-xl border border-emerald-300 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/25 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <Lock className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                  <div>
+                    <div className="text-xs font-bold text-emerald-900 dark:text-emerald-300">
+                      Verified &amp; Permanently Locked
+                    </div>
+                    <p className="text-[11px] text-emerald-800 dark:text-emerald-400 mt-0.5">
+                      This record is immutable and certified in the building maintenance ledger.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadSingleTicketReceiptPdf(
+                      ticket,
+                      activeMembership?.buildingName || "BashaCare Apartment"
+                    )
+                  }
+                  className="w-full py-2 px-3 rounded-lg bg-white dark:bg-[#141417] border border-emerald-300 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print / Save Receipt (PDF)</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </aside>
+      </div>
+
+      <ConfirmModal
+        open={rejectConfirmOpen}
+        title="Reject Repair Estimate?"
+        description="This will return the ticket to Open status so the Manager can revise the quote or vendor."
+        confirmLabel="Reject Estimate"
+        destructive
+        loading={busy}
+        onConfirm={() => handleApprovalDecision("open")}
+        onCancel={() => setRejectConfirmOpen(false)}
+      />
+    </>
+  );
+}

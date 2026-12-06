@@ -7,7 +7,9 @@ import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
-import Navbar from "@/components/Navbar";
+import AppShell from "@/components/AppShell";
+import { usePreferences } from "@/context/PreferencesContext";
+import { formatTaka } from "@/lib/formatters";
 import {
   exportLedgerToExcel,
   exportLedgerToPdf,
@@ -44,6 +46,7 @@ export default function LedgerPage() {
     isEmailVerified,
   } = useAuth();
   const { t } = useI18n();
+  const { lang } = usePreferences();
 
   const [rawTickets, setRawTickets] = useState<TicketRecord[]>([]);
   const [tenantMoveInByFlat, setTenantMoveInByFlat] = useState<Record<string, number>>({});
@@ -171,7 +174,7 @@ export default function LedgerPage() {
       unsubTickets();
       unsubAdj();
     };
-  }, [user, isEmailVerified, activeBuildingId]);
+  }, [user, isEmailVerified, activeBuildingId, isTenant]);
 
   // Tenant move-in privacy listeners on flats/{buildingId}_{flatId}
   useEffect(() => {
@@ -296,40 +299,38 @@ export default function LedgerPage() {
     pettyCashDue: pettyCashSpend,
   };
 
-  if (authLoading || (!user && !authLoading) || isTenant) {
+  if (authLoading || (!user && !authLoading) || isTenant || profile?.mustChangePassword) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-sky-700" />
+      <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
+        <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900">
-      <Navbar />
-
-      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 py-8 w-full space-y-6">
+    <AppShell title={t("ledgerTitle")} subtitle={t("ledgerSubtitle")}>
+      <div className="space-y-5">
         {/* Top Header */}
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-[#26262c]">
           <div>
             <div className="flex items-center gap-2">
-              <div className="p-2 rounded-xl bg-sky-700 text-white">
-                <ReceiptText className="w-5 h-5" />
+              <div className="p-2 rounded-lg bg-[#007AFF] text-white">
+                <ReceiptText className="w-4 h-4" />
               </div>
-              <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+              <h2 className="text-xl font-bold text-slate-900 dark:text-zinc-100 tracking-tight">
                 {t("ledgerTitle")}
-              </h1>
+              </h2>
             </div>
-            <p className="text-xs text-slate-500 mt-1 font-medium">
+            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
               {t("ledgerSubtitle")}
             </p>
             <div className="flex flex-wrap items-center gap-2 mt-2">
               {activeMembership?.apartmentCode && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-[11px] font-bold text-sky-900 font-mono">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900 text-[11px] font-bold text-[#007AFF] font-mono">
                   Code: {activeMembership.apartmentCode}
                 </span>
               )}
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700 font-mono">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c1c21] border border-slate-200 dark:border-[#26262c] text-[11px] font-semibold text-slate-700 dark:text-zinc-300 font-mono">
                 Building ID: {activeBuildingId || "UNSET"}
               </span>
             </div>
@@ -338,21 +339,21 @@ export default function LedgerPage() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => exportLedgerToExcel(tickets, adjustments)}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-sm"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
             >
               <FileSpreadsheet className="w-4 h-4" />
               <span>{t("exportExcel")}</span>
             </button>
             <button
               onClick={() => exportLedgerToPdf(tickets, adjustments, kpis)}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold transition-all shadow-sm"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold transition-colors"
             >
               <FileDown className="w-4 h-4" />
               <span>{t("exportPdf")}</span>
             </button>
             <button
               onClick={() => window.print()}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-bold transition-all"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#26262c] hover:bg-slate-100 dark:hover:bg-[#1c1c21] text-slate-700 dark:text-zinc-200 text-xs font-semibold transition-colors"
             >
               <Printer className="w-4 h-4" />
               <span>Print View</span>
@@ -360,7 +361,7 @@ export default function LedgerPage() {
             {isAdmin && (
               <button
                 onClick={() => setShowAdjModal(true)}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 dark:bg-zinc-100 hover:bg-slate-800 dark:hover:bg-zinc-200 text-white dark:text-slate-900 text-xs font-semibold transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 <span>{t("newAdjustment")}</span>
@@ -393,20 +394,26 @@ export default function LedgerPage() {
         <div
           className={`grid grid-cols-1 ${
             isManagerOrAdmin ? "sm:grid-cols-3" : "sm:grid-cols-2"
-          } gap-4`}
+          } gap-3.5`}
         >
-          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-sm">
-            <div className="text-xs font-bold text-slate-500 uppercase">{t("totalSpend")}</div>
-            <div className="text-xl font-black text-slate-900 mt-1">৳ {totalSpend.toLocaleString()} BDT</div>
+          <div className="p-4 rounded-xl bg-white dark:bg-[#141417] border border-slate-200 dark:border-[#26262c]">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400 uppercase">{t("totalSpend")}</div>
+            <div className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-zinc-100 mt-1">
+              {formatTaka(totalSpend, lang)}
+            </div>
           </div>
-          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-sm">
-            <div className="text-xs font-bold text-slate-500 uppercase">{t("chargedToCommon")}</div>
-            <div className="text-xl font-black text-indigo-800 mt-1">৳ {commonSpend.toLocaleString()} BDT</div>
+          <div className="p-4 rounded-xl bg-white dark:bg-[#141417] border border-slate-200 dark:border-[#26262c]">
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400 uppercase">{t("chargedToCommon")}</div>
+            <div className="text-xl font-bold font-mono tabular-nums text-[#007AFF] mt-1">
+              {formatTaka(commonSpend, lang)}
+            </div>
           </div>
           {isManagerOrAdmin && (
-            <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-sm">
-              <div className="text-xs font-bold text-slate-500 uppercase">{t("paidFromPetty")}</div>
-              <div className="text-xl font-black text-sky-800 mt-1">৳ {pettyCashSpend.toLocaleString()} BDT</div>
+            <div className="p-4 rounded-xl bg-white dark:bg-[#141417] border border-slate-200 dark:border-[#26262c]">
+              <div className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400 uppercase">{t("paidFromPetty")}</div>
+              <div className="text-xl font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400 mt-1">
+                {formatTaka(pettyCashSpend, lang)}
+              </div>
             </div>
           )}
         </div>
@@ -633,7 +640,7 @@ export default function LedgerPage() {
             )}
           </div>
         )}
-      </main>
+      </div>
 
       {/* Adjustment Note Modal */}
       {showAdjModal && (
@@ -730,6 +737,6 @@ export default function LedgerPage() {
           </div>
         </div>
       )}
-    </div>
+    </AppShell>
   );
 }

@@ -40,6 +40,9 @@ export interface TicketRecord {
   chargedTo: "FLAT" | "COMMON_FUND";
   isEmergencyOverride: boolean;
   emergencyReason?: string;
+  emergencyAudited?: boolean;
+  reviewedBy?: string;
+  auditedBy?: string;
   isLocked: boolean;
   completionOtp?: string;
   createdBy?: string;
@@ -130,6 +133,9 @@ export function mapFirestoreTicket(
     ) as TicketRecord["status"],
     isEmergencyOverride: Boolean(data.isEmergencyOverride),
     emergencyReason: (data.emergencyReason as string) || "",
+    emergencyAudited: Boolean(data.emergencyAudited),
+    reviewedBy: (data.reviewedBy as string) || undefined,
+    auditedBy: (data.auditedBy as string) || undefined,
     partsCost: Number(data.partsCost) || 0,
     laborCost: Number(data.laborCost ?? data.mozuriCost) || 0,
     mozuriCost: Number(data.mozuriCost ?? data.laborCost) || 0,

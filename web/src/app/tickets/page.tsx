@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { Suspense, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import Navbar from "@/components/Navbar";
-import TicketWorkspace from "@/components/TicketWorkspace";
+import AppShell from "@/components/AppShell";
+import TicketsView from "@/components/TicketsView";
 import { Loader2 } from "lucide-react";
 
 export default function TicketsPage() {
@@ -25,18 +25,32 @@ export default function TicketsPage() {
     }
   }, [user, profile?.mustChangePassword, authLoading, isEmailVerified, activeMembership, router]);
 
-  if (authLoading || (!user && !authLoading) || profile?.mustChangePassword) {
+  if (
+    authLoading ||
+    !user ||
+    !isEmailVerified ||
+    profile?.mustChangePassword ||
+    !activeMembership ||
+    activeMembership.status !== "approved"
+  ) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-sky-700" />
+      <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
+        <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900">
-      <Navbar />
-      <TicketWorkspace mode="tickets" />
-    </div>
+    <AppShell title="Tickets" subtitle="Filter, inspect & verify maintenance jobs">
+      <Suspense
+        fallback={
+          <div className="py-12 flex justify-center">
+            <Loader2 className="w-6 h-6 animate-spin text-[#007AFF]" />
+          </div>
+        }
+      >
+        <TicketsView />
+      </Suspense>
+    </AppShell>
   );
 }

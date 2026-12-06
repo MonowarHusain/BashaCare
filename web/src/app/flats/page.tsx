@@ -8,7 +8,7 @@ import { dateInputToEpochMs, toMillis } from "@/lib/exportUtils";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
-import Navbar from "@/components/Navbar";
+import AppShell from "@/components/AppShell";
 import {
   Building,
   Plus,
@@ -238,31 +238,29 @@ export default function FlatsPage() {
     );
   });
 
-  if (authLoading || (!user && !authLoading) || isTenant) {
+  if (authLoading || (!user && !authLoading) || isTenant || profile?.mustChangePassword) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-sky-700" />
+      <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
+        <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900">
-      <Navbar />
-
-      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 py-8 w-full space-y-6">
+    <AppShell title={t("flatsTitle")} subtitle={t("flatsSubtitle")}>
+      <div className="space-y-5">
         {/* Header */}
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-[#26262c]">
           <div>
             <div className="flex items-center gap-2">
-              <div className="p-2 rounded-xl bg-sky-700 text-white">
-                <Building className="w-5 h-5" />
+              <div className="p-2 rounded-lg bg-[#007AFF] text-white">
+                <Building className="w-4 h-4" />
               </div>
-              <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+              <h2 className="text-xl font-bold text-slate-900 dark:text-zinc-100 tracking-tight">
                 {t("flatsTitle")}
-              </h1>
+              </h2>
             </div>
-            <p className="text-xs text-slate-500 mt-1 font-medium">
+            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
               {t("flatsSubtitle")}
             </p>
           </div>
@@ -271,13 +269,13 @@ export default function FlatsPage() {
             {canManageFlats ? (
               <button
                 onClick={() => handleOpenEdit()}
-                className="flex items-center gap-1.5 px-4 py-2 bg-sky-700 hover:bg-sky-800 text-white rounded-xl text-xs font-bold transition-all shadow-sm"
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-[#007AFF] hover:bg-[#0062cc] text-white rounded-lg text-xs font-semibold transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 <span>{t("addFlat")}</span>
               </button>
             ) : (
-              <span className="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 text-xs font-semibold">
+              <span className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-[#1c1c21] border border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-300 text-xs font-semibold">
                 Read-Only Directory
               </span>
             )}
@@ -394,7 +392,7 @@ export default function FlatsPage() {
             </div>
           )}
         </div>
-      </main>
+      </div>
 
       {/* Edit / Add Modal */}
       {showModal && (
@@ -508,6 +506,6 @@ export default function FlatsPage() {
           </div>
         </div>
       )}
-    </div>
+    </AppShell>
   );
 }

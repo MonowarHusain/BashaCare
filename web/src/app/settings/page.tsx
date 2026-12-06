@@ -6,7 +6,10 @@ import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { getRoleFlags } from "@/lib/rbac";
-import Navbar from "@/components/Navbar";
+import { usePreferences } from "@/context/PreferencesContext";
+import { useToast } from "@/components/ToastProvider";
+import AppShell from "@/components/AppShell";
+import ConfirmModal from "@/components/ConfirmModal";
 import {
   clearDhakaDemoData,
   ClearDemoResult,
@@ -25,7 +28,6 @@ import {
   Database,
   KeyRound,
   Loader2,
-  Settings,
   Shield,
   Trash2,
   Users,
@@ -43,9 +45,12 @@ export default function SettingsPage() {
     isEmailVerified,
   } = useAuth();
   const { t } = useI18n();
+  const { theme, lang, textScale, setTheme, setLang, setTextScale } = usePreferences();
+  const { toast } = useToast();
 
   const [seeding, setSeeding] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<"seed" | "clear" | null>(null);
   const [liveProgress, setLiveProgress] = useState<SeedDemoProgress | null>(null);
   const [seedResult, setSeedResult] = useState<SeedDemoResult | null>(null);
   const [clearResult, setClearResult] = useState<ClearDemoResult | null>(null);
@@ -87,12 +92,6 @@ export default function SettingsPage() {
       return;
     }
 
-    const buildingLabel = activeMembership?.buildingName || activeBuildingId;
-    const confirmed = window.confirm(
-      `Seed full Dhaka demo dataset (8 auth users, 8 flats, 14 tickets, 6 notices) into "${buildingLabel}" (${activeBuildingId})?`
-    );
-    if (!confirmed) return;
-
     try {
       setSeeding(true);
       setActionError(null);
@@ -104,13 +103,16 @@ export default function SettingsPage() {
         onProgress: (p) => setLiveProgress(p),
       });
       setSeedResult(result);
+      toast.success("Demo dataset seeded into building.");
     } catch (err: unknown) {
       console.error("Failed to seed demo data:", err);
       const message = err instanceof Error ? err.message : "Failed to seed demo data.";
       setActionError(message);
+      toast.error(message);
     } finally {
       setSeeding(false);
       setLiveProgress(null);
+      setConfirmAction(null);
     }
   };
 
@@ -121,56 +123,131 @@ export default function SettingsPage() {
       return;
     }
 
-    const buildingLabel = activeMembership?.buildingName || activeBuildingId;
-    const confirmed = window.confirm(
-      `Delete deterministic demo_*_${activeBuildingId} tickets, notices, and join requests from "${buildingLabel}"? Real non-demo tickets are never touched.`
-    );
-    if (!confirmed) return;
-
     try {
       setClearing(true);
       setActionError(null);
       setSeedResult(null);
       const result = await clearDhakaDemoData(db, activeBuildingId);
       setClearResult(result);
+      toast.success(`Cleared ${result.deletedCount} demo record(s).`);
     } catch (err: unknown) {
       console.error("Failed to clear demo data:", err);
       const message = err instanceof Error ? err.message : "Failed to clear demo data.";
       setActionError(message);
+      toast.error(message);
     } finally {
       setClearing(false);
+      setConfirmAction(null);
     }
   };
 
-  if (authLoading || !user || !isAuthorized) {
+  if (authLoading || !user || !isAuthorized || profile?.mustChangePassword) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-sky-700" />
+      <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
+        <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
       </div>
     );
   }
 
-  return (
-    <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900">
-      <Navbar />
+  const buildingLabel = activeMembership?.buildingName || activeBuildingId;
 
-      <main className="flex-1 max-w-5xl mx-auto px-4 sm:px-6 py-8 w-full space-y-6">
-        {/* Page Header */}
-        <div className="pb-4 border-b border-slate-200">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-sky-700 text-white">
-              <Settings className="w-5 h-5" />
+  return (
+    <AppShell title={t("settingsTitle")} subtitle={t("settingsSubtitle")}>
+      <div className="max-w-5xl space-y-6">
+        {/* Appearance & Preferences Card */}
+        <section className="bg-white dark:bg-[#141417] rounded-xl border border-slate-200 dark:border-[#26262c] p-5 space-y-4">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-100">
+              Appearance &amp; Preferences
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-zinc-400">
+              Saved locally for your browser workspace
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="p-3 rounded-lg border border-slate-200 dark:border-[#26262c] space-y-2">
+              <div className="font-semibold text-slate-700 dark:text-zinc-300">Theme</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setTheme("light")}
+                  className={`py-1.5 rounded-md font-semibold border ${
+                    theme === "light"
+                      ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
+                      : "border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-400"
+                  }`}
+                >
+                  Light
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTheme("dark")}
+                  className={`py-1.5 rounded-md font-semibold border ${
+                    theme === "dark"
+                      ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
+                      : "border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-400"
+                  }`}
+                >
+                  Dark
+                </button>
+              </div>
             </div>
-            <div>
-              <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-                {t("settingsTitle")}
-              </h1>
-              <p className="text-xs text-slate-500 mt-0.5 font-medium">
-                {t("settingsSubtitle")}
-              </p>
+            <div className="p-3 rounded-lg border border-slate-200 dark:border-[#26262c] space-y-2">
+              <div className="font-semibold text-slate-700 dark:text-zinc-300">Language</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setLang("en")}
+                  className={`py-1.5 rounded-md font-semibold border ${
+                    lang === "en"
+                      ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
+                      : "border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-400"
+                  }`}
+                >
+                  English
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLang("bn")}
+                  className={`py-1.5 rounded-md font-semibold border ${
+                    lang === "bn"
+                      ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
+                      : "border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-400"
+                  }`}
+                >
+                  বাংলা
+                </button>
+              </div>
+            </div>
+            <div className="p-3 rounded-lg border border-slate-200 dark:border-[#26262c] space-y-2">
+              <div className="font-semibold text-slate-700 dark:text-zinc-300">Text Size</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setTextScale("standard")}
+                  className={`py-1.5 rounded-md font-semibold border ${
+                    textScale === "standard"
+                      ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
+                      : "border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-400"
+                  }`}
+                >
+                  Standard
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTextScale("large")}
+                  className={`py-1.5 rounded-md font-semibold border ${
+                    textScale === "large"
+                      ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
+                      : "border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-400"
+                  }`}
+                >
+                  Large
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </section>
 
         {/* Card 1: Building Details */}
         <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
@@ -254,9 +331,9 @@ export default function SettingsPage() {
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={handleSeedDemoData}
+                onClick={() => setConfirmAction("seed")}
                 disabled={seeding || clearing}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold transition-all"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#007AFF] hover:bg-[#0062cc] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold transition-all"
               >
                 {seeding ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -268,7 +345,7 @@ export default function SettingsPage() {
 
               <button
                 type="button"
-                onClick={handleClearDemoData}
+                onClick={() => setConfirmAction("clear")}
                 disabled={seeding || clearing}
                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 disabled:opacity-50 disabled:cursor-not-allowed text-red-700 text-xs font-bold transition-all"
               >
@@ -503,7 +580,28 @@ export default function SettingsPage() {
             </table>
           </div>
         </section>
-      </main>
-    </div>
+      </div>
+
+      <ConfirmModal
+        open={confirmAction === "seed"}
+        title="Seed Dhaka Demo Dataset?"
+        description={`This will seed 8 demo auth users, 8 flats, 14 tickets, and 6 notices into "${buildingLabel}" (${activeBuildingId}).`}
+        confirmLabel="Seed Demo Data"
+        loading={seeding}
+        onConfirm={handleSeedDemoData}
+        onCancel={() => setConfirmAction(null)}
+      />
+
+      <ConfirmModal
+        open={confirmAction === "clear"}
+        title="Clear Demo Records?"
+        description={`This deletes deterministic demo_*_${activeBuildingId} tickets, notices, and join requests from "${buildingLabel}". Real non-demo records are never touched.`}
+        confirmLabel="Clear Demo Data"
+        destructive
+        loading={clearing}
+        onConfirm={handleClearDemoData}
+        onCancel={() => setConfirmAction(null)}
+      />
+    </AppShell>
   );
 }

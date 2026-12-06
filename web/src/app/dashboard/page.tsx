@@ -3,8 +3,8 @@
 import React, { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import Navbar from "@/components/Navbar";
-import TicketWorkspace from "@/components/TicketWorkspace";
+import AppShell from "@/components/AppShell";
+import DashboardView from "@/components/DashboardView";
 import { Loader2 } from "lucide-react";
 
 export default function DashboardPage() {
@@ -25,18 +25,24 @@ export default function DashboardPage() {
     }
   }, [user, profile?.mustChangePassword, authLoading, isEmailVerified, activeMembership, router]);
 
-  if (authLoading || (!user && !authLoading) || profile?.mustChangePassword) {
+  if (
+    authLoading ||
+    !user ||
+    !isEmailVerified ||
+    profile?.mustChangePassword ||
+    !activeMembership ||
+    activeMembership.status !== "approved"
+  ) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-sky-700" />
+      <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
+        <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900">
-      <Navbar />
-      <TicketWorkspace mode="dashboard" />
-    </div>
+    <AppShell title="Dashboard" subtitle="Executive Operations & Approvals">
+      <DashboardView />
+    </AppShell>
   );
 }

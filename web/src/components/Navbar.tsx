@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth, BuildingMembership } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
+import { usePreferences } from "@/context/PreferencesContext";
 import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
 import {
   Building2,
@@ -26,12 +27,15 @@ import {
   Settings,
   Menu,
   X,
+  Sun,
+  Moon,
 } from "lucide-react";
 
 export default function Navbar() {
   const pathname = usePathname();
   const { user, profile, activeMembership, switchBuilding, isEmailVerified, logout } = useAuth();
   const { lang, toggleLang, t } = useI18n();
+  const { theme, toggleTheme } = usePreferences();
 
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -247,6 +251,16 @@ export default function Navbar() {
           >
             <Languages className="w-3.5 h-3.5 text-sky-700" />
             <span>{lang === "en" ? "বাংলা" : "EN"}</span>
+          </button>
+
+          {/* Light / Dark Toggle */}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="p-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 transition-all"
+            aria-label="Toggle theme"
+          >
+            {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
           </button>
 
           {user ? (
