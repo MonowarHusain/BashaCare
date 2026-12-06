@@ -17,6 +17,12 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { firebaseConfig } from "@/lib/firebase";
+import {
+  BuildingExpense,
+  computeServiceBillTotal,
+  MaintenanceSchedule,
+  ServiceBill,
+} from "@/types/accounting";
 
 export const DEMO_PASSWORD = "BashaCare@2026";
 
@@ -1033,6 +1039,415 @@ export async function seedDhakaDemoData(
     }
   }
 
+  // 5. Seed Monthly Service Bills (2026-12 & 2026-11 across Dhaka flats)
+  const mgrUid = uidFor("rafiq_mgr", adminUid);
+  const decBillsSpec: Array<{
+    flat: string;
+    isVacant?: boolean;
+    status: ServiceBill["status"];
+    method?: ServiceBill["paymentMethod"];
+    trxId?: string;
+    paidByUid?: string;
+    paidByName?: string;
+    receipt?: string;
+  }> = [
+    {
+      flat: "2A",
+      status: "submitted",
+      method: "Nagad",
+      trxId: "NGD89X22K1",
+      paidByUid: uidFor("kamrul_2a", "demo_kamrul_2a"),
+      paidByName: "Kamrul Hasan",
+    },
+    {
+      flat: "2B",
+      status: "paid",
+      method: "bKash",
+      trxId: "BKA72P91M4",
+      paidByUid: adminUid,
+      paidByName: "Dr. Moinul Islam",
+      receipt: "BC-202612-2B-4102",
+    },
+    {
+      flat: "3A",
+      status: "paid",
+      method: "Bank",
+      trxId: "DBBL401928",
+      paidByUid: adminUid,
+      paidByName: "Anisur Rahman",
+      receipt: "BC-202612-3A-4103",
+    },
+    { flat: "3B", status: "unpaid" },
+    {
+      flat: "4A",
+      isVacant: true,
+      status: "paid",
+      method: "bKash",
+      trxId: "BKA11C44W9",
+      paidByUid: adminUid,
+      paidByName: "Engr. Tariqul Islam",
+      receipt: "BC-202612-4A-4104",
+    },
+    {
+      flat: "5B",
+      status: "submitted",
+      method: "bKash",
+      trxId: "BKA94M71Z3",
+      paidByUid: uidFor("tanvir_5b", "demo_tanvir_5b"),
+      paidByName: "Tanvir Ahmed",
+    },
+    {
+      flat: "6A",
+      status: "paid",
+      method: "Cash",
+      trxId: "CASH-VERIFIED",
+      paidByUid: uidFor("farhana_6a", "demo_farhana_6a"),
+      paidByName: "Farhana Rahman",
+      receipt: "BC-202612-6A-4106",
+    },
+    { flat: "7B", status: "unpaid" },
+  ];
+
+  const decMonth = "2026-12";
+  for (const item of decBillsSpec) {
+    const docId = `${buildingId}_${decMonth}_${item.flat}`;
+    try {
+      const existingBill = await getDoc(doc(db, "service_bills", docId));
+      if (existingBill.exists() && existingBill.data()?.status === "paid") {
+        continue;
+      }
+      const isVacant = Boolean(item.isVacant);
+      const wasaShare = isVacant ? 0 : 600;
+      const generatorShare = isVacant ? 0 : 400;
+      const totalDue = computeServiceBillTotal({
+        baseCharge: 4500,
+        wasaShare,
+        generatorShare,
+        otherCharge: 0,
+        isVacant,
+        vacantDiscountPercent: isVacant ? 40 : 0,
+      });
+
+      const billPayload: ServiceBill = {
+        id: docId,
+        buildingId,
+        monthKey: decMonth,
+        flatNumber: item.flat,
+        baseCharge: 4500,
+        wasaShare,
+        generatorShare,
+        otherCharge: 0,
+        isVacant,
+        vacantDiscountPercent: isVacant ? 40 : 0,
+        totalDue,
+        status: item.status,
+        paymentMethod: item.method || "",
+        trxId: item.trxId || "",
+        paidByUid: item.paidByUid || "",
+        paidByName: item.paidByName || "",
+        submittedAt: item.status !== "unpaid" ? now - 2 * dayMs : null,
+        verifiedByUid: item.status === "paid" ? mgrUid : "",
+        verifiedByName: item.status === "paid" ? "Rafiqul Alam" : "",
+        verifiedAt: item.status === "paid" ? now - 1 * dayMs : null,
+        receiptNumber: item.receipt || "",
+        createdAt: now - 5 * dayMs,
+      };
+      await setDoc(doc(db, "service_bills", docId), billPayload);
+    } catch (err) {
+      recordError(`service_bills/${docId}`, err);
+    }
+  }
+
+  // Seed November 2026 collected history
+  const novMonth = "2026-11";
+  const novFlats = ["2A", "2B", "3A", "3B", "4A", "5B", "6A", "7B"];
+  for (let idx = 0; idx < novFlats.length; idx++) {
+    const flat = novFlats[idx];
+    const docId = `${buildingId}_${novMonth}_${flat}`;
+    try {
+      const existingBill = await getDoc(doc(db, "service_bills", docId));
+      if (existingBill.exists() && existingBill.data()?.status === "paid") {
+        continue;
+      }
+      const isVacant = flat === "4A";
+      const totalDue = computeServiceBillTotal({
+        baseCharge: 4500,
+        wasaShare: isVacant ? 0 : 600,
+        generatorShare: isVacant ? 0 : 400,
+        otherCharge: 0,
+        isVacant,
+        vacantDiscountPercent: isVacant ? 40 : 0,
+      });
+      const billPayload: ServiceBill = {
+        id: docId,
+        buildingId,
+        monthKey: novMonth,
+        flatNumber: flat,
+        baseCharge: 4500,
+        wasaShare: isVacant ? 0 : 600,
+        generatorShare: isVacant ? 0 : 400,
+        otherCharge: 0,
+        isVacant,
+        vacantDiscountPercent: isVacant ? 40 : 0,
+        totalDue,
+        status: "paid",
+        paymentMethod: idx % 2 === 0 ? "bKash" : "Nagad",
+        trxId: `${idx % 2 === 0 ? "BKA" : "NGD"}11NOV${100 + idx}`,
+        paidByUid: mgrUid,
+        paidByName: `Flat ${flat} Resident`,
+        submittedAt: nov1MoveInMs + 6 * dayMs,
+        verifiedByUid: mgrUid,
+        verifiedByName: "Rafiqul Alam",
+        verifiedAt: nov1MoveInMs + 7 * dayMs,
+        receiptNumber: `BC-202611-${flat}-${3100 + idx}`,
+        createdAt: nov1MoveInMs + 1 * dayMs,
+      };
+      await setDoc(doc(db, "service_bills", docId), billPayload);
+    } catch (err) {
+      recordError(`service_bills/${docId}`, err);
+    }
+  }
+
+  // 6. Seed Building Operating Expenses (Diesel Logs + Staff Payroll + Lift AMC)
+  const demoExpenses: Array<{ key: string; data: Omit<BuildingExpense, "id" | "buildingId"> }> = [
+    {
+      key: "demo_exp_diesel_1",
+      data: {
+        monthKey: "2026-11",
+        type: "diesel",
+        title: "Generator Diesel Refill (40L)",
+        amount: 4360,
+        date: nov1MoveInMs + 14 * dayMs,
+        dieselLiters: 40,
+        generatorHours: 1420,
+        pumpOrVendor: "Trust Filling Station, Banani",
+        notes: "Baseline November hour-meter refill",
+        loggedByUid: mgrUid,
+        loggedByName: "Rafiqul Alam",
+        createdAt: nov1MoveInMs + 14 * dayMs,
+      },
+    },
+    {
+      key: "demo_exp_diesel_2",
+      data: {
+        monthKey: "2026-12",
+        type: "diesel",
+        title: "Generator Diesel Refill (45L)",
+        amount: 4905,
+        date: now - 4 * dayMs,
+        dieselLiters: 45,
+        generatorHours: 1438,
+        pumpOrVendor: "Trust Filling Station, Banani",
+        notes: "Evening load-shedding run",
+        loggedByUid: mgrUid,
+        loggedByName: "Rafiqul Alam",
+        createdAt: now - 4 * dayMs,
+      },
+    },
+    {
+      key: "demo_exp_diesel_3",
+      data: {
+        monthKey: "2026-12",
+        type: "diesel",
+        title: "Generator Diesel Refill (42L)",
+        amount: 4578,
+        date: now - 1 * dayMs,
+        dieselLiters: 42,
+        generatorHours: 1455,
+        pumpOrVendor: "Meghna Petroleum Pump, Mohakhali",
+        notes: "Top-up tank full + drum reserve",
+        loggedByUid: mgrUid,
+        loggedByName: "Rafiqul Alam",
+        createdAt: now - 1 * dayMs,
+      },
+    },
+    {
+      key: "demo_exp_payroll_nov_1",
+      data: {
+        monthKey: "2026-11",
+        type: "staff_salary",
+        title: "Darowan Monthly Salary — Md. Jalal",
+        amount: 14000,
+        date: nov1MoveInMs + 28 * dayMs,
+        staffRole: "Security Guard (Darowan)",
+        loggedByUid: mgrUid,
+        loggedByName: "Rafiqul Alam",
+        createdAt: nov1MoveInMs + 28 * dayMs,
+      },
+    },
+    {
+      key: "demo_exp_payroll_nov_2",
+      data: {
+        monthKey: "2026-11",
+        type: "staff_salary",
+        title: "Caretaker Monthly Salary — Abul Kalam",
+        amount: 16500,
+        date: nov1MoveInMs + 28 * dayMs,
+        staffRole: "Building Caretaker",
+        loggedByUid: mgrUid,
+        loggedByName: "Rafiqul Alam",
+        createdAt: nov1MoveInMs + 28 * dayMs,
+      },
+    },
+    {
+      key: "demo_exp_payroll_nov_3",
+      data: {
+        monthKey: "2026-11",
+        type: "staff_salary",
+        title: "Cleaner Monthly Wage — Rashida Begum",
+        amount: 8000,
+        date: nov1MoveInMs + 28 * dayMs,
+        staffRole: "Common Stair & Garage Cleaner",
+        loggedByUid: mgrUid,
+        loggedByName: "Rafiqul Alam",
+        createdAt: nov1MoveInMs + 28 * dayMs,
+      },
+    },
+    {
+      key: "demo_exp_amc_nov",
+      data: {
+        monthKey: "2026-11",
+        type: "lift_amc",
+        title: "Passenger Lift Monthly AMC",
+        amount: 12000,
+        date: nov1MoveInMs + 25 * dayMs,
+        pumpOrVendor: "Sigma Lift Engineering Ltd.",
+        loggedByUid: mgrUid,
+        loggedByName: "Rafiqul Alam",
+        createdAt: nov1MoveInMs + 25 * dayMs,
+      },
+    },
+    {
+      key: "demo_exp_payroll_dec_1",
+      data: {
+        monthKey: "2026-12",
+        type: "staff_salary",
+        title: "Darowan Monthly Salary — Md. Jalal",
+        amount: 14000,
+        date: now - 2 * dayMs,
+        staffRole: "Security Guard (Darowan)",
+        loggedByUid: mgrUid,
+        loggedByName: "Rafiqul Alam",
+        createdAt: now - 2 * dayMs,
+      },
+    },
+    {
+      key: "demo_exp_payroll_dec_2",
+      data: {
+        monthKey: "2026-12",
+        type: "staff_salary",
+        title: "Caretaker Monthly Salary — Abul Kalam",
+        amount: 16500,
+        date: now - 2 * dayMs,
+        staffRole: "Building Caretaker",
+        loggedByUid: mgrUid,
+        loggedByName: "Rafiqul Alam",
+        createdAt: now - 2 * dayMs,
+      },
+    },
+    {
+      key: "demo_exp_payroll_dec_3",
+      data: {
+        monthKey: "2026-12",
+        type: "staff_salary",
+        title: "Cleaner Monthly Wage — Rashida Begum",
+        amount: 8000,
+        date: now - 2 * dayMs,
+        staffRole: "Common Stair & Garage Cleaner",
+        loggedByUid: mgrUid,
+        loggedByName: "Rafiqul Alam",
+        createdAt: now - 2 * dayMs,
+      },
+    },
+    {
+      key: "demo_exp_amc_dec",
+      data: {
+        monthKey: "2026-12",
+        type: "lift_amc",
+        title: "Passenger Lift Monthly AMC",
+        amount: 12000,
+        date: now - 2 * dayMs,
+        pumpOrVendor: "Sigma Lift Engineering Ltd.",
+        loggedByUid: mgrUid,
+        loggedByName: "Rafiqul Alam",
+        createdAt: now - 2 * dayMs,
+      },
+    },
+  ];
+
+  for (const exp of demoExpenses) {
+    const docId = `${exp.key}_${buildingId}`;
+    try {
+      await setDoc(doc(db, "building_expenses", docId), {
+        ...exp.data,
+        id: docId,
+        buildingId,
+      });
+    } catch (err) {
+      recordError(`building_expenses/${docId}`, err);
+    }
+  }
+
+  // 7. Seed Preventive Maintenance Schedules
+  const demoSchedules: Array<{ key: string; data: Omit<MaintenanceSchedule, "id" | "buildingId"> }> =
+    [
+      {
+        key: "demo_sched_tank",
+        data: {
+          title: "Overhead & Underground Water Tank Cleaning",
+          category: "water_tank",
+          intervalMonths: 6,
+          lastCompletedAt: now - 175 * dayMs,
+          nextDueAt: now + 5 * dayMs,
+          vendorName: "CleanTech Water BD",
+          vendorPhone: "01711-556644",
+          notes: "6-month chlorination & sediment flush",
+          updatedAt: now,
+        },
+      },
+      {
+        key: "demo_sched_lift",
+        data: {
+          title: "Monthly Passenger Lift Safety Servicing",
+          category: "lift",
+          intervalMonths: 1,
+          lastCompletedAt: now - 18 * dayMs,
+          nextDueAt: now + 12 * dayMs,
+          vendorName: "Sigma Lift Engineering Ltd.",
+          vendorPhone: "01819-443322",
+          notes: "Lubrication, door sensor & ARD battery check",
+          updatedAt: now,
+        },
+      },
+      {
+        key: "demo_sched_fire",
+        data: {
+          title: "Fire Extinguisher Pressure & CO2 Refill",
+          category: "fire_safety",
+          intervalMonths: 12,
+          lastCompletedAt: now - 245 * dayMs,
+          nextDueAt: now + 120 * dayMs,
+          vendorName: "Bengal Fire Safety",
+          vendorPhone: "01911-778855",
+          notes: "Inspect basement & stair landing cylinders",
+          updatedAt: now,
+        },
+      },
+    ];
+
+  for (const sched of demoSchedules) {
+    const docId = `${sched.key}_${buildingId}`;
+    try {
+      await setDoc(doc(db, "maintenance_schedules", docId), {
+        ...sched.data,
+        id: docId,
+        buildingId,
+      });
+    } catch (err) {
+      recordError(`maintenance_schedules/${docId}`, err);
+    }
+  }
+
   return {
     ...progress,
     errors,
@@ -1056,9 +1471,28 @@ export async function clearDhakaDemoData(
   const joinRequestIds = DEMO_USERS.filter((u) => u.status === "pending").map(
     (u) => `demo_jr_${u.username}_${buildingId}`
   );
+  const expenseIds = [
+    "demo_exp_diesel_1",
+    "demo_exp_diesel_2",
+    "demo_exp_diesel_3",
+    "demo_exp_payroll_nov_1",
+    "demo_exp_payroll_nov_2",
+    "demo_exp_payroll_nov_3",
+    "demo_exp_amc_nov",
+    "demo_exp_payroll_dec_1",
+    "demo_exp_payroll_dec_2",
+    "demo_exp_payroll_dec_3",
+    "demo_exp_amc_dec",
+  ].map((k) => `${k}_${buildingId}`);
+  const scheduleIds = ["demo_sched_tank", "demo_sched_lift", "demo_sched_fire"].map(
+    (k) => `${k}_${buildingId}`
+  );
+  const billIds = ["2026-12", "2026-11"].flatMap((mk) =>
+    ["2A", "2B", "3A", "3B", "4A", "5B", "6A", "7B"].map((f) => `${buildingId}_${mk}_${f}`)
+  );
 
   let deletedCount = 0;
-  const skippedCount = 0;
+  let skippedCount = 0;
   const errors: SeedErrorItem[] = [];
 
   for (const id of ticketIds) {
@@ -1112,9 +1546,70 @@ export async function clearDhakaDemoData(
     }
   }
 
+  for (const id of expenseIds) {
+    const ref = doc(db, "building_expenses", id);
+    try {
+      const snap = await getDoc(ref);
+      if (!snap.exists()) continue;
+      await deleteDoc(ref);
+      deletedCount++;
+    } catch (err) {
+      const parsed = formatFirebaseError(err);
+      errors.push({
+        target: `building_expenses/${id}`,
+        code: parsed.code,
+        message: parsed.message,
+      });
+    }
+  }
+
+  for (const id of scheduleIds) {
+    const ref = doc(db, "maintenance_schedules", id);
+    try {
+      const snap = await getDoc(ref);
+      if (!snap.exists()) continue;
+      await deleteDoc(ref);
+      deletedCount++;
+    } catch (err) {
+      const parsed = formatFirebaseError(err);
+      errors.push({
+        target: `maintenance_schedules/${id}`,
+        code: parsed.code,
+        message: parsed.message,
+      });
+    }
+  }
+
+  for (const id of billIds) {
+    const ref = doc(db, "service_bills", id);
+    try {
+      const snap = await getDoc(ref);
+      if (!snap.exists()) continue;
+      if (snap.data()?.status === "paid") {
+        skippedCount++;
+        continue;
+      }
+      await deleteDoc(ref);
+      deletedCount++;
+    } catch (err) {
+      const parsed = formatFirebaseError(err);
+      errors.push({
+        target: `service_bills/${id}`,
+        code: parsed.code,
+        message: parsed.message,
+      });
+    }
+  }
+
   return {
     deletedCount,
-    totalTargets: ticketIds.length + noticeIds.length + joinRequestIds.length,
+    totalTargets:
+      ticketIds.length +
+      noticeIds.length +
+      joinRequestIds.length +
+      expenseIds.length +
+      scheduleIds.length +
+      billIds.length,
     skippedCount,
     errors,
   };

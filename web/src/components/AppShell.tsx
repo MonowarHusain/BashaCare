@@ -3,6 +3,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 import { useAuth, BuildingMembership, getAssignedFlats } from "@/context/AuthContext";
 import { usePreferences } from "@/context/PreferencesContext";
 import { useWorkspaceData } from "@/context/WorkspaceDataContext";
@@ -19,6 +21,8 @@ import {
   Megaphone,
   Building,
   ReceiptText,
+  CreditCard,
+  Fuel,
   Users,
   Settings,
   LogOut,
@@ -61,12 +65,46 @@ export default function AppShell({
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [billingBadgeCount, setBillingBadgeCount] = useState(0);
   const switcherRef = useRef<HTMLDivElement>(null);
 
   const { isTenant, isManagerOrAdmin, normalizedRole } = getRoleFlags(
     activeMembership?.role || profile?.role,
     activeMembership?.isFoundingOwner
   );
+
+  // Subtle sidebar count badge for pending/unpaid Service Charge bills
+  useEffect(() => {
+    const bId = activeMembership?.buildingId;
+    if (!bId || activeMembership?.status !== "approved") {
+      setBillingBadgeCount(0);
+      return;
+    }
+
+    const assignedUpper = new Set(
+      getAssignedFlats(activeMembership).map((f) => f.trim().toUpperCase())
+    );
+
+    const unsub = onSnapshot(
+      query(collection(db, "service_bills"), where("buildingId", "==", bId)),
+      (snap) => {
+        let count = 0;
+        snap.forEach((d) => {
+          const data = d.data();
+          const st = String(data.status || "unpaid");
+          if (isManagerOrAdmin) {
+            if (st === "submitted") count += 1;
+          } else {
+            const flat = String(data.flatNumber || "").trim().toUpperCase();
+            if (assignedUpper.has(flat) && st === "unpaid") count += 1;
+          }
+        });
+        setBillingBadgeCount(count);
+      },
+      () => setBillingBadgeCount(0)
+    );
+    return () => unsub();
+  }, [activeMembership, isManagerOrAdmin]);
 
   // Global Cmd+K / Ctrl+K shortcut
   useEffect(() => {
@@ -126,6 +164,18 @@ export default function AppShell({
       label: lang === "bn" ? "টিকিট" : "Tickets",
       icon: Wrench,
       badge: activeTicketBadge,
+    },
+    {
+      href: "/billing",
+      label: lang === "bn" ? "সার্ভিস চার্জ" : "Service Charge",
+      icon: CreditCard,
+      badge: billingBadgeCount,
+    },
+    {
+      href: "/operations",
+      label: lang === "bn" ? "পরিচালনা" : "Operations",
+      icon: Fuel,
+      badge: 0,
     },
     {
       href: "/notices",

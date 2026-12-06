@@ -12,6 +12,9 @@ import {
   Wrench,
   Building,
   ReceiptText,
+  CreditCard,
+  Fuel,
+  Mail,
   Users,
   Megaphone,
   Settings,
@@ -50,7 +53,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const { isTenant, isManagerOrAdmin } = getRoleFlags(
+  const { isAdmin, isTenant, isManagerOrAdmin } = getRoleFlags(
     activeMembership?.role || profile?.role,
     activeMembership?.isFoundingOwner
   );
@@ -86,6 +89,30 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
         icon: <Wrench className="w-4 h-4" />,
         onSelect: () => {
           router.push("/tickets");
+          onClose();
+        },
+      },
+      {
+        id: "nav-billing",
+        group: "Pages",
+        title: lang === "bn" ? "সার্ভিস চার্জ (Service Charge)" : "Service Charge",
+        subtitle: "Monthly bills, bKash/Nagad TrxID & receipts",
+        icon: <CreditCard className="w-4 h-4" />,
+        onSelect: () => {
+          router.push("/billing");
+          onClose();
+        },
+      },
+      {
+        id: "nav-operations",
+        group: "Pages",
+        title: lang === "bn" ? "ভবন পরিচালনা (Operations)" : "Operations",
+        subtitle: isTenant
+          ? "Preventive maintenance schedules"
+          : "Generator diesel log, payroll & preventive schedules",
+        icon: <Fuel className="w-4 h-4" />,
+        onSelect: () => {
+          router.push("/operations");
           onClose();
         },
       },
@@ -169,6 +196,28 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
       ...(isManagerOrAdmin
         ? [
             {
+              id: "act-generate-bills",
+              group: "Quick Actions" as const,
+              title: lang === "bn" ? "মাসিক বিল তৈরি (Generate Bills)" : "Generate Monthly Bills",
+              subtitle: "Create service charge bills for building flats",
+              icon: <CreditCard className="w-4 h-4 text-[#007AFF]" />,
+              onSelect: () => {
+                onClose();
+                router.push("/billing?generate=1");
+              },
+            },
+            {
+              id: "act-log-diesel",
+              group: "Quick Actions" as const,
+              title: lang === "bn" ? "ডিজেল রিফিল লগ (Log Diesel Refill)" : "Log Diesel Refill",
+              subtitle: "Record generator diesel liters, cost & hour-meter",
+              icon: <Fuel className="w-4 h-4 text-[#007AFF]" />,
+              onSelect: () => {
+                onClose();
+                router.push("/operations?log=diesel");
+              },
+            },
+            {
               id: "act-invite-member",
               group: "Quick Actions" as const,
               title: lang === "bn" ? "সদস্য আমন্ত্রণ (Invite Member)" : "Invite Member",
@@ -177,6 +226,21 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
               onSelect: () => {
                 onClose();
                 router.push("/members?invite=1");
+              },
+            },
+          ]
+        : []),
+      ...(isAdmin
+        ? [
+            {
+              id: "act-send-nrb-digest",
+              group: "Quick Actions" as const,
+              title: lang === "bn" ? "NRB মাসিক ডাইজেস্ট পাঠান" : "Send NRB Monthly Digest",
+              subtitle: "Preview and email monthly statements to flat owners",
+              icon: <Mail className="w-4 h-4 text-[#007AFF]" />,
+              onSelect: () => {
+                onClose();
+                router.push("/ledger?digest=1");
               },
             },
           ]
@@ -252,6 +316,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
     queryText,
     lang,
     theme,
+    isAdmin,
     isTenant,
     isManagerOrAdmin,
     visibleTickets,
