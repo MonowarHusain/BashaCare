@@ -22,7 +22,10 @@ import java.util.Locale
 private const val GOOGLE_TTS_PACKAGE = "com.google.android.tts"
 private const val PREFS_NAME = "bashacare_prefs"
 private const val KEY_SPEECH_RATE = "tts_speech_rate"
-private const val KEY_PREFERRED_VOICE = "preferred_voice_name"
+private const val KEY_PREFERRED_VOICE_BN = "preferred_voice_bn"
+private const val KEY_PREFERRED_VOICE_EN = "preferred_voice_en"
+private const val KEY_PREFERRED_VOICE_LABEL_BN = "preferred_voice_label_bn"
+private const val KEY_PREFERRED_VOICE_LABEL_EN = "preferred_voice_label_en"
 private const val OTP_PAUSE_MS = 450L
 
 @Immutable
@@ -32,6 +35,7 @@ data class VoiceOption(
     val localeTag: String,
     val qualityLabel: String,
     val isOfflineReady: Boolean,
+    val isInstalled: Boolean = true,
     val score: Int
 )
 
@@ -121,7 +125,11 @@ class SpeechHelper(
             action()
             return
         }
-        pendingAction = action
+        val prevPending = pendingAction
+        pendingAction = {
+            prevPending?.invoke()
+            action()
+        }
         if (tts == null) {
             if (isPackageInstalled(GOOGLE_TTS_PACKAGE)) {
                 triedGoogleEngine = true
@@ -152,13 +160,44 @@ class SpeechHelper(
         }
     }
 
-    private fun readPreferredVoiceName(): String? {
+    fun readPreferredVoiceName(targetLang: Language = lang): String? {
         return try {
             val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            prefs.getString(KEY_PREFERRED_VOICE, null)?.takeIf { it.isNotBlank() }
+            val key = if (targetLang == Language.BN) KEY_PREFERRED_VOICE_BN else KEY_PREFERRED_VOICE_EN
+            val value = prefs.getString(key, null)?.takeIf { it.isNotBlank() }
+            if (value != null) return value
+            if (targetLang == lang) {
+                prefs.getString("preferred_voice_name", null)?.takeIf { it.isNotBlank() }
+            } else null
         } catch (_: Throwable) {
             null
         }
+    }
+
+    fun readPreferredVoiceLabel(targetLang: Language = lang): String {
+        return try {
+            val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val key = if (targetLang == Language.BN) KEY_PREFERRED_VOICE_LABEL_BN else KEY_PREFERRED_VOICE_LABEL_EN
+            val label = prefs.getString(key, null)
+            if (!label.isNullOrBlank()) return label
+            if (targetLang == lang) {
+                prefs.getString("preferred_voice_label", "") ?: ""
+            } else ""
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    fun setPreferredVoice(targetLang: Language, voiceName: String, voiceLabel: String) {
+        try {
+            val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val keyName = if (targetLang == Language.BN) KEY_PREFERRED_VOICE_BN else KEY_PREFERRED_VOICE_EN
+            val keyLabel = if (targetLang == Language.BN) KEY_PREFERRED_VOICE_LABEL_BN else KEY_PREFERRED_VOICE_LABEL_EN
+            prefs.edit()
+                .putString(keyName, voiceName)
+                .putString(keyLabel, voiceLabel)
+                .apply()
+        } catch (_: Throwable) {}
     }
 
     private fun applyVoiceAndRate(
@@ -167,7 +206,7 @@ class SpeechHelper(
     ) {
         val engine = tts ?: return
         try {
-            val preferred = voiceOverride ?: readPreferredVoiceName()
+            val preferred = voiceOverride ?: readPreferredVoiceName(targetLang)
             val chosen = selectBestVoice(engine.voices, targetLang, preferred)
             if (chosen != null) {
                 engine.voice = chosen
@@ -222,12 +261,12 @@ class SpeechHelper(
 
     private fun filterInstalledVoices(voices: Set<Voice>?, targetLang: Language): List<Voice> {
         if (voices.isNullOrEmpty()) return emptyList()
-        val langPrefix = if (targetLang == Language.BN) "bn" else "en"
+        val validLangs = if (targetLang == Language.BN) setOf("bn", "ben") else setOf("en", "eng")
         return voices.filter { voice ->
             val features = voice.features
             val isMissing = features?.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) == true
             val localeLang = voice.locale?.language?.lowercase(Locale.US).orEmpty()
-            !isMissing && localeLang == langPrefix
+            !isMissing && localeLang in validLangs
         }
     }
 
@@ -271,11 +310,12 @@ class SpeechHelper(
             voice.quality >= Voice.QUALITY_NORMAL -> if (targetLang == Language.BN) "সাধারণ মান" else "Standard"
             else -> if (targetLang == Language.BN) "বেসিক" else "Basic"
         }
+
         val regionLabel = when (targetLang) {
             Language.BN -> when (country) {
-                "BD" -> "বাংলা (বাংলাদেশ)"
-                "IN" -> "বাংলা (ভারত)"
-                else -> "বাংলা"
+                "BD" -> "Bangla (Bangladesh)"
+                "IN" -> "Bangla (India)"
+                else -> "Bangla"
             }
             Language.EN -> when (country) {
                 "US" -> "English (US)"
@@ -285,18 +325,21 @@ class SpeechHelper(
                 else -> "English (${country.ifBlank { "Global" }})"
             }
         }
+
         val offlineReady = !voice.isNetworkConnectionRequired
-        val suffix = if (offlineReady) {
-            if (targetLang == Language.BN) "অফলাইন" else "Offline"
-        } else {
-            if (targetLang == Language.BN) "অনলাইন" else "Network"
-        }
+        val features = voice.features
+        val isInstalled = features == null || !features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+        val offlineTag = if (offlineReady) "Local" else "Network"
+
+        val displayName = "$regionLabel • $qualityLabel — $offlineTag"
+
         return VoiceOption(
             name = voice.name,
-            displayName = "$regionLabel • $qualityLabel ($suffix)",
+            displayName = displayName,
             localeTag = locale?.toLanguageTag().orEmpty(),
             qualityLabel = qualityLabel,
             isOfflineReady = offlineReady,
+            isInstalled = isInstalled,
             score = scoreVoice(voice, targetLang)
         )
     }
@@ -319,6 +362,10 @@ class SpeechHelper(
         } catch (_: Throwable) {
             mainHandler.post { onLoaded(emptyList()) }
         }
+    }
+
+    fun loadBanglaVoices(onLoaded: (List<VoiceOption>) -> Unit) {
+        loadAvailableVoices(Language.BN, onLoaded)
     }
 
     fun speak(id: String, text: String) {
