@@ -9,7 +9,10 @@ import com.imono.bashacare.data.local.SyncWorker
 import com.imono.bashacare.data.local.toEntity
 import com.imono.bashacare.data.model.Ticket
 import com.imono.bashacare.data.model.toTicketSafe
+import com.imono.bashacare.util.BashaCareConstants
+import com.imono.bashacare.util.DomainMath
 import com.imono.bashacare.util.isNetworkAvailable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -115,6 +118,7 @@ class TicketRepository(
             ticketRef.set(ticket).await()
             cacheDao.markTicketSynced(ticket.id)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Log.e("TicketRepository", "Offline fallback queuing ticket ${ticket.id}: ${e.message}", e)
             pendingDao.insert(
                 PendingSyncEntity(
@@ -209,10 +213,10 @@ class TicketRepository(
             updates["status"] = "in_progress"
         } else {
             updates["totalCost"] = estimatedTotal
-            if (estimatedTotal > 2000.0) {
-                updates["status"] = "awaiting_approval"
+            if (DomainMath.requiresOwnerApproval(estimatedTotal, isEmergencyOverride = false)) {
+                updates["status"] = BashaCareConstants.STATUS_AWAITING_APPROVAL
             } else {
-                updates["status"] = "in_progress"
+                updates["status"] = BashaCareConstants.STATUS_IN_PROGRESS
             }
         }
         updateTicketWithOfflineFallback(ticketId, updates)
@@ -232,18 +236,18 @@ class TicketRepository(
         if (ticket.isLocked) {
             throw IllegalStateException("Ticket is locked and cannot be modified.")
         }
-        if (pettyCashCost > 500.0) {
-            throw IllegalArgumentException("Petty cash cost cannot exceed 500 BDT.")
+        if (!DomainMath.isPettyCashWithinCap(pettyCashCost)) {
+            throw IllegalArgumentException("Petty cash cost cannot exceed ${BashaCareConstants.PETTY_CASH_CAP_BDT.toInt()} BDT.")
         }
 
         val total = partsCost + laborCost + pettyCashCost
 
         val isOtpMatch = enteredOtp.trim() == ticket.completionOtp && enteredOtp.trim().isNotEmpty()
-        var newStatus = if (isOtpMatch) "completed" else "awaiting_verification"
+        var newStatus = if (isOtpMatch) BashaCareConstants.STATUS_COMPLETED else BashaCareConstants.STATUS_AWAITING_VERIFICATION
 
-        // Require Owner approval if cost > 2000.0 unless isEmergencyOverride == true with non-blank emergencyReason
-        if (total > 2000.0 && !ticket.isEmergencyOverride && ticket.status == "open") {
-            newStatus = "awaiting_approval"
+        // Require Owner approval if cost > threshold unless isEmergencyOverride == true
+        if (DomainMath.requiresOwnerApproval(total, ticket.isEmergencyOverride) && ticket.status == BashaCareConstants.STATUS_OPEN) {
+            newStatus = BashaCareConstants.STATUS_AWAITING_APPROVAL
         }
 
         val isLockedNow = (newStatus == "completed")
@@ -319,6 +323,7 @@ class TicketRepository(
             db.collection("tickets").document(ticketId).update(updates).await()
             cacheDao.markTicketSynced(ticketId)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Log.e("TicketRepository", "Offline fallback queuing update $ticketId: ${e.message}", e)
             pendingDao.insert(
                 PendingSyncEntity(

@@ -12,6 +12,9 @@ import com.imono.bashacare.data.model.toBuildingExpenseSafe
 import com.imono.bashacare.data.model.toDigestLogSafe
 import com.imono.bashacare.data.model.toMaintenanceScheduleSafe
 import com.imono.bashacare.data.model.toServiceBillSafe
+import com.imono.bashacare.util.BashaCareConstants
+import com.imono.bashacare.util.DomainMath
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -177,9 +180,14 @@ class AccountingRepository(
             }
 
             val isVacant = flatsWithVacancy.contains(flatNo.uppercase())
-            val discountAmount = if (isVacant) baseCharge * (vacantDiscountPercent / 100.0) else 0.0
-            val flatBase = maxOf(0.0, baseCharge - discountAmount)
-            val totalDue = flatBase + wasaShare + generatorShare + otherCharge
+            val totalDue = DomainMath.calculateServiceBillTotal(
+                baseCharge = baseCharge,
+                wasaShare = wasaShare,
+                generatorShare = generatorShare,
+                otherCharge = otherCharge,
+                isVacant = isVacant,
+                vacantDiscountPercent = vacantDiscountPercent
+            )
 
             val billToSave = ServiceBill(
                 id = docId,
@@ -334,6 +342,7 @@ class AccountingRepository(
         return try {
             currentUser.getIdToken(false).await().token
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Log.e("AccountingRepo", "Error getting ID Token: ${e.message}")
             null
         }
@@ -350,7 +359,7 @@ class AccountingRepository(
             val token = getIdToken()
                 ?: return@withContext Result.failure(IllegalStateException("User not authenticated"))
 
-            val url = URL("https://bashacare-web.vercel.app/api/verify-bill-payment")
+            val url = URL(BashaCareConstants.ENDPOINT_VERIFY_BILL_PAYMENT)
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 15_000
@@ -390,6 +399,7 @@ class AccountingRepository(
                 Result.failure(Exception(errMsg))
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Log.e("AccountingRepo", "verifyBillPayment error: ${e.message}", e)
             Result.failure(e)
         }
@@ -404,7 +414,7 @@ class AccountingRepository(
             val token = getIdToken()
                 ?: return@withContext Result.failure(IllegalStateException("User not authenticated"))
 
-            val url = URL("https://bashacare-web.vercel.app/api/send-monthly-digest")
+            val url = URL(BashaCareConstants.ENDPOINT_SEND_MONTHLY_DIGEST)
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 15_000
@@ -443,6 +453,7 @@ class AccountingRepository(
                 Result.failure(Exception(errMsg))
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Log.e("AccountingRepo", "sendMonthlyDigest error: ${e.message}", e)
             Result.failure(e)
         }

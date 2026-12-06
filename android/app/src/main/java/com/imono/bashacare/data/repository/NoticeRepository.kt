@@ -10,6 +10,7 @@ import com.imono.bashacare.data.local.toEntity
 import com.imono.bashacare.data.model.Notice
 import com.imono.bashacare.data.model.toNoticeSafe
 import com.imono.bashacare.util.isNetworkAvailable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -76,6 +77,7 @@ class NoticeRepository(
             noticeRef.set(notice).await()
             cacheDao.markNoticeSynced(notice.id)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Log.e("NoticeRepository", "Offline fallback queuing notice ${notice.id}: ${e.message}", e)
             pendingDao.insert(
                 PendingSyncEntity(

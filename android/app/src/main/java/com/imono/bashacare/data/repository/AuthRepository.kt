@@ -8,6 +8,7 @@ import com.imono.bashacare.data.model.User
 import com.imono.bashacare.data.model.UsernameDoc
 import com.imono.bashacare.data.model.toUserSafe
 import com.imono.bashacare.data.model.toUsernameDocSafe
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -84,6 +85,7 @@ class AuthRepository(
         try {
             user.sendEmailVerification().await()
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             e.printStackTrace()
         }
 
@@ -215,5 +217,30 @@ class AuthRepository(
 
     fun signOut() {
         auth.signOut()
+    }
+
+    suspend fun updateUserProfile(fullName: String, phone: String) {
+        val user = auth.currentUser ?: throw IllegalStateException("No authenticated user.")
+        val cleanName = fullName.trim()
+        val cleanPhone = phone.trim()
+        if (cleanName.isEmpty()) throw IllegalArgumentException("Full name is required.")
+        db.collection("users").document(user.uid).update(
+            mapOf(
+                "fullName" to cleanName,
+                "phone" to cleanPhone,
+                "updatedAt" to System.currentTimeMillis()
+            )
+        ).await()
+    }
+
+    suspend fun changePassword(currentPass: String, newPass: String) {
+        val user = auth.currentUser ?: throw IllegalStateException("No authenticated user.")
+        val email = user.email ?: throw IllegalStateException("User email not found.")
+        if (currentPass.isEmpty()) throw IllegalArgumentException("Current password is required.")
+        if (newPass.length < 8) throw IllegalArgumentException("New password must be at least 8 characters.")
+
+        val credential = com.google.firebase.auth.EmailAuthProvider.getCredential(email, currentPass)
+        user.reauthenticate(credential).await()
+        user.updatePassword(newPass).await()
     }
 }

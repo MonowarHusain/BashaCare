@@ -1,6 +1,8 @@
 package com.imono.bashacare.data.repository
 
 import com.google.firebase.auth.FirebaseAuth
+import com.imono.bashacare.util.BashaCareConstants
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -30,10 +32,6 @@ sealed class InviteResult {
 class InviteRepository(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 ) {
-    companion object {
-        private const val INVITE_ENDPOINT = "https://bashacare-web.vercel.app/api/invite-member"
-    }
-
     suspend fun inviteMember(
         buildingId: String,
         email: String,
@@ -48,6 +46,7 @@ class InviteRepository(
         val idToken = try {
             currentUser.getIdToken(true).await()?.token
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             return InviteResult.Error(e.localizedMessage ?: "Failed to obtain auth token.")
         }
 
@@ -58,7 +57,7 @@ class InviteRepository(
         return withContext(Dispatchers.IO) {
             var conn: HttpURLConnection? = null
             try {
-                val url = URL(INVITE_ENDPOINT)
+                val url = URL(BashaCareConstants.ENDPOINT_INVITE_MEMBER)
                 conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 20_000
@@ -169,6 +168,7 @@ class InviteRepository(
                     }
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 InviteResult.Error(e.localizedMessage ?: "Network error while sending invite.")
             } finally {
                 conn?.disconnect()

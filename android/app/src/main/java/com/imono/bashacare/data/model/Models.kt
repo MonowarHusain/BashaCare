@@ -4,6 +4,8 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.PropertyName
+import com.imono.bashacare.util.BashaCareConstants
+import com.imono.bashacare.util.DomainMath
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -50,13 +52,7 @@ data class Membership(
 
 fun getAssignedFlats(membership: Membership?): List<String> {
     if (membership == null) return emptyList()
-    val fromList = membership.flatIds
-        .map { it.trim().uppercase() }
-        .filter { it.isNotEmpty() }
-        .distinct()
-    if (fromList.isNotEmpty()) return fromList
-    val single = membership.flatId.trim().uppercase()
-    return if (single.isNotEmpty()) listOf(single) else emptyList()
+    return DomainMath.resolveAssignedFlats(membership.flatId, membership.flatIds)
 }
 
 data class User(
@@ -83,8 +79,8 @@ data class Building(
     val name: String = "",
     val address: String = "",
     val createdBy: String = "",
-    val majorRepairThreshold: Double = 2000.0,
-    val pettyCashCap: Double = 500.0,
+    val majorRepairThreshold: Double = BashaCareConstants.APPROVAL_THRESHOLD_BDT,
+    val pettyCashCap: Double = BashaCareConstants.PETTY_CASH_CAP_BDT,
     val managerPhone: String = ""
 )
 

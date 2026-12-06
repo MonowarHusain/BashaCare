@@ -25,6 +25,7 @@ import com.imono.bashacare.data.repository.InviteRepository
 import com.imono.bashacare.data.repository.InviteResult
 import com.imono.bashacare.data.repository.NoticeRepository
 import com.imono.bashacare.data.repository.TicketRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -317,7 +318,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     previousTicketMap = tickets.associate { it.id to it.status }
                 }
-            } catch (_: Throwable) {}
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+            }
         }
 
         // Collect notices for local alerts
@@ -343,7 +346,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     previousNoticeIds = notices.map { it.id }.toSet()
                 }
-            } catch (_: Throwable) {}
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+            }
         }
 
         // Collect pending member requests for local alerts
@@ -372,7 +377,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     previousMemberCount = members.size
                 }
-            } catch (_: Throwable) {}
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+            }
         }
     }
 
@@ -402,6 +409,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _actionState.value = null
                 onSuccess()
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message ?: "Login failed."
             }
@@ -423,6 +431,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _actionState.value = null
                 onSuccess()
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message ?: "Registration failed."
             }
@@ -437,6 +446,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _actionState.value = null
                 onSuccess()
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message ?: "Google Sign-In failed."
             }
@@ -451,6 +461,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _actionState.value = null
                 onSuccess()
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message ?: "Failed to send reset email."
             }
@@ -465,6 +476,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _actionState.value = null
                 onResult(isVerified)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message
             }
@@ -479,6 +491,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _actionState.value = null
                 onSuccess()
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message
             }
@@ -499,6 +512,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _actionState.value = null
                 onSuccess()
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message ?: "Failed to update password and profile."
             }
@@ -550,6 +564,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _actionState.value = null
                 onSuccess()
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message
             }
@@ -565,6 +580,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _actionState.value = null
                 onSuccess()
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message
             }
@@ -578,6 +594,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _adminPreviewResidentMode.value = false
                 buildingRepo.setActiveBuilding(uid, buildingId)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _errorState.value = e.message
             }
         }
@@ -608,6 +625,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 buildingRepo.approveMembership(targetUid, bId)
                 _actionState.value = null
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message
             }
@@ -639,6 +657,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 buildingRepo.rejectMembership(targetUid, bId)
                 _actionState.value = null
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message
             }
@@ -684,6 +703,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _actionState.value = null
                 onSuccess()
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message
             }
@@ -710,6 +730,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _actionState.value = null
                 onSuccess()
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message
             }
@@ -752,6 +773,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _actionState.value = null
                 onSuccess()
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message
             }
@@ -775,6 +797,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ticketRepo.approveEstimate(ticketId)
                 _actionState.value = null
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message
             }
@@ -798,6 +821,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ticketRepo.rejectTicket(ticketId)
                 _actionState.value = null
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message
             }
@@ -817,6 +841,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ticketRepo.confirmAndLockBill(ticketId)
                 _actionState.value = null
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message
             }
@@ -839,6 +864,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _actionState.value = null
                 onSuccess()
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message
             }
@@ -868,6 +894,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 buildingRepo.loadDemoData(bId, uid)
                 onResult(true, null)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 onResult(false, e.localizedMessage ?: "Failed to load demo data")
             }
         }
@@ -881,6 +908,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _actionState.value = null
                 onSuccess()
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message ?: "Failed to update profile."
             }
@@ -895,6 +923,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _actionState.value = null
                 onSuccess()
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message ?: "Failed to change password."
             }
@@ -917,6 +946,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 accountingRepo.submitBillTrxId(billId, paymentMethod, trxId, paidByUid, paidByName)
                 onResult(true, null)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 onResult(false, e.localizedMessage ?: "Failed to submit TrxID.")
             }
         }
@@ -939,6 +969,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     onResult(false, res.exceptionOrNull()?.message ?: "Verification failed.")
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 onResult(false, e.localizedMessage ?: "Verification error.")
             }
         }
@@ -971,6 +1002,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 onResult(true, null)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 onResult(false, e.localizedMessage ?: "Failed to generate bills.")
             }
         }
@@ -1012,6 +1044,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 onResult(true, null)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 onResult(false, e.localizedMessage ?: "Failed to log expense.")
             }
         }
@@ -1037,6 +1070,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 onResult(true, count, null)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 onResult(false, 0, e.localizedMessage ?: "Failed to copy payroll.")
             }
         }
@@ -1053,6 +1087,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 accountingRepo.upsertMaintenanceSchedule(toSave)
                 onResult(true, null)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 onResult(false, e.localizedMessage ?: "Failed to save schedule.")
             }
         }
@@ -1067,6 +1102,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 accountingRepo.markScheduleCompleted(schedule)
                 onResult(true, null)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 onResult(false, e.localizedMessage ?: "Failed to update schedule.")
             }
         }
@@ -1085,6 +1121,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 accountingRepo.postMaintenanceNotice(bId, schedule, uid, name)
                 onResult(true, null)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 onResult(false, e.localizedMessage ?: "Failed to post notice.")
             }
         }
@@ -1105,6 +1142,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     onResult(false, null, res.exceptionOrNull()?.message ?: "Digest failed.")
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 onResult(false, null, e.localizedMessage ?: "Digest error.")
             }
         }

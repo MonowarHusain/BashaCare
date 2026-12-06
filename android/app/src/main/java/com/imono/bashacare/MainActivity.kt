@@ -90,15 +90,16 @@ fun BashaCareMainApp(
             firebaseUser?.providerData?.any { it.providerId == "google.com" } == true ||
             firebaseUser?.email?.lowercase()?.endsWith("@bashacare.demo") == true
 
+    val loadedUser = userDoc
     val startDestination = when {
         firebaseUser == null -> "login"
         !isVerified -> "verify_email"
-        userDoc == null -> "loading"
-        userDoc!!.mustChangePassword -> "complete_profile"
-        userDoc!!.memberships.isEmpty() -> "onboarding"
+        loadedUser == null -> "loading"
+        loadedUser.mustChangePassword -> "complete_profile"
+        loadedUser.memberships.isEmpty() -> "onboarding"
         else -> {
-            val bId = viewModel.resolveActiveBuildingId(userDoc)
-            val m = userDoc!!.memberships[bId]
+            val bId = viewModel.resolveActiveBuildingId(loadedUser)
+            val m = loadedUser.memberships[bId]
             when {
                 bId.isEmpty() || m == null -> "onboarding"
                 m.status.lowercase() != "approved" -> "pending_approval"
