@@ -1,0 +1,846 @@
+"use client";
+
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { BuildingMembership, useAuth } from "@/context/AuthContext";
+import { usePreferences } from "@/context/PreferencesContext";
+import { useToast } from "@/components/ToastProvider";
+import { formatShortDate, formatTaka, toLocaleDigits } from "@/lib/formatters";
+import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
+import {
+  formatMonthKeyLabel,
+  getRecentMonthKeys,
+  PaymentMethod,
+  ServiceBill,
+} from "@/types/accounting";
+import AppShell from "@/components/AppShell";
+import GenerateBillsDrawer, {
+  BillingFlatOption,
+} from "@/components/billing/GenerateBillsDrawer";
+import SubmitTrxDrawer from "@/components/billing/SubmitTrxDrawer";
+import RecordCashModal from "@/components/billing/RecordCashModal";
+import {
+  Banknote,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  Home,
+  Loader2,
+  Plus,
+  Printer,
+  Search,
+  Send,
+} from "lucide-react";
+
+type MatrixFilter = "all" | "submitted" | "unpaid" | "paid";
+
+function escapeHtmlText(v: string): string {
+  return (v || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function openPrintableReceipt(bill: ServiceBill, buildingName: string) {
+  const win = window.open("", "_blank", "width=640,height=780");
+  if (!win) return;
+
+  const disc = bill.isVacant
+    ? Math.round(bill.baseCharge * (bill.vacantDiscountPercent / 100))
+    : 0;
+  const paidAt = bill.verifiedAt
+    ? new Date(bill.verifiedAt).toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : "";
+
+  const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Receipt ${escapeHtmlText(bill.receiptNumber || bill.flatNumber)}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; padding: 32px; color: #18181b; background: #fff; }
+    .card { max-width: 520px; margin: 0 auto; border: 1px solid #d4d4d8; border-radius: 10px; padding: 24px; }
+    .row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid #f4f4f5; font-size: 13px; }
+    .num { font-variant-numeric: tabular-nums; font-weight: 600; }
+    .mono { font-family: ui-monospace, monospace; }
+    .btn { margin-top: 20px; padding: 8px 16px; background: #007AFF; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; }
+    @media print { .no-print { display: none; } body { padding: 0; } .card { border: none; } }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px;border-bottom:2px solid #18181b;padding-bottom:12px;">
+      <div>
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:#007AFF;font-weight:700;">Official Service Charge Receipt</div>
+        <h2 style="margin:4px 0 0;font-size:18px;">${escapeHtmlText(buildingName)}</h2>
+      </div>
+      <div style="text-align:right;font-size:12px;">
+        <div style="color:#71717a;">Receipt No</div>
+        <div class="mono" style="font-weight:700;">${escapeHtmlText(bill.receiptNumber || "PAID")}</div>
+      </div>
+    </div>
+    <div class="row"><span>Flat / Unit</span><span class="num">${escapeHtmlText(bill.flatNumber)}</span></div>
+    <div class="row"><span>Billing Month</span><span>${escapeHtmlText(formatMonthKeyLabel(bill.monthKey, "en"))}</span></div>
+    <div class="row"><span>Method &amp; TrxID</span><span class="mono">${escapeHtmlText(bill.paymentMethod || "Cash")} ${bill.trxId ? `• ${escapeHtmlText(bill.trxId)}` : ""}</span></div>
+    <div class="row"><span>Paid By</span><span>${escapeHtmlText(bill.paidByName || "Resident")}</span></div>
+    <div class="row"><span>Verified By</span><span>${escapeHtmlText(bill.verifiedByName || "Committee")} ${paidAt ? `(${escapeHtmlText(paidAt)})` : ""}</span></div>
+    <div style="margin-top:16px;font-size:11px;font-weight:700;text-transform:uppercase;color:#71717a;">Charges Breakdown</div>
+    <div class="row"><span>Base Service Charge</span><span class="num">৳ ${bill.baseCharge.toLocaleString("en-US")}</span></div>
+    ${disc > 0 ? `<div class="row" style="color:#16a34a;"><span>Vacant Discount (${bill.vacantDiscountPercent}%)</span><span class="num">- ৳ ${disc.toLocaleString("en-US")}</span></div>` : ""}
+    <div class="row"><span>WASA Share</span><span class="num">৳ ${bill.wasaShare.toLocaleString("en-US")}</span></div>
+    <div class="row"><span>Generator Share</span><span class="num">৳ ${bill.generatorShare.toLocaleString("en-US")}</span></div>
+    ${bill.otherCharge > 0 ? `<div class="row"><span>Other Charge</span><span class="num">৳ ${bill.otherCharge.toLocaleString("en-US")}</span></div>` : ""}
+    <div class="row" style="border-bottom:none;padding-top:12px;font-size:15px;font-weight:700;"><span>Total Paid</span><span class="num" style="color:#16a34a;">৳ ${bill.totalDue.toLocaleString("en-US")}</span></div>
+    <div style="margin-top:18px;text-align:center;font-size:11px;color:#71717a;">Generated by BashaCare • iMono</div>
+    <div class="no-print" style="text-align:center;"><button class="btn" onclick="window.print()">Print / Save PDF</button></div>
+  </div>
+</body>
+</html>`;
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+}
+
+function BillingPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { user, profile, activeBuildingId, activeMembership, loading: authLoading, isEmailVerified } =
+    useAuth();
+  const { lang } = usePreferences();
+  const { toast } = useToast();
+
+  const { isManagerOrAdmin } = getRoleFlags(
+    activeMembership?.role || profile?.role,
+    activeMembership?.isFoundingOwner
+  );
+
+  const assignedFlats = useMemo(
+    () =>
+      getAssignedFlats(
+        activeMembership || (profile?.flatId ? { flatId: profile.flatId } : null)
+      ),
+    [activeMembership, profile?.flatId]
+  );
+
+  const defaultMonthKey = useMemo(() => getRecentMonthKeys(1)[0], []);
+  const [selectedMonth, setSelectedMonth] = useState<string>(defaultMonthKey);
+  const [statusFilter, setStatusFilter] = useState<MatrixFilter>("all");
+  const [selectedFlatFilter, setSelectedFlatFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const [bills, setBills] = useState<ServiceBill[]>([]);
+  const [flatOptions, setFlatOptions] = useState<BillingFlatOption[]>([]);
+  const [loadingBills, setLoadingBills] = useState(true);
+
+  const [generateDrawerOpen, setGenerateDrawerOpen] = useState(false);
+  const [trxTargetBill, setTrxTargetBill] = useState<ServiceBill | null>(null);
+  const [cashTargetBill, setCashTargetBill] = useState<ServiceBill | null>(null);
+  const [verifyingBillId, setVerifyingBillId] = useState<string | null>(null);
+
+  // Deep link ?generate=1
+  useEffect(() => {
+    if (searchParams.get("generate") === "1" && isManagerOrAdmin && !authLoading) {
+      setGenerateDrawerOpen(true);
+    }
+  }, [searchParams, isManagerOrAdmin, authLoading]);
+
+  // Auth Guard
+  useEffect(() => {
+    if (!authLoading) {
+      if (!user) router.push("/login");
+      else if (!isEmailVerified) router.push("/verify-email");
+      else if (profile?.mustChangePassword) router.push("/complete-profile");
+      else if (!activeMembership || activeMembership.status !== "approved") {
+        router.push("/onboarding");
+      }
+    }
+  }, [user, profile?.mustChangePassword, authLoading, isEmailVerified, activeMembership, router]);
+
+  // Listen to service_bills for activeBuildingId
+  useEffect(() => {
+    if (!activeBuildingId || !user || !activeMembership || activeMembership.status !== "approved") {
+      return;
+    }
+
+    setLoadingBills(true);
+    const billsQuery = query(
+      collection(db, "service_bills"),
+      where("buildingId", "==", activeBuildingId)
+    );
+
+    const unsubBills = onSnapshot(
+      billsQuery,
+      (snap) => {
+        const list: ServiceBill[] = [];
+        snap.forEach((d) => {
+          const data = d.data() as ServiceBill;
+          list.push({
+            ...data,
+            id: d.id,
+            flatNumber: (data.flatNumber || "").toUpperCase(),
+            baseCharge: Number(data.baseCharge) || 0,
+            wasaShare: Number(data.wasaShare) || 0,
+            generatorShare: Number(data.generatorShare) || 0,
+            otherCharge: Number(data.otherCharge) || 0,
+            vacantDiscountPercent: Number(data.vacantDiscountPercent) || 0,
+            totalDue: Number(data.totalDue) || 0,
+          });
+        });
+        list.sort((a, b) => a.flatNumber.localeCompare(b.flatNumber));
+        setBills(list);
+        setLoadingBills(false);
+      },
+      (err) => {
+        console.error("Failed to listen to service_bills:", err);
+        setLoadingBills(false);
+      }
+    );
+
+    return () => unsubBills();
+  }, [activeBuildingId, user, activeMembership]);
+
+  // For Admin/Manager: discover all residential flats from `flats` & `users`
+  useEffect(() => {
+    if (!activeBuildingId || !isManagerOrAdmin) {
+      setFlatOptions([]);
+      return;
+    }
+
+    const flatMap = new Map<string, BillingFlatOption>();
+    let flatsSnapDocs: { flatNumber: string; label: string; occupied: boolean }[] = [];
+    let memberFlatsDocs: { flatNumber: string; label: string }[] = [];
+
+    const rebuild = () => {
+      flatMap.clear();
+      for (const item of flatsSnapDocs) {
+        flatMap.set(item.flatNumber, {
+          flatNumber: item.flatNumber,
+          residentLabel: item.label,
+          isOccupied: item.occupied,
+        });
+      }
+      for (const item of memberFlatsDocs) {
+        if (!flatMap.has(item.flatNumber)) {
+          flatMap.set(item.flatNumber, {
+            flatNumber: item.flatNumber,
+            residentLabel: item.label,
+            isOccupied: true,
+          });
+        }
+      }
+      const arr = Array.from(flatMap.values()).sort((a, b) =>
+        a.flatNumber.localeCompare(b.flatNumber)
+      );
+      setFlatOptions(arr);
+    };
+
+    const unsubFlats = onSnapshot(
+      query(collection(db, "flats"), where("buildingId", "==", activeBuildingId)),
+      (snap) => {
+        const list: { flatNumber: string; label: string; occupied: boolean }[] = [];
+        snap.forEach((d) => {
+          const data = d.data();
+          const fn = String(data.flatNumber || data.flatId || "").trim().toUpperCase();
+          if (!fn || fn === "OFFICE" || fn === "COMMON") return;
+          const label =
+            String(data.tenantName || data.ownerName || "").trim() || `Flat ${fn}`;
+          const occupied = Boolean(data.activeTenantId || data.tenantName || data.ownerId);
+          list.push({ flatNumber: fn, label, occupied });
+        });
+        flatsSnapDocs = list;
+        rebuild();
+      }
+    );
+
+    const unsubMembers = onSnapshot(
+      query(
+        collection(db, "users"),
+        where(`memberships.${activeBuildingId}.status`, "==", "approved")
+      ),
+      (snap) => {
+        const list: { flatNumber: string; label: string }[] = [];
+        snap.forEach((d) => {
+          const u = d.data();
+          const mem = u.memberships?.[activeBuildingId] as BuildingMembership | undefined;
+          if (!mem) return;
+          const name = String(u.fullName || u.username || "Resident");
+          for (const f of getAssignedFlats(mem)) {
+            const clean = f.trim().toUpperCase();
+            if (!clean || clean === "OFFICE" || clean === "COMMON") continue;
+            list.push({ flatNumber: clean, label: name });
+          }
+        });
+        memberFlatsDocs = list;
+        rebuild();
+      }
+    );
+
+    return () => {
+      unsubFlats();
+      unsubMembers();
+    };
+  }, [activeBuildingId, isManagerOrAdmin]);
+
+  const monthPills = useMemo(() => {
+    const set = new Set<string>(getRecentMonthKeys(4));
+    for (const b of bills) {
+      if (b.monthKey) set.add(b.monthKey);
+    }
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [bills]);
+
+  const existingBillsForMonth = useCallback(
+    (mKey: string) => {
+      const map: Record<string, ServiceBill> = {};
+      for (const b of bills) {
+        if (b.monthKey === mKey) {
+          map[b.flatNumber] = b;
+        }
+      }
+      return map;
+    },
+    [bills]
+  );
+
+  // Role-scoped bills for selectedMonth
+  const scopedBillsForMonth = useMemo(() => {
+    const assignedUpper = new Set(assignedFlats.map((f) => f.trim().toUpperCase()));
+    return bills.filter((b) => {
+      if (b.monthKey !== selectedMonth) return false;
+      if (isManagerOrAdmin) return true;
+      return assignedUpper.has(b.flatNumber.trim().toUpperCase());
+    });
+  }, [bills, selectedMonth, isManagerOrAdmin, assignedFlats]);
+
+  const filteredBills = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return scopedBillsForMonth.filter((b) => {
+      if (statusFilter !== "all" && b.status !== statusFilter) return false;
+      if (!isManagerOrAdmin && selectedFlatFilter !== "all") {
+        if (b.flatNumber !== selectedFlatFilter.toUpperCase()) return false;
+      }
+      if (!q) return true;
+      return (
+        b.flatNumber.toLowerCase().includes(q) ||
+        (b.paidByName || "").toLowerCase().includes(q) ||
+        (b.trxId || "").toLowerCase().includes(q) ||
+        (b.paymentMethod || "").toLowerCase().includes(q)
+      );
+    });
+  }, [scopedBillsForMonth, statusFilter, isManagerOrAdmin, selectedFlatFilter, searchQuery]);
+
+  const kpis = useMemo(() => {
+    let billed = 0;
+    let collected = 0;
+    let submittedAmount = 0;
+    let submittedCount = 0;
+    let unpaidAmount = 0;
+    let unpaidCount = 0;
+
+    for (const b of scopedBillsForMonth) {
+      billed += b.totalDue;
+      if (b.status === "paid") {
+        collected += b.totalDue;
+      } else if (b.status === "submitted") {
+        submittedAmount += b.totalDue;
+        submittedCount += 1;
+      } else {
+        unpaidAmount += b.totalDue;
+        unpaidCount += 1;
+      }
+    }
+
+    return { billed, collected, submittedAmount, submittedCount, unpaidAmount, unpaidCount };
+  }, [scopedBillsForMonth]);
+
+  const handleVerifyPayment = async (params: {
+    billId: string;
+    paymentMethod?: PaymentMethod;
+    trxId?: string;
+    payerName?: string;
+  }) => {
+    if (!user || !activeBuildingId || !isManagerOrAdmin) return;
+
+    try {
+      setVerifyingBillId(params.billId);
+      const token = await user.getIdToken();
+      const res = await fetch("/api/verify-bill-payment", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          buildingId: activeBuildingId,
+          billId: params.billId,
+          paymentMethod: params.paymentMethod,
+          trxId: params.trxId,
+          payerName: params.payerName,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data?.error || "Failed to verify payment.");
+        return;
+      }
+
+      if (data.emailSent) {
+        toast.success(
+          `Verified! Receipt ${data.receiptNumber} emailed to flat owner & resident.`
+        );
+      } else {
+        toast.info(
+          data.emailWarning || `Verified (Receipt ${data.receiptNumber}). Email not dispatched.`
+        );
+      }
+      setCashTargetBill(null);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Network error while verifying payment.");
+    } finally {
+      setVerifyingBillId(null);
+    }
+  };
+
+  if (
+    authLoading ||
+    !user ||
+    !isEmailVerified ||
+    profile?.mustChangePassword ||
+    !activeMembership ||
+    activeMembership.status !== "approved"
+  ) {
+    return (
+      <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
+        <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
+      </div>
+    );
+  }
+
+  const buildingName = activeMembership.buildingName || "BashaCare Building";
+
+  const statusBadge = (status: ServiceBill["status"]) => {
+    if (status === "paid") {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+          <CheckCircle2 className="w-3 h-3" />
+          <span>{lang === "bn" ? "পরিশোধিত" : "Paid"}</span>
+        </span>
+      );
+    }
+    if (status === "submitted") {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+          <Clock className="w-3 h-3" />
+          <span>{lang === "bn" ? "যাচাই অপেক্ষমাণ" : "Verification Pending"}</span>
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-red-500/10 text-red-700 dark:text-red-300 border border-red-500/20">
+        <span>{lang === "bn" ? "বকেয়া" : "Unpaid"}</span>
+      </span>
+    );
+  };
+
+  return (
+    <AppShell
+      title={lang === "bn" ? "মাসিক সার্ভিস চার্জ ও বিলিং" : "Service Charge & Billing"}
+      subtitle={
+        isManagerOrAdmin
+          ? `${buildingName} • Monthly dues, bKash/Nagad TrxID verification & automated receipts`
+          : `${buildingName} • Monthly service charges for your assigned unit(s)`
+      }
+    >
+      <div className="space-y-5">
+        {/* Top Month Strip + Primary Action */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            {monthPills.map((mk) => {
+              const active = selectedMonth === mk;
+              return (
+                <button
+                  key={mk}
+                  type="button"
+                  onClick={() => setSelectedMonth(mk)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap transition-colors ${
+                    active
+                      ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-transparent"
+                      : "bg-white dark:bg-[#141417] text-zinc-600 dark:text-zinc-300 border-black/[0.08] dark:border-white/[0.08] hover:bg-zinc-50 dark:hover:bg-white/[0.04]"
+                  }`}
+                >
+                  {formatMonthKeyLabel(mk, lang)}
+                </button>
+              );
+            })}
+          </div>
+
+          {isManagerOrAdmin && (
+            <button
+              type="button"
+              onClick={() => setGenerateDrawerOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 h-9 rounded-lg bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold shrink-0 transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{lang === "bn" ? "+ মাসিক বিল তৈরি" : "Generate Monthly Bills"}</span>
+            </button>
+          )}
+        </div>
+
+        {/* 4-column KPI Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] p-4">
+            <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              {lang === "bn" ? "মোট বিল" : "Total Billed"}
+            </div>
+            <div className="text-xl font-bold text-zinc-900 dark:text-zinc-50 tabular-nums mt-1">
+              {formatTaka(kpis.billed, lang)}
+            </div>
+            <div className="text-[11px] text-zinc-400 mt-0.5 tabular-nums">
+              {toLocaleDigits(scopedBillsForMonth.length, lang)} flat(s)
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] p-4">
+            <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              {lang === "bn" ? "সংগৃহীত" : "Collected"}
+            </div>
+            <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums mt-1">
+              {formatTaka(kpis.collected, lang)}
+            </div>
+            <div className="text-[11px] text-zinc-400 mt-0.5 tabular-nums">
+              Verified &amp; receipt issued
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] p-4">
+            <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              {lang === "bn" ? "যাচাই অপেক্ষমাণ" : "Pending Verification"}
+            </div>
+            <div className="text-xl font-bold text-amber-600 dark:text-amber-400 tabular-nums mt-1">
+              {formatTaka(kpis.submittedAmount, lang)}
+            </div>
+            <div className="text-[11px] text-zinc-400 mt-0.5 tabular-nums">
+              {toLocaleDigits(kpis.submittedCount, lang)} submitted TrxID(s)
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] p-4">
+            <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              {lang === "bn" ? "বকেয়া" : "Unpaid Dues"}
+            </div>
+            <div className="text-xl font-bold text-red-600 dark:text-red-400 tabular-nums mt-1">
+              {formatTaka(kpis.unpaidAmount, lang)}
+            </div>
+            <div className="text-[11px] text-zinc-400 mt-0.5 tabular-nums">
+              {toLocaleDigits(kpis.unpaidCount, lang)} unpaid flat(s)
+            </div>
+          </div>
+        </div>
+
+        {/* Filter & Search Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto">
+            {(
+              [
+                { key: "all", label: lang === "bn" ? "সকল" : "All" },
+                {
+                  key: "submitted",
+                  label: isManagerOrAdmin
+                    ? `Verify TrxID (${kpis.submittedCount})`
+                    : "Pending Verification",
+                },
+                { key: "unpaid", label: `Unpaid (${kpis.unpaidCount})` },
+                { key: "paid", label: lang === "bn" ? "পরিশোধিত" : "Paid" },
+              ] as { key: MatrixFilter; label: string }[]
+            ).map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => setStatusFilter(f.key)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap transition-colors ${
+                  statusFilter === f.key
+                    ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF]"
+                    : "border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141417] text-zinc-600 dark:text-zinc-300"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+
+            {!isManagerOrAdmin && assignedFlats.length > 1 && (
+              <div className="flex items-center gap-1 ml-2 pl-2 border-l border-black/[0.08] dark:border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => setSelectedFlatFilter("all")}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium ${
+                    selectedFlatFilter === "all"
+                      ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900"
+                      : "bg-zinc-100 dark:bg-white/[0.08] text-zinc-600 dark:text-zinc-300"
+                  }`}
+                >
+                  All Flats
+                </button>
+                {assignedFlats.map((fl) => (
+                  <button
+                    key={fl}
+                    type="button"
+                    onClick={() => setSelectedFlatFilter(fl)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium ${
+                      selectedFlatFilter === fl
+                        ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900"
+                        : "bg-zinc-100 dark:bg-white/[0.08] text-zinc-600 dark:text-zinc-300"
+                    }`}
+                  >
+                    Flat {fl}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="relative sm:w-64">
+            <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search flat, payer, TrxID..."
+              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+            />
+          </div>
+        </div>
+
+        {/* Service Bills Matrix Table */}
+        <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] overflow-hidden">
+          {loadingBills ? (
+            <div className="p-10 text-center text-xs text-zinc-500">
+              <Loader2 className="w-5 h-5 animate-spin mx-auto text-[#007AFF] mb-2" />
+              <span>Loading monthly service bills...</span>
+            </div>
+          ) : filteredBills.length === 0 ? (
+            <div className="p-10 text-center space-y-2">
+              <CreditCard className="w-7 h-7 text-zinc-400 mx-auto" />
+              <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                No bills found for {formatMonthKeyLabel(selectedMonth, lang)}.
+              </div>
+              {isManagerOrAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setGenerateDrawerOpen(true)}
+                  className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-[#007AFF] hover:underline"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Generate bills for {formatMonthKeyLabel(selectedMonth, lang)}</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-black/[0.08] dark:border-white/[0.08] bg-[#FBFBFD] dark:bg-[#18181C] text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                    <th className="py-2.5 px-4">Flat</th>
+                    <th className="py-2.5 px-4">Paid / Submitted By</th>
+                    <th className="py-2.5 px-4">Channel &amp; TrxID</th>
+                    <th className="py-2.5 px-4 text-right">Total Due</th>
+                    <th className="py-2.5 px-4">Status</th>
+                    <th className="py-2.5 px-4 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-black/[0.06] dark:divide-white/[0.06]">
+                  {filteredBills.map((bill) => {
+                    const isVerifying = verifyingBillId === bill.id;
+                    return (
+                      <tr
+                        key={bill.id}
+                        className="hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
+                      >
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-white/[0.08] text-zinc-900 dark:text-zinc-100 font-semibold tabular-nums">
+                              <Home className="w-3 h-3 text-zinc-400" />
+                              {toLocaleDigits(bill.flatNumber, lang)}
+                            </span>
+                            {bill.isVacant && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-medium">
+                                Vacant -{bill.vacantDiscountPercent}%
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-zinc-400 mt-0.5 tabular-nums">
+                            Base {formatTaka(bill.baseCharge, lang)}
+                            {bill.wasaShare > 0 ? ` • WASA ${formatTaka(bill.wasaShare, lang)}` : ""}
+                            {bill.generatorShare > 0
+                              ? ` • Gen ${formatTaka(bill.generatorShare, lang)}`
+                              : ""}
+                          </div>
+                        </td>
+
+                        <td className="py-3 px-4">
+                          {bill.paidByName ? (
+                            <div>
+                              <div className="font-medium text-zinc-900 dark:text-zinc-100">
+                                {bill.paidByName}
+                              </div>
+                              {bill.submittedAt && (
+                                <div className="text-[11px] text-zinc-400 tabular-nums">
+                                  {formatShortDate(bill.submittedAt, lang)}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-zinc-400">Awaiting payment</span>
+                          )}
+                        </td>
+
+                        <td className="py-3 px-4">
+                          {bill.paymentMethod || bill.trxId ? (
+                            <div className="space-y-0.5">
+                              {bill.paymentMethod && (
+                                <span className="inline-block px-2 py-0.5 rounded bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF] text-[10px] font-semibold">
+                                  {bill.paymentMethod}
+                                </span>
+                              )}
+                              {bill.trxId && (
+                                <div className="font-mono text-[11px] text-zinc-700 dark:text-zinc-300">
+                                  {bill.trxId}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-zinc-400">—</span>
+                          )}
+                        </td>
+
+                        <td className="py-3 px-4 text-right font-semibold text-zinc-900 dark:text-zinc-50 tabular-nums">
+                          {formatTaka(bill.totalDue, lang)}
+                        </td>
+
+                        <td className="py-3 px-4">
+                          {statusBadge(bill.status)}
+                          {bill.receiptNumber && (
+                            <div className="font-mono text-[10px] text-zinc-400 mt-0.5">
+                              {bill.receiptNumber}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="py-3 px-4 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            {isManagerOrAdmin && bill.status === "submitted" && (
+                              <button
+                                type="button"
+                                disabled={isVerifying}
+                                onClick={() =>
+                                  handleVerifyPayment({
+                                    billId: bill.id,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold disabled:opacity-50"
+                              >
+                                {isVerifying ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Send className="w-3 h-3" />
+                                )}
+                                <span>Verify &amp; Email Receipt</span>
+                              </button>
+                            )}
+
+                            {isManagerOrAdmin && bill.status === "unpaid" && (
+                              <button
+                                type="button"
+                                onClick={() => setCashTargetBill(bill)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#1C1C21] hover:bg-zinc-50 dark:hover:bg-white/[0.05] text-zinc-700 dark:text-zinc-200 text-[11px] font-medium"
+                              >
+                                <Banknote className="w-3 h-3 text-emerald-600" />
+                                <span>Record Cash Paid</span>
+                              </button>
+                            )}
+
+                            {!isManagerOrAdmin && bill.status !== "paid" && (
+                              <button
+                                type="button"
+                                onClick={() => setTrxTargetBill(bill)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#007AFF] hover:bg-[#0066D6] text-white text-[11px] font-semibold"
+                              >
+                                <CreditCard className="w-3 h-3" />
+                                <span>
+                                  {bill.status === "submitted"
+                                    ? "Update TrxID"
+                                    : "Pay / Submit TrxID"}
+                                </span>
+                              </button>
+                            )}
+
+                            {bill.status === "paid" && (
+                              <button
+                                type="button"
+                                onClick={() => openPrintableReceipt(bill, buildingName)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.05] text-[11px] font-medium"
+                              >
+                                <Printer className="w-3 h-3" />
+                                <span>Print Receipt</span>
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Drawers & Modals */}
+      {isManagerOrAdmin && (
+        <GenerateBillsDrawer
+          open={generateDrawerOpen}
+          onClose={() => setGenerateDrawerOpen(false)}
+          buildingId={activeBuildingId}
+          defaultMonthKey={selectedMonth}
+          flats={flatOptions}
+          existingBillsForMonth={existingBillsForMonth}
+        />
+      )}
+
+      <SubmitTrxDrawer
+        bill={trxTargetBill}
+        onClose={() => setTrxTargetBill(null)}
+        userUid={user.uid}
+        userName={profile?.fullName || user.displayName || profile?.username || "Resident"}
+      />
+
+      <RecordCashModal
+        bill={cashTargetBill}
+        onClose={() => setCashTargetBill(null)}
+        loading={Boolean(cashTargetBill && verifyingBillId === cashTargetBill.id)}
+        onConfirm={handleVerifyPayment}
+      />
+    </AppShell>
+  );
+}
+
+export default function BillingPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
+          <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
+        </div>
+      }
+    >
+      <BillingPageContent />
+    </Suspense>
+  );
+}
