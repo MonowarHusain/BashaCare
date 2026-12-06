@@ -2,10 +2,13 @@ import type {
   BillStatus,
   ExpenseType,
   PaymentMethod,
+  ReceiptVerificationStatus,
 } from "@/lib/constants";
+import type { TicketRecord } from "@/lib/exportUtils";
 import { calculateServiceBillTotal } from "@/lib/domainMath";
 
-export type { PaymentMethod };
+export type { PaymentMethod, ReceiptVerificationStatus };
+export type Ticket = TicketRecord;
 export type ServiceBillStatus = BillStatus;
 export type BuildingExpenseType = ExpenseType;
 

@@ -45,6 +45,15 @@ export interface TicketRecord {
   auditedBy?: string;
   isLocked: boolean;
   completionOtp?: string;
+  issuePhotoUrls?: string[];
+  receiptPhotoUrl?: string;
+  receiptUploadedAt?: number;
+  otpVerified?: boolean;
+  otpVerifiedAt?: number;
+  receiptVerificationStatus?: "unverified" | "verified" | "none";
+  receiptVerifiedByUid?: string;
+  receiptVerifiedByName?: string;
+  receiptVerifiedAt?: number;
   createdBy?: string;
   createdAt: number;
   completedAt?: number;
@@ -152,6 +161,43 @@ export function mapFirestoreTicket(
         : "FLAT",
     isLocked: Boolean(data.isLocked),
     completionOtp: data.completionOtp as string | undefined,
+    issuePhotoUrls: Array.isArray(data.issuePhotoUrls)
+      ? data.issuePhotoUrls
+          .map((u) => String(u || "").trim())
+          .filter((u) => u.length > 0)
+          .slice(0, 2)
+      : [],
+    receiptPhotoUrl:
+      typeof data.receiptPhotoUrl === "string" && data.receiptPhotoUrl.trim()
+        ? data.receiptPhotoUrl.trim()
+        : undefined,
+    receiptUploadedAt:
+      data.receiptUploadedAt != null
+        ? toMillis(data.receiptUploadedAt) || undefined
+        : undefined,
+    otpVerified: Boolean(data.otpVerified),
+    otpVerifiedAt:
+      data.otpVerifiedAt != null
+        ? toMillis(data.otpVerifiedAt) || undefined
+        : undefined,
+    receiptVerificationStatus:
+      data.receiptVerificationStatus === "unverified" ||
+      data.receiptVerificationStatus === "verified" ||
+      data.receiptVerificationStatus === "none"
+        ? data.receiptVerificationStatus
+        : undefined,
+    receiptVerifiedByUid:
+      typeof data.receiptVerifiedByUid === "string" && data.receiptVerifiedByUid.trim()
+        ? data.receiptVerifiedByUid.trim()
+        : undefined,
+    receiptVerifiedByName:
+      typeof data.receiptVerifiedByName === "string" && data.receiptVerifiedByName.trim()
+        ? data.receiptVerifiedByName.trim()
+        : undefined,
+    receiptVerifiedAt:
+      data.receiptVerifiedAt != null
+        ? toMillis(data.receiptVerifiedAt) || undefined
+        : undefined,
     description: (data.description as string) || "",
     vendorName: (data.vendorName as string) || "",
     vendorPhone: (data.vendorPhone as string) || "",

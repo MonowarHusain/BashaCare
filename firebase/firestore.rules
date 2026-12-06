@@ -220,6 +220,29 @@ service cloud.firestore {
       );
     }
 
+    function callerFlatsInBuilding(buildingId) {
+      return hasMembershipEntry(buildingId)
+        ? getMembershipEntry(buildingId).get('flatIds', [])
+        : [];
+    }
+
+    function canAppendIssuePhotos(oldData, newData) {
+      return isApprovedMember(oldData.buildingId) &&
+        oldData.get('isLocked', false) != true &&
+        newData.get('isLocked', false) != true &&
+        newData.diff(oldData).affectedKeys().hasOnly(['issuePhotoUrls', 'updatedAt']) &&
+        newData.get('issuePhotoUrls', []) is list &&
+        newData.get('issuePhotoUrls', []).size() <= 2 &&
+        (
+          isBuildingManagerOrAdmin(oldData.buildingId) ||
+          oldData.get('createdBy', '') == request.auth.uid ||
+          oldData.get('scope', '') == 'common' ||
+          oldData.get('flatId', '') in ['COMMON', 'Common'] ||
+          oldData.get('flatId', '') == getMembershipEntry(oldData.buildingId).get('flatId', '') ||
+          oldData.get('flatId', '') in callerFlatsInBuilding(oldData.buildingId)
+        );
+    }
+
     function requestJoinRole(data) {
       return ('role' in data && data.role != null) ? data.role : data.requestedRole;
     }
@@ -331,6 +354,10 @@ service cloud.firestore {
         isApprovedMember(request.resource.data.buildingId) &&
         request.resource.data.get('isLocked', false) != true &&
         (
+          !('issuePhotoUrls' in request.resource.data) ||
+          (request.resource.data.issuePhotoUrls is list && request.resource.data.issuePhotoUrls.size() <= 2)
+        ) &&
+        (
           request.resource.data.get('pettyCashCost', 0) == null ||
           request.resource.data.get('pettyCashCost', 0) <= 500
         )
@@ -350,11 +377,15 @@ service cloud.firestore {
         resource.data.get('isLocked', false) != true &&
         isApprovedMember(resource.data.buildingId) &&
         request.resource.data.buildingId == resource.data.buildingId &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'receiptVerificationStatus', 'receiptVerifiedByUid', 'receiptVerifiedByName', 'receiptVerifiedAt'
+        ]) &&
         (
           request.resource.data.get('pettyCashCost', 0) == null ||
           request.resource.data.get('pettyCashCost', 0) <= 500
         ) &&
         (
+          canAppendIssuePhotos(resource.data, request.resource.data) ||
           canManagerUpdateTicket(resource.data, request.resource.data) ||
           canMemberUpdateTicket(resource.data, request.resource.data)
         )
