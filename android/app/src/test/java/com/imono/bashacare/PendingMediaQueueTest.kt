@@ -1,0 +1,105 @@
+package com.imono.bashacare
+
+import com.imono.bashacare.data.local.PendingMediaQueue
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.util.UUID
+
+class PendingMediaQueueTest {
+
+    private lateinit var queueDir: File
+    private lateinit var queue: PendingMediaQueue
+
+    @Before
+    fun setup() {
+        queueDir = File(System.getProperty("java.io.tmpdir"), "pending_uploads_${UUID.randomUUID()}")
+        queueDir.mkdirs()
+        queue = PendingMediaQueue.createForTesting(queueDir)
+    }
+
+    @After
+    fun tearDown() {
+        queueDir.deleteRecursively()
+    }
+
+    @Test
+    fun testEnqueueIssuePhoto_andMaxLimit() {
+        runBlocking {
+            val dummyFile1 = File(queueDir, "photo1.webp").apply { createNewFile() }
+            val dummyFile2 = File(queueDir, "photo2.webp").apply { createNewFile() }
+            val dummyFile3 = File(queueDir, "photo3.webp").apply { createNewFile() }
+
+            val job1 = queue.enqueueIssuePhoto("b1", "t1", dummyFile1, existingRemoteCount = 0)
+            assertNotNull(job1)
+            assertEquals("ISSUE_PHOTO", job1?.kind)
+
+            val job2 = queue.enqueueIssuePhoto("b1", "t1", dummyFile2, existingRemoteCount = 0)
+            assertNotNull(job2)
+
+            val job3 = queue.enqueueIssuePhoto("b1", "t1", dummyFile3, existingRemoteCount = 0)
+            assertNull(job3)
+
+            val testDir2 = File(System.getProperty("java.io.tmpdir"), "pending_uploads2_${UUID.randomUUID()}")
+            testDir2.mkdirs()
+            val queue2 = PendingMediaQueue.createForTesting(testDir2)
+            val j1 = queue2.enqueueIssuePhoto("b1", "t2", dummyFile1, existingRemoteCount = 1)
+            assertNotNull(j1)
+            val j2 = queue2.enqueueIssuePhoto("b1", "t2", dummyFile2, existingRemoteCount = 1)
+            assertNull(j2)
+            testDir2.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testDeduplicateOfflineOtp() {
+        runBlocking {
+            queue.enqueueOfflineOtp("b1", "t1", "1234")
+            var ticketJobs = queue.getJobsForTicket("t1")
+            assertEquals(1, ticketJobs.size)
+            assertEquals("1234", ticketJobs[0].otp)
+
+            queue.enqueueOfflineOtp("b1", "t1", "5678")
+            ticketJobs = queue.getJobsForTicket("t1")
+            assertEquals(1, ticketJobs.size)
+            assertEquals("5678", ticketJobs[0].otp)
+        }
+    }
+
+    @Test
+    fun testAtomicPersistenceReload() {
+        runBlocking {
+            val dummyFile = File(queueDir, "receipt.webp").apply { createNewFile() }
+            val job = queue.enqueueReceiptPhoto("b1", "t1", dummyFile)
+            queue.enqueueOfflineOtp("b1", "t1", "9999")
+
+            val reloadedQueue = PendingMediaQueue.createForTesting(queueDir)
+            val reloadedJobs = reloadedQueue.jobs.value
+            assertEquals(2, reloadedJobs.size)
+            assertTrue(reloadedJobs.any { it.id == job.id && it.kind == "RECEIPT_PHOTO" })
+            assertTrue(reloadedJobs.any { it.kind == "OFFLINE_OTP" && it.otp == "9999" })
+        }
+    }
+
+    @Test
+    fun testRemoveJobAndCleanup() {
+        runBlocking {
+            val dummyFile = File(queueDir, "to_delete.webp").apply { createNewFile() }
+            assertTrue(dummyFile.exists())
+
+            val job = queue.enqueueReceiptPhoto("b1", "t1", dummyFile)
+            assertEquals(1, queue.jobs.value.size)
+
+            queue.removeJob(job.id, deleteLocalFile = true)
+            assertEquals(0, queue.jobs.value.size)
+            assertFalse(dummyFile.exists())
+        }
+    }
+}
