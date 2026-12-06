@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomInt } from "crypto";
 import { Resend } from "resend";
+import { ALLOWED_USER_ROLES, UserRole } from "@/lib/constants";
+import { getAssignedFlats } from "@/lib/rbac";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
-import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
+import { escapeHtml, jsonError, requireBuildingRole } from "@/lib/serverAuth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const ALLOWED_ROLES = new Set(["owner", "tenant", "manager", "admin"]);
 const TEMP_PASSWORD_CHARSET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 function generateTempPassword(): string {
@@ -16,15 +17,6 @@ function generateTempPassword(): string {
     suffix += TEMP_PASSWORD_CHARSET[randomInt(0, TEMP_PASSWORD_CHARSET.length)];
   }
   return `Basha#${suffix}`;
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }
 
 function roleDisplayLabel(role: string): string {
@@ -192,34 +184,6 @@ function buildMergedFlatHtml(params: {
 
 export async function POST(req: NextRequest) {
   try {
-    // 1. Verify Caller Auth & RBAC
-    const authHeader = req.headers.get("authorization") || "";
-    if (!authHeader.startsWith("Bearer ")) {
-      return NextResponse.json(
-        { error: "Missing or invalid Authorization Bearer token." },
-        { status: 401 }
-      );
-    }
-
-    const idToken = authHeader.slice("Bearer ".length).trim();
-    if (!idToken) {
-      return NextResponse.json({ error: "Empty Bearer token." }, { status: 401 });
-    }
-
-    const adminAuth = getAdminAuth();
-    const adminDb = getAdminDb();
-
-    let callerUid = "";
-    try {
-      const decoded = await adminAuth.verifyIdToken(idToken);
-      callerUid = decoded.uid;
-    } catch {
-      return NextResponse.json(
-        { error: "Unauthorized: invalid or expired Firebase ID token." },
-        { status: 401 }
-      );
-    }
-
     let body: {
       buildingId?: string;
       email?: string;
@@ -231,64 +195,46 @@ export async function POST(req: NextRequest) {
     try {
       body = await req.json();
     } catch {
-      return NextResponse.json({ error: "Invalid JSON request body." }, { status: 400 });
+      return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
     }
 
     const buildingId = String(body.buildingId || "").trim();
     const normalizedEmail = String(body.email || "").trim().toLowerCase();
     const tempName = String(body.tempName || "").trim();
-    const requestedRoleRaw = String(body.role || "").trim().toLowerCase();
+    const requestedRoleRaw = String(body.role || "").trim().toLowerCase() as UserRole;
     const rawFlatInput = String(body.flatId || "").trim();
     const mergeExisting = body.mergeExisting === true;
 
-    if (!buildingId) {
-      return NextResponse.json({ error: "buildingId is required." }, { status: 400 });
-    }
+    const guard = await requireBuildingRole(req, buildingId, ["admin", "manager"]);
+    if (!guard.ok) return guard.response;
+
+    const { uid: callerUid, roleFlags } = guard.caller;
+    const { isAdmin: isCallerAdmin, isManager: isCallerManager } = roleFlags;
+
     if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      return NextResponse.json({ error: "A valid email address is required." }, { status: 400 });
+      return jsonError(400, "INVALID_EMAIL", "A valid email address is required.");
     }
     if (!tempName) {
-      return NextResponse.json({ error: "Temporary name is required." }, { status: 400 });
+      return jsonError(400, "MISSING_TEMP_NAME", "Temporary name is required.");
     }
-    if (!ALLOWED_ROLES.has(requestedRoleRaw)) {
-      return NextResponse.json(
-        { error: "Invalid role. Must be owner, tenant, manager, or admin." },
-        { status: 400 }
-      );
-    }
-
-    // Fetch caller's user doc & verify approved membership in buildingId
-    const callerSnap = await adminDb.collection("users").doc(callerUid).get();
-    if (!callerSnap.exists) {
-      return NextResponse.json({ error: "Caller user profile not found." }, { status: 403 });
-    }
-    const callerData = callerSnap.data() || {};
-    const callerMem = callerData.memberships?.[buildingId];
-    if (!callerMem || callerMem.status !== "approved") {
-      return NextResponse.json(
-        { error: "Forbidden: you are not an approved member of this building." },
-        { status: 403 }
-      );
-    }
-
-    const { isAdmin: isCallerAdmin, isManager: isCallerManager } = getRoleFlags(
-      callerMem.role,
-      callerMem.isFoundingOwner
-    );
-
-    if (!isCallerAdmin && !isCallerManager) {
-      return NextResponse.json(
-        { error: "Forbidden: only Building Admins or Managers can invite members." },
-        { status: 403 }
+    if (!ALLOWED_USER_ROLES.has(requestedRoleRaw)) {
+      return jsonError(
+        400,
+        "INVALID_ROLE",
+        "Invalid role. Must be owner, tenant, manager, or admin."
       );
     }
 
     if (isCallerManager && !isCallerAdmin && (requestedRoleRaw === "admin" || requestedRoleRaw === "manager")) {
-      return NextResponse.json(
-        { error: "Forbidden: Managers can only invite Owners or Tenants." },
-        { status: 403 }
+      return jsonError(
+        403,
+        "MANAGER_ROLE_ESCALATION_FORBIDDEN",
+        "Forbidden: Managers can only invite Owners or Tenants."
       );
     }
+
+    const adminAuth = getAdminAuth();
+    const adminDb = getAdminDb();
 
     // Validate flatId (required for owner/tenant; optional/default "Office" for manager/admin)
     const isResidentRole = requestedRoleRaw === "owner" || requestedRoleRaw === "tenant";
@@ -647,6 +593,6 @@ export async function POST(req: NextRequest) {
   } catch (err: unknown) {
     console.error("POST /api/invite-member error:", err);
     const message = err instanceof Error ? err.message : "Internal server error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return jsonError(500, "INTERNAL_ERROR", message);
   }
 }

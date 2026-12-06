@@ -1,8 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
-import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
+import { calculateCommitteeCashflow, resolveTicketCost } from "@/lib/domainMath";
 import { mapFirestoreTicket, TicketRecord, toMillis } from "@/lib/exportUtils";
+import { getAdminDb } from "@/lib/firebaseAdmin";
 import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
+import {
+  escapeHtml,
+  formatTakaEmailText,
+  jsonError,
+  requireBuildingRole,
+} from "@/lib/serverAuth";
 import {
   BuildingExpense,
   CommitteeBalanceSummary,
@@ -13,21 +20,6 @@ import {
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function formatTakaPlain(amount: number): string {
-  const num = Math.round(Number(amount) || 0);
-  const absFormatted = Math.abs(num).toLocaleString("en-US");
-  return num < 0 ? `-৳ ${absFormatted}` : `৳ ${absFormatted}`;
-}
 
 function toDhakaMonthKey(ms: number): string {
   if (!ms || ms <= 0) return "";
@@ -44,10 +36,6 @@ function toDhakaMonthKey(ms: number): string {
     const d = new Date(ms);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   }
-}
-
-function resolveTicketCost(t: TicketRecord): number {
-  return Number(t.totalCost || t.estimatedCost || 0) || 0;
 }
 
 interface OwnerRecipient {
@@ -107,7 +95,7 @@ function buildOwnerDigestHtml(params: {
                 ${payerMeta}
               </td>
               <td style="padding:9px 8px;border-bottom:1px solid #F4F4F5;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;">${escapeHtml(
-                formatTakaPlain(bill.totalDue)
+                formatTakaEmailText(bill.totalDue)
               )}</td>
             </tr>`;
           })
@@ -125,7 +113,7 @@ function buildOwnerDigestHtml(params: {
                   <strong>Flat ${escapeHtml(t.flatId)}</strong> — ${escapeHtml(t.title)}
                 </td>
                 <td style="padding:7px 0;border-bottom:1px solid #F4F4F5;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;">
-                  ${escapeHtml(formatTakaPlain(cost))}
+                  ${escapeHtml(formatTakaEmailText(cost))}
                 </td>
               </tr>`;
             })
@@ -202,37 +190,37 @@ function buildOwnerDigestHtml(params: {
           <tr>
             <td style="padding:8px 12px;border-bottom:1px solid #F4F4F5;color:#3F3F46;">Service Charge Billed (${summary.unpaidFlatsCount} unpaid flats)</td>
             <td style="padding:8px 12px;border-bottom:1px solid #F4F4F5;text-align:right;font-variant-numeric:tabular-nums;">${escapeHtml(
-              formatTakaPlain(summary.totalServiceBilled)
+              formatTakaEmailText(summary.totalServiceBilled)
             )}</td>
           </tr>
           <tr>
             <td style="padding:8px 12px;border-bottom:1px solid #F4F4F5;color:#16A34A;font-weight:600;">Service Charge Collected (+)</td>
             <td style="padding:8px 12px;border-bottom:1px solid #F4F4F5;text-align:right;color:#16A34A;font-weight:700;font-variant-numeric:tabular-nums;">${escapeHtml(
-              formatTakaPlain(summary.totalServiceCollected)
+              formatTakaEmailText(summary.totalServiceCollected)
             )}</td>
           </tr>
           <tr>
             <td style="padding:8px 12px;border-bottom:1px solid #F4F4F5;color:#52525B;">Locked Maintenance &amp; Repairs (−)</td>
             <td style="padding:8px 12px;border-bottom:1px solid #F4F4F5;text-align:right;font-variant-numeric:tabular-nums;">${escapeHtml(
-              formatTakaPlain(summary.totalLockedRepairs)
+              formatTakaEmailText(summary.totalLockedRepairs)
             )}</td>
           </tr>
           <tr>
             <td style="padding:8px 12px;border-bottom:1px solid #F4F4F5;color:#52525B;">Generator Diesel Log (−)</td>
             <td style="padding:8px 12px;border-bottom:1px solid #F4F4F5;text-align:right;font-variant-numeric:tabular-nums;">${escapeHtml(
-              formatTakaPlain(summary.totalDieselCost)
+              formatTakaEmailText(summary.totalDieselCost)
             )}</td>
           </tr>
           <tr>
             <td style="padding:8px 12px;border-bottom:1px solid #E4E4E7;color:#52525B;">Staff Salaries, Lift AMC &amp; Utilities (−)</td>
             <td style="padding:8px 12px;border-bottom:1px solid #E4E4E7;text-align:right;font-variant-numeric:tabular-nums;">${escapeHtml(
-              formatTakaPlain(summary.totalStaffAndOverheads)
+              formatTakaEmailText(summary.totalStaffAndOverheads)
             )}</td>
           </tr>
           <tr style="background:#FBFBFD;">
             <td style="padding:10px 12px;font-weight:700;font-size:13px;">Net Monthly Committee Balance</td>
             <td style="padding:10px 12px;text-align:right;font-weight:800;font-size:14px;color:${netColor};font-variant-numeric:tabular-nums;">${escapeHtml(
-              formatTakaPlain(summary.netBalance)
+              formatTakaEmailText(summary.netBalance)
             )}</td>
           </tr>
         </table>
@@ -256,33 +244,6 @@ function buildOwnerDigestHtml(params: {
 
 export async function POST(req: NextRequest) {
   try {
-    const authHeader = req.headers.get("authorization") || "";
-    if (!authHeader.startsWith("Bearer ")) {
-      return NextResponse.json(
-        { error: "Missing or invalid Authorization Bearer token." },
-        { status: 401 }
-      );
-    }
-
-    const idToken = authHeader.slice("Bearer ".length).trim();
-    if (!idToken) {
-      return NextResponse.json({ error: "Empty Bearer token." }, { status: 401 });
-    }
-
-    const adminAuth = getAdminAuth();
-    const adminDb = getAdminDb();
-
-    let callerUid = "";
-    try {
-      const decoded = await adminAuth.verifyIdToken(idToken);
-      callerUid = decoded.uid;
-    } catch {
-      return NextResponse.json(
-        { error: "Unauthorized: invalid or expired Firebase ID token." },
-        { status: 401 }
-      );
-    }
-
     let body: {
       buildingId?: string;
       monthKey?: string;
@@ -291,7 +252,7 @@ export async function POST(req: NextRequest) {
     try {
       body = await req.json();
     } catch {
-      return NextResponse.json({ error: "Invalid JSON request body." }, { status: 400 });
+      return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
     }
 
     const buildingId = String(body.buildingId || "").trim();
@@ -299,37 +260,18 @@ export async function POST(req: NextRequest) {
     const dryRun = body.dryRun === true;
 
     if (!buildingId || !/^\d{4}-\d{2}$/.test(monthKey)) {
-      return NextResponse.json(
-        { error: "buildingId and valid monthKey (YYYY-MM) are required." },
-        { status: 400 }
+      return jsonError(
+        400,
+        "INVALID_PARAMS",
+        "buildingId and valid monthKey (YYYY-MM) are required."
       );
     }
 
-    // Verify caller is approved Admin (403 for manager/owner/tenant)
-    const callerSnap = await adminDb.collection("users").doc(callerUid).get();
-    if (!callerSnap.exists) {
-      return NextResponse.json({ error: "Caller user profile not found." }, { status: 403 });
-    }
-    const callerData = callerSnap.data() || {};
-    const callerMem = callerData.memberships?.[buildingId];
-    if (!callerMem || callerMem.status !== "approved") {
-      return NextResponse.json(
-        { error: "Forbidden: not an approved member of this building." },
-        { status: 403 }
-      );
-    }
+    const guard = await requireBuildingRole(req, buildingId, ["admin"]);
+    if (!guard.ok) return guard.response;
 
-    const { isAdmin } = getRoleFlags(callerMem.role, callerMem.isFoundingOwner);
-    if (!isAdmin) {
-      return NextResponse.json(
-        { error: "Forbidden: only Building Committee Admins can send NRB Monthly Digests." },
-        { status: 403 }
-      );
-    }
-
-    const senderName = String(
-      callerData.fullName || callerData.username || callerData.email || "Committee Admin"
-    );
+    const { uid: callerUid, displayName: senderName, membership: callerMem } = guard.caller;
+    const adminDb = getAdminDb();
 
     const [buildingSnap, membersSnap, billsSnap, ticketsSnap, expensesSnap, schedulesSnap] =
       await Promise.all([
@@ -428,37 +370,12 @@ export async function POST(req: NextRequest) {
       }
     });
 
-    // Committee balance sheet math
-    const totalServiceBilled = bills.reduce((sum, b) => sum + (Number(b.totalDue) || 0), 0);
-    const totalServiceCollected = bills
-      .filter((b) => b.status === "paid")
-      .reduce((sum, b) => sum + (Number(b.totalDue) || 0), 0);
-    const unpaidFlatsCount = bills.filter((b) => b.status !== "paid").length;
-
-    const totalLockedRepairs = lockedRepairsInMonth.reduce(
-      (sum, t) => sum + resolveTicketCost(t),
-      0
-    );
-    const totalDieselCost = expenses
-      .filter((e) => e.type === "diesel")
-      .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-    const totalStaffAndOverheads = expenses
-      .filter((e) => e.type !== "diesel")
-      .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-    const totalExpenses = totalLockedRepairs + totalDieselCost + totalStaffAndOverheads;
-    const netBalance = totalServiceCollected - totalExpenses;
-
-    const summary: CommitteeBalanceSummary = {
+    const summary = calculateCommitteeCashflow({
+      bills,
+      tickets: lockedRepairsInMonth,
+      expenses,
       monthKey,
-      totalServiceBilled,
-      totalServiceCollected,
-      unpaidFlatsCount,
-      totalLockedRepairs,
-      totalDieselCost,
-      totalStaffAndOverheads,
-      totalExpenses,
-      netBalance,
-    };
+    });
 
     const monthLabel = formatMonthKeyLabel(monthKey, "en");
     const fromEmail =
@@ -574,9 +491,10 @@ export async function POST(req: NextRequest) {
     });
   } catch (err: unknown) {
     console.error("send-monthly-digest error:", err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to dispatch monthly digest." },
-      { status: 500 }
+    return jsonError(
+      500,
+      "INTERNAL_ERROR",
+      err instanceof Error ? err.message : "Failed to dispatch monthly digest."
     );
   }
 }

@@ -1,34 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomInt } from "crypto";
 import { Resend } from "resend";
-import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
-import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
-import { formatMonthKeyLabel, PaymentMethod, ServiceBill } from "@/types/accounting";
+import { ALLOWED_PAYMENT_METHODS, PaymentMethod } from "@/lib/constants";
+import { getAdminDb } from "@/lib/firebaseAdmin";
+import { getAssignedFlats } from "@/lib/rbac";
+import {
+  escapeHtml,
+  formatTakaEmailText,
+  jsonError,
+  requireBuildingRole,
+} from "@/lib/serverAuth";
+import { formatMonthKeyLabel, ServiceBill } from "@/types/accounting";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-const ALLOWED_METHODS = new Set<PaymentMethod>([
-  "bKash",
-  "Nagad",
-  "Rocket",
-  "Bank",
-  "Cash",
-  "",
-]);
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function formatTakaPlain(amount: number): string {
-  return `৳ ${Math.round(Number(amount) || 0).toLocaleString("en-US")}`;
-}
 
 function generateReceiptNumber(monthKey: string, flatNumber: string): string {
   const cleanMonth = (monthKey || "").replace(/[^0-9]/g, "") || "000000";
@@ -133,35 +118,35 @@ function buildReceiptHtml(params: {
         <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:16px;">
           <tr>
             <td style="padding:6px 0;color:#52525B;border-bottom:1px solid #F4F4F5;">Base Service Charge</td>
-            <td style="padding:6px 0;text-align:right;font-variant-numeric:tabular-nums;border-bottom:1px solid #F4F4F5;">${escapeHtml(formatTakaPlain(params.baseCharge))}</td>
+            <td style="padding:6px 0;text-align:right;font-variant-numeric:tabular-nums;border-bottom:1px solid #F4F4F5;">${escapeHtml(formatTakaEmailText(params.baseCharge))}</td>
           </tr>
           ${
             params.isVacant && discountAmount > 0
               ? `<tr>
             <td style="padding:6px 0;color:#16A34A;border-bottom:1px solid #F4F4F5;">Vacant Flat Discount (${params.vacantDiscountPercent}%)</td>
-            <td style="padding:6px 0;text-align:right;color:#16A34A;font-variant-numeric:tabular-nums;border-bottom:1px solid #F4F4F5;">- ${escapeHtml(formatTakaPlain(discountAmount))}</td>
+            <td style="padding:6px 0;text-align:right;color:#16A34A;font-variant-numeric:tabular-nums;border-bottom:1px solid #F4F4F5;">- ${escapeHtml(formatTakaEmailText(discountAmount))}</td>
           </tr>`
               : ""
           }
           <tr>
             <td style="padding:6px 0;color:#52525B;border-bottom:1px solid #F4F4F5;">WASA / Water Share</td>
-            <td style="padding:6px 0;text-align:right;font-variant-numeric:tabular-nums;border-bottom:1px solid #F4F4F5;">${escapeHtml(formatTakaPlain(params.wasaShare))}</td>
+            <td style="padding:6px 0;text-align:right;font-variant-numeric:tabular-nums;border-bottom:1px solid #F4F4F5;">${escapeHtml(formatTakaEmailText(params.wasaShare))}</td>
           </tr>
           <tr>
             <td style="padding:6px 0;color:#52525B;border-bottom:1px solid #F4F4F5;">Generator / Diesel Share</td>
-            <td style="padding:6px 0;text-align:right;font-variant-numeric:tabular-nums;border-bottom:1px solid #F4F4F5;">${escapeHtml(formatTakaPlain(params.generatorShare))}</td>
+            <td style="padding:6px 0;text-align:right;font-variant-numeric:tabular-nums;border-bottom:1px solid #F4F4F5;">${escapeHtml(formatTakaEmailText(params.generatorShare))}</td>
           </tr>
           ${
             params.otherCharge > 0
               ? `<tr>
             <td style="padding:6px 0;color:#52525B;border-bottom:1px solid #F4F4F5;">Other Charge</td>
-            <td style="padding:6px 0;text-align:right;font-variant-numeric:tabular-nums;border-bottom:1px solid #F4F4F5;">${escapeHtml(formatTakaPlain(params.otherCharge))}</td>
+            <td style="padding:6px 0;text-align:right;font-variant-numeric:tabular-nums;border-bottom:1px solid #F4F4F5;">${escapeHtml(formatTakaEmailText(params.otherCharge))}</td>
           </tr>`
               : ""
           }
           <tr>
             <td style="padding:10px 0 4px;font-size:14px;font-weight:700;color:#18181B;">Total Paid</td>
-            <td style="padding:10px 0 4px;text-align:right;font-size:16px;font-weight:800;color:#16A34A;font-variant-numeric:tabular-nums;">${escapeHtml(formatTakaPlain(params.totalDue))}</td>
+            <td style="padding:10px 0 4px;text-align:right;font-size:16px;font-weight:800;color:#16A34A;font-variant-numeric:tabular-nums;">${escapeHtml(formatTakaEmailText(params.totalDue))}</td>
           </tr>
         </table>
 
@@ -177,33 +162,6 @@ function buildReceiptHtml(params: {
 
 export async function POST(req: NextRequest) {
   try {
-    const authHeader = req.headers.get("authorization") || "";
-    if (!authHeader.startsWith("Bearer ")) {
-      return NextResponse.json(
-        { error: "Missing or invalid Authorization Bearer token." },
-        { status: 401 }
-      );
-    }
-
-    const idToken = authHeader.slice("Bearer ".length).trim();
-    if (!idToken) {
-      return NextResponse.json({ error: "Empty Bearer token." }, { status: 401 });
-    }
-
-    const adminAuth = getAdminAuth();
-    const adminDb = getAdminDb();
-
-    let callerUid = "";
-    try {
-      const decoded = await adminAuth.verifyIdToken(idToken);
-      callerUid = decoded.uid;
-    } catch {
-      return NextResponse.json(
-        { error: "Unauthorized: invalid or expired Firebase ID token." },
-        { status: 401 }
-      );
-    }
-
     let body: {
       buildingId?: string;
       billId?: string;
@@ -214,7 +172,7 @@ export async function POST(req: NextRequest) {
     try {
       body = await req.json();
     } catch {
-      return NextResponse.json({ error: "Invalid JSON request body." }, { status: 400 });
+      return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
     }
 
     const buildingId = String(body.buildingId || "").trim();
@@ -224,39 +182,17 @@ export async function POST(req: NextRequest) {
     const requestedPayerName = String(body.payerName || "").trim();
 
     if (!buildingId || !billId) {
-      return NextResponse.json(
-        { error: "buildingId and billId are required." },
-        { status: 400 }
-      );
+      return jsonError(400, "MISSING_FIELDS", "buildingId and billId are required.");
     }
-    if (requestedMethod && !ALLOWED_METHODS.has(requestedMethod)) {
-      return NextResponse.json({ error: "Invalid paymentMethod." }, { status: 400 });
+    if (requestedMethod && !ALLOWED_PAYMENT_METHODS.has(requestedMethod)) {
+      return jsonError(400, "INVALID_PAYMENT_METHOD", "Invalid paymentMethod.");
     }
 
-    // Verify caller is approved Admin or Manager in buildingId
-    const callerSnap = await adminDb.collection("users").doc(callerUid).get();
-    if (!callerSnap.exists) {
-      return NextResponse.json({ error: "Caller user profile not found." }, { status: 403 });
-    }
-    const callerData = callerSnap.data() || {};
-    const callerMem = callerData.memberships?.[buildingId];
-    if (!callerMem || callerMem.status !== "approved") {
-      return NextResponse.json(
-        { error: "Forbidden: not an approved member of this building." },
-        { status: 403 }
-      );
-    }
+    const guard = await requireBuildingRole(req, buildingId, ["admin", "manager"]);
+    if (!guard.ok) return guard.response;
 
-    const { isManagerOrAdmin } = getRoleFlags(callerMem.role, callerMem.isFoundingOwner);
-    if (!isManagerOrAdmin) {
-      return NextResponse.json(
-        { error: "Forbidden: only Admin or Manager can verify bill payments." },
-        { status: 403 }
-      );
-    }
-
-    const verifierName =
-      String(callerData.fullName || callerData.username || callerData.email || "Committee Admin");
+    const { uid: callerUid, displayName: verifierName, membership: callerMem } = guard.caller;
+    const adminDb = getAdminDb();
 
     const billRef = adminDb.collection("service_bills").doc(billId);
     let verifiedBill: ServiceBill | null = null;
@@ -432,9 +368,10 @@ export async function POST(req: NextRequest) {
     });
   } catch (err: unknown) {
     console.error("verify-bill-payment error:", err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to verify bill payment." },
-      { status: 500 }
+    return jsonError(
+      500,
+      "INTERNAL_ERROR",
+      err instanceof Error ? err.message : "Failed to verify bill payment."
     );
   }
 }
