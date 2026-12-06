@@ -103,6 +103,9 @@ Copy `web/.env.example` to `web/.env.local` for client config and configure serv
 | `FIREBASE_PRIVATE_KEY` | Server | Admin SDK (`firebase-admin`) | Multiline PEM key (quoted/escaped safe) |
 | `RESEND_API_KEY` | Server | Email APIs | Invites, bill receipts, NRB monthly digests |
 | `RESEND_FROM_EMAIL` | Server | Email APIs | Optional sender override (defaults to verified domain) |
+| `AZURE_SPEECH_KEY` | Server | `/api/tts` (Optional Priority 1) | Azure AI Speech F0 subscription key (`bn-BD-NabanitaNeural` / `PradeepNeural`) |
+| `AZURE_SPEECH_REGION` | Server | `/api/tts` (Optional Priority 1) | Azure Speech resource region (e.g. `southeastasia`, `eastus`) |
+| `GEMINI_API_KEY` | Server | `/api/tts` (Optional Priority 2) | Google AI Studio key for `gemini-3.8-flash-lite-tts` free tier (`Kore` / `Charon`) |
 
 ---
 
