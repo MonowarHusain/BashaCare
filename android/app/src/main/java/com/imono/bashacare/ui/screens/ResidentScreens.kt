@@ -482,12 +482,15 @@ fun ResidentTileHubScreen(
 
                             OutlinedButton(
                                 onClick = {
-                                    val textToSpeak = if (lang == Language.BN) {
-                                        "আপনার কাজ শেষের কোডটি হলো ${FormatUtils.toLocaleDigits(ticket.completionOtp.map { "$it " }.joinToString(""), lang)}"
-                                    } else {
-                                        "Your completion code is ${ticket.completionOtp.map { "$it " }.joinToString("")}"
-                                    }
-                                    speechHelper.speak(speechId, textToSpeak)
+                                    speechHelper.speakOtp(
+                                        id = speechId,
+                                        otp = ticket.completionOtp,
+                                        prefixText = if (lang == Language.BN) {
+                                            "আপনার কাজ শেষের যাচাইকরণ কোডটি হলো"
+                                        } else {
+                                            "Your 4-digit completion code is"
+                                        }
+                                    )
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
