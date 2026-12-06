@@ -9,6 +9,7 @@ import { useWorkspaceData } from "@/context/WorkspaceDataContext";
 import { useToast } from "@/components/ToastProvider";
 import { getRoleFlags } from "@/lib/rbac";
 import { formatNumber, formatShortDate, formatSpacedOtp, formatTaka } from "@/lib/formatters";
+import AppleHealthSummary from "@/components/AppleHealthSummary";
 import { StatusBadge, getTicketStepIndex } from "@/components/TicketDrawer";
 import { TicketRecord, toMillis } from "@/lib/exportUtils";
 import {
@@ -212,10 +213,10 @@ export default function DashboardView() {
       {/* Top Action Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-zinc-100">
+          <h2 className="text-lg font-bold tracking-tight text-[#111114] dark:text-[#F2F2F7]">
             {lang === "bn" ? "ভবন ওভারভিউ" : "Building Operations"}
           </h2>
-          <p className="text-xs text-slate-500 dark:text-zinc-400">
+          <p className="text-xs text-[#48484A] dark:text-[#AEAEB2]">
             {activeMembership?.buildingName || "BashaCare"} •{" "}
             {assignedFlats.length > 1
               ? `Flats ${assignedFlats.join(", ")}`
@@ -228,12 +229,23 @@ export default function DashboardView() {
         <button
           type="button"
           onClick={openCreateTicketModal}
-          className="inline-flex items-center justify-center gap-1.5 px-3.5 h-9 rounded-lg bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold transition-colors"
+          className="inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] rounded-xl bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold transition-colors"
         >
           <Plus className="w-4 h-4" />
           <span>{lang === "bn" ? "সমস্যা জানান" : "Report Issue"}</span>
         </button>
       </div>
+
+      {/* Apple Health Summary Grid & 1-Tap Neural Audio Summary */}
+      <AppleHealthSummary
+        activeMembership={activeMembership}
+        profileRole={profile?.role}
+        lang={lang}
+        visibleTickets={visibleTickets}
+        residentOtpTickets={residentOtpTickets}
+        notices={notices}
+        onReportIssue={openCreateTicketModal}
+      />
 
       {/* Query Error Banner */}
       {queryError && (
