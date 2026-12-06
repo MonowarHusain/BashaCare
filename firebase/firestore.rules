@@ -373,5 +373,52 @@ service cloud.firestore {
       allow create, update: if isBuildingManagerOrAdmin(request.resource.data.buildingId);
       allow delete: if isBuildingAdmin(resource.data.buildingId);
     }
+
+    // 10. Monthly Service Charge & Payment Bills
+    match /service_bills/{billId} {
+      allow read: if isApprovedMember(resource.data.buildingId);
+      allow create: if isBuildingManagerOrAdmin(request.resource.data.buildingId);
+      allow update: if request.resource.data.buildingId == resource.data.buildingId && (
+        (
+          isBuildingAdmin(resource.data.buildingId) &&
+          resource.data.get('isLocked', false) != true
+        ) || (
+          isBuildingManagerOrAdmin(resource.data.buildingId) &&
+          resource.data.status != 'paid'
+        ) || (
+          isApprovedMember(resource.data.buildingId) &&
+          resource.data.status != 'paid' &&
+          request.resource.data.status == 'submitted' &&
+          request.resource.data.totalDue == resource.data.totalDue &&
+          request.resource.data.baseCharge == resource.data.baseCharge &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'paymentMethod', 'trxId', 'paidByUid', 'paidByName', 'submittedAt'
+          ])
+        )
+      );
+      allow delete: if isBuildingAdmin(resource.data.buildingId) && resource.data.status != 'paid';
+    }
+
+    // 11. Building Operating Expenses (Diesel, Staff Payroll, Lift AMC, Utilities)
+    match /building_expenses/{expenseId} {
+      allow read: if isApprovedMember(resource.data.buildingId) && (
+        isBuildingAdmin(resource.data.buildingId) ||
+        getUserData().memberships[resource.data.buildingId].role != "tenant"
+      );
+      allow create: if isBuildingManagerOrAdmin(request.resource.data.buildingId);
+      allow update, delete: if isBuildingAdmin(resource.data.buildingId);
+    }
+
+    // 12. Preventive Maintenance Schedules (Water Tank, Lift, Generator, Fire Safety)
+    match /maintenance_schedules/{scheduleId} {
+      allow read: if isApprovedMember(resource.data.buildingId);
+      allow create, update, delete: if isBuildingManagerOrAdmin(resource.data.buildingId);
+    }
+
+    // 13. NRB Monthly Email Digest Audit Logs (Written strictly by Admin SDK)
+    match /digest_logs/{logId} {
+      allow read: if isBuildingAdmin(resource.data.buildingId);
+      allow write: if false;
+    }
   }
 }
