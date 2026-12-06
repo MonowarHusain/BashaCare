@@ -13,6 +13,7 @@ import com.imono.bashacare.ui.components.DualGateClosurePanel
 import com.imono.bashacare.ui.components.ReceiptAuditCard
 import com.imono.bashacare.ui.components.HealthSummaryCard
 import com.imono.bashacare.ui.components.SeniorQuickBar
+import com.imono.bashacare.ui.components.VoiceInputButton
 import com.imono.bashacare.ui.theme.LocalEasyMode
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -2018,6 +2019,11 @@ fun CreateTicketScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            Text(
+                text = Strings.ticketTitle(),
+                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            )
+            Spacer(modifier = Modifier.height(4.dp))
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
@@ -2026,7 +2032,25 @@ fun CreateTicketScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = Strings.ticketDescription(),
+                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+
+            VoiceInputButton(
+                onTextRecognized = { spoken ->
+                    description = if (description.isBlank()) spoken else "$description\n$spoken"
+                    if (title.isBlank()) {
+                        title = spoken.split(" ").take(6).joinToString(" ")
+                    }
+                },
+                modifier = Modifier.padding(vertical = 4.dp)
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             OutlinedTextField(
                 value = description,
@@ -2035,25 +2059,6 @@ fun CreateTicketScreen(
                 minLines = 3,
                 modifier = Modifier.fillMaxWidth()
             )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            OutlinedButton(
-                onClick = { launchSpeechInput() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.5.dp, PrimaryBlue),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue)
-            ) {
-                Icon(Icons.Default.Mic, contentDescription = "Speak Problem", tint = PrimaryBlue, modifier = Modifier.size(24.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (lang == Language.EN) "Speak Problem" else "কথা বলে সমস্যা লিখুন",
-                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
-                )
-            }
 
             Spacer(modifier = Modifier.height(20.dp))
 
