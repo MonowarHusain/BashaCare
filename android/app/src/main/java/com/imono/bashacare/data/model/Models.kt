@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.PropertyName
 import com.imono.bashacare.util.BashaCareConstants
 import com.imono.bashacare.util.DomainMath
@@ -98,6 +99,7 @@ data class Flat(
     val tenantMoveInDate: Long = 0L
 )
 
+@IgnoreExtraProperties
 data class Ticket(
     @DocumentId
     val id: String = "",
@@ -130,7 +132,16 @@ data class Ticket(
     val completionOtp: String = "",
     val createdBy: String = "",
     val createdAt: Long = System.currentTimeMillis(),
-    val completedAt: Long? = null
+    val completedAt: Long? = null,
+    val issuePhotoUrls: List<String> = emptyList(),
+    val receiptPhotoUrl: String = "",
+    val receiptUploadedAt: Long? = null,
+    val otpVerified: Boolean = false,
+    val otpVerifiedAt: Long? = null,
+    val receiptVerificationStatus: String = "none",
+    val receiptVerifiedByUid: String = "",
+    val receiptVerifiedByName: String = "",
+    val receiptVerifiedAt: Long? = null
 )
 
 @Immutable
