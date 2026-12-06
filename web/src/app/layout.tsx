@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { PreferencesProvider } from "@/context/PreferencesContext";
+import { SeniorPreferencesProvider } from "@/context/SeniorPreferencesContext";
 import { I18nProvider } from "@/context/I18nContext";
 import { ToastProvider } from "@/components/ToastProvider";
 import { AuthProvider } from "@/context/AuthContext";
@@ -32,17 +33,19 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] text-slate-900 dark:text-zinc-100`}
+        className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen bg-[#F2F2F7] dark:bg-black text-[#111114] dark:text-[#F2F2F7]`}
       >
-        <PreferencesProvider>
-          <I18nProvider>
-            <ToastProvider>
-              <AuthProvider>
-                <WorkspaceDataProvider>{children}</WorkspaceDataProvider>
-              </AuthProvider>
-            </ToastProvider>
-          </I18nProvider>
-        </PreferencesProvider>
+        <SeniorPreferencesProvider>
+          <PreferencesProvider>
+            <I18nProvider>
+              <ToastProvider>
+                <AuthProvider>
+                  <WorkspaceDataProvider>{children}</WorkspaceDataProvider>
+                </AuthProvider>
+              </ToastProvider>
+            </I18nProvider>
+          </PreferencesProvider>
+        </SeniorPreferencesProvider>
       </body>
     </html>
   );
