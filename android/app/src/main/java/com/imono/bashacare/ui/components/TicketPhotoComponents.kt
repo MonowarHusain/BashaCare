@@ -211,6 +211,11 @@ fun PhotoSourceSheet(
     }
 }
 
+fun appendImageKitThumbnail(url: String): String {
+    if (!url.startsWith("http")) return url
+    return if (url.contains("?")) "$url&tr=w-240,h-240,c-at_max" else "$url?tr=w-240,h-240,c-at_max"
+}
+
 @Composable
 fun TicketPhotoStrip(
     remoteUrls: List<String>,
@@ -252,7 +257,7 @@ fun TicketPhotoStrip(
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                     .clickable { onPhotoClick(photo) }
             ) {
-                val model = photo.file ?: photo.urlOrPath
+                val model = if (photo.file != null) photo.file else appendImageKitThumbnail(photo.urlOrPath)
                 AsyncImage(
                     model = model,
                     contentDescription = "Photo",

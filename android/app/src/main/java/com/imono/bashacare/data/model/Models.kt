@@ -19,6 +19,7 @@ data class UsernameDoc(
     val uid: String = ""
 )
 
+@Immutable
 data class Membership(
     val buildingId: String = "",
     val apartmentCode: String = "",
@@ -58,6 +59,7 @@ fun getAssignedFlats(membership: Membership?): List<String> {
     return DomainMath.resolveAssignedFlats(membership.flatId, membership.flatIds)
 }
 
+@Immutable
 data class User(
     @DocumentId
     val uid: String = "",
@@ -99,6 +101,7 @@ data class Flat(
     val tenantMoveInDate: Long = 0L
 )
 
+@Immutable
 @IgnoreExtraProperties
 data class Ticket(
     @DocumentId

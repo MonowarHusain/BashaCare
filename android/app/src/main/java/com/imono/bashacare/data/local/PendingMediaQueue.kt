@@ -1,5 +1,6 @@
 package com.imono.bashacare.data.local
 
+import androidx.compose.runtime.Immutable
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,6 +13,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 
+@Immutable
 data class PendingMediaJob(
     val id: String = UUID.randomUUID().toString(),
     val buildingId: String,
