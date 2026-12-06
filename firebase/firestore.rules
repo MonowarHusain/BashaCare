@@ -17,33 +17,41 @@ service cloud.firestore {
     }
 
     function callerActiveBuilding() {
-      return getUserData().activeBuildingId;
+      return hasUserDoc() ? getUserData().get('activeBuildingId', '') : '';
+    }
+
+    function hasMembershipEntry(buildingId) {
+      return hasUserDoc() &&
+        buildingId is string &&
+        buildingId != "" &&
+        getUserData().get('memberships', null) is map &&
+        buildingId in getUserData().memberships &&
+        getUserData().memberships[buildingId] is map;
+    }
+
+    function getMembershipEntry(buildingId) {
+      return getUserData().memberships[buildingId];
     }
 
     function isBuildingMember(buildingId) {
-      return hasUserDoc() &&
-        buildingId != null &&
-        buildingId != "" &&
-        getUserData().memberships != null &&
-        buildingId in getUserData().memberships &&
-        getUserData().memberships[buildingId] != null;
+      return hasMembershipEntry(buildingId);
     }
 
     function isApprovedMember(buildingId) {
-      return isBuildingMember(buildingId) &&
-        getUserData().memberships[buildingId].status == "approved";
+      return hasMembershipEntry(buildingId) &&
+        getMembershipEntry(buildingId).get('status', '') == "approved";
     }
 
     function isBuildingAdmin(buildingId) {
       return isApprovedMember(buildingId) &&
-        (getUserData().memberships[buildingId].role == "admin" ||
-         getUserData().memberships[buildingId].isFoundingOwner == true);
+        (getMembershipEntry(buildingId).get('role', '') == "admin" ||
+         getMembershipEntry(buildingId).get('isFoundingOwner', false) == true);
     }
 
     function isBuildingManager(buildingId) {
       return isApprovedMember(buildingId) &&
         !isBuildingAdmin(buildingId) &&
-        getUserData().memberships[buildingId].role == "manager";
+        getMembershipEntry(buildingId).get('role', '') == "manager";
     }
 
     function isBuildingManagerOrAdmin(buildingId) {
@@ -52,9 +60,19 @@ service cloud.firestore {
 
     function isBuildingOwnerOrAdmin(buildingId) {
       return isApprovedMember(buildingId) &&
-        (getUserData().memberships[buildingId].role == "owner" ||
-         getUserData().memberships[buildingId].role == "admin" ||
-         getUserData().memberships[buildingId].isFoundingOwner == true);
+        (getMembershipEntry(buildingId).get('role', '') == "owner" ||
+         isBuildingAdmin(buildingId));
+    }
+
+    function userRoleInBuilding(buildingId) {
+      return !isApprovedMember(buildingId)
+        ? ""
+        : (
+            (getMembershipEntry(buildingId).get('role', '') == "admin" ||
+             getMembershipEntry(buildingId).get('isFoundingOwner', false) == true)
+              ? "admin"
+              : getMembershipEntry(buildingId).get('role', 'tenant')
+          );
     }
 
     function isBuildingCreatorAfter(buildingId) {
@@ -286,9 +304,9 @@ service cloud.firestore {
 
     // 5. Flats Directory (scoped per building)
     match /flats/{flatDocId} {
-      allow read: if resource != null
-        ? isApprovedMember(resource.data.buildingId)
-        : (hasUserDoc() && callerActiveBuilding() != null && callerActiveBuilding() != "" && isApprovedMember(callerActiveBuilding()));
+      allow read: if resource == null
+        ? isAuthenticated()
+        : isApprovedMember(resource.data.buildingId);
       allow create: if isAuthenticated() &&
         request.resource.data.buildingId != null &&
         request.resource.data.buildingId != "" &&
@@ -401,10 +419,8 @@ service cloud.firestore {
 
     // 11. Building Operating Expenses (Diesel, Staff Payroll, Lift AMC, Utilities)
     match /building_expenses/{expenseId} {
-      allow read: if isApprovedMember(resource.data.buildingId) && (
-        isBuildingAdmin(resource.data.buildingId) ||
-        getUserData().memberships[resource.data.buildingId].role != "tenant"
-      );
+      allow read: if isApprovedMember(resource.data.buildingId) &&
+        userRoleInBuilding(resource.data.buildingId) in ["admin", "manager", "owner"];
       allow create: if isBuildingManagerOrAdmin(request.resource.data.buildingId);
       allow update, delete: if isBuildingAdmin(resource.data.buildingId);
     }
