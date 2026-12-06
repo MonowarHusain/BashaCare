@@ -1,5 +1,6 @@
 package com.imono.bashacare.data.model
 
+import androidx.compose.runtime.Immutable
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.DocumentSnapshot
@@ -11,6 +12,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
+@Immutable
 data class UsernameDoc(
     val email: String = "",
     val uid: String = ""
@@ -72,6 +74,7 @@ data class User(
     val invitedBy: String = ""
 )
 
+@Immutable
 data class Building(
     @DocumentId
     val buildingId: String = "",
@@ -84,6 +87,7 @@ data class Building(
     val managerPhone: String = ""
 )
 
+@Immutable
 data class Flat(
     @DocumentId
     val docId: String = "", // buildingId_flatId
@@ -129,6 +133,7 @@ data class Ticket(
     val completedAt: Long? = null
 )
 
+@Immutable
 data class Notice(
     @DocumentId
     val id: String = "",
@@ -139,6 +144,7 @@ data class Notice(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 data class JoinRequest(
     @DocumentId
     val id: String = "",

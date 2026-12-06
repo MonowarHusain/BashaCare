@@ -1,5 +1,6 @@
 package com.imono.bashacare.data.model
 
+import androidx.compose.runtime.Immutable
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.IgnoreExtraProperties
@@ -34,6 +35,7 @@ data class ServiceBill(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @IgnoreExtraProperties
 data class BuildingExpense(
     @DocumentId
@@ -54,6 +56,7 @@ data class BuildingExpense(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @IgnoreExtraProperties
 data class MaintenanceSchedule(
     @DocumentId
@@ -70,6 +73,7 @@ data class MaintenanceSchedule(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @IgnoreExtraProperties
 data class DigestLog(
     @DocumentId

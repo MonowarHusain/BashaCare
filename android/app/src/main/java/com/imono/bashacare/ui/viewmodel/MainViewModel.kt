@@ -25,6 +25,7 @@ import com.imono.bashacare.data.repository.InviteRepository
 import com.imono.bashacare.data.repository.InviteResult
 import com.imono.bashacare.data.repository.NoticeRepository
 import com.imono.bashacare.data.repository.TicketRepository
+import com.imono.bashacare.util.BashaCareConstants
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -407,14 +408,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     bills.forEach { bill ->
                         val prevStatus = previousBillStatusMap[bill.id]
                         if (prevStatus != null && prevStatus != bill.status) {
-                            if (bill.status == "submitted" && (isAdmin || isManager)) {
+                            if (bill.status == BashaCareConstants.BILL_STATUS_SUBMITTED && (isAdmin || isManager)) {
                                 com.imono.bashacare.util.LocalAlertManager.sendNotification(
                                     getApplication(),
                                     "New TrxID Submitted",
                                     "Flat ${bill.flatNumber} submitted TrxID (${bill.trxId}) for ${bill.monthKey} bill."
                                 )
                             }
-                            if (bill.status == "paid" && bill.flatNumber.uppercase() in myFlats) {
+                            if (bill.status == BashaCareConstants.BILL_STATUS_PAID && bill.flatNumber.uppercase() in myFlats) {
                                 com.imono.bashacare.util.LocalAlertManager.sendNotification(
                                     getApplication(),
                                     "Service Bill Verified",
