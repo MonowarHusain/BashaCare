@@ -12,6 +12,20 @@ import com.imono.bashacare.ui.components.PhotoLightboxDialog
 import com.imono.bashacare.ui.components.DisplayPhoto
 import com.imono.bashacare.ui.components.DualGateClosurePanel
 import com.imono.bashacare.ui.components.ReceiptAuditCard
+import com.imono.bashacare.ui.components.HealthSummaryCard
+import com.imono.bashacare.ui.components.SeniorQuickBar
+import com.imono.bashacare.ui.theme.LocalEasyMode
+import com.imono.bashacare.ui.theme.StatusCompletedContainer
+import com.imono.bashacare.ui.theme.StatusCompletedText
+import com.imono.bashacare.ui.theme.StatusOpenContainer
+import com.imono.bashacare.ui.theme.StatusOpenText
+import com.imono.bashacare.ui.theme.StatusPendingContainer
+import com.imono.bashacare.ui.theme.StatusPendingText
+import com.imono.bashacare.util.rememberSpeechHelper
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -163,6 +177,7 @@ fun ManagerTileHubScreen(
     var showContactsSheet by remember { mutableStateOf(false) }
 
     val lang = AppLanguageState.currentLanguage
+    val speechHelper = rememberSpeechHelper(lang)
     val haptic = LocalHapticFeedback.current
 
     val pendingTrxCount = remember(serviceBills) { serviceBills.count { it.status == "submitted" } }
@@ -266,6 +281,158 @@ fun ManagerTileHubScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            val textScaleLevel by viewModel.textScaleLevel.collectAsState()
+            val easyModeEnabled by viewModel.easyModeEnabled.collectAsState()
+            val unverifiedReceiptCount = remember(serviceBills) { serviceBills.count { it.status == "submitted" } }
+
+            // Senior Controls Quick Bar
+            SeniorQuickBar(
+                currentScale = textScaleLevel,
+                onScaleChange = { viewModel.setTextScaleLevel(it) },
+                easyModeEnabled = easyModeEnabled,
+                onEasyModeToggle = { viewModel.setEasyModeEnabled(it) }
+            )
+
+            // 1-Tap "Read My Summary" Button
+            val isSpeakingSummary = speechHelper.currentlySpeakingId == "manager_summary"
+            val summaryText = remember(openRepairBadgeCount, unverifiedReceiptCount, pendingSyncCount, latestNotice, lang) {
+                if (lang == Language.BN) {
+                    var text = "ব্যবস্থাপক সারসংক্ষেপ: আপনার $openRepairBadgeCount টি খোলা টিকিট, $unverifiedReceiptCount টি রসিদ যাচাই বাকি, এবং $pendingSyncCount টি অফলাইন সিঙ্ক অপেক্ষমাণ। "
+                    if (latestNotice != null) {
+                        text += "সর্বশেষ নোটিশ: ${latestNotice.title}।"
+                    }
+                    text
+                } else {
+                    var text = "Manager summary: You have $openRepairBadgeCount open tickets, $unverifiedReceiptCount unverified receipts, and $pendingSyncCount pending offline sync items. "
+                    if (latestNotice != null) {
+                        text += "Latest notice: ${latestNotice.title}."
+                    }
+                    text
+                }
+            }
+
+            Button(
+                onClick = {
+                    speechHelper.speak("manager_summary", summaryText, lang)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = if (LocalEasyMode.current) 56.dp else 48.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isSpeakingSummary) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = if (isSpeakingSummary) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = if (isSpeakingSummary) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isSpeakingSummary)
+                            (if (lang == Language.EN) "Stop Reading" else "পড়া বন্ধ করুন")
+                        else
+                            (if (lang == Language.EN) "🔊 Read My Summary" else "🔊 সারসংক্ষেপ শুনুন"),
+                        style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    )
+                }
+            }
+
+            // Apple Health Summary Card 1: Dues & Accounting Summary
+            HealthSummaryCard(
+                icon = Icons.Rounded.AccountBalanceWallet,
+                categoryLabel = if (lang == Language.EN) "Petty Cash & Dues Summary" else "পেটি ক্যাশ ও বকেয়া হিসাব",
+                metricText = FormatUtils.formatTaka(managerPettyCashDueSum, lang),
+                statusText = if (managerPettyCashDueSum > 0) (if (lang == Language.EN) "Claim Due" else "দাবি বাকি") else (if (lang == Language.EN) "Balanced" else "সমতা"),
+                statusContainerColor = if (managerPettyCashDueSum > 0) StatusPendingContainer else StatusCompletedContainer,
+                statusTextColor = if (managerPettyCashDueSum > 0) StatusPendingText else StatusCompletedText,
+                actionButtonText = if (lang == Language.EN) "Open Bills & Ledger" else "বিল ও খাতা দেখুন",
+                onActionClick = onNavigateToBillsLedger
+            )
+
+            // Apple Health Summary Card 2: Pending Action Card (Open Tickets, Offline Sync, Unverified Receipts)
+            HealthSummaryCard(
+                icon = Icons.Default.Build,
+                categoryLabel = if (lang == Language.EN) "Pending Action Items" else "অপেক্ষমাণ কাজ",
+                metricText = "${FormatUtils.toLocaleDigits(openRepairBadgeCount, lang)} ${if (lang == Language.EN) "Open Tickets" else "টি টিকিট"}",
+                statusText = if (unverifiedReceiptCount > 0) "${FormatUtils.toLocaleDigits(unverifiedReceiptCount, lang)} ${if (lang == Language.EN) "Unverified Receipts" else "রসিদ বাকি"}" else (if (lang == Language.EN) "All Clear" else "সব ঠিক আছে"),
+                statusContainerColor = if (unverifiedReceiptCount > 0) StatusOpenContainer else StatusCompletedContainer,
+                statusTextColor = if (unverifiedReceiptCount > 0) StatusOpenText else StatusCompletedText,
+                actionButtonText = if (lang == Language.EN) "Manage Repairs & Sync" else "মেরামত ও সিঙ্ক নিয়ন্ত্রণ",
+                onActionClick = onNavigateToManagerRepairs
+            )
+
+            // Apple Health Summary Card 3: Latest Building Notice Card
+            val isNoticeSpeaking = latestNotice != null && speechHelper.currentlySpeakingId == "notice_${latestNotice.id}"
+            HealthSummaryCard(
+                icon = Icons.Rounded.Notifications,
+                categoryLabel = if (lang == Language.EN) "Latest Notice" else "সর্বশেষ নোটিশ",
+                metricText = latestNotice?.title ?: (if (lang == Language.EN) "No Recent Notices" else "কোনো নতুন নোটিশ নেই"),
+                statusText = if (latestNotice != null) (if (lang == Language.EN) "Notice" else "নোটিশ") else null,
+                statusContainerColor = StatusOpenContainer,
+                statusTextColor = StatusOpenText
+            ) {
+                if (latestNotice != null) {
+                    Text(
+                        text = latestNotice.body,
+                        style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            speechHelper.speak("notice_${latestNotice.id}", "${latestNotice.title}. ${latestNotice.body}", lang)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isNoticeSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isNoticeSpeaking)
+                                (if (lang == Language.EN) "Stop Notice Audio" else "নোটিশ পড়া বন্ধ করুন")
+                            else
+                                (if (lang == Language.EN) "🔊 Listen" else "🔊 শুনুন"),
+                            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+            }
+
+            // Apple Health Summary Card 4: Primary Action Card
+            Button(
+                onClick = onNavigateToLogProxyJob,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = Color.White
+                )
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(24.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (lang == Language.EN) "+ Report / Log Repair" else "+ নতুন মেরামত এন্ট্রি",
+                        style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    )
+                }
+            }
             // 1. Building Snapshot Card (4-Column Metrics for Manager)
             Card(
                 modifier = Modifier.fillMaxWidth(),

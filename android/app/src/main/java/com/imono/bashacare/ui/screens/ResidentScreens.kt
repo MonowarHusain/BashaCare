@@ -11,6 +11,10 @@ import com.imono.bashacare.ui.components.PhotoLightboxDialog
 import com.imono.bashacare.ui.components.DisplayPhoto
 import com.imono.bashacare.ui.components.DualGateClosurePanel
 import com.imono.bashacare.ui.components.ReceiptAuditCard
+import com.imono.bashacare.ui.components.HealthSummaryCard
+import com.imono.bashacare.ui.components.SeniorQuickBar
+import com.imono.bashacare.ui.theme.LocalEasyMode
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -312,6 +316,237 @@ fun ResidentTileHubScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            val textScaleLevel by viewModel.textScaleLevel.collectAsState()
+            val easyModeEnabled by viewModel.easyModeEnabled.collectAsState()
+            val unverifiedReceiptCount = remember(serviceBills) { serviceBills.count { it.status == "submitted" } }
+
+            // Senior Controls Quick Bar
+            SeniorQuickBar(
+                currentScale = textScaleLevel,
+                onScaleChange = { viewModel.setTextScaleLevel(it) },
+                easyModeEnabled = easyModeEnabled,
+                onEasyModeToggle = { viewModel.setEasyModeEnabled(it) }
+            )
+
+            // 1-Tap "Read My Summary" Button
+            val isSpeakingSummary = speechHelper.currentlySpeakingId == "home_summary"
+            val summaryText = remember(unpaidBill, otpReadyTicket, openRepairBadgeCount, latestNotice, lang) {
+                val billAmount = unpaidBill?.totalDue ?: 0.0
+                val formattedBill = FormatUtils.formatTaka(billAmount, lang)
+                if (lang == Language.BN) {
+                    var text = "বাসাকেয়ার সারসংক্ষেপ: "
+                    text += if (billAmount > 0) "আপনার চলতি বকেয়া $formattedBill। " else "আপনার কোনো বকেয়া বিল নেই। "
+                    if (otpReadyTicket != null) {
+                        val digits = otpReadyTicket.completionOtp?.chunked(1)?.joinToString(" ") ?: ""
+                        text += "আপনার কাজ সমাপ্তির কোড হলো $digits। "
+                    } else if (openRepairBadgeCount > 0) {
+                        text += "আপনার $openRepairBadgeCount টি মেরামত প্রক্রিয়াধীন আছে। "
+                    } else {
+                        text += "আপনার সব মেরামত সমাপ্ত হয়েছে। "
+                    }
+                    if (latestNotice != null) {
+                        text += "সর্বশেষ নোটিশ: ${latestNotice.title}।"
+                    }
+                    text
+                } else {
+                    var text = "BashaCare summary: "
+                    text += if (billAmount > 0) "Your current due is $formattedBill. " else "You have no due bills. "
+                    if (otpReadyTicket != null) {
+                        val digits = otpReadyTicket.completionOtp?.chunked(1)?.joinToString(" ") ?: ""
+                        text += "Your completion code is $digits. "
+                    } else if (openRepairBadgeCount > 0) {
+                        text += "You have $openRepairBadgeCount active repairs. "
+                    } else {
+                        text += "All repairs completed. "
+                    }
+                    if (latestNotice != null) {
+                        text += "Latest notice: ${latestNotice.title}."
+                    }
+                    text
+                }
+            }
+
+            Button(
+                onClick = {
+                    speechHelper.speak("home_summary", summaryText, lang)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = if (LocalEasyMode.current) 56.dp else 48.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isSpeakingSummary) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = if (isSpeakingSummary) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = if (isSpeakingSummary) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isSpeakingSummary)
+                            (if (lang == Language.EN) "Stop Reading" else "পড়া বন্ধ করুন")
+                        else
+                            (if (lang == Language.EN) "🔊 Read My Summary" else "🔊 সারসংক্ষেপ শুনুন"),
+                        style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    )
+                }
+            }
+
+            // Apple Health Summary Card 1: Current Bill / Building Dues Card
+            val billStatusText = when {
+                unpaidBill != null -> if (lang == Language.EN) "Due" else "বকেয়া"
+                unverifiedReceiptCount > 0 -> if (lang == Language.EN) "Unverified Receipt" else "রসিদ যাচাই বাকি"
+                else -> if (lang == Language.EN) "Paid" else "পরিশোধিত"
+            }
+            val billStatusContainer = when {
+                unpaidBill != null -> StatusPendingContainer
+                unverifiedReceiptCount > 0 -> StatusOpenContainer
+                else -> StatusCompletedContainer
+            }
+            val billStatusColor = when {
+                unpaidBill != null -> StatusPendingText
+                unverifiedReceiptCount > 0 -> StatusOpenText
+                else -> StatusCompletedText
+            }
+
+            HealthSummaryCard(
+                icon = Icons.Rounded.AccountBalanceWallet,
+                categoryLabel = if (lang == Language.EN) "Current Bill & Dues" else "চলতি বিল ও বকেয়া",
+                metricText = FormatUtils.formatTaka(unpaidBill?.totalDue ?: 0.0, lang),
+                statusText = billStatusText,
+                statusContainerColor = billStatusContainer,
+                statusTextColor = billStatusColor,
+                actionButtonText = if (lang == Language.EN) "View Bill Details" else "বিলের বিবরণ দেখুন",
+                onActionClick = onNavigateToBillsLedger
+            )
+
+            // Apple Health Summary Card 2: Active Completion OTP / Pending Action Card
+            if (otpReadyTicket != null) {
+                val formattedOtp = otpReadyTicket.completionOtp?.chunked(1)?.joinToString(" ") ?: ""
+                val isSpeakingOtp = speechHelper.currentlySpeakingId == "otp_${otpReadyTicket.id}"
+                HealthSummaryCard(
+                    icon = Icons.Default.Lock,
+                    categoryLabel = if (lang == Language.EN) "Active Completion OTP" else "কাজ সমাপ্তি কোড",
+                    metricText = formattedOtp,
+                    statusText = if (lang == Language.EN) "Awaiting Code Verification" else "কোড যাচাইয়ের অপেক্ষায়",
+                    statusContainerColor = StatusOpenContainer,
+                    statusTextColor = StatusOpenText
+                ) {
+                    Button(
+                        onClick = {
+                            speechHelper.speakOtp("otp_${otpReadyTicket.id}", otpReadyTicket.completionOtp ?: "", targetLang = lang)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isSpeakingOtp) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = if (isSpeakingOtp) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isSpeakingOtp)
+                                    (if (lang == Language.EN) "Stop Audio" else "কোড বলা বন্ধ করুন")
+                                else
+                                    (if (lang == Language.EN) "🔊 Listen to Code" else "🔊 কোড শুনুন"),
+                                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    }
+                }
+            } else {
+                HealthSummaryCard(
+                    icon = Icons.Rounded.Build,
+                    categoryLabel = if (lang == Language.EN) "Active Repairs" else "চলমান মেরামত",
+                    metricText = if (openRepairBadgeCount == 0) (if (lang == Language.EN) "No Active Repairs" else "কোনো নতুন মেরামত নেই") else "${FormatUtils.toLocaleDigits(openRepairBadgeCount, lang)} ${if (lang == Language.EN) "Active" else "টি সক্রিয়"}",
+                    statusText = if (openRepairBadgeCount > 0) (if (lang == Language.EN) "In Progress" else "প্রক্রিয়াধীন") else (if (lang == Language.EN) "Clear" else "সম্পন্ন"),
+                    statusContainerColor = if (openRepairBadgeCount > 0) StatusOpenContainer else StatusCompletedContainer,
+                    statusTextColor = if (openRepairBadgeCount > 0) StatusOpenText else StatusCompletedText,
+                    actionButtonText = if (lang == Language.EN) "View Repairs" else "মেরামত তালিকা দেখুন",
+                    onActionClick = onNavigateToRepairs
+                )
+            }
+
+            // Apple Health Summary Card 3: Latest Building Notice Card
+            val isNoticeSpeaking = latestNotice != null && speechHelper.currentlySpeakingId == "notice_${latestNotice.id}"
+            HealthSummaryCard(
+                icon = Icons.Rounded.Notifications,
+                categoryLabel = if (lang == Language.EN) "Latest Building Notice" else "সর্বশেষ বিল্ডিং নোটিশ",
+                metricText = latestNotice?.title ?: (if (lang == Language.EN) "No Recent Notices" else "কোনো নতুন নোটিশ নেই"),
+                statusText = if (latestNotice != null) (if (lang == Language.EN) "Notice" else "নোটিশ") else null,
+                statusContainerColor = StatusOpenContainer,
+                statusTextColor = StatusOpenText
+            ) {
+                if (latestNotice != null) {
+                    Text(
+                        text = latestNotice.body,
+                        style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            speechHelper.speak("notice_${latestNotice.id}", "${latestNotice.title}. ${latestNotice.body}", lang)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isNoticeSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isNoticeSpeaking)
+                                (if (lang == Language.EN) "Stop Notice Audio" else "নোটিশ পড়া বন্ধ করুন")
+                            else
+                                (if (lang == Language.EN) "🔊 Listen" else "🔊 শুনুন"),
+                            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+            }
+
+            // Apple Health Summary Card 4: Primary Action Card
+            Button(
+                onClick = onNavigateToCreateTicket,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = Color.White
+                )
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(24.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (lang == Language.EN) "+ Report a Problem" else "+ সমস্যা জানান",
+                        style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    )
+                }
+            }
             // 1. Building Snapshot Card (Compact 3-Column Row)
             Card(
                 modifier = Modifier.fillMaxWidth(),
