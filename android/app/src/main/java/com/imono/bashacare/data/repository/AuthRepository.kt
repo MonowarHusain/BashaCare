@@ -194,7 +194,7 @@ class AuthRepository(
         uid: String,
         onError: ((String) -> Unit)? = null
     ): Flow<User?> = callbackFlow {
-        if (uid.isEmpty()) {
+        if (uid.isBlank()) {
             trySend(null)
             close()
             return@callbackFlow
@@ -203,7 +203,7 @@ class AuthRepository(
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     android.util.Log.e("AuthRepository", "User snapshot error: ${error.message}", error)
-                    onError?.invoke(error.localizedMessage ?: "Failed to sync user profile.")
+                    onError?.invoke("(users) ${error.localizedMessage ?: "Failed to sync user profile."}")
                     return@addSnapshotListener
                 }
                 if (snapshot != null && snapshot.exists()) {

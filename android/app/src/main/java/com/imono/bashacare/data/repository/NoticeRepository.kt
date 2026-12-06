@@ -94,7 +94,7 @@ class NoticeRepository(
         buildingId: String,
         onError: ((String) -> Unit)? = null
     ): Flow<List<Notice>> = callbackFlow {
-        if (buildingId.isEmpty()) {
+        if (buildingId.isBlank()) {
             trySend(emptyList())
             close()
             return@callbackFlow
@@ -111,7 +111,7 @@ class NoticeRepository(
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e("NoticeRepository", "Notices snapshot error: ${error.message}", error)
-                    onError?.invoke(error.localizedMessage ?: "Failed to sync notices.")
+                    onError?.invoke("(notices) ${error.localizedMessage ?: "Failed to sync notices."}")
                     return@addSnapshotListener
                 }
                 if (snapshot == null) return@addSnapshotListener

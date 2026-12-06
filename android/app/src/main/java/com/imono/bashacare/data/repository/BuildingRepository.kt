@@ -208,7 +208,7 @@ class BuildingRepository(
         buildingId: String,
         onError: ((String) -> Unit)? = null
     ): Flow<Building?> = callbackFlow {
-        if (buildingId.isEmpty()) {
+        if (buildingId.isBlank()) {
             trySend(null)
             close()
             return@callbackFlow
@@ -217,7 +217,7 @@ class BuildingRepository(
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e("BuildingRepository", "Building snapshot error: ${error.message}", error)
-                    onError?.invoke(error.localizedMessage ?: "Failed to sync building details.")
+                    onError?.invoke("(buildings) ${error.localizedMessage ?: "Failed to sync building details."}")
                     return@addSnapshotListener
                 }
                 if (snapshot == null) return@addSnapshotListener
@@ -228,9 +228,11 @@ class BuildingRepository(
 
     fun getPendingMembersFlow(
         buildingId: String,
+        activeRole: String = "",
+        isApproved: Boolean = false,
         onError: ((String) -> Unit)? = null
     ): Flow<List<Pair<User, Membership>>> = callbackFlow {
-        if (buildingId.isEmpty()) {
+        if (buildingId.isBlank() || !isApproved || activeRole !in setOf("admin", "manager")) {
             trySend(emptyList())
             close()
             return@callbackFlow
@@ -240,7 +242,7 @@ class BuildingRepository(
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e("BuildingRepository", "Join requests snapshot error: ${error.message}", error)
-                    onError?.invoke(error.localizedMessage ?: "Failed to sync member requests.")
+                    onError?.invoke("(join_requests) ${error.localizedMessage ?: "Failed to sync member requests."}")
                     return@addSnapshotListener
                 }
                 if (snapshot == null) return@addSnapshotListener
@@ -403,17 +405,23 @@ class BuildingRepository(
         flatId: String,
         onError: ((String) -> Unit)? = null
     ): Flow<Flat?> = callbackFlow {
-        if (buildingId.isEmpty() || flatId.isEmpty()) {
+        val cleanFlat = flatId.trim()
+        if (
+            buildingId.isBlank() ||
+            cleanFlat.isBlank() ||
+            cleanFlat.equals("Office", ignoreCase = true) ||
+            cleanFlat.equals("Common", ignoreCase = true)
+        ) {
             trySend(null)
             close()
             return@callbackFlow
         }
-        val docId = "${buildingId}_$flatId"
+        val docId = "${buildingId}_$cleanFlat"
         val listener = db.collection("flats").document(docId)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e("BuildingRepository", "Flat snapshot error: ${error.message}", error)
-                    onError?.invoke(error.localizedMessage ?: "Failed to sync flat details.")
+                    onError?.invoke("(flats) ${error.localizedMessage ?: "Failed to sync flat details."}")
                     return@addSnapshotListener
                 }
                 if (snapshot == null) return@addSnapshotListener

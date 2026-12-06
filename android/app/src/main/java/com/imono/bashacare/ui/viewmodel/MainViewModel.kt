@@ -88,6 +88,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _syncError.value = null
     }
 
+    private fun reportSyncError(collection: String, rawMessage: String) {
+        val clean = rawMessage.trim()
+        _syncError.value = if (clean.startsWith("($collection)")) {
+            clean
+        } else {
+            "($collection) $clean"
+        }
+    }
+
+    private fun resolveApprovedRole(u: User?, bId: String): String {
+        if (u == null || bId.isBlank()) return ""
+        val m = u.memberships[bId] ?: return ""
+        if (!m.status.equals("approved", ignoreCase = true)) return ""
+        return when {
+            m.isAdminRole() -> BashaCareConstants.ROLE_ADMIN
+            m.isPureManagerRole() -> BashaCareConstants.ROLE_MANAGER
+            m.isOwnerRole() -> BashaCareConstants.ROLE_OWNER
+            else -> BashaCareConstants.ROLE_TENANT
+        }
+    }
+
+    private fun isResidentialFlatId(flatId: String): Boolean {
+        val clean = flatId.trim()
+        return clean.isNotBlank() &&
+            !clean.equals("Office", ignoreCase = true) &&
+            !clean.equals("Common", ignoreCase = true)
+    }
+
     fun resolveActiveBuildingId(u: User?): String {
         if (u == null) return ""
         val explicit = u.activeBuildingId.trim()
@@ -122,37 +150,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             prefs.edit().putString("last_uid", fUser.uid).apply()
             _syncError.value = null
-            authRepo.getUserFlow(fUser.uid) { err -> _syncError.value = err }
+            authRepo.getUserFlow(fUser.uid) { err -> reportSyncError("users", err) }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val activeBuilding: StateFlow<Building?> = userDoc.flatMapLatest { u ->
         val bId = resolveActiveBuildingId(u)
-        val m = u?.memberships?.get(bId)
-        if (bId.isEmpty() || m?.status != "approved") flowOf(null)
-        else buildingRepo.getBuildingFlow(bId) { err -> _syncError.value = err }
+        val role = resolveApprovedRole(u, bId)
+        if (bId.isBlank() || role.isBlank()) flowOf(null)
+        else buildingRepo.getBuildingFlow(bId) { err -> reportSyncError("buildings", err) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val activeFlat: StateFlow<Flat?> = userDoc.flatMapLatest { u ->
         val bId = resolveActiveBuildingId(u)
+        val role = resolveApprovedRole(u, bId)
         val m = u?.memberships?.get(bId)
-        val flatId = getAssignedFlats(m).firstOrNull() ?: m?.flatId.orEmpty()
-        if (bId.isEmpty() || flatId.isEmpty() || m?.status != "approved") flowOf(null)
-        else buildingRepo.getFlatFlow(bId, flatId) { err -> _syncError.value = err }
+        val flatId = (getAssignedFlats(m).firstOrNull() ?: m?.flatId.orEmpty()).trim()
+        if (bId.isBlank() || role.isBlank() || !isResidentialFlatId(flatId)) flowOf(null)
+        else buildingRepo.getFlatFlow(bId, flatId) { err -> reportSyncError("flats", err) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val flatMoveInDates: StateFlow<Map<String, Long>> = userDoc.flatMapLatest { u ->
         val bId = resolveActiveBuildingId(u)
+        val role = resolveApprovedRole(u, bId)
         val m = u?.memberships?.get(bId)
-        val flats = getAssignedFlats(m)
-        if (bId.isEmpty() || flats.isEmpty() || m?.status != "approved") {
+        val flats = getAssignedFlats(m).filter { isResidentialFlatId(it) }
+        if (bId.isBlank() || role.isBlank() || flats.isEmpty()) {
             flowOf(emptyMap())
         } else {
             val flows = flats.map { fId ->
-                buildingRepo.getFlatFlow(bId, fId) { err -> _syncError.value = err }
+                buildingRepo.getFlatFlow(bId, fId) { err -> reportSyncError("flats", err) }
             }
             combine(flows) { flatArr ->
                 val map = mutableMapOf<String, Long>()
@@ -167,26 +197,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @OptIn(ExperimentalCoroutinesApi::class)
     val buildingTickets: StateFlow<List<Ticket>> = userDoc.flatMapLatest { u ->
         val bId = resolveActiveBuildingId(u)
-        val m = u?.memberships?.get(bId)
-        if (bId.isEmpty() || m?.status != "approved") flowOf(emptyList())
-        else ticketRepo.getTicketsForBuildingFlow(bId) { err -> _syncError.value = err }
+        val role = resolveApprovedRole(u, bId)
+        if (bId.isBlank() || role.isBlank()) flowOf(emptyList())
+        else ticketRepo.getTicketsForBuildingFlow(bId) { err -> reportSyncError("tickets", err) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val buildingNotices: StateFlow<List<Notice>> = userDoc.flatMapLatest { u ->
         val bId = resolveActiveBuildingId(u)
-        val m = u?.memberships?.get(bId)
-        if (bId.isEmpty() || m?.status != "approved") flowOf(emptyList())
-        else noticeRepo.getNoticesForBuildingFlow(bId) { err -> _syncError.value = err }
+        val role = resolveApprovedRole(u, bId)
+        if (bId.isBlank() || role.isBlank()) flowOf(emptyList())
+        else noticeRepo.getNoticesForBuildingFlow(bId) { err -> reportSyncError("notices", err) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val pendingMembers: StateFlow<List<Pair<User, Membership>>> = userDoc.flatMapLatest { u ->
         val bId = resolveActiveBuildingId(u)
-        val m = u?.memberships?.get(bId)
-        val isManagerOrAdmin = m?.isAdminRole() == true || m?.isPureManagerRole() == true
-        if (bId.isEmpty() || m?.status != "approved" || !isManagerOrAdmin) flowOf(emptyList())
-        else buildingRepo.getPendingMembersFlow(bId) { err -> _syncError.value = err }
+        val role = resolveApprovedRole(u, bId)
+        val isApprovedStaff = role in setOf(
+            BashaCareConstants.ROLE_ADMIN,
+            BashaCareConstants.ROLE_MANAGER
+        )
+        if (bId.isBlank() || !isApprovedStaff) flowOf(emptyList())
+        else buildingRepo.getPendingMembersFlow(
+            buildingId = bId,
+            activeRole = role,
+            isApproved = true
+        ) { err -> reportSyncError("join_requests", err) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val pendingSyncCount: StateFlow<Int> = ticketRepo.pendingSyncCountFlow.stateIn(
@@ -229,13 +266,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @OptIn(ExperimentalCoroutinesApi::class)
     val serviceBills: StateFlow<List<ServiceBill>> = userDoc.flatMapLatest { u ->
         val bId = resolveActiveBuildingId(u)
-        val m = u?.memberships?.get(bId)
-        if (bId.isEmpty() || m?.status != "approved") flowOf(emptyList())
-        else accountingRepo.getServiceBillsFlow(bId) { err -> _syncError.value = err }
+        val role = resolveApprovedRole(u, bId)
+        if (bId.isBlank() || role.isBlank()) flowOf(emptyList())
+        else accountingRepo.getServiceBillsFlow(
+            buildingId = bId,
+            activeRole = role,
+            isApproved = true
+        ) { err -> reportSyncError("service_bills", err) }
     }.combine(userDoc) { bills, u ->
         val bId = resolveActiveBuildingId(u)
         val m = u?.memberships?.get(bId)
-        if (m == null || m.status != "approved") return@combine emptyList()
+        if (m == null || !m.status.equals("approved", ignoreCase = true)) return@combine emptyList()
         if (m.isAdminRole() || m.isPureManagerRole()) {
             bills
         } else {
@@ -247,27 +288,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @OptIn(ExperimentalCoroutinesApi::class)
     val buildingExpenses: StateFlow<List<BuildingExpense>> = userDoc.flatMapLatest { u ->
         val bId = resolveActiveBuildingId(u)
-        val m = u?.memberships?.get(bId)
-        val isTenant = m == null || m.status != "approved" || m.isTenantRole()
-        if (bId.isEmpty() || isTenant) flowOf(emptyList())
-        else accountingRepo.getBuildingExpensesFlow(bId) { err -> _syncError.value = err }
+        val role = resolveApprovedRole(u, bId)
+        val canReadExpenses = role in setOf(
+            BashaCareConstants.ROLE_ADMIN,
+            BashaCareConstants.ROLE_MANAGER,
+            BashaCareConstants.ROLE_OWNER
+        )
+        if (bId.isBlank() || !canReadExpenses) flowOf(emptyList())
+        else accountingRepo.getBuildingExpensesFlow(
+            buildingId = bId,
+            activeRole = role,
+            isApproved = true
+        ) { err -> reportSyncError("building_expenses", err) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val maintenanceSchedules: StateFlow<List<MaintenanceSchedule>> = userDoc.flatMapLatest { u ->
         val bId = resolveActiveBuildingId(u)
-        val m = u?.memberships?.get(bId)
-        if (bId.isEmpty() || m?.status != "approved") flowOf(emptyList())
-        else accountingRepo.getMaintenanceSchedulesFlow(bId) { err -> _syncError.value = err }
+        val role = resolveApprovedRole(u, bId)
+        if (bId.isBlank() || role.isBlank()) flowOf(emptyList())
+        else accountingRepo.getMaintenanceSchedulesFlow(
+            buildingId = bId,
+            activeRole = role,
+            isApproved = true
+        ) { err -> reportSyncError("maintenance_schedules", err) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val digestLogs: StateFlow<List<DigestLog>> = userDoc.flatMapLatest { u ->
         val bId = resolveActiveBuildingId(u)
-        val m = u?.memberships?.get(bId)
-        val isAdmin = m?.isAdminRole() == true && m.status == "approved"
-        if (bId.isEmpty() || !isAdmin) flowOf(emptyList())
-        else accountingRepo.getDigestLogsFlow(bId) { err -> _syncError.value = err }
+        val role = resolveApprovedRole(u, bId)
+        if (bId.isBlank() || role != BashaCareConstants.ROLE_ADMIN) flowOf(emptyList())
+        else accountingRepo.getDigestLogsFlow(
+            buildingId = bId,
+            activeRole = role,
+            isApproved = true
+        ) { err -> reportSyncError("digest_logs", err) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _actionState = MutableStateFlow<String?>(null)

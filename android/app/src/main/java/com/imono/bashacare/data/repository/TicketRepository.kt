@@ -136,7 +136,7 @@ class TicketRepository(
         buildingId: String,
         onError: ((String) -> Unit)? = null
     ): Flow<List<Ticket>> = callbackFlow {
-        if (buildingId.isEmpty()) {
+        if (buildingId.isBlank()) {
             trySend(emptyList())
             close()
             return@callbackFlow
@@ -153,7 +153,7 @@ class TicketRepository(
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e("TicketRepository", "Tickets snapshot error: ${error.message}", error)
-                    onError?.invoke(error.localizedMessage ?: "Failed to sync tickets.")
+                    onError?.invoke("(tickets) ${error.localizedMessage ?: "Failed to sync tickets."}")
                     return@addSnapshotListener
                 }
                 if (snapshot == null) return@addSnapshotListener

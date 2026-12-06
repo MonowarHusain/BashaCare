@@ -37,9 +37,11 @@ class AccountingRepository(
 
     fun getServiceBillsFlow(
         buildingId: String,
+        activeRole: String = "",
+        isApproved: Boolean = false,
         onError: ((String) -> Unit)? = null
     ): Flow<List<ServiceBill>> = callbackFlow {
-        if (buildingId.isEmpty()) {
+        if (buildingId.isBlank() || !isApproved || activeRole.isBlank()) {
             trySend(emptyList())
             close()
             return@callbackFlow
@@ -49,7 +51,7 @@ class AccountingRepository(
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e("AccountingRepo", "ServiceBills snapshot error: ${error.message}", error)
-                    onError?.invoke(error.localizedMessage ?: "Failed to load bills.")
+                    onError?.invoke("(service_bills) ${error.localizedMessage ?: "Failed to load bills."}")
                     return@addSnapshotListener
                 }
                 if (snapshot == null) return@addSnapshotListener
@@ -61,9 +63,15 @@ class AccountingRepository(
 
     fun getBuildingExpensesFlow(
         buildingId: String,
+        activeRole: String = "",
+        isApproved: Boolean = false,
         onError: ((String) -> Unit)? = null
     ): Flow<List<BuildingExpense>> = callbackFlow {
-        if (buildingId.isEmpty()) {
+        if (
+            buildingId.isBlank() ||
+            !isApproved ||
+            activeRole !in setOf("admin", "manager", "owner")
+        ) {
             trySend(emptyList())
             close()
             return@callbackFlow
@@ -73,7 +81,7 @@ class AccountingRepository(
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e("AccountingRepo", "Expenses snapshot error: ${error.message}", error)
-                    onError?.invoke(error.localizedMessage ?: "Failed to load expenses.")
+                    onError?.invoke("(building_expenses) ${error.localizedMessage ?: "Failed to load expenses."}")
                     return@addSnapshotListener
                 }
                 if (snapshot == null) return@addSnapshotListener
@@ -85,9 +93,11 @@ class AccountingRepository(
 
     fun getMaintenanceSchedulesFlow(
         buildingId: String,
+        activeRole: String = "",
+        isApproved: Boolean = false,
         onError: ((String) -> Unit)? = null
     ): Flow<List<MaintenanceSchedule>> = callbackFlow {
-        if (buildingId.isEmpty()) {
+        if (buildingId.isBlank() || !isApproved || activeRole.isBlank()) {
             trySend(emptyList())
             close()
             return@callbackFlow
@@ -97,7 +107,7 @@ class AccountingRepository(
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e("AccountingRepo", "Schedules snapshot error: ${error.message}", error)
-                    onError?.invoke(error.localizedMessage ?: "Failed to load schedules.")
+                    onError?.invoke("(maintenance_schedules) ${error.localizedMessage ?: "Failed to load schedules."}")
                     return@addSnapshotListener
                 }
                 if (snapshot == null) return@addSnapshotListener
@@ -109,9 +119,11 @@ class AccountingRepository(
 
     fun getDigestLogsFlow(
         buildingId: String,
+        activeRole: String = "",
+        isApproved: Boolean = false,
         onError: ((String) -> Unit)? = null
     ): Flow<List<DigestLog>> = callbackFlow {
-        if (buildingId.isEmpty()) {
+        if (buildingId.isBlank() || !isApproved || activeRole != "admin") {
             trySend(emptyList())
             close()
             return@callbackFlow
@@ -121,7 +133,7 @@ class AccountingRepository(
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e("AccountingRepo", "DigestLogs snapshot error: ${error.message}", error)
-                    onError?.invoke(error.localizedMessage ?: "Failed to load digest logs.")
+                    onError?.invoke("(digest_logs) ${error.localizedMessage ?: "Failed to load digest logs."}")
                     return@addSnapshotListener
                 }
                 if (snapshot == null) return@addSnapshotListener
