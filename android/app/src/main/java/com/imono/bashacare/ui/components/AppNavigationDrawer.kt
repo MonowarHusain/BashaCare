@@ -1,0 +1,292 @@
+package com.imono.bashacare.ui.components
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Engineering
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DrawerState
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.imono.bashacare.data.model.Building
+import com.imono.bashacare.data.model.User
+import com.imono.bashacare.ui.i18n.AppLanguageState
+import com.imono.bashacare.ui.i18n.Language
+import com.imono.bashacare.ui.theme.LocalEasyMode
+import com.imono.bashacare.ui.viewmodel.MainViewModel
+import com.imono.bashacare.util.FormatUtils
+import kotlinx.coroutines.launch
+
+@Composable
+fun AppNavigationDrawer(
+    drawerState: DrawerState,
+    viewModel: MainViewModel,
+    user: User?,
+    building: Building?,
+    isManager: Boolean,
+    openRepairsCount: Int = 0,
+    pendingMembersCount: Int = 0,
+    unreadNoticesCount: Int = 0,
+    onNavigateToHome: () -> Unit,
+    onNavigateToRepairs: () -> Unit,
+    onNavigateToBills: () -> Unit,
+    onNavigateToNotices: () -> Unit,
+    onNavigateToMembers: () -> Unit,
+    onNavigateToOperations: () -> Unit,
+    onNavigateToContacts: () -> Unit,
+    onNavigateToQuickGuide: () -> Unit,
+    onNavigateToSettings: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val lang = AppLanguageState.currentLanguage
+    val isEasy = LocalEasyMode.current
+
+    val textScaleLevel by viewModel.textScaleLevel.collectAsState()
+    val easyModeEnabled by viewModel.easyModeEnabled.collectAsState()
+
+    BackHandler(enabled = drawerState.isOpen) {
+        scope.launch { drawerState.close() }
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = true,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.width(300.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        // 1. Building Profile Header
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = building?.name ?: (if (lang == Language.EN) "Apartment" else "অ্যাপার্টমেন্ট"),
+                                        style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.primary
+                                    ) {
+                                        Text(
+                                            text = if (isManager) (if (lang == Language.EN) "Manager" else "ম্যানেজার") else (if (lang == Language.EN) "Resident" else "বাসিন্দা"),
+                                            style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary),
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+
+                                if (!building?.apartmentCode.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = if (lang == Language.EN) "Code: ${building?.apartmentCode}" else "কোড: ${FormatUtils.toLocaleDigits(building?.apartmentCode ?: "", lang)}",
+                                        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                    )
+                                }
+
+                                if (!user?.fullName.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = user?.fullName ?: "",
+                                        style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        // 2. Grouped Navigation Rows
+                        val closeDrawerAnd = { action: () -> Unit ->
+                            scope.launch {
+                                drawerState.close()
+                                action()
+                            }
+                        }
+
+                        DrawerNavItem(
+                            icon = Icons.Default.Home,
+                            label = if (lang == Language.EN) "Summary" else "হোম",
+                            onClick = { closeDrawerAnd(onNavigateToHome) }
+                        )
+
+                        DrawerNavItem(
+                            icon = Icons.Default.Build,
+                            label = if (lang == Language.EN) "Repairs & Sync" else "মেরামত ও সিঙ্ক",
+                            badgeCount = openRepairsCount,
+                            onClick = { closeDrawerAnd(onNavigateToRepairs) }
+                        )
+
+                        DrawerNavItem(
+                            icon = Icons.Default.AccountBalanceWallet,
+                            label = if (lang == Language.EN) "Bills & Ledger" else "বিল ও হিসাব",
+                            onClick = { closeDrawerAnd(onNavigateToBills) }
+                        )
+
+                        DrawerNavItem(
+                            icon = Icons.Default.Notifications,
+                            label = if (lang == Language.EN) "Notices" else "নোটিশ",
+                            badgeCount = unreadNoticesCount,
+                            onClick = { closeDrawerAnd(onNavigateToNotices) }
+                        )
+
+                        if (isManager) {
+                            DrawerNavItem(
+                                icon = Icons.Default.Groups,
+                                label = if (lang == Language.EN) "Members & Approvals" else "সদস্য ও অনুমোদন",
+                                badgeCount = pendingMembersCount,
+                                onClick = { closeDrawerAnd(onNavigateToMembers) }
+                            )
+
+                            DrawerNavItem(
+                                icon = Icons.Default.Engineering,
+                                label = if (lang == Language.EN) "Building Operations" else "ভবন পরিচালনা",
+                                onClick = { closeDrawerAnd(onNavigateToOperations) }
+                            )
+                        }
+
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+
+                        DrawerNavItem(
+                            icon = Icons.Default.Call,
+                            label = if (lang == Language.EN) "Call Contacts" else "জরুরি যোগাযোগ",
+                            onClick = { closeDrawerAnd(onNavigateToContacts) }
+                        )
+
+                        DrawerNavItem(
+                            icon = Icons.Default.HelpOutline,
+                            label = if (lang == Language.EN) "Quick Guide" else "ব্যবহারবিধি",
+                            onClick = { closeDrawerAnd(onNavigateToQuickGuide) }
+                        )
+
+                        DrawerNavItem(
+                            icon = Icons.Default.Settings,
+                            label = if (lang == Language.EN) "Settings" else "সেটিংস",
+                            onClick = { closeDrawerAnd(onNavigateToSettings) }
+                        )
+                    }
+
+                    // 3. Docked Senior Footer Controls
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                    ) {
+                        HorizontalDivider(modifier = Modifier.padding(bottom = 12.dp))
+                        SeniorQuickBar(
+                            currentScale = textScaleLevel,
+                            onScaleChange = { viewModel.setTextScaleLevel(it) },
+                            easyModeEnabled = easyModeEnabled,
+                            onEasyModeToggle = { viewModel.setEasyModeEnabled(it) }
+                        )
+                    }
+                }
+            }
+        },
+        content = content
+    )
+}
+
+@Composable
+private fun DrawerNavItem(
+    icon: ImageVector,
+    label: String,
+    badgeCount: Int = 0,
+    onClick: () -> Unit
+) {
+    NavigationDrawerItem(
+        icon = {
+            if (badgeCount > 0) {
+                BadgedBox(badge = { Badge { Text("$badgeCount") } }) {
+                    Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp))
+                }
+            } else {
+                Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp))
+            }
+        },
+        label = {
+            Text(
+                text = label,
+                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            )
+        },
+        selected = false,
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp),
+        colors = NavigationDrawerItemDefaults.colors(
+            unselectedContainerColor = Color.Transparent,
+            unselectedIconColor = MaterialTheme.colorScheme.primary,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurface
+        )
+    )
+}
