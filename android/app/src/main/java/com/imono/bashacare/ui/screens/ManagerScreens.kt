@@ -339,7 +339,7 @@ fun ManagerTileHubScreen(
                         text = if (isSpeakingSummary)
                             (if (lang == Language.EN) "Stop Reading" else "পড়া বন্ধ করুন")
                         else
-                            (if (lang == Language.EN) "🔊 Read My Summary" else "🔊 সারসংক্ষেপ শুনুন"),
+                            (if (lang == Language.EN) "Read My Summary" else "সারসংক্ষেপ শুনুন"),
                         style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     )
                 }
@@ -358,13 +358,20 @@ fun ManagerTileHubScreen(
             )
 
             // Apple Health Summary Card 2: Pending Action Card (Open Tickets, Offline Sync, Unverified Receipts)
+            val pendingActionStatusText = when {
+                openRepairBadgeCount > 0 || unverifiedReceiptCount > 0 -> if (lang == Language.EN) "Action Needed" else "পদক্ষেপ প্রয়োজন"
+                else -> if (lang == Language.EN) "All Clear" else "সব ঠিক আছে"
+            }
+            val pendingActionContainer = if (openRepairBadgeCount > 0 || unverifiedReceiptCount > 0) StatusPendingContainer else StatusCompletedContainer
+            val pendingActionColor = if (openRepairBadgeCount > 0 || unverifiedReceiptCount > 0) StatusPendingText else StatusCompletedText
+
             HealthSummaryCard(
                 icon = Icons.Default.Build,
                 categoryLabel = if (lang == Language.EN) "Pending Action Items" else "অপেক্ষমাণ কাজ",
                 metricText = "${FormatUtils.toLocaleDigits(openRepairBadgeCount, lang)} ${if (lang == Language.EN) "Open Tickets" else "টি টিকিট"}",
-                statusText = if (unverifiedReceiptCount > 0) "${FormatUtils.toLocaleDigits(unverifiedReceiptCount, lang)} ${if (lang == Language.EN) "Unverified Receipts" else "রসিদ বাকি"}" else (if (lang == Language.EN) "All Clear" else "সব ঠিক আছে"),
-                statusContainerColor = if (unverifiedReceiptCount > 0) StatusOpenContainer else StatusCompletedContainer,
-                statusTextColor = if (unverifiedReceiptCount > 0) StatusOpenText else StatusCompletedText,
+                statusText = pendingActionStatusText,
+                statusContainerColor = pendingActionContainer,
+                statusTextColor = pendingActionColor,
                 actionButtonText = if (lang == Language.EN) "Manage Repairs & Sync" else "মেরামত ও সিঙ্ক নিয়ন্ত্রণ",
                 onActionClick = onNavigateToManagerRepairs
             )
@@ -406,7 +413,7 @@ fun ManagerTileHubScreen(
                             text = if (isNoticeSpeaking)
                                 (if (lang == Language.EN) "Stop Notice Audio" else "নোটিশ পড়া বন্ধ করুন")
                             else
-                                (if (lang == Language.EN) "🔊 Listen" else "🔊 শুনুন"),
+                                (if (lang == Language.EN) "Listen" else "শুনুন"),
                             style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         )
                     }

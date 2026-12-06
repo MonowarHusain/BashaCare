@@ -235,9 +235,9 @@ fun SeniorQuickBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val scales = listOf(
-                    1.0f to "A-",
-                    1.15f to "A",
-                    1.30f to "A+"
+                    0.90f to "A-",
+                    1.0f to "A",
+                    1.20f to "A+"
                 )
                 scales.forEach { (scaleValue, label) ->
                     val isSelected = Math.abs(currentScale - scaleValue) < 0.05f

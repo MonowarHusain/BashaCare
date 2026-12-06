@@ -394,7 +394,7 @@ fun ResidentTileHubScreen(
                         text = if (isSpeakingSummary)
                             (if (lang == Language.EN) "Stop Reading" else "পড়া বন্ধ করুন")
                         else
-                            (if (lang == Language.EN) "🔊 Read My Summary" else "🔊 সারসংক্ষেপ শুনুন"),
+                            (if (lang == Language.EN) "Read My Summary" else "সারসংক্ষেপ শুনুন"),
                         style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     )
                 }
@@ -464,20 +464,27 @@ fun ResidentTileHubScreen(
                                 text = if (isSpeakingOtp)
                                     (if (lang == Language.EN) "Stop Audio" else "কোড বলা বন্ধ করুন")
                                 else
-                                    (if (lang == Language.EN) "🔊 Listen to Code" else "🔊 কোড শুনুন"),
+                                    (if (lang == Language.EN) "Listen to Code" else "কোড শুনুন"),
                                 style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             )
                         }
                     }
                 }
             } else {
+                val repairStatusText = when {
+                    openRepairBadgeCount > 0 || unverifiedReceiptCount > 0 -> if (lang == Language.EN) "Action Needed" else "পদক্ষেপ প্রয়োজন"
+                    else -> if (lang == Language.EN) "All Clear" else "সব ঠিক আছে"
+                }
+                val repairStatusContainer = if (openRepairBadgeCount > 0 || unverifiedReceiptCount > 0) StatusPendingContainer else StatusCompletedContainer
+                val repairStatusColor = if (openRepairBadgeCount > 0 || unverifiedReceiptCount > 0) StatusPendingText else StatusCompletedText
+
                 HealthSummaryCard(
                     icon = Icons.Rounded.Build,
                     categoryLabel = if (lang == Language.EN) "Active Repairs" else "চলমান মেরামত",
                     metricText = if (openRepairBadgeCount == 0) (if (lang == Language.EN) "No Active Repairs" else "কোনো নতুন মেরামত নেই") else "${FormatUtils.toLocaleDigits(openRepairBadgeCount, lang)} ${if (lang == Language.EN) "Active" else "টি সক্রিয়"}",
-                    statusText = if (openRepairBadgeCount > 0) (if (lang == Language.EN) "In Progress" else "প্রক্রিয়াধীন") else (if (lang == Language.EN) "Clear" else "সম্পন্ন"),
-                    statusContainerColor = if (openRepairBadgeCount > 0) StatusOpenContainer else StatusCompletedContainer,
-                    statusTextColor = if (openRepairBadgeCount > 0) StatusOpenText else StatusCompletedText,
+                    statusText = repairStatusText,
+                    statusContainerColor = repairStatusContainer,
+                    statusTextColor = repairStatusColor,
                     actionButtonText = if (lang == Language.EN) "View Repairs" else "মেরামত তালিকা দেখুন",
                     onActionClick = onNavigateToRepairs
                 )
@@ -520,7 +527,7 @@ fun ResidentTileHubScreen(
                             text = if (isNoticeSpeaking)
                                 (if (lang == Language.EN) "Stop Notice Audio" else "নোটিশ পড়া বন্ধ করুন")
                             else
-                                (if (lang == Language.EN) "🔊 Listen" else "🔊 শুনুন"),
+                                (if (lang == Language.EN) "Listen" else "শুনুন"),
                             style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         )
                     }

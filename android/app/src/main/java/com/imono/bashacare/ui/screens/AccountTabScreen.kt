@@ -505,9 +505,9 @@ fun SettingsScreen(
                             trailing = {
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     val scales = listOf(
-                                        1.0f to "A-",
-                                        1.15f to "A",
-                                        1.30f to "A+"
+                                        0.90f to "A-",
+                                        1.0f to "A",
+                                        1.20f to "A+"
                                     )
                                     scales.forEach { (scaleVal, labelStr) ->
                                         val isSelected = Math.abs(textScaleLevel - scaleVal) < 0.05f
