@@ -12,4 +12,12 @@
 /captures
 .externalNativeBuild
 .cxx
+.kotlin/
 local.properties
+*.jks
+*.keystore
+*.apk
+*.aab
+*firebase-adminsdk*.json
+.env*
+!.env.example
