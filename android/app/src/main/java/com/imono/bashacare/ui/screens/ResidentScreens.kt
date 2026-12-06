@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Announcement
 import androidx.compose.material.icons.filled.Bolt
@@ -54,7 +55,6 @@ import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.AlertDialog
@@ -103,6 +103,8 @@ import com.imono.bashacare.data.model.getAssignedFlats
 import com.imono.bashacare.ui.components.ContactsBottomSheet
 import com.imono.bashacare.ui.components.EmptyStateCard
 import com.imono.bashacare.ui.components.HomeHeaderCard
+import com.imono.bashacare.ui.components.PostNoticeDialog
+import com.imono.bashacare.ui.components.QuickGuideDialog
 import com.imono.bashacare.ui.components.RepairProgressTracker
 import com.imono.bashacare.ui.components.SubScreenTopBar
 import com.imono.bashacare.ui.i18n.AppLanguageState
@@ -156,6 +158,8 @@ fun ResidentTileHubScreen(
     onNavigateToRepairs: () -> Unit,
     onNavigateToNotices: () -> Unit,
     onNavigateToBillsLedger: () -> Unit = {},
+    onNavigateToBilling: () -> Unit = {},
+    onNavigateToOperations: () -> Unit = {},
     onNavigateToSettings: () -> Unit
 ) {
     val context = LocalContext.current
@@ -172,6 +176,7 @@ fun ResidentTileHubScreen(
     val readNoticeIds by viewModel.readNoticeIds.collectAsState()
     val pendingSyncCount by viewModel.pendingSyncCount.collectAsState()
     val roleViewMode by viewModel.roleViewMode.collectAsState()
+    val serviceBills by viewModel.serviceBills.collectAsState()
 
     var showQuickGuideDialog by remember { mutableStateOf(false) }
     var showContactsSheet by remember { mutableStateOf(false) }
@@ -183,6 +188,11 @@ fun ResidentTileHubScreen(
     val isTenant = membership?.isTenantRole() == true
     val assignedFlats = remember(membership) { getAssignedFlats(membership) }
     val fallbackMoveInDate = activeFlat?.tenantMoveInDate ?: 0L
+
+    val currentMonthKey = remember { SimpleDateFormat("yyyy-MM", Locale.US).format(Date()) }
+    val unpaidBill = remember(serviceBills, currentMonthKey, assignedFlats) {
+        serviceBills.find { it.monthKey == currentMonthKey && it.status == "unpaid" && it.flatNumber.uppercase() in assignedFlats.map { f -> f.uppercase() } }
+    }
 
     val myTickets = remember(tickets, assignedFlats, isTenant, flatMoveInDates, fallbackMoveInDate) {
         tickets.filter { ticket ->
@@ -542,6 +552,55 @@ fun ResidentTileHubScreen(
                         }
                     }
                 }
+            } else if (unpaidBill != null) {
+                val bill = unpaidBill
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(2.dp, PrimaryBlue),
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = PrimaryBlue.copy(alpha = 0.15f)
+                        ) {
+                            Text(
+                                text = if (lang == Language.EN) "SERVICE CHARGE DUE" else "মাসিক সার্ভিস চার্জ বকেয়া",
+                                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = PrimaryBlue),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = if (lang == Language.EN) "Flat ${bill.flatNumber} • Month: ${bill.monthKey}" else "ফ্ল্যাট ${FormatUtils.toLocaleDigits(bill.flatNumber, lang)} • মাস: ${FormatUtils.toLocaleDigits(bill.monthKey, lang)}",
+                            style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "${if (lang == Language.EN) "Total Due" else "সর্বমোট বকেয়া"}: ${FormatUtils.formatTaka(bill.totalDue, lang)}",
+                            style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace, color = PrimaryBlue)
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Button(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onNavigateToBilling()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                        ) {
+                            Text(
+                                text = if (lang == Language.EN) "Pay / Submit TrxID" else "পরিশোধ / TrxID জমা দিন",
+                                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            )
+                        }
+                    }
+                }
             }
 
             // 3. 2×2 Bento Action Grid
@@ -593,6 +652,72 @@ fun ResidentTileHubScreen(
                     onClick = { showContactsSheet = true },
                     modifier = Modifier.weight(1f)
                 )
+            }
+
+            // Quick Access Strip (Billing & Operations)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Card(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onNavigateToBilling() },
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (lang == Language.EN) "Service Charge" else "সার্ভিস চার্জ",
+                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = if (unpaidBill != null) PrimaryBlue.copy(alpha = 0.12f) else ColorSuccess.copy(alpha = 0.12f)
+                            ) {
+                                Text(
+                                    text = if (unpaidBill != null) (if (lang == Language.EN) "Due" else "বকেয়া") else (if (lang == Language.EN) "Paid" else "পরিশোধিত"),
+                                    style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (unpaidBill != null) PrimaryBlue else ColorSuccess),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (unpaidBill != null) FormatUtils.formatTaka(unpaidBill.totalDue, lang) else (if (lang == Language.EN) "All Paid" else "সব পরিশোধিত"),
+                            style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        )
+                    }
+                }
+
+                Card(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onNavigateToOperations() },
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = if (lang == Language.EN) "Building Operations" else "ভবন পরিচালনা",
+                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (isTenant) (if (lang == Language.EN) "Schedules" else "রক্ষণাবেক্ষণ সূচি") else "Diesel • Payroll • Schedules",
+                            style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
 
             // 4. "Recent Activity" Preview Section
@@ -888,7 +1013,11 @@ fun ResidentRepairsScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                items(statusFilterList) { statusKey ->
+                items(
+                    items = statusFilterList,
+                    key = { it },
+                    contentType = { "status_filter" }
+                ) { statusKey ->
                     val isSelected = selectedStatusFilter == statusKey
                     val count = if (statusKey == "All") filteredTickets.size else filteredTickets.count { it.status == statusKey }
                     val label = when (statusKey) {
@@ -958,8 +1087,15 @@ fun ResidentRepairsScreen(
                     onActionClick = onCreateTicketClick
                 )
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(statusFilteredTickets) { ticket ->
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(
+                        items = statusFilteredTickets,
+                        key = { it.id },
+                        contentType = { "ticket" }
+                    ) { ticket ->
                         val isCommon = ticket.scope == "common" || ticket.flatId.equals("Common", ignoreCase = true)
                         val isMyFlat = !isCommon && assignedFlats.any { ticket.flatId.trim().equals(it, ignoreCase = true) }
                         val canShowOtp = !isPureManager && (if (isCommon) isAdmin else (isMyFlat && (isOwner || isTenant || isAdmin)))
@@ -1043,8 +1179,15 @@ fun NoticesScreen(
                         "গুরুত্বপূর্ণ ঘোষণা ও নোটিশ এখানে দেখানো হবে"
                 )
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(notices) { notice ->
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(
+                        items = notices,
+                        key = { it.id },
+                        contentType = { "notice" }
+                    ) { notice ->
                         val speechId = "notice_${notice.id}"
                         val isSpeaking = speechHelper.currentlySpeakingId == speechId
 
@@ -1090,7 +1233,7 @@ fun NoticesScreen(
                                         )
                                     ) {
                                         Icon(
-                                            imageVector = if (isSpeaking) Icons.Default.Stop else Icons.Default.VolumeUp,
+                                            imageVector = if (isSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
                                             contentDescription = "Listen",
                                             tint = PrimaryBlue,
                                             modifier = Modifier.size(16.dp)
@@ -1121,169 +1264,6 @@ fun NoticesScreen(
             onDismiss = { isPostNoticeDialogOpen = false }
         )
     }
-}
-
-@Composable
-fun PostNoticeDialog(
-    viewModel: MainViewModel,
-    onDismiss: () -> Unit
-) {
-    val context = LocalContext.current
-    val lang = AppLanguageState.currentLanguage
-    val haptic = LocalHapticFeedback.current
-
-    var title by remember { mutableStateOf("") }
-    var body by remember { mutableStateOf("") }
-    var validationError by remember { mutableStateOf<String?>(null) }
-
-    val actionState by viewModel.actionState.collectAsState()
-    val errorState by viewModel.errorState.collectAsState()
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = Strings.postNotice(),
-                style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            )
-        },
-        text = {
-            Column(modifier = Modifier.imePadding()) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = {
-                        title = it
-                        validationError = null
-                    },
-                    label = { Text(Strings.noticeTitleLabel()) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = body,
-                    onValueChange = {
-                        body = it
-                        validationError = null
-                    },
-                    label = { Text(Strings.noticeMessageLabel()) },
-                    minLines = 3,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                (validationError ?: errorState)?.let { err ->
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(text = err, color = ColorDanger, style = TextStyle(fontSize = 14.sp))
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    if (title.trim().isEmpty() || body.trim().isEmpty()) {
-                        validationError = if (lang == Language.EN) "Please fill in title and body." else "শিরোনাম ও বিবরণ দিন।"
-                        return@Button
-                    }
-                    viewModel.createNotice(title.trim(), body.trim()) {
-                        Toast.makeText(context, if (lang == Language.EN) "Notice Posted!" else "নোটিশ পোস্ট করা হয়েছে!", Toast.LENGTH_SHORT).show()
-                        onDismiss()
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-                shape = RoundedCornerShape(10.dp),
-                enabled = actionState == null,
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
-            ) {
-                if (actionState != null) {
-                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
-                } else {
-                    Text(Strings.postButton(), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White))
-                }
-            }
-        },
-        dismissButton = {
-            OutlinedButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Text(Strings.cancelButton(), style = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface))
-            }
-        },
-        containerColor = MaterialTheme.colorScheme.surface
-    )
-}
-
-@Composable
-fun QuickGuideDialog(
-    onDismiss: () -> Unit
-) {
-    val lang = AppLanguageState.currentLanguage
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = if (lang == Language.EN) "Quick Guide" else "ব্যবহারবিধি",
-                style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                val bullet1 = if (lang == Language.EN)
-                    "🛠️ Report Problems: Tap 'Report Problem' to send repair requests directly to your manager."
-                else
-                    "🛠️ সমস্যা জানান: ভবনের ম্যানেজারকে মেরামতের আবেদন পাঠাতে 'সমস্যা জানান' বাটনে চাপ দিন।"
-
-                val bullet2 = if (lang == Language.EN)
-                    "📋 Track Repairs: Check 'Repairs' to view job progress, cost estimates, and receipts."
-                else
-                    "📋 কাজ পর্যবেক্ষণ: খরচের হিসাব ও কাজের অগ্রগতির জন্য 'মেরামত' তালিকা দেখুন।"
-
-                val bullet3 = if (lang == Language.EN)
-                    "📢 Notice Board: Read official announcements and updates from the apartment committee."
-                else
-                    "📢 নোটিশ বোর্ড: অ্যাপার্টমেন্ট কমিটির জরুরি বার্তা ও নোটিশ দেখতে নোটিশ বোর্ডে যান।"
-
-                val bullet4 = if (lang == Language.EN)
-                    "📞 Call Manager: Tap 'Call Manager' anytime for immediate apartment assistance."
-                else
-                    "📞 ম্যানেজারকে কল: যেকোনো জরুরি দরকারে সরাসরি যোগাযোগ করতে 'ম্যানেজারকে কল' করুন।"
-
-                Text(bullet1, style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface))
-                Text(bullet2, style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface))
-                Text(bullet3, style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface))
-                Text(bullet4, style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface))
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
-            ) {
-                Text(
-                    text = if (lang == Language.EN) "Close" else "বন্ধ করুন",
-                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                )
-            }
-        },
-        containerColor = MaterialTheme.colorScheme.surface
-    )
 }
 
 @Composable

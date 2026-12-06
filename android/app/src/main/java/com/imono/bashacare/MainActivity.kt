@@ -236,6 +236,8 @@ fun BashaCareMainApp(
                         onNavigateToRepairs = { navController.navigate("resident_repairs") },
                         onNavigateToNotices = { navController.navigate("notices") },
                         onNavigateToBillsLedger = { navController.navigate("bills_ledger") },
+                        onNavigateToBilling = { navController.navigate("service_billing") },
+                        onNavigateToOperations = { navController.navigate("operations") },
                         onNavigateToSettings = { navController.navigate("settings") }
                     )
                 }
@@ -247,6 +249,8 @@ fun BashaCareMainApp(
                         onNavigateToNotices = { navController.navigate("notices") },
                         onNavigateToLogProxyJob = { navController.navigate("log_proxy_ticket") },
                         onNavigateToBillsLedger = { navController.navigate("bills_ledger") },
+                        onNavigateToBilling = { navController.navigate("service_billing") },
+                        onNavigateToOperations = { navController.navigate("operations") },
                         onNavigateToSettings = { navController.navigate("settings") }
                     )
                 }
@@ -282,7 +286,23 @@ fun BashaCareMainApp(
                     com.imono.bashacare.ui.screens.BillsLedgerScreen(
                         viewModel = viewModel,
                         onBackClick = { navController.popBackStack() },
-                        onOpenReceipt = { id -> navController.navigate("receipt/$id") }
+                        onOpenReceipt = { id -> navController.navigate("receipt/$id") },
+                        onNavigateToBilling = { navController.navigate("service_billing") },
+                        onNavigateToOperations = { navController.navigate("operations") }
+                    )
+                }
+                composable("service_billing") {
+                    com.imono.bashacare.ui.screens.ServiceBillingScreen(
+                        viewModel = viewModel,
+                        lang = com.imono.bashacare.ui.i18n.AppLanguageState.currentLanguage,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+                composable("operations") {
+                    com.imono.bashacare.ui.screens.OperationsScreen(
+                        viewModel = viewModel,
+                        lang = com.imono.bashacare.ui.i18n.AppLanguageState.currentLanguage,
+                        onBack = { navController.popBackStack() }
                     )
                 }
                 composable("settings") {

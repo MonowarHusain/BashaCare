@@ -553,4 +553,45 @@ object Strings {
         Language.EN -> "Itemized Expense Summary"
         Language.BN -> "আইটেমভিত্তিক খরচের হিসাব"
     }
+
+    // Accounting & Operations
+    fun serviceBillingTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Service Charge Billing"
+        Language.BN -> "সার্ভিস চার্জ ও বিলিং"
+    }
+
+    fun buildingOperationsTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Building Operations"
+        Language.BN -> "ভবন পরিচালনা"
+    }
+
+    fun generatorDieselTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Generator Diesel Log"
+        Language.BN -> "জেনারেটর ডিজেল লগ"
+    }
+
+    fun staffPayrollTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Staff Payroll & Overheads"
+        Language.BN -> "স্টাফ বেতন ও খরচ"
+    }
+
+    fun preventiveSchedulesTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Maintenance Schedules"
+        Language.BN -> "রক্ষণাবেক্ষণ সূচি"
+    }
+
+    fun sendNrbDigestTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Send NRB Monthly Email Digest"
+        Language.BN -> "প্রবাসী (NRB) বাড়িওয়ালাদের ইমেইল ডাইজেস্ট"
+    }
+
+    fun submitTrxIdCta(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Pay / Submit TrxID"
+        Language.BN -> "পরিশোধ / TrxID জমা দিন"
+    }
+
+    fun verifyTrxIdCta(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Verify & Send Receipt"
+        Language.BN -> "যাচাই করুন ও রসিদ পাঠান"
+    }
 }

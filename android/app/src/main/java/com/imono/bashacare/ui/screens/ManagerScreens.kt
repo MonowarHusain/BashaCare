@@ -102,7 +102,10 @@ import com.imono.bashacare.data.repository.ExistingInviteUser
 import com.imono.bashacare.data.repository.InviteResult
 import com.imono.bashacare.ui.components.ContactsBottomSheet
 import com.imono.bashacare.ui.components.EmptyStateCard
+import com.imono.bashacare.ui.components.EstimateOverrideDialog
 import com.imono.bashacare.ui.components.HomeHeaderCard
+import com.imono.bashacare.ui.components.InviteMemberDialog
+import com.imono.bashacare.ui.components.QuickGuideDialog
 import com.imono.bashacare.ui.components.RepairProgressTracker
 import com.imono.bashacare.ui.components.SubScreenTopBar
 import com.imono.bashacare.ui.i18n.AppLanguageState
@@ -136,6 +139,8 @@ fun ManagerTileHubScreen(
     onNavigateToNotices: () -> Unit,
     onNavigateToLogProxyJob: () -> Unit,
     onNavigateToBillsLedger: () -> Unit = {},
+    onNavigateToBilling: () -> Unit = {},
+    onNavigateToOperations: () -> Unit = {},
     onNavigateToSettings: () -> Unit
 ) {
     val user by viewModel.userDoc.collectAsState()
@@ -146,12 +151,15 @@ fun ManagerTileHubScreen(
     val readNoticeIds by viewModel.readNoticeIds.collectAsState()
     val pendingSyncCount by viewModel.pendingSyncCount.collectAsState()
     val roleViewMode by viewModel.roleViewMode.collectAsState()
+    val serviceBills by viewModel.serviceBills.collectAsState()
 
     var showQuickGuideDialog by remember { mutableStateOf(false) }
     var showContactsSheet by remember { mutableStateOf(false) }
 
     val lang = AppLanguageState.currentLanguage
     val haptic = LocalHapticFeedback.current
+
+    val pendingTrxCount = remember(serviceBills) { serviceBills.count { it.status == "submitted" } }
 
     val openRepairBadgeCount = remember(tickets) {
         tickets.count { it.status == "open" || it.status == "in_progress" }
@@ -470,6 +478,41 @@ fun ManagerTileHubScreen(
                                 )
                             }
                         }
+
+                        if (pendingTrxCount > 0) {
+                            if (pendingMembers.isNotEmpty() || awaitingVerificationCount > 0) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
+
+                            Text(
+                                text = if (lang == Language.EN)
+                                    "${FormatUtils.toLocaleDigits(pendingTrxCount, lang)} Service Charge TrxID(s) waiting verification."
+                                else
+                                    "${FormatUtils.toLocaleDigits(pendingTrxCount, lang)} টি সার্ভিস চার্জ TrxID যাচাইয়ের অপেক্ষায়।",
+                                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Button(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onNavigateToBilling()
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 56.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                            ) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (lang == Language.EN) "Verify TrxIDs & Send Receipts" else "TrxID যাচাই ও রসিদ পাঠান",
+                                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -523,6 +566,75 @@ fun ManagerTileHubScreen(
                     onClick = { showContactsSheet = true },
                     modifier = Modifier.weight(1f)
                 )
+            }
+
+            // Quick Access Strip for Manager
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Card(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onNavigateToBilling() },
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (lang == Language.EN) "Service Charge" else "সার্ভিস চার্জ",
+                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            )
+                            if (pendingTrxCount > 0) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = ColorWarning.copy(alpha = 0.15f)
+                                ) {
+                                    Text(
+                                        text = FormatUtils.toLocaleDigits("$pendingTrxCount Verify", lang),
+                                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ColorWarning),
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (pendingTrxCount > 0) (if (lang == Language.EN) "$pendingTrxCount waiting verification" else "$pendingTrxCount টি যাচাই বাকি") else (if (lang == Language.EN) "Billing Dashboard" else "বিলিং ড্যাশবোর্ড"),
+                            style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        )
+                    }
+                }
+
+                Card(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onNavigateToOperations() },
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = if (lang == Language.EN) "Building Operations" else "ভবন পরিচালনা",
+                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (lang == Language.EN) "Diesel • Payroll • Schedules" else "ডিজেল • বেতন • সূচি",
+                            style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
             }
 
             // 4. "Recent Activity" Preview Section
@@ -590,7 +702,6 @@ fun ManagerTileHubScreen(
                 }
             }
         }
-    }
 
     if (showContactsSheet) {
         ContactsBottomSheet(
@@ -712,7 +823,11 @@ fun ManagerRepairsScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                items(statusFilterList) { statusKey ->
+                items(
+                    items = statusFilterList,
+                    key = { it },
+                    contentType = { "status_filter" }
+                ) { statusKey ->
                     val isSelected = selectedStatusFilter == statusKey
                     val count = if (statusKey == "All") tickets.size else tickets.count { it.status == statusKey }
                     val label = when (statusKey) {
@@ -782,8 +897,15 @@ fun ManagerRepairsScreen(
                     onActionClick = onLogProxyTicketClick
                 )
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(statusFilteredTickets) { ticket ->
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(
+                        items = statusFilteredTickets,
+                        key = { it.id },
+                        contentType = { "ticket" }
+                    ) { ticket ->
                         ManagerTicketCard(
                             ticket = ticket,
                             showCommonOtpForAdmin = callerIsAdmin,
@@ -910,8 +1032,15 @@ fun MemberRequestsScreen(
                         "বাসিন্দাদের ভবনে যুক্ত করতে আপনার অ্যাপার্টমেন্ট কোড শেয়ার করুন (${activeBuilding?.apartmentCode ?: ""})"
                 )
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(pendingMembers) { (user, membership) ->
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(
+                        items = pendingMembers,
+                        key = { it.first.uid },
+                        contentType = { "pending_member" }
+                    ) { (user, membership) ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1009,296 +1138,6 @@ fun MemberRequestsScreen(
             }
         )
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun InviteMemberDialog(
-    buildingId: String,
-    callerIsAdmin: Boolean,
-    viewModel: MainViewModel,
-    onDismiss: () -> Unit,
-    onSuccess: (String) -> Unit
-) {
-    val lang = AppLanguageState.currentLanguage
-    val haptic = LocalHapticFeedback.current
-
-    var email by remember { mutableStateOf("") }
-    var tempName by remember { mutableStateOf("") }
-    var selectedRole by remember { mutableStateOf("owner") }
-    var flatId by remember { mutableStateOf("") }
-    var isSubmitting by remember { mutableStateOf(false) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
-    var conflictUser by remember { mutableStateOf<ExistingInviteUser?>(null) }
-
-    val availableRoles = if (callerIsAdmin) {
-        listOf("owner", "tenant", "manager", "admin")
-    } else {
-        listOf("owner", "tenant")
-    }
-
-    fun triggerInvite(mergeExisting: Boolean) {
-        val cleanEmail = email.trim().lowercase()
-        val cleanName = tempName.trim()
-        val cleanFlat = flatId.trim().uppercase()
-        val requiresFlat = selectedRole == "owner" || selectedRole == "tenant"
-
-        if (cleanEmail.isEmpty() || cleanName.isEmpty()) {
-            errorMsg = if (lang == Language.EN) "Email and Name are required." else "ইমেইল এবং নাম আবশ্যক।"
-            return
-        }
-        if (requiresFlat && cleanFlat.isEmpty()) {
-            errorMsg = if (lang == Language.EN) "Flat Number is required for Owner/Tenant." else "মালিক/ভাড়াটিয়ার জন্য ফ্ল্যাট নম্বর দিন।"
-            return
-        }
-
-        val resolvedFlat = cleanFlat.ifEmpty { if (selectedRole == "manager" || selectedRole == "admin") "Office" else "" }
-        isSubmitting = true
-        errorMsg = null
-        if (!mergeExisting) conflictUser = null
-
-        viewModel.inviteMember(
-            buildingId = buildingId,
-            email = cleanEmail,
-            tempName = cleanName,
-            role = selectedRole,
-            flatId = resolvedFlat,
-            mergeExisting = mergeExisting
-        ) { result ->
-            isSubmitting = false
-            when (result) {
-                is InviteResult.Invited -> {
-                    val msg = if (lang == Language.EN)
-                        "Invite email sent to ${result.email} with temporary password"
-                    else
-                        "${result.email} ঠিকানায় অস্থায়ী পাসওয়ার্ডসহ আমন্ত্রণ পাঠানো হয়েছে"
-                    onSuccess(msg)
-                }
-                is InviteResult.Merged -> {
-                    val msg = if (lang == Language.EN)
-                        "Flat $resolvedFlat merged and notification email sent"
-                    else
-                        "ফ্ল্যাট $resolvedFlat যুক্ত করা হয়েছে এবং ইমেইল পাঠানো হয়েছে"
-                    onSuccess(msg)
-                }
-                is InviteResult.Conflict -> {
-                    conflictUser = result.existingUser
-                }
-                is InviteResult.Error -> {
-                    errorMsg = result.message
-                }
-            }
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = { if (!isSubmitting) onDismiss() },
-        title = {
-            Text(
-                text = if (lang == Language.EN) "Invite Member" else "সদস্য আমন্ত্রণ",
-                style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .imePadding(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = {
-                        email = it
-                        conflictUser = null
-                        errorMsg = null
-                    },
-                    label = { Text(Strings.email(lang)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = tempName,
-                    onValueChange = {
-                        tempName = it
-                        errorMsg = null
-                    },
-                    label = {
-                        Text(if (lang == Language.EN) "Temporary Name" else "অস্থায়ী নাম")
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Text(
-                    text = if (lang == Language.EN) "Assign Role" else "ভূমিকা নির্বাচন করুন",
-                    style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                )
-
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    availableRoles.forEach { roleOpt ->
-                        val isSelected = selectedRole == roleOpt
-                        val roleLabel = when (roleOpt) {
-                            "owner" -> Strings.roleOwner(lang)
-                            "tenant" -> Strings.roleTenant(lang)
-                            "manager" -> Strings.roleManager(lang)
-                            else -> if (lang == Language.EN) "Admin" else "অ্যাডমিন"
-                        }
-                        Surface(
-                            onClick = { selectedRole = roleOpt },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isSelected) PrimaryBlue.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
-                            modifier = Modifier.heightIn(min = 42.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = roleLabel,
-                                    style = TextStyle(
-                                        fontSize = 13.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.onSurface
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = flatId,
-                    onValueChange = {
-                        flatId = it
-                        errorMsg = null
-                    },
-                    label = {
-                        Text(
-                            if (selectedRole == "owner" || selectedRole == "tenant")
-                                Strings.flatNumber(lang)
-                            else
-                                if (lang == Language.EN) "Flat / Office (Optional)" else "ফ্ল্যাট / অফিস (ঐচ্ছিক)"
-                        )
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                errorMsg?.let { err ->
-                    Text(
-                        text = err,
-                        color = ColorDanger,
-                        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    )
-                }
-
-                conflictUser?.let { existing ->
-                    val targetFlat = flatId.trim().uppercase().ifEmpty { "Office" }
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = ColorWarning.copy(alpha = 0.12f)),
-                        border = BorderStroke(1.dp, ColorWarning),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = if (lang == Language.EN) "Email already registered" else "এই ইমেইলটি আগে থেকেই নিবন্ধিত",
-                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ColorWarning)
-                            )
-                            Text(
-                                text = "${existing.fullName.ifBlank { existing.email }} (${existing.email})",
-                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            )
-                            val flatsTxt = if (existing.existingFlatsInBuilding.isNotEmpty())
-                                existing.existingFlatsInBuilding.joinToString(", ")
-                            else if (lang == Language.EN) "None in this building" else "এই ভবনে কোনো ফ্ল্যাট নেই"
-                            Text(
-                                text = if (lang == Language.EN) "Current flat(s): $flatsTxt" else "বর্তমান ফ্ল্যাট: $flatsTxt",
-                                style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            )
-
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Button(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    triggerInvite(mergeExisting = true)
-                                },
-                                enabled = !isSubmitting,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 56.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = ColorWarning)
-                            ) {
-                                if (isSubmitting) {
-                                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                                } else {
-                                    Text(
-                                        text = if (lang == Language.EN)
-                                            "Merge Flat $targetFlat with Existing Account"
-                                        else
-                                            "বিদ্যমান অ্যাকাউন্টে ফ্ল্যাট যুক্ত করুন ($targetFlat)",
-                                        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            if (conflictUser == null) {
-                Button(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        triggerInvite(mergeExisting = false)
-                    },
-                    enabled = !isSubmitting,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
-                ) {
-                    if (isSubmitting) {
-                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text(
-                            text = if (lang == Language.EN) "Send Email Invite" else "ইমেইল আমন্ত্রণ পাঠান",
-                            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        )
-                    }
-                }
-            }
-        },
-        dismissButton = {
-            OutlinedButton(
-                onClick = onDismiss,
-                enabled = !isSubmitting,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Text(Strings.cancelButton(lang), style = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface))
-            }
-        },
-        containerColor = MaterialTheme.colorScheme.surface
-    )
 }
 
 @Composable
@@ -1866,108 +1705,6 @@ fun LogProxyTicketScreen(
             }
         }
     }
-}
-
-@Composable
-fun EstimateOverrideDialog(
-    ticket: Ticket,
-    viewModel: MainViewModel,
-    onDismiss: () -> Unit
-) {
-    val haptic = LocalHapticFeedback.current
-    val lang = AppLanguageState.currentLanguage
-    var estimateText by remember { mutableStateOf("") }
-    var isEmergency by remember { mutableStateOf(false) }
-    var emergencyReason by remember { mutableStateOf("") }
-    var validationError by remember { mutableStateOf<String?>(null) }
-
-    val actionState by viewModel.actionState.collectAsState()
-    val errorState by viewModel.errorState.collectAsState()
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(Strings.submitEstimateTitle(), style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)) },
-        text = {
-            Column(modifier = Modifier.imePadding()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(Strings.emergencyOverride(), color = MaterialTheme.colorScheme.onSurface)
-                    Switch(checked = isEmergency, onCheckedChange = { isEmergency = it })
-                }
-
-                if (isEmergency) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = emergencyReason,
-                        onValueChange = {
-                            emergencyReason = it
-                            validationError = null
-                        },
-                        label = { Text(Strings.emergencyReason()) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                } else {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = estimateText,
-                        onValueChange = { estimateText = it },
-                        label = { Text(Strings.estimatedCostLabel()) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = Strings.estimateApprovalNote(),
-                        style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    )
-                }
-
-                (validationError ?: errorState)?.let { err ->
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(text = err, color = ColorDanger, style = TextStyle(fontSize = 14.sp))
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    if (isEmergency && emergencyReason.trim().isEmpty()) {
-                        validationError = if (lang == Language.EN) "Specify the reason for emergency work." else "জরুরি কাজের সুনির্দিষ্ট কারণ লিখুন।"
-                        return@Button
-                    }
-                    val est = estimateText.toDoubleOrNull() ?: 0.0
-                    viewModel.submitEstimateOrEmergency(ticket.id, est, isEmergency, emergencyReason) {
-                        onDismiss()
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-                shape = RoundedCornerShape(10.dp),
-                enabled = actionState == null,
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
-            ) {
-                Text(Strings.submitButton(), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White))
-            }
-        },
-        dismissButton = {
-            OutlinedButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Text(Strings.cancelButton(), style = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface))
-            }
-        },
-        containerColor = MaterialTheme.colorScheme.surface
-    )
 }
 
 @Composable
