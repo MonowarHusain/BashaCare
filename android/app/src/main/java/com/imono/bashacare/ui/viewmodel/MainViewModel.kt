@@ -8,12 +8,17 @@ import androidx.work.WorkManager
 import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.imono.bashacare.data.model.Building
+import com.imono.bashacare.data.model.BuildingExpense
+import com.imono.bashacare.data.model.DigestLog
 import com.imono.bashacare.data.model.Flat
+import com.imono.bashacare.data.model.MaintenanceSchedule
 import com.imono.bashacare.data.model.Membership
 import com.imono.bashacare.data.model.Notice
+import com.imono.bashacare.data.model.ServiceBill
 import com.imono.bashacare.data.model.Ticket
 import com.imono.bashacare.data.model.User
 import com.imono.bashacare.data.model.getAssignedFlats
+import com.imono.bashacare.data.repository.AccountingRepository
 import com.imono.bashacare.data.repository.AuthRepository
 import com.imono.bashacare.data.repository.BuildingRepository
 import com.imono.bashacare.data.repository.InviteRepository
@@ -45,6 +50,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val inviteRepo = InviteRepository()
     private val ticketRepo = TicketRepository(application)
     private val noticeRepo = NoticeRepository(application)
+    private val accountingRepo = AccountingRepository()
 
     private val _readNoticeIds = MutableStateFlow<Set<String>>(
         prefs.getStringSet("seen_notice_ids", emptySet()) ?: emptySet()
@@ -200,6 +206,64 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else -> RoleViewMode.RESIDENT
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), RoleViewMode.MANAGER)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val activeRole: StateFlow<String> = userDoc.flatMapLatest { u ->
+        val bId = resolveActiveBuildingId(u)
+        val m = u?.memberships?.get(bId)
+        val roleStr = when {
+            m == null || m.status != "approved" -> "tenant"
+            m.isAdminRole() -> "admin"
+            m.isPureManagerRole() -> "manager"
+            m.isOwnerRole() -> "owner"
+            else -> "tenant"
+        }
+        flowOf(roleStr)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "tenant")
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val serviceBills: StateFlow<List<ServiceBill>> = userDoc.flatMapLatest { u ->
+        val bId = resolveActiveBuildingId(u)
+        val m = u?.memberships?.get(bId)
+        if (bId.isEmpty() || m?.status != "approved") flowOf(emptyList())
+        else accountingRepo.getServiceBillsFlow(bId) { err -> _syncError.value = err }
+    }.combine(userDoc) { bills, u ->
+        val bId = resolveActiveBuildingId(u)
+        val m = u?.memberships?.get(bId)
+        if (m == null || m.status != "approved") return@combine emptyList()
+        if (m.isAdminRole() || m.isPureManagerRole()) {
+            bills
+        } else {
+            val assigned = getAssignedFlats(m).map { it.uppercase() }
+            bills.filter { it.flatNumber.uppercase() in assigned }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val buildingExpenses: StateFlow<List<BuildingExpense>> = userDoc.flatMapLatest { u ->
+        val bId = resolveActiveBuildingId(u)
+        val m = u?.memberships?.get(bId)
+        val isTenant = m == null || m.status != "approved" || m.isTenantRole()
+        if (bId.isEmpty() || isTenant) flowOf(emptyList())
+        else accountingRepo.getBuildingExpensesFlow(bId) { err -> _syncError.value = err }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val maintenanceSchedules: StateFlow<List<MaintenanceSchedule>> = userDoc.flatMapLatest { u ->
+        val bId = resolveActiveBuildingId(u)
+        val m = u?.memberships?.get(bId)
+        if (bId.isEmpty() || m?.status != "approved") flowOf(emptyList())
+        else accountingRepo.getMaintenanceSchedulesFlow(bId) { err -> _syncError.value = err }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val digestLogs: StateFlow<List<DigestLog>> = userDoc.flatMapLatest { u ->
+        val bId = resolveActiveBuildingId(u)
+        val m = u?.memberships?.get(bId)
+        val isAdmin = m?.isAdminRole() == true && m.status == "approved"
+        if (bId.isEmpty() || !isAdmin) flowOf(emptyList())
+        else accountingRepo.getDigestLogsFlow(bId) { err -> _syncError.value = err }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _actionState = MutableStateFlow<String?>(null)
     val actionState: StateFlow<String?> = _actionState.asStateFlow()
@@ -805,6 +869,243 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 onResult(true, null)
             } catch (e: Exception) {
                 onResult(false, e.localizedMessage ?: "Failed to load demo data")
+            }
+        }
+    }
+
+    fun updateUserProfile(fullName: String, phone: String, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                _actionState.value = "Updating Profile..."
+                authRepo.updateUserProfile(fullName, phone)
+                _actionState.value = null
+                onSuccess()
+            } catch (e: Exception) {
+                _actionState.value = null
+                _errorState.value = e.message ?: "Failed to update profile."
+            }
+        }
+    }
+
+    fun changePassword(currentPass: String, newPass: String, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                _actionState.value = "Changing Password..."
+                authRepo.changePassword(currentPass, newPass)
+                _actionState.value = null
+                onSuccess()
+            } catch (e: Exception) {
+                _actionState.value = null
+                _errorState.value = e.message ?: "Failed to change password."
+            }
+        }
+    }
+
+    // --- Accounting Actions ---
+
+    fun submitBillTrxId(
+        billId: String,
+        paymentMethod: String,
+        trxId: String,
+        onResult: (Boolean, String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val u = userDoc.value
+                val paidByUid = u?.uid ?: ""
+                val paidByName = u?.fullName?.ifEmpty { u.username } ?: ""
+                accountingRepo.submitBillTrxId(billId, paymentMethod, trxId, paidByUid, paidByName)
+                onResult(true, null)
+            } catch (e: Exception) {
+                onResult(false, e.localizedMessage ?: "Failed to submit TrxID.")
+            }
+        }
+    }
+
+    fun verifyBillPayment(
+        billId: String,
+        paymentMethod: String? = null,
+        trxId: String? = null,
+        payerName: String? = null,
+        onResult: (Boolean, String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val bId = resolveActiveBuildingId(userDoc.value)
+                val res = accountingRepo.verifyBillPayment(bId, billId, paymentMethod, trxId, payerName)
+                if (res.isSuccess) {
+                    onResult(true, null)
+                } else {
+                    onResult(false, res.exceptionOrNull()?.message ?: "Verification failed.")
+                }
+            } catch (e: Exception) {
+                onResult(false, e.localizedMessage ?: "Verification error.")
+            }
+        }
+    }
+
+    fun generateMonthlyBills(
+        monthKey: String,
+        baseCharge: Double,
+        wasaShare: Double,
+        generatorShare: Double,
+        otherCharge: Double,
+        vacantDiscountPercent: Double,
+        flatsWithVacancy: Set<String>,
+        flatsList: List<String>,
+        onResult: (Boolean, String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val bId = resolveActiveBuildingId(userDoc.value)
+                accountingRepo.generateMonthlyBills(
+                    buildingId = bId,
+                    monthKey = monthKey,
+                    baseCharge = baseCharge,
+                    wasaShare = wasaShare,
+                    generatorShare = generatorShare,
+                    otherCharge = otherCharge,
+                    vacantDiscountPercent = vacantDiscountPercent,
+                    flatsWithVacancy = flatsWithVacancy,
+                    flatsList = flatsList
+                )
+                onResult(true, null)
+            } catch (e: Exception) {
+                onResult(false, e.localizedMessage ?: "Failed to generate bills.")
+            }
+        }
+    }
+
+    fun logBuildingExpense(
+        monthKey: String,
+        type: String,
+        title: String,
+        amount: Double,
+        date: Long,
+        dieselLiters: Double = 0.0,
+        generatorHours: Double = 0.0,
+        pumpOrVendor: String = "",
+        staffRole: String = "",
+        notes: String = "",
+        onResult: (Boolean, String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val u = userDoc.value
+                val bId = resolveActiveBuildingId(u)
+                val uid = u?.uid ?: ""
+                val name = u?.fullName?.ifEmpty { u.username } ?: ""
+                accountingRepo.logBuildingExpense(
+                    buildingId = bId,
+                    monthKey = monthKey,
+                    type = type,
+                    title = title,
+                    amount = amount,
+                    date = date,
+                    dieselLiters = dieselLiters,
+                    generatorHours = generatorHours,
+                    pumpOrVendor = pumpOrVendor,
+                    staffRole = staffRole,
+                    notes = notes,
+                    loggedByUid = uid,
+                    loggedByName = name
+                )
+                onResult(true, null)
+            } catch (e: Exception) {
+                onResult(false, e.localizedMessage ?: "Failed to log expense.")
+            }
+        }
+    }
+
+    fun copyPreviousMonthPayroll(
+        fromMonthKey: String,
+        toMonthKey: String,
+        onResult: (Boolean, Int, String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val u = userDoc.value
+                val bId = resolveActiveBuildingId(u)
+                val uid = u?.uid ?: ""
+                val name = u?.fullName?.ifEmpty { u.username } ?: ""
+                val count = accountingRepo.copyPreviousMonthPayroll(
+                    buildingId = bId,
+                    fromMonthKey = fromMonthKey,
+                    toMonthKey = toMonthKey,
+                    loggedByUid = uid,
+                    loggedByName = name
+                )
+                onResult(true, count, null)
+            } catch (e: Exception) {
+                onResult(false, 0, e.localizedMessage ?: "Failed to copy payroll.")
+            }
+        }
+    }
+
+    fun upsertMaintenanceSchedule(
+        schedule: MaintenanceSchedule,
+        onResult: (Boolean, String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val bId = resolveActiveBuildingId(userDoc.value)
+                val toSave = if (schedule.buildingId.isEmpty()) schedule.copy(buildingId = bId) else schedule
+                accountingRepo.upsertMaintenanceSchedule(toSave)
+                onResult(true, null)
+            } catch (e: Exception) {
+                onResult(false, e.localizedMessage ?: "Failed to save schedule.")
+            }
+        }
+    }
+
+    fun markScheduleCompleted(
+        schedule: MaintenanceSchedule,
+        onResult: (Boolean, String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                accountingRepo.markScheduleCompleted(schedule)
+                onResult(true, null)
+            } catch (e: Exception) {
+                onResult(false, e.localizedMessage ?: "Failed to update schedule.")
+            }
+        }
+    }
+
+    fun postMaintenanceNotice(
+        schedule: MaintenanceSchedule,
+        onResult: (Boolean, String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val u = userDoc.value
+                val bId = resolveActiveBuildingId(u)
+                val uid = u?.uid ?: ""
+                val name = u?.fullName?.ifEmpty { u.username } ?: ""
+                accountingRepo.postMaintenanceNotice(bId, schedule, uid, name)
+                onResult(true, null)
+            } catch (e: Exception) {
+                onResult(false, e.localizedMessage ?: "Failed to post notice.")
+            }
+        }
+    }
+
+    fun sendMonthlyDigest(
+        monthKey: String,
+        dryRun: Boolean,
+        onResult: (Boolean, org.json.JSONObject?, String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val bId = resolveActiveBuildingId(userDoc.value)
+                val res = accountingRepo.sendMonthlyDigest(bId, monthKey, dryRun)
+                if (res.isSuccess) {
+                    onResult(true, res.getOrNull(), null)
+                } else {
+                    onResult(false, null, res.exceptionOrNull()?.message ?: "Digest failed.")
+                }
+            } catch (e: Exception) {
+                onResult(false, null, e.localizedMessage ?: "Digest error.")
             }
         }
     }
