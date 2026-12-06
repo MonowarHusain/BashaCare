@@ -67,8 +67,15 @@ class MainActivity : ComponentActivity() {
         AppThemeState.init(applicationContext)
         enableEdgeToEdge()
         setContent {
-            BashaCareTheme {
-                BashaCareMainApp()
+            val viewModel: MainViewModel = viewModel()
+            val textScaleLevel by viewModel.textScaleLevel.collectAsState()
+            val easyModeEnabled by viewModel.easyModeEnabled.collectAsState()
+
+            BashaCareTheme(
+                textScaleLevel = textScaleLevel,
+                easyMode = easyModeEnabled
+            ) {
+                BashaCareMainApp(viewModel = viewModel)
             }
         }
     }

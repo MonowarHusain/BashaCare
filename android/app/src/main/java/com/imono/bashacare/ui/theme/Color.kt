@@ -2,22 +2,23 @@ package com.imono.bashacare.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Native macOS Utilitarian Color Palette - Light Mode
-val LightPageBackground = Color(0xFFFBFBFD)
+// Apple Health Color Palette - Light Mode
+val LightPageBackground = Color(0xFFF2F2F7)
 val LightCardBackground = Color(0xFFFFFFFF)
-val LightHairlineBorder = Color(0xFFE5E5EA)
-val LightTextPrimary = Color(0xFF1D1D1F)
-val LightTextSecondary = Color(0xFF6E6E73)
+val LightHairlineBorder = Color(0xFFD1D1D6)
+val LightTextPrimary = Color(0xFF111114)
+val LightTextSecondary = Color(0xFF48484A)
+val PrimaryBlue = Color(0xFF007AFF)
 
-// Native macOS Utilitarian Color Palette - Dark Mode
-val DarkPageBackground = Color(0xFF0B0B0D)
-val DarkCardBackground = Color(0xFF141417)
+// Apple Health Color Palette - Dark Mode
+val DarkPageBackground = Color(0xFF000000)
+val DarkCardBackground = Color(0xFF1C1C1E)
 val DarkHairlineBorder = Color(0xFF2C2C2E)
-val DarkTextPrimary = Color(0xFFF5F5F7)
-val DarkTextSecondary = Color(0xFFA1A1A6)
+val DarkTextPrimary = Color(0xFFF2F2F7)
+val DarkTextSecondary = Color(0xFFAEAEB2)
+val DarkAccentBlue = Color(0xFF0A84FF)
 
 // System Accents
-val PrimaryBlue = Color(0xFF007AFF)
 val ColorSuccess = Color(0xFF34C759)
 val ColorDanger = Color(0xFFFF3B30)
 val ColorWarning = Color(0xFFFF9500)
@@ -67,7 +68,7 @@ val LightOnSurface = LightTextPrimary
 val LightSurfaceVariant = LightPageBackground
 val LightOnSurfaceVariant = LightTextSecondary
 
-val DarkBluePrimary = PrimaryBlue
+val DarkBluePrimary = DarkAccentBlue
 val DarkBlueOnPrimary = Color.White
 val DarkBluePrimaryContainer = Color(0xFF003875)
 val DarkBlueOnPrimaryContainer = Color(0xFFE5F1FF)
@@ -88,3 +89,4 @@ val DarkSurface = DarkCardBackground
 val DarkOnSurface = DarkTextPrimary
 val DarkSurfaceVariant = DarkPageBackground
 val DarkOnSurfaceVariant = DarkTextSecondary
+

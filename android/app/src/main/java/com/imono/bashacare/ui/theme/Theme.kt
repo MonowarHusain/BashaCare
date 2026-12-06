@@ -8,6 +8,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,6 +17,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
+
+val LocalEasyMode = compositionLocalOf { false }
 
 enum class FontScaleOption(val scale: Float, val labelEn: String, val labelBn: String) {
     NORMAL(1.0f, "Normal", "সাধারণ"),
@@ -55,7 +58,7 @@ object AppThemeState {
     }
 }
 
-private val macOSLightColorScheme = lightColorScheme(
+private val appleHealthLightColorScheme = lightColorScheme(
     primary = PrimaryBlue,
     onPrimary = Color.White,
     primaryContainer = Color(0xFFE5F1FF),
@@ -79,8 +82,8 @@ private val macOSLightColorScheme = lightColorScheme(
     onError = Color.White
 )
 
-private val macOSDarkColorScheme = darkColorScheme(
-    primary = PrimaryBlue,
+private val appleHealthDarkColorScheme = darkColorScheme(
+    primary = DarkAccentBlue,
     onPrimary = Color.White,
     primaryContainer = Color(0xFF003875),
     onPrimaryContainer = Color(0xFFE5F1FF),
@@ -106,30 +109,34 @@ private val macOSDarkColorScheme = darkColorScheme(
 @Composable
 fun BashaCareTheme(
     darkTheme: Boolean = AppThemeState.isDarkMode,
-    fontScale: Float = AppThemeState.fontScaleOption.scale,
+    textScaleLevel: Float = 1.0f,
+    easyMode: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val currentDensity = LocalDensity.current
     val customDensity = Density(
         density = currentDensity.density,
-        fontScale = currentDensity.fontScale * fontScale
+        fontScale = (currentDensity.fontScale * textScaleLevel).coerceAtMost(1.8f)
     )
 
-    val colorScheme = if (darkTheme) macOSDarkColorScheme else macOSLightColorScheme
+    val colorScheme = if (darkTheme) appleHealthDarkColorScheme else appleHealthLightColorScheme
 
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window
             if (window != null) {
-                val statusBarColor = if (darkTheme) 0xFF0B0B0D.toInt() else 0xFFFBFBFD.toInt()
+                val statusBarColor = if (darkTheme) 0xFF000000.toInt() else 0xFFF2F2F7.toInt()
                 window.statusBarColor = statusBarColor
                 WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
             }
         }
     }
 
-    CompositionLocalProvider(LocalDensity provides customDensity) {
+    CompositionLocalProvider(
+        LocalDensity provides customDensity,
+        LocalEasyMode provides easyMode
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,
@@ -137,3 +144,4 @@ fun BashaCareTheme(
         )
     }
 }
+

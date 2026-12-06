@@ -70,6 +70,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
     val readNoticeIds: StateFlow<Set<String>> = _readNoticeIds.asStateFlow()
 
+    private val _textScaleLevel = MutableStateFlow(
+        prefs.getFloat("senior_text_scale", 1.0f)
+    )
+    val textScaleLevel: StateFlow<Float> = _textScaleLevel.asStateFlow()
+
+    private val _easyModeEnabled = MutableStateFlow(
+        prefs.getBoolean("senior_easy_mode", false)
+    )
+    val easyModeEnabled: StateFlow<Boolean> = _easyModeEnabled.asStateFlow()
+
+    fun setTextScaleLevel(scale: Float) {
+        _textScaleLevel.value = scale
+        prefs.edit().putFloat("senior_text_scale", scale).apply()
+    }
+
+    fun setEasyModeEnabled(enabled: Boolean) {
+        _easyModeEnabled.value = enabled
+        prefs.edit().putBoolean("senior_easy_mode", enabled).apply()
+    }
+
     fun markNoticesAsRead(ids: Collection<String>) {
         if (ids.isEmpty()) return
         val current = _readNoticeIds.value
