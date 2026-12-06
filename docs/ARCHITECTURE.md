@@ -4,6 +4,8 @@ This document describes BashaCare's cross-platform domain design, security bound
 
 ---
 
+BashaCare uses a zero-cost serverless architecture pairing **Firebase Spark** (Authentication + Cloud Firestore) with **Vercel Node.js API routes** (`web/src/app/api/**`), **Resend** transactional emails, and an **Android Room + WorkManager** offline persistence layer.
+
 ## 1. Cross-Platform Domain Parity (`web/` & `android/`)
 
 Pure business calculations are decoupled from React hooks, Next.js routes, Jetpack Compose state, and Firebase SDK objects so calculations remain identical across web and mobile:
@@ -59,7 +61,27 @@ Basements, generator rooms, and underground water tank stations commonly lose ce
 
 ---
 
-## 5. Automated Verification
+## 5. Cloud Firestore Collection Schemas
+
+| Collection | Primary Key Pattern | Purpose & Access Scope |
+| :--- | :--- | :--- |
+| `usernames/{username}` | Lowercase username | Maps username login identifiers to email + `uid` (immutable after create). |
+| `users/{uid}` | Firebase Auth `uid` | User profile, `activeBuildingId`, `mustChangePassword`, `profileCompleted`, and per-building `memberships[buildingId]` (`flatId`, `flatIds[]`, `role`, `status`, `isFoundingOwner`). |
+| `buildings/{buildingId}` | Auto / generated ID | Apartment workspace metadata (`apartmentCode` `BSH-XXXX`, name, address, thresholds, `managerPhone`). |
+| `join_requests/{requestId}` | Auto ID | Pending owner/tenant join queue with `tenantMoveInDate` and approval status. |
+| `flats/{docId}` | `{buildingId}_{flatId}` | Per-unit ownership (`ownerId`) and tenancy (`activeTenantId`, `tenantMoveInDate`). |
+| `tickets/{ticketId}` | Auto ID | Flat/Common/Inter-flat maintenance workflow (`open`, `awaiting_approval`, `in_progress`, `awaiting_verification`, `completed`, `rejected`), itemized parts/labor/petty cash, `isEmergencyOverride`, `completionOtp`, and `isLocked`. Subcollection `audit_logs/{logId}` stores append-only entries. |
+| `adjustment_notes/{noteId}` | Auto ID | Committee treasurer debit/credit ledger adjustments (`admin`-only writes). |
+| `routine_logs/{logId}` | Auto ID | Historical generator/tank/lift inspection snapshots. |
+| `notices/{noticeId}` | Auto ID | Bilingual building announcements. |
+| `service_bills/{billId}` | `{buildingId}_{monthKey}_{flatNumber}` | Monthly itemized service charges (`baseCharge`, `wasaShare`, `generatorShare`, `otherCharge`, `isVacant`, `vacantDiscountPercent`), TrxID submission, verification metadata, and `receiptNumber`. |
+| `building_expenses/{expenseId}` | Auto ID | Diesel refills (`dieselLiters`, `generatorHours`, pump/vendor), staff salaries, lift AMC, and utilities (blocked from `tenant` reads in Firestore rules). |
+| `maintenance_schedules/{scheduleId}` | Auto ID | Recurring preventive intervals (`Water Tank`, `Lift`, `Generator`, `Fire Extinguisher`, `Civil`). |
+| `digest_logs/{logId}` | Auto ID | Immutable Admin SDK audit trail of dispatched NRB monthly digests (`allow write: if false` for clients). |
+
+---
+
+## 6. Automated Verification
 
 - **Android JVM Unit Tests:** `DomainMathTest.kt` and `FormatUtilsTest.kt` run directly via `./gradlew testDebugUnitTest` without emulators.
-- **Web Domain Suite:** `web/scripts/verify-domain.mjs` uses Node's built-in `node:test` runner and `typescript` transpilation to verify shared constants, billing math, guardrails, diesel burn rate, cashflow aggregation, and Taka formatting with zero extra test runner dependencies.
+- **Web Domain Suite:** `web/scripts/test-domain.mjs` uses Node's built-in `node:test` runner and `typescript` transpilation to verify shared constants, billing math, guardrails, diesel burn rate, cashflow aggregation, and Taka formatting with zero extra test runner dependencies.

@@ -8,7 +8,7 @@ BashaCare is a multi-platform apartment operations and accounting platform engin
 
 ## Core Architecture & 4-Role Model
 
-BashaCare operates as a unified monorepo spanning an offline-first **Native Kotlin / Jetpack Compose Android app** (`android/`), an executive **Next.js App Router Web panel & Vercel API backend** (`web/`), and **Cloud Firestore Security Rules** (`firebase/`).
+BashaCare operates as a unified monorepo using a **zero-cost serverless architecture**: **Firebase Spark** (Auth + Cloud Firestore), **Vercel Node.js API routes** (`web/src/app/api/**`) + **Resend** transactional email, and an offline-first **Native Kotlin / Jetpack Compose Android app** (`android/`) backed by Room DB and WorkManager.
 
 ### Role-Based Access Control (RBAC) Matrix
 
@@ -64,7 +64,7 @@ BashaCare/
 │       ├── DomainMathTest.kt             # JUnit 4 guardrail, billing, burn-rate & cashflow tests
 │       └── FormatUtilsTest.kt            # EN/বাংলা Taka & digit formatting tests
 ├── web/
-│   ├── scripts/verify-domain.mjs         # Node test runner verifying shared TS domain math & formatters
+│   ├── scripts/test-domain.mjs           # Node test runner verifying shared TS domain math & formatters
 │   └── src/
 │       ├── app/
 │       │   ├── api/
@@ -78,10 +78,10 @@ BashaCare/
 │       ├── lib/                          # constants, domainMath, rbac, serverAuth, firebase, firebaseAdmin, formatters, exportUtils
 │       └── types/                        # accounting.ts domain interfaces
 ├── project-docs/                         # Wireframes PDF, detailed schema PDF & engineering declaration
-└── docs/                                 # Static showcase + ARCHITECTURE.md system design doc
+└── docs/                                 # Static showcase + ARCHITECTURE.md & SECURITY.md guides
 ```
 
-See [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) for cross-platform data flows, API security patterns, and offline sync architecture.
+See [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) for cross-platform data flows, Firestore schemas, and offline sync architecture, and [`docs/SECURITY.md`](./docs/SECURITY.md) for the threat model, RBAC enforcement, and `completionOtp` isolation guarantees.
 
 ---
 
@@ -115,7 +115,7 @@ npm install
 npx tsc --noEmit
 npm run lint
 npm run build
-node --test scripts/verify-domain.mjs
+node --test scripts/test-domain.mjs
 ```
 
 ### Android (`android/`)
