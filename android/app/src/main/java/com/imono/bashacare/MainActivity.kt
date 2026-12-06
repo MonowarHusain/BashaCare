@@ -39,6 +39,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.imono.bashacare.ui.screens.CompleteJobScreen
+import com.imono.bashacare.ui.screens.CompleteProfileScreen
 import com.imono.bashacare.ui.screens.CreateTicketScreen
 import com.imono.bashacare.ui.screens.LogProxyTicketScreen
 import com.imono.bashacare.ui.screens.LoginScreen
@@ -93,6 +94,7 @@ fun BashaCareMainApp(
         firebaseUser == null -> "login"
         !isVerified -> "verify_email"
         userDoc == null -> "loading"
+        userDoc!!.mustChangePassword -> "complete_profile"
         userDoc!!.memberships.isEmpty() -> "onboarding"
         else -> {
             val bId = viewModel.resolveActiveBuildingId(userDoc)
@@ -103,6 +105,17 @@ fun BashaCareMainApp(
                 m.isPureManagerRole() -> "manager_home"
                 m.isAdminRole() -> if (m.hasResidentialFlat() && roleViewMode == RoleViewMode.RESIDENT) "resident_home" else "manager_home"
                 else -> "resident_home"
+            }
+        }
+    }
+
+    LaunchedEffect(firebaseUser, isVerified, userDoc?.mustChangePassword) {
+        if (firebaseUser != null && isVerified && userDoc?.mustChangePassword == true) {
+            val currentRoute = navController.currentDestination?.route
+            if (currentRoute != null && currentRoute != "complete_profile") {
+                navController.navigate("complete_profile") {
+                    popUpTo(0) { inclusive = true }
+                }
             }
         }
     }
@@ -190,6 +203,25 @@ fun BashaCareMainApp(
                         onOnboardingComplete = { }
                     )
                 }
+                composable("complete_profile") {
+                    CompleteProfileScreen(
+                        viewModel = viewModel,
+                        onProfileCompleted = {
+                            val bId = viewModel.resolveActiveBuildingId(userDoc)
+                            val m = userDoc?.memberships?.get(bId)
+                            val targetRoute = when {
+                                bId.isEmpty() || m == null -> "onboarding"
+                                m.status.lowercase() != "approved" -> "pending_approval"
+                                m.isPureManagerRole() -> "manager_home"
+                                m.isAdminRole() -> if (m.hasResidentialFlat() && roleViewMode == RoleViewMode.RESIDENT) "resident_home" else "manager_home"
+                                else -> "resident_home"
+                            }
+                            navController.navigate(targetRoute) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
+                    )
+                }
                 composable("pending_approval") {
                     PendingApprovalScreen(
                         viewModel = viewModel,
@@ -202,6 +234,7 @@ fun BashaCareMainApp(
                         onNavigateToCreateTicket = { navController.navigate("create_ticket") },
                         onNavigateToRepairs = { navController.navigate("resident_repairs") },
                         onNavigateToNotices = { navController.navigate("notices") },
+                        onNavigateToBillsLedger = { navController.navigate("bills_ledger") },
                         onNavigateToSettings = { navController.navigate("settings") }
                     )
                 }
@@ -212,6 +245,7 @@ fun BashaCareMainApp(
                         onNavigateToMemberRequests = { navController.navigate("member_requests") },
                         onNavigateToNotices = { navController.navigate("notices") },
                         onNavigateToLogProxyJob = { navController.navigate("log_proxy_ticket") },
+                        onNavigateToBillsLedger = { navController.navigate("bills_ledger") },
                         onNavigateToSettings = { navController.navigate("settings") }
                     )
                 }
@@ -241,6 +275,13 @@ fun BashaCareMainApp(
                     NoticesScreen(
                         viewModel = viewModel,
                         onBackClick = { navController.popBackStack() }
+                    )
+                }
+                composable("bills_ledger") {
+                    com.imono.bashacare.ui.screens.BillsLedgerScreen(
+                        viewModel = viewModel,
+                        onBackClick = { navController.popBackStack() },
+                        onOpenReceipt = { id -> navController.navigate("receipt/$id") }
                     )
                 }
                 composable("settings") {

@@ -7,7 +7,7 @@ import { db } from "@/lib/firebase";
 import { dateInputToEpochMs, toMillis } from "@/lib/exportUtils";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
-import { getRoleFlags } from "@/lib/rbac";
+import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
 import Navbar from "@/components/Navbar";
 import {
   Building,
@@ -67,6 +67,13 @@ export default function FlatsPage() {
     activeMembership?.isFoundingOwner
   );
   const canManageFlats = isManagerOrAdmin;
+  const assignedFlats = React.useMemo(
+    () =>
+      getAssignedFlats(
+        activeMembership || (profile?.flatId ? { flatId: profile.flatId } : null)
+      ),
+    [activeMembership, profile?.flatId]
+  );
 
   const [flats, setFlats] = useState<FlatRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -93,13 +100,15 @@ export default function FlatsPage() {
         router.push("/login");
       } else if (!isEmailVerified) {
         router.push("/verify-email");
+      } else if (profile?.mustChangePassword) {
+        router.push("/complete-profile");
       } else if (!activeMembership || activeMembership.status !== "approved") {
         router.push("/onboarding");
       } else if (isTenant) {
         router.push("/dashboard");
       }
     }
-  }, [user, authLoading, isEmailVerified, activeMembership, isTenant, router]);
+  }, [user, profile?.mustChangePassword, authLoading, isEmailVerified, activeMembership, isTenant, router]);
 
   useEffect(() => {
     if (!user || !isEmailVerified || isTenant) return;
@@ -123,8 +132,8 @@ export default function FlatsPage() {
           const normalizedFlatId = (data.flatId || data.flatNumber || d.id) as string;
           if (
             isOwner &&
-            activeMembership?.flatId &&
-            normalizedFlatId.toUpperCase() !== activeMembership.flatId.toUpperCase()
+            assignedFlats.length > 0 &&
+            !assignedFlats.includes(normalizedFlatId.toUpperCase())
           ) {
             return;
           }
@@ -146,7 +155,7 @@ export default function FlatsPage() {
     );
 
     return () => unsubscribe();
-  }, [user, isEmailVerified, activeBuildingId, isOwner, isTenant, activeMembership?.flatId]);
+  }, [user, isEmailVerified, activeBuildingId, isOwner, isTenant, assignedFlats]);
 
   const handleOpenEdit = (flat?: FlatRecord) => {
     if (!canManageFlats) return;

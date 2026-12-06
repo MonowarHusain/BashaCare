@@ -104,7 +104,8 @@ service cloud.firestore {
 
     function isSafeSelfProfileUpdate(oldData, newData) {
       return newData.diff(oldData).affectedKeys().hasOnly([
-          'fullName', 'phone', 'activeBuildingId', 'emailVerified', 'updatedAt', 'username', 'email'
+          'fullName', 'phone', 'activeBuildingId', 'emailVerified', 'updatedAt', 'username', 'email',
+          'mustChangePassword', 'profileCompleted'
         ]) &&
         (
           !('activeBuildingId' in newData.diff(oldData).affectedKeys()) ||

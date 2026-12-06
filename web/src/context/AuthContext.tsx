@@ -1,9 +1,13 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState, useMemo } from "react";
+import { useRouter, usePathname } from "next/navigation";
 import { User, onAuthStateChanged, signOut } from "firebase/auth";
 import { doc, getDoc, updateDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
+import { getAssignedFlats } from "@/lib/rbac";
+
+export { getAssignedFlats };
 
 export interface BuildingMembership {
   buildingId: string;
@@ -11,6 +15,7 @@ export interface BuildingMembership {
   buildingName: string;
   role: "admin" | "manager" | "owner" | "tenant";
   flatId: string;
+  flatIds?: string[];
   status: "pending" | "approved" | "rejected";
   isFoundingOwner: boolean;
   joinedAt: number;
@@ -27,6 +32,9 @@ export interface UserProfile {
   flatId?: string;
   tenantMoveInDate?: string;
   emailVerified: boolean;
+  mustChangePassword?: boolean;
+  profileCompleted?: boolean;
+  invitedBy?: string;
   activeBuildingId?: string | null;
   memberships?: Record<string, BuildingMembership>;
   createdAt: number;
@@ -60,6 +68,8 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -74,15 +84,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (data.memberships) {
           const normalizedMemberships: Record<string, BuildingMembership> = {};
           for (const [bId, mem] of Object.entries(data.memberships)) {
+            const assignedFlats = getAssignedFlats(mem);
             normalizedMemberships[bId] = {
               ...mem,
               buildingId: mem.buildingId || bId,
               buildingName: mem.buildingName || bId,
               apartmentCode: mem.apartmentCode || "",
+              flatIds: assignedFlats.length > 0 ? assignedFlats : mem.flatIds,
             };
           }
           data.memberships = normalizedMemberships;
         }
+        data.mustChangePassword = Boolean(data.mustChangePassword);
+        data.profileCompleted = data.profileCompleted !== false;
 
         // Resolve activeBuildingId: use users/{uid}.activeBuildingId if non-blank,
         // otherwise fall back to the first membership with status === "approved"
@@ -218,6 +232,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const isDemoEmail = Boolean(user?.email?.toLowerCase().endsWith("@bashacare.demo"));
   const isEmailVerified = Boolean(user?.emailVerified || profile?.emailVerified || isDemoEmail);
+
+  // Enforce forced first-login password change & profile completion across all routes
+  useEffect(() => {
+    if (
+      !loading &&
+      user &&
+      isEmailVerified &&
+      profile?.mustChangePassword === true &&
+      pathname !== "/complete-profile"
+    ) {
+      router.replace("/complete-profile");
+    }
+  }, [loading, user, isEmailVerified, profile?.mustChangePassword, pathname, router]);
 
   // Derive active membership
   const activeMembership = useMemo<BuildingMembership | null>(() => {

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.imono.bashacare.data.model.Building
 import com.imono.bashacare.data.model.User
+import com.imono.bashacare.data.model.getAssignedFlats
 import com.imono.bashacare.ui.i18n.AppLanguageState
 import com.imono.bashacare.ui.i18n.Language
 import com.imono.bashacare.ui.i18n.Strings
@@ -78,7 +79,12 @@ fun HomeHeaderCard(
         if (roleViewMode == RoleViewMode.MANAGER && (isAdmin || isPureManager)) {
             if (isAdmin) "Admin" else "Manager"
         } else {
-            val flatStr = if (!membership?.flatId.isNullOrEmpty()) "Flat ${membership?.flatId}" else ""
+            val assignedFlats = getAssignedFlats(membership)
+            val flatStr = when {
+                assignedFlats.size > 1 -> "Flats ${assignedFlats.joinToString(", ")}"
+                assignedFlats.size == 1 -> "Flat ${assignedFlats.first()}"
+                else -> ""
+            }
             val rStr = when {
                 isAdmin -> "Admin"
                 isPureManager -> "Manager"
@@ -156,8 +162,9 @@ fun HomeHeaderCard(
                             onDismissRequest = { buildingMenuExpanded = false }
                         ) {
                             approvedMemberships.forEach { (buildingId, m) ->
+                                val flats = getAssignedFlats(m).joinToString(", ").ifBlank { m.flatId }
                                 DropdownMenuItem(
-                                    text = { Text("${m.flatId} ($buildingId)") },
+                                    text = { Text("$flats (${m.buildingName.ifBlank { buildingId }})") },
                                     onClick = {
                                         buildingMenuExpanded = false
                                         onSwitchBuilding(buildingId)

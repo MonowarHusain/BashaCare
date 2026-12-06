@@ -1,14 +1,20 @@
 package com.imono.bashacare.ui.screens
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.speech.RecognizerIntent
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -33,6 +40,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Construction
 import androidx.compose.material.icons.filled.Elevator
@@ -40,13 +48,13 @@ import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
-import com.google.firebase.firestore.FirebaseFirestore
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.AlertDialog
@@ -69,25 +77,33 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.firebase.firestore.FirebaseFirestore
 import com.imono.bashacare.data.model.Ticket
+import com.imono.bashacare.data.model.getAssignedFlats
+import com.imono.bashacare.ui.components.ContactsBottomSheet
 import com.imono.bashacare.ui.components.EmptyStateCard
 import com.imono.bashacare.ui.components.HomeHeaderCard
+import com.imono.bashacare.ui.components.RepairProgressTracker
 import com.imono.bashacare.ui.components.SubScreenTopBar
 import com.imono.bashacare.ui.i18n.AppLanguageState
 import com.imono.bashacare.ui.i18n.Language
@@ -105,9 +121,33 @@ import com.imono.bashacare.ui.theme.StatusPendingText
 import com.imono.bashacare.ui.theme.StatusRejectedContainer
 import com.imono.bashacare.ui.theme.StatusRejectedText
 import com.imono.bashacare.ui.viewmodel.MainViewModel
+import com.imono.bashacare.util.FormatUtils
+import com.imono.bashacare.util.ReceiptPdfHelper
+import com.imono.bashacare.util.formatTaka
+import com.imono.bashacare.util.rememberSpeechHelper
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+data class DhakaProblemChip(
+    val titleEn: String,
+    val titleBn: String,
+    val category: String,
+    val scope: String = "flat"
+)
+
+val dhakaChips = listOf(
+    DhakaProblemChip("Tap / Pipe Leak", "কল বা পাইপ লিক", "Plumbing"),
+    DhakaProblemChip("Toilet Flush", "টয়লেট ফ্লাশ সমস্যা", "Plumbing"),
+    DhakaProblemChip("AC Not Cooling", "এসি ঠান্ডা হচ্ছে না", "Electrical"),
+    DhakaProblemChip("Switch / Breaker Trip", "সুইচ বা ব্রেকার ট্রিপ", "Electrical"),
+    DhakaProblemChip("Door / Lock Issue", "দরজা বা তালা সমস্যা", "Civil"),
+    DhakaProblemChip("Wall Damp / Seepage", "দেয়ালের ড্যাম্প/পানি চুঁইয়ে পড়া", "Plumbing"),
+    DhakaProblemChip("Lift Problem", "লিফট সমস্যা", "Lift/Generator", scope = "common"),
+    DhakaProblemChip("Water Shortage", "পানির সমস্যা", "Plumbing", scope = "common")
+)
 
 @Composable
 fun ResidentTileHubScreen(
@@ -115,31 +155,41 @@ fun ResidentTileHubScreen(
     onNavigateToCreateTicket: () -> Unit,
     onNavigateToRepairs: () -> Unit,
     onNavigateToNotices: () -> Unit,
+    onNavigateToBillsLedger: () -> Unit = {},
     onNavigateToSettings: () -> Unit
 ) {
     val context = LocalContext.current
+    val lang = AppLanguageState.currentLanguage
+    val speechHelper = rememberSpeechHelper(lang)
+    val haptic = LocalHapticFeedback.current
+
     val user by viewModel.userDoc.collectAsState()
     val activeBuilding by viewModel.activeBuilding.collectAsState()
     val activeFlat by viewModel.activeFlat.collectAsState()
+    val flatMoveInDates by viewModel.flatMoveInDates.collectAsState()
     val tickets by viewModel.buildingTickets.collectAsState()
     val notices by viewModel.buildingNotices.collectAsState()
+    val readNoticeIds by viewModel.readNoticeIds.collectAsState()
     val pendingSyncCount by viewModel.pendingSyncCount.collectAsState()
     val roleViewMode by viewModel.roleViewMode.collectAsState()
 
     var showQuickGuideDialog by remember { mutableStateOf(false) }
-    var showManagerContactDialog by remember { mutableStateOf(false) }
+    var showContactsSheet by remember { mutableStateOf(false) }
 
-    val lang = AppLanguageState.currentLanguage
     val bId = activeBuilding?.buildingId ?: ""
     val membership = user?.memberships?.get(bId)
+    val isAdmin = membership?.isAdminRole() == true
+    val isOwner = membership?.isOwnerRole() == true
     val isTenant = membership?.isTenantRole() == true
-    val moveInDate = activeFlat?.tenantMoveInDate ?: 0L
+    val assignedFlats = remember(membership) { getAssignedFlats(membership) }
+    val fallbackMoveInDate = activeFlat?.tenantMoveInDate ?: 0L
 
-    val myTickets = remember(tickets, membership, isTenant, moveInDate) {
-        val myFlat = membership?.flatId?.trim().orEmpty()
+    val myTickets = remember(tickets, assignedFlats, isTenant, flatMoveInDates, fallbackMoveInDate) {
         tickets.filter { ticket ->
-            val isCommon = ticket.scope == "common" || ticket.flatId.equals("Common", ignoreCase = true)
-            val isMyFlat = myFlat.isNotEmpty() && ticket.flatId.trim().equals(myFlat, ignoreCase = true)
+            val tkFlat = ticket.flatId.trim().uppercase()
+            val isCommon = ticket.scope == "common" || tkFlat == "COMMON"
+            val isMyFlat = assignedFlats.any { it.equals(tkFlat, ignoreCase = true) }
+            val moveInDate = flatMoveInDates[tkFlat] ?: fallbackMoveInDate
             val isMoveInValid = if (isTenant && !isCommon && moveInDate > 0L) ticket.createdAt >= moveInDate else true
             (isCommon || isMyFlat) && isMoveInValid
         }
@@ -154,53 +204,22 @@ fun ResidentTileHubScreen(
     val lockedSpend = remember(myTickets) {
         myTickets.filter { it.isLocked || it.status == "completed" }.sumOf { it.totalCost }
     }
-    val noticeCount = remember(notices) { notices.size }
+
+    val unreadNoticeCount = remember(notices, readNoticeIds) {
+        notices.count { it.id !in readNoticeIds }
+    }
+
+    val otpReadyTicket = remember(myTickets) {
+        myTickets.find { it.status == "awaiting_verification" && !it.completionOtp.isNullOrBlank() }
+    }
+    val approvalNeededTicket = remember(myTickets, isOwner, isAdmin) {
+        if (isOwner || isAdmin) {
+            myTickets.find { it.status == "awaiting_approval" }
+        } else null
+    }
 
     val latestTicket = myTickets.maxByOrNull { it.createdAt }
     val latestNotice = notices.maxByOrNull { it.createdAt }
-
-    val scope = rememberCoroutineScope()
-
-    fun dialPhone(phone: String) {
-        val cleaned = phone.trim()
-        val digits = cleaned.filter { it.isDigit() }
-        if (digits.length >= 6) {
-            try {
-                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$cleaned"))
-                context.startActivity(intent)
-            } catch (_: Exception) {
-                showManagerContactDialog = true
-            }
-        } else {
-            showManagerContactDialog = true
-        }
-    }
-
-    fun callManager() {
-        val bPhone = activeBuilding?.managerPhone
-        if (!bPhone.isNullOrBlank() && bPhone.filter { it.isDigit() }.length >= 6) {
-            dialPhone(bPhone)
-            return
-        }
-        val creatorUid = activeBuilding?.createdBy
-        if (!creatorUid.isNullOrBlank()) {
-            scope.launch {
-                try {
-                    val userSnap = FirebaseFirestore.getInstance().collection("users").document(creatorUid).get().await()
-                    val userPhone = userSnap.getString("phone")
-                    if (!userPhone.isNullOrBlank() && userPhone.filter { it.isDigit() }.length >= 6) {
-                        dialPhone(userPhone)
-                    } else {
-                        showManagerContactDialog = true
-                    }
-                } catch (_: Exception) {
-                    showManagerContactDialog = true
-                }
-            }
-        } else {
-            showManagerContactDialog = true
-        }
-    }
 
     Scaffold(
         topBar = {
@@ -212,7 +231,6 @@ fun ResidentTileHubScreen(
             )
         },
         bottomBar = {
-            // Pinned Bottom Bar with navigationBarsPadding()
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -275,7 +293,7 @@ fun ResidentTileHubScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // 1. Building Snapshot Card (Compact 3-Column Row)
@@ -286,7 +304,6 @@ fun ResidentTileHubScreen(
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    // Top status pill
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -304,7 +321,7 @@ fun ResidentTileHubScreen(
                                 text = if (pendingSyncCount == 0)
                                     (if (lang == Language.EN) "● Online" else "● অনলাইন")
                                 else
-                                    (if (lang == Language.EN) "● Offline • $pendingSyncCount Pending" else "● অফলাইন • $pendingSyncCount বাকি"),
+                                    (if (lang == Language.EN) "● Offline • ${FormatUtils.toLocaleDigits(pendingSyncCount, lang)} Pending" else "● অফলাইন • ${FormatUtils.toLocaleDigits(pendingSyncCount, lang)} বাকি"),
                                 style = TextStyle(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
@@ -323,7 +340,6 @@ fun ResidentTileHubScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        // Col 1: Open
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (lang == Language.EN) "Open" else "খোলা",
@@ -331,7 +347,7 @@ fun ResidentTileHubScreen(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "$openRepairBadgeCount",
+                                text = FormatUtils.toLocaleDigits(openRepairBadgeCount, lang),
                                 style = TextStyle(
                                     fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold,
@@ -341,7 +357,6 @@ fun ResidentTileHubScreen(
                             )
                         }
 
-                        // Col 2: Approval
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (lang == Language.EN) "Approval" else "অনুমোদন",
@@ -349,7 +364,7 @@ fun ResidentTileHubScreen(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "$approvalBadgeCount",
+                                text = FormatUtils.toLocaleDigits(approvalBadgeCount, lang),
                                 style = TextStyle(
                                     fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold,
@@ -359,16 +374,23 @@ fun ResidentTileHubScreen(
                             )
                         }
 
-                        // Col 3: Locked Spend (Hidden for Tenants)
                         if (!isTenant) {
-                            Column(modifier = Modifier.weight(1.2f)) {
-                                Text(
-                                    text = if (lang == Language.EN) "Locked Spend" else "পরিশোধিত বিল",
-                                    style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1.2f)
+                                    .clickable { onNavigateToBillsLedger() }
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = if (lang == Language.EN) "Locked Spend" else "পরিশোধিত বিল",
+                                        style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    )
+                                    Spacer(modifier = Modifier.width(2.dp))
+                                    Icon(Icons.Default.ChevronRight, contentDescription = "Ledger", tint = PrimaryBlue, modifier = Modifier.size(14.dp))
+                                }
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "৳ $lockedSpend",
+                                    text = FormatUtils.formatTaka(lockedSpend, lang),
                                     style = TextStyle(
                                         fontSize = 20.sp,
                                         fontWeight = FontWeight.Bold,
@@ -384,7 +406,145 @@ fun ResidentTileHubScreen(
                 }
             }
 
-            // 2. 2×2 Bento Action Grid
+            // 2. "Needs Your Action" Priority Banner
+            if (otpReadyTicket != null || approvalNeededTicket != null) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(2.dp, if (otpReadyTicket != null) PrimaryBlue else ColorWarning),
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = (if (otpReadyTicket != null) PrimaryBlue else ColorWarning).copy(alpha = 0.15f)
+                        ) {
+                            Text(
+                                text = if (lang == Language.EN) "NEEDS YOUR ACTION" else "আপনার প্রতিক্রিয়া প্রয়োজন",
+                                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = if (otpReadyTicket != null) PrimaryBlue else ColorWarning),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        if (otpReadyTicket != null) {
+                            val ticket = otpReadyTicket
+                            Text(
+                                text = if (lang == Language.EN) "Flat ${ticket.flatId} • ${ticket.title}" else "ফ্ল্যাট ${FormatUtils.toLocaleDigits(ticket.flatId, lang)} • ${ticket.title}",
+                                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            val spacedOtp = FormatUtils.toLocaleDigits(ticket.completionOtp.map { it.toString() }.joinToString("   "), lang)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(PrimaryBlue.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = spacedOtp,
+                                    style = TextStyle(
+                                        fontSize = 34.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = PrimaryBlue,
+                                        letterSpacing = 2.sp
+                                    )
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text(
+                                text = if (lang == Language.EN) "Read this code to the Manager at your door" else "দরজায় ম্যানেজারকে এই কোডটি বলুন",
+                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            val speechId = "banner_otp_${ticket.id}"
+                            val isSpeaking = speechHelper.currentlySpeakingId == speechId
+
+                            OutlinedButton(
+                                onClick = {
+                                    val textToSpeak = if (lang == Language.BN) {
+                                        "আপনার কাজ শেষের কোডটি হলো ${FormatUtils.toLocaleDigits(ticket.completionOtp.map { "$it " }.joinToString(""), lang)}"
+                                    } else {
+                                        "Your completion code is ${ticket.completionOtp.map { "$it " }.joinToString("")}"
+                                    }
+                                    speechHelper.speak(speechId, textToSpeak)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.5.dp, PrimaryBlue),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (isSpeaking) PrimaryBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
+                                    contentColor = PrimaryBlue
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = if (isSpeaking) Icons.Default.Stop else Icons.Default.VolumeUp,
+                                    contentDescription = "Listen",
+                                    tint = PrimaryBlue,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isSpeaking) (if (lang == Language.EN) "Stop" else "থামান") else (if (lang == Language.EN) "Listen OTP Code" else "কোডটি শুনুন"),
+                                    style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                                )
+                            }
+                        } else if (approvalNeededTicket != null) {
+                            val ticket = approvalNeededTicket
+                            Text(
+                                text = ticket.title,
+                                style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "${if (lang == Language.EN) "Total Expense" else "মোট হিসাব"}: ${FormatUtils.formatTaka(ticket.totalCost, lang)}",
+                                style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace, color = ColorWarning)
+                            )
+
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = if (lang == Language.EN) "Approval needed (> ৳2,000)" else "অনুমোদন প্রয়োজন (> ৳২,০০০)",
+                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ColorDanger)
+                            )
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            Button(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onNavigateToRepairs()
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 56.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                            ) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (lang == Language.EN) "Review & Approve" else "যাচাই ও অনুমোদন করুন",
+                                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. 2×2 Bento Action Grid
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -419,23 +579,23 @@ fun ResidentTileHubScreen(
                     subtitle = if (lang == Language.EN) "Building updates" else "জরুরি বার্তা ও নোটিশ",
                     icon = Icons.Default.Announcement,
                     accentColor = ColorSuccess,
-                    badgeCount = noticeCount,
+                    badgeCount = unreadNoticeCount,
                     onClick = onNavigateToNotices,
                     modifier = Modifier.weight(1f)
                 )
 
                 BentoHubTile(
                     label = if (lang == Language.EN) "Call Manager" else "ম্যানেজারকে কল",
-                    subtitle = if (lang == Language.EN) "Direct phone call" else "তাত্ক্ষণিক কথা বলুন",
+                    subtitle = if (lang == Language.EN) "Direct phone & emergency" else "জরুরি ও ভবন হটলাইন",
                     icon = Icons.Default.Call,
                     accentColor = ColorSuccess,
                     badgeCount = 0,
-                    onClick = { callManager() },
+                    onClick = { showContactsSheet = true },
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            // 3. "Recent Activity" Preview Section
+            // 4. "Recent Activity" Preview Section
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -498,35 +658,16 @@ fun ResidentTileHubScreen(
         }
     }
 
-    if (showQuickGuideDialog) {
-        QuickGuideDialog(onDismiss = { showQuickGuideDialog = false })
+    if (showContactsSheet) {
+        ContactsBottomSheet(
+            building = activeBuilding,
+            isManagerOrAdmin = isAdmin,
+            onDismiss = { showContactsSheet = false }
+        )
     }
 
-    if (showManagerContactDialog) {
-        AlertDialog(
-            onDismissRequest = { showManagerContactDialog = false },
-            title = {
-                Text(
-                    text = if (lang == Language.EN) "Manager Contact" else "ম্যানেজার যোগাযোগ",
-                    style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                )
-            },
-            text = {
-                Text(
-                    text = if (lang == Language.EN)
-                        "Building: ${activeBuilding?.name ?: ""}\nApartment Code: ${activeBuilding?.apartmentCode ?: ""}\nNo phone number recorded. Please consult your building committee."
-                    else
-                        "ভবন: ${activeBuilding?.name ?: ""}\nঅ্যাপার্টমেন্ট কোড: ${activeBuilding?.apartmentCode ?: ""}\nকোনো নির্দিষ্ট ফোন নম্বর যুক্ত নেই। কমিটির সাথে যোগাযোগ করুন।",
-                    style = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showManagerContactDialog = false }) {
-                    Text(if (lang == Language.EN) "OK" else "ঠিক আছে", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold))
-                }
-            },
-            containerColor = MaterialTheme.colorScheme.surface
-        )
+    if (showQuickGuideDialog) {
+        QuickGuideDialog(onDismiss = { showQuickGuideDialog = false })
     }
 }
 
@@ -540,6 +681,7 @@ fun BentoHubTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lang = AppLanguageState.currentLanguage
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -558,7 +700,6 @@ fun BentoHubTile(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Top Row: Soft 44.dp tinted icon badge (12% opacity)
                 Box(
                     modifier = Modifier
                         .size(44.dp)
@@ -573,7 +714,6 @@ fun BentoHubTile(
                     )
                 }
 
-                // Bottom Labels (16sp SemiBold, maxLines = 1)
                 Column {
                     Text(
                         text = label,
@@ -600,7 +740,6 @@ fun BentoHubTile(
                 }
             }
 
-            // Numeric Pill Badge
             if (badgeCount > 0) {
                 Surface(
                     modifier = Modifier.align(Alignment.TopEnd),
@@ -608,7 +747,7 @@ fun BentoHubTile(
                     color = ColorDanger
                 ) {
                     Text(
-                        text = "$badgeCount",
+                        text = FormatUtils.toLocaleDigits(badgeCount, lang),
                         style = TextStyle(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
@@ -632,6 +771,7 @@ fun ResidentRepairsScreen(
     val user by viewModel.userDoc.collectAsState()
     val activeBuilding by viewModel.activeBuilding.collectAsState()
     val activeFlat by viewModel.activeFlat.collectAsState()
+    val flatMoveInDates by viewModel.flatMoveInDates.collectAsState()
     val tickets by viewModel.buildingTickets.collectAsState()
 
     val lang = AppLanguageState.currentLanguage
@@ -641,16 +781,25 @@ fun ResidentRepairsScreen(
     val isPureManager = membership?.isPureManagerRole() == true
     val isOwner = membership?.isOwnerRole() == true
     val isTenant = membership?.isTenantRole() == true
-    val moveInDate = activeFlat?.tenantMoveInDate ?: 0L
+    val assignedFlats = remember(membership) { getAssignedFlats(membership) }
+    val fallbackMoveInDate = activeFlat?.tenantMoveInDate ?: 0L
 
-    val filteredTickets = remember(tickets, membership, isTenant, moveInDate) {
-        val myFlat = membership?.flatId?.trim().orEmpty()
+    var selectedStatusFilter by remember { mutableStateOf("All") }
+
+    val filteredTickets = remember(tickets, assignedFlats, isTenant, flatMoveInDates, fallbackMoveInDate) {
         tickets.filter { ticket ->
-            val isCommon = ticket.scope == "common" || ticket.flatId.equals("Common", ignoreCase = true)
-            val isMyFlat = myFlat.isNotEmpty() && ticket.flatId.trim().equals(myFlat, ignoreCase = true)
+            val tkFlat = ticket.flatId.trim().uppercase()
+            val isCommon = ticket.scope == "common" || tkFlat == "COMMON"
+            val isMyFlat = assignedFlats.any { it.equals(tkFlat, ignoreCase = true) }
+            val moveInDate = flatMoveInDates[tkFlat] ?: fallbackMoveInDate
             val isMoveInValid = if (isTenant && !isCommon && moveInDate > 0L) ticket.createdAt >= moveInDate else true
             (isCommon || isMyFlat) && isMoveInValid
         }
+    }
+
+    val statusFilteredTickets = remember(filteredTickets, selectedStatusFilter) {
+        if (selectedStatusFilter == "All") filteredTickets
+        else filteredTickets.filter { it.status == selectedStatusFilter }
     }
 
     val activeCount = remember(filteredTickets) {
@@ -659,6 +808,8 @@ fun ResidentRepairsScreen(
     val totalCostSum = remember(filteredTickets) {
         filteredTickets.sumOf { it.totalCost }
     }
+
+    val statusFilterList = listOf("All", "open", "awaiting_approval", "in_progress", "awaiting_verification", "completed")
 
     Scaffold(
         topBar = {
@@ -675,7 +826,6 @@ fun ResidentRepairsScreen(
                 .padding(innerPadding)
                 .padding(16.dp)
         ) {
-            // 2-column KPI Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -693,7 +843,7 @@ fun ResidentRepairsScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "$activeCount",
+                            text = FormatUtils.toLocaleDigits(activeCount, lang),
                             style = TextStyle(
                                 fontSize = 24.sp,
                                 fontWeight = FontWeight.Bold,
@@ -718,7 +868,7 @@ fun ResidentRepairsScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "৳ $totalCostSum",
+                                text = FormatUtils.formatTaka(totalCostSum, lang),
                                 style = TextStyle(
                                     fontSize = 24.sp,
                                     fontWeight = FontWeight.Bold,
@@ -733,12 +883,56 @@ fun ResidentRepairsScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Full-width primary CTA button (no leading "+")
+            // Status Filter Pills Strip
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(statusFilterList) { statusKey ->
+                    val isSelected = selectedStatusFilter == statusKey
+                    val count = if (statusKey == "All") filteredTickets.size else filteredTickets.count { it.status == statusKey }
+                    val label = when (statusKey) {
+                        "All" -> if (lang == Language.EN) "All" else "সব"
+                        "open" -> if (lang == Language.EN) "Open" else "খোলা"
+                        "awaiting_approval" -> if (lang == Language.EN) "Approval" else "অনুমোদন"
+                        "in_progress" -> if (lang == Language.EN) "Working" else "চলমান"
+                        "awaiting_verification" -> if (lang == Language.EN) "OTP Ready" else "ওটিপি প্রস্তুত"
+                        "completed" -> if (lang == Language.EN) "Locked" else "লকড"
+                        else -> statusKey
+                    }
+                    val displayText = "$label (${FormatUtils.toLocaleDigits(count, lang)})"
+
+                    Surface(
+                        onClick = { selectedStatusFilter = statusKey },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.heightIn(min = 40.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = displayText,
+                                style = TextStyle(
+                                    fontSize = 13.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
             Button(
                 onClick = onCreateTicketClick,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 54.dp),
+                    .heightIn(min = 56.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
             ) {
@@ -752,7 +946,7 @@ fun ResidentRepairsScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            if (filteredTickets.isEmpty()) {
+            if (statusFilteredTickets.isEmpty()) {
                 EmptyStateCard(
                     icon = Icons.Rounded.Build,
                     title = if (lang == Language.EN) "No Repair Tickets" else "কোনো মেরামতের সমস্যা নেই",
@@ -765,10 +959,9 @@ fun ResidentRepairsScreen(
                 )
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(filteredTickets) { ticket ->
+                    items(statusFilteredTickets) { ticket ->
                         val isCommon = ticket.scope == "common" || ticket.flatId.equals("Common", ignoreCase = true)
-                        val myFlat = membership?.flatId?.trim().orEmpty()
-                        val isMyFlat = !isCommon && myFlat.isNotEmpty() && ticket.flatId.trim().equals(myFlat, ignoreCase = true)
+                        val isMyFlat = !isCommon && assignedFlats.any { ticket.flatId.trim().equals(it, ignoreCase = true) }
                         val canShowOtp = !isPureManager && (if (isCommon) isAdmin else (isMyFlat && (isOwner || isTenant || isAdmin)))
                         TicketItemCard(
                             ticket = ticket,
@@ -792,12 +985,19 @@ fun NoticesScreen(
     val user by viewModel.userDoc.collectAsState()
     val activeBuilding by viewModel.activeBuilding.collectAsState()
     val lang = AppLanguageState.currentLanguage
+    val speechHelper = rememberSpeechHelper(lang)
 
     val bId = activeBuilding?.buildingId ?: ""
     val membership = user?.memberships?.get(bId)
     val isManager = membership?.isAdminRole() == true || membership?.isPureManagerRole() == true
 
     var isPostNoticeDialogOpen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(notices) {
+        if (notices.isNotEmpty()) {
+            viewModel.markNoticesAsRead(notices.map { it.id })
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -819,7 +1019,7 @@ fun NoticesScreen(
                     onClick = { isPostNoticeDialogOpen = true },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 54.dp),
+                        .heightIn(min = 56.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
                 ) {
@@ -845,6 +1045,9 @@ fun NoticesScreen(
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(notices) { notice ->
+                        val speechId = "notice_${notice.id}"
+                        val isSpeaking = speechHelper.currentlySpeakingId == speechId
+
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -852,20 +1055,54 @@ fun NoticesScreen(
                             shape = RoundedCornerShape(16.dp)
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        Icons.Default.Announcement,
-                                        contentDescription = null,
-                                        tint = PrimaryBlue,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = notice.title,
-                                        style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                    )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Announcement,
+                                            contentDescription = null,
+                                            tint = PrimaryBlue,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = notice.title,
+                                            style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                        )
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            speechHelper.speak(speechId, "${notice.title}. ${notice.body}")
+                                        },
+                                        modifier = Modifier.heightIn(min = 44.dp),
+                                        shape = RoundedCornerShape(20.dp),
+                                        border = BorderStroke(1.dp, PrimaryBlue),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = if (isSpeaking) PrimaryBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
+                                            contentColor = PrimaryBlue
+                                        )
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isSpeaking) Icons.Default.Stop else Icons.Default.VolumeUp,
+                                            contentDescription = "Listen",
+                                            tint = PrimaryBlue,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = if (isSpeaking) (if (lang == Language.EN) "Stop" else "থামান") else (if (lang == Language.EN) "Listen" else "শুনুন"),
+                                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                                        )
+                                    }
                                 }
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text = notice.body,
                                     style = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -884,6 +1121,103 @@ fun NoticesScreen(
             onDismiss = { isPostNoticeDialogOpen = false }
         )
     }
+}
+
+@Composable
+fun PostNoticeDialog(
+    viewModel: MainViewModel,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val lang = AppLanguageState.currentLanguage
+    val haptic = LocalHapticFeedback.current
+
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    val actionState by viewModel.actionState.collectAsState()
+    val errorState by viewModel.errorState.collectAsState()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = Strings.postNotice(),
+                style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            )
+        },
+        text = {
+            Column(modifier = Modifier.imePadding()) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = {
+                        title = it
+                        validationError = null
+                    },
+                    label = { Text(Strings.noticeTitleLabel()) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = body,
+                    onValueChange = {
+                        body = it
+                        validationError = null
+                    },
+                    label = { Text(Strings.noticeMessageLabel()) },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                (validationError ?: errorState)?.let { err ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(text = err, color = ColorDanger, style = TextStyle(fontSize = 14.sp))
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (title.trim().isEmpty() || body.trim().isEmpty()) {
+                        validationError = if (lang == Language.EN) "Please fill in title and body." else "শিরোনাম ও বিবরণ দিন।"
+                        return@Button
+                    }
+                    viewModel.createNotice(title.trim(), body.trim()) {
+                        Toast.makeText(context, if (lang == Language.EN) "Notice Posted!" else "নোটিশ পোস্ট করা হয়েছে!", Toast.LENGTH_SHORT).show()
+                        onDismiss()
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp),
+                shape = RoundedCornerShape(10.dp),
+                enabled = actionState == null,
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+            ) {
+                if (actionState != null) {
+                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
+                } else {
+                    Text(Strings.postButton(), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White))
+                }
+            }
+        },
+        dismissButton = {
+            OutlinedButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Text(Strings.cancelButton(), style = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface))
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.surface
+    )
 }
 
 @Composable
@@ -938,7 +1272,7 @@ fun QuickGuideDialog(
                 onClick = onDismiss,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 54.dp),
+                    .heightIn(min = 56.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
             ) {
@@ -962,7 +1296,8 @@ fun TicketItemCard(
     val context = LocalContext.current
     val lang = AppLanguageState.currentLanguage
     val dateFormat = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
-    val formattedDate = remember(ticket.createdAt) { dateFormat.format(Date(ticket.createdAt)) }
+    val formattedDateRaw = remember(ticket.createdAt) { dateFormat.format(Date(ticket.createdAt)) }
+    val formattedDate = remember(formattedDateRaw, lang) { FormatUtils.toLocaleDigits(formattedDateRaw, lang) }
 
     val (statusBg, statusText) = when (ticket.status) {
         "completed" -> StatusCompletedContainer to StatusCompletedText
@@ -971,7 +1306,7 @@ fun TicketItemCard(
         else -> StatusOpenContainer to StatusOpenText
     }
 
-    val flatLabel = if (lang == Language.EN) "Flat ${ticket.flatId}" else "ফ্ল্যাট ${ticket.flatId}"
+    val flatLabel = if (lang == Language.EN) "Flat ${FormatUtils.toLocaleDigits(ticket.flatId, lang)}" else "ফ্ল্যাট ${FormatUtils.toLocaleDigits(ticket.flatId, lang)}"
 
     Card(
         modifier = Modifier
@@ -982,38 +1317,26 @@ fun TicketItemCard(
         shape = RoundedCornerShape(16.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // Header: Flat Badge + 17sp Title on left, Status Pill on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (ticket.flatId.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = PrimaryBlue.copy(alpha = 0.12f)
-                        ) {
-                            Text(
-                                text = flatLabel,
-                                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue),
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
+                if (ticket.flatId.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = PrimaryBlue.copy(alpha = 0.12f)
+                    ) {
+                        Text(
+                            text = flatLabel,
+                            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
                     }
-                    Text(
-                        text = ticket.title,
-                        style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                } else {
+                    Spacer(modifier = Modifier.width(1.dp))
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
                 AssistChip(
                     onClick = { },
                     label = {
@@ -1026,15 +1349,31 @@ fun TicketItemCard(
                 )
             }
 
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = ticket.title,
+                style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Line 1: Category • Time Slot • Short Date
+            RepairProgressTracker(
+                status = ticket.status,
+                isLocked = ticket.isLocked,
+                isEmergencyOverride = ticket.isEmergencyOverride,
+                lang = lang
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
             Text(
                 text = "${ticket.category} • ${ticket.preferredSlot} • $formattedDate",
                 style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             )
 
-            // Line 2: Description Preview (if non-blank)
             if (ticket.description.isNotBlank()) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
@@ -1045,7 +1384,6 @@ fun TicketItemCard(
                 )
             }
 
-            // Line 3: Tinted Summary Strip (Vendor & Monospace ৳ total, hidden for tenants)
             if (showCost && (ticket.vendorName.isNotBlank() || ticket.totalCost > 0)) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(
@@ -1066,7 +1404,7 @@ fun TicketItemCard(
                             style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         )
                         Text(
-                            text = "৳ ${ticket.totalCost}",
+                            text = FormatUtils.formatTaka(ticket.totalCost, lang),
                             style = TextStyle(
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1078,8 +1416,7 @@ fun TicketItemCard(
                 }
             }
 
-            // Line 4: Highlighted OTP Code Bar for Residents on open/active tickets
-            if (showOtp && (ticket.status == "open" || ticket.status == "in_progress") && ticket.completionOtp.isNotBlank()) {
+            if (showOtp && (ticket.status == "open" || ticket.status == "in_progress" || ticket.status == "awaiting_verification") && ticket.completionOtp.isNotBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(
                     shape = RoundedCornerShape(8.dp),
@@ -1099,7 +1436,7 @@ fun TicketItemCard(
                             style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
                         )
                         Text(
-                            text = ticket.completionOtp,
+                            text = FormatUtils.toLocaleDigits(ticket.completionOtp, lang),
                             style = TextStyle(
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -1113,12 +1450,10 @@ fun TicketItemCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Action Buttons: Stacked Primary Workflow Buttons + Compact Utility Bottom Row
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Utility Actions Row (Max 2 equal width buttons)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1129,7 +1464,7 @@ fun TicketItemCard(
                                 action = Intent.ACTION_SEND
                                 putExtra(
                                     Intent.EXTRA_TEXT,
-                                    "Repair Ticket: ${ticket.title}\nStatus: ${ticket.status}\nSlot: ${ticket.preferredSlot}\nCost: ৳${ticket.totalCost}"
+                                    "Repair Ticket: ${ticket.title}\nStatus: ${ticket.status}\nSlot: ${ticket.preferredSlot}\nCost: ${FormatUtils.formatTaka(ticket.totalCost, lang)}"
                                 )
                                 type = "text/plain"
                             }
@@ -1157,6 +1492,7 @@ fun TicketItemCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CreateTicketScreen(
     viewModel: MainViewModel,
@@ -1164,12 +1500,23 @@ fun CreateTicketScreen(
     onTicketCreated: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val lang = AppLanguageState.currentLanguage
+    val user by viewModel.userDoc.collectAsState()
+    val bId = viewModel.resolveActiveBuildingId(user)
+    val membership = user?.memberships?.get(bId)
+    val assignedFlats = remember(membership) { getAssignedFlats(membership) }
+
+    var selectedFlatId by remember(assignedFlats) {
+        mutableStateOf(assignedFlats.firstOrNull().orEmpty())
+    }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var scope by remember { mutableStateOf("flat") }
     var category by remember { mutableStateOf("Plumbing") }
     var isInterFlat by remember { mutableStateOf(false) }
     var preferredSlot by remember { mutableStateOf("9AM-12PM") }
+    var selectedChipTitle by remember { mutableStateOf<String?>(null) }
 
     val slots = listOf(
         "9AM-12PM" to Strings.slotMorning(),
@@ -1177,9 +1524,35 @@ fun CreateTicketScreen(
         "5PM-9PM" to Strings.slotEvening()
     )
 
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val spokenText = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spokenText.isNullOrBlank()) {
+                description = if (description.isBlank()) spokenText else "$description\n$spokenText"
+                if (title.isBlank()) {
+                    title = spokenText.split(" ").take(6).joinToString(" ")
+                }
+            }
+        }
+    }
+
+    fun launchSpeechInput() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (lang == Language.BN) "bn-BD" else "en-US")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, if (lang == Language.BN) "সমস্যা বলুন..." else "Speak problem...")
+        }
+        try {
+            speechLauncher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, if (lang == Language.BN) "স্পিচ ইনপুট উপলব্ধ নেই" else "Speech recognition not available", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     val actionState by viewModel.actionState.collectAsState()
     val errorState by viewModel.errorState.collectAsState()
-    val lang = AppLanguageState.currentLanguage
 
     Scaffold(
         topBar = {
@@ -1198,7 +1571,55 @@ fun CreateTicketScreen(
                 .verticalScroll(rememberScrollState())
                 .imePadding()
         ) {
-            // Scope Selection
+            Text(
+                text = if (lang == Language.EN) "1-Tap Common Issues (Dhaka Flats)" else "এক ট্যাকে সাধারণ সমস্যা নির্বাচন করুন",
+                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                dhakaChips.forEach { chip ->
+                    val chipTitle = if (lang == Language.EN) chip.titleEn else chip.titleBn
+                    val isSelected = selectedChipTitle == chipTitle
+
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            selectedChipTitle = chipTitle
+                            title = chipTitle
+                            category = chip.category
+                            scope = chip.scope
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isSelected) PrimaryBlue.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = chipTitle,
+                                style = TextStyle(
+                                    fontSize = 14.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.onSurface
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Spacer(modifier = Modifier.height(18.dp))
+
             Text(text = Strings.scopeLabel(), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface))
             Spacer(modifier = Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1226,6 +1647,48 @@ fun CreateTicketScreen(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+
+            if (scope == "flat" && assignedFlats.size > 1) {
+                Text(
+                    text = if (lang == Language.EN) "Select Flat" else "ফ্ল্যাট নির্বাচন করুন",
+                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    assignedFlats.forEach { flatOpt ->
+                        val isSelected = selectedFlatId.equals(flatOpt, ignoreCase = true)
+                        Surface(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                selectedFlatId = flatOpt
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) PrimaryBlue.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.5.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (lang == Language.EN) "Flat $flatOpt" else "ফ্ল্যাট ${FormatUtils.toLocaleDigits(flatOpt, lang)}",
+                                    style = TextStyle(
+                                        fontSize = 14.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.onSurface
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
 
             Text(text = Strings.categoryLabel(), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface))
             Spacer(modifier = Modifier.height(8.dp))
@@ -1341,6 +1804,25 @@ fun CreateTicketScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            Spacer(modifier = Modifier.height(14.dp))
+
+            OutlinedButton(
+                onClick = { launchSpeechInput() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.5.dp, PrimaryBlue),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue)
+            ) {
+                Icon(Icons.Default.Mic, contentDescription = "Speak Problem", tint = PrimaryBlue, modifier = Modifier.size(24.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (lang == Language.EN) "Speak Problem" else "কথা বলে সমস্যা লিখুন",
+                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                )
+            }
+
             Spacer(modifier = Modifier.height(20.dp))
 
             errorState?.let { err ->
@@ -1354,8 +1836,9 @@ fun CreateTicketScreen(
 
             Button(
                 onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.createTicket(
-                        targetFlatId = null,
+                        targetFlatId = if (scope == "common") "COMMON" else selectedFlatId.ifBlank { null },
                         title = title,
                         description = description,
                         category = category,
@@ -1369,7 +1852,7 @@ fun CreateTicketScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 54.dp),
+                    .heightIn(min = 56.dp),
                 shape = RoundedCornerShape(12.dp),
                 enabled = actionState == null,
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
@@ -1377,7 +1860,10 @@ fun CreateTicketScreen(
                 if (actionState != null) {
                     CircularProgressIndicator(color = Color.White, modifier = Modifier.size(28.dp))
                 } else {
-                    Text(Strings.submitTicket(), style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White))
+                    Text(
+                        text = Strings.submitTicket(),
+                        style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    )
                 }
             }
         }
@@ -1427,6 +1913,7 @@ fun TicketDetailResidentScreen(
     onOpenReceipt: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val lang = AppLanguageState.currentLanguage
     val tickets by viewModel.buildingTickets.collectAsState()
     val ticket = remember(tickets, ticketId) { tickets.find { it.id == ticketId } }
@@ -1440,8 +1927,8 @@ fun TicketDetailResidentScreen(
     val isOwner = membership?.isOwnerRole() == true
     val isTenant = membership?.isTenantRole() == true
     val isCommonTicket = ticket?.let { it.scope == "common" || it.flatId.equals("Common", ignoreCase = true) } == true
-    val myFlat = membership?.flatId?.trim().orEmpty()
-    val isMyFlat = !isCommonTicket && myFlat.isNotEmpty() && ticket?.flatId?.trim().equals(myFlat, ignoreCase = true)
+    val assignedFlats = remember(membership) { getAssignedFlats(membership) }
+    val isMyFlat = !isCommonTicket && assignedFlats.any { ticket?.flatId?.trim().equals(it, ignoreCase = true) == true }
     val canViewOtp = !isPureManager && !ticket?.completionOtp.isNullOrBlank() &&
         (if (isCommonTicket) isAdmin else (isMyFlat && (isOwner || isTenant || isAdmin)))
     val canApprove = !isPureManager && (if (isCommonTicket) isAdmin else (isOwner && isMyFlat) || isAdmin)
@@ -1495,6 +1982,16 @@ fun TicketDetailResidentScreen(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
+
+            RepairProgressTracker(
+                status = ticket.status,
+                isLocked = ticket.isLocked,
+                isEmergencyOverride = ticket.isEmergencyOverride,
+                lang = lang
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             Text(
                 text = "${ticket.category} • ${if (ticket.scope == "flat") Strings.scopeInsideFlat() else Strings.scopeCommonArea()} • Slot: ${ticket.preferredSlot}",
                 style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1502,8 +1999,7 @@ fun TicketDetailResidentScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Large 32sp Monospace OTP Card for Open/In-Progress Tickets (Anti-Fraud Gated)
-            if ((ticket.status == "open" || ticket.status == "in_progress") && canViewOtp) {
+            if ((ticket.status == "open" || ticket.status == "in_progress" || ticket.status == "awaiting_verification") && canViewOtp) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1529,7 +2025,7 @@ fun TicketDetailResidentScreen(
                         }
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        val otpSpaced = ticket.completionOtp.map { it.toString() }.joinToString("   ")
+                        val otpSpaced = FormatUtils.toLocaleDigits(ticket.completionOtp.map { it.toString() }.joinToString("   "), lang)
                         Text(
                             text = otpSpaced,
                             fontSize = 32.sp,
@@ -1581,7 +2077,7 @@ fun TicketDetailResidentScreen(
                         }
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "${Strings.totalCost()}: ৳ ${ticket.totalCost}",
+                            text = "${Strings.totalCost()}: ${FormatUtils.formatTaka(ticket.totalCost, lang)}",
                             style = TextStyle(
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1595,6 +2091,7 @@ fun TicketDetailResidentScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Button(
                                     onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         if (ticket.totalCost > 2000.0) {
                                             showConfirmDialogOver2000 = true
                                         } else {
@@ -1603,7 +2100,7 @@ fun TicketDetailResidentScreen(
                                     },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 48.dp),
+                                        .heightIn(min = 56.dp),
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = StatusCompletedText),
                                     enabled = actionState == null
@@ -1611,10 +2108,13 @@ fun TicketDetailResidentScreen(
                                     Text(Strings.approveEstimate(), style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White), maxLines = 1, softWrap = false)
                                 }
                                 OutlinedButton(
-                                    onClick = { viewModel.rejectTicket(ticket.id) },
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        viewModel.rejectTicket(ticket.id)
+                                    },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 48.dp),
+                                        .heightIn(min = 56.dp),
                                     shape = RoundedCornerShape(12.dp),
                                     border = BorderStroke(1.dp, ColorDanger),
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = ColorDanger),
@@ -1664,21 +2164,21 @@ fun TicketDetailResidentScreen(
 
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "${Strings.partsCost()}: ৳ ${ticket.partsCost}",
+                            text = "${Strings.partsCost()}: ${FormatUtils.formatTaka(ticket.partsCost, lang)}",
                             style = TextStyle(fontSize = 14.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         )
                         Text(
-                            text = "${Strings.laborCost()}: ৳ ${ticket.laborCost}",
+                            text = "${Strings.laborCost()}: ${FormatUtils.formatTaka(ticket.laborCost, lang)}",
                             style = TextStyle(fontSize = 14.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         )
                         Text(
-                            text = "${Strings.pettyCashCost()}: ৳ ${ticket.pettyCashCost}",
+                            text = "${Strings.pettyCashCost()}: ${FormatUtils.formatTaka(ticket.pettyCashCost, lang)}",
                             style = TextStyle(fontSize = 14.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "${Strings.totalCost()}: ৳ ${ticket.totalCost}",
+                            text = "${Strings.totalCost()}: ${FormatUtils.formatTaka(ticket.totalCost, lang)}",
                             style = TextStyle(
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1690,10 +2190,13 @@ fun TicketDetailResidentScreen(
                         if (canApprove && ticket.status == "awaiting_verification" && !ticket.isLocked) {
                             Spacer(modifier = Modifier.height(16.dp))
                             Button(
-                                onClick = { viewModel.confirmAndLockBill(ticket.id) },
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    viewModel.confirmAndLockBill(ticket.id)
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 48.dp),
+                                    .heightIn(min = 56.dp),
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
                                 enabled = actionState == null
@@ -1712,17 +2215,43 @@ fun TicketDetailResidentScreen(
                                 Text(text = Strings.billLockedMessage(), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface))
                             }
                             Spacer(modifier = Modifier.height(14.dp))
-                            Button(
-                                onClick = { onOpenReceipt(ticket.id) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(Icons.Default.Share, contentDescription = null, tint = Color.White)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(Strings.shareReceipt(), style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White), maxLines = 1, softWrap = false)
+                                OutlinedButton(
+                                    onClick = {
+                                        ReceiptPdfHelper.printOrSavePdf(
+                                            context = context,
+                                            ticket = ticket,
+                                            buildingName = activeBuilding?.name ?: "Apartment",
+                                            lang = lang
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 56.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, PrimaryBlue),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue)
+                                ) {
+                                    Icon(Icons.Default.Print, contentDescription = "PDF", tint = PrimaryBlue)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(if (lang == Language.EN) "PDF" else "পিডিএফ", style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold))
+                                }
+
+                                Button(
+                                    onClick = { onOpenReceipt(ticket.id) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 56.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                                ) {
+                                    Icon(Icons.Default.Share, contentDescription = null, tint = Color.White)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(Strings.shareReceipt(), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White), maxLines = 1, softWrap = false)
+                                }
                             }
                         }
                     }
@@ -1731,7 +2260,6 @@ fun TicketDetailResidentScreen(
         }
     }
 
-    // Confirmation Dialog for estimates > ৳2,000
     if (showConfirmDialogOver2000) {
         AlertDialog(
             onDismissRequest = { showConfirmDialogOver2000 = false },
@@ -1744,19 +2272,22 @@ fun TicketDetailResidentScreen(
             text = {
                 Text(
                     text = if (lang == Language.EN)
-                        "Estimated cost is ৳ ${ticket.totalCost} (over ৳2,000). Do you agree to proceed with this work?"
+                        "Estimated cost is ${FormatUtils.formatTaka(ticket.totalCost, lang)} (over ৳2,000). Do you agree to proceed with this work?"
                     else
-                        "কাজের আনুমানিক খরচ ৳ ${ticket.totalCost} (৳২,০০০ এর বেশি)। আপনি কি এই খরচে কাজ শুরু করতে সম্মত?",
+                        "কাজের আনুমানিক খরচ ${FormatUtils.formatTaka(ticket.totalCost, lang)} (৳২,০০০ এর বেশি)। আপনি কি এই খরচে কাজ শুরু করতে সম্মত?",
                     style = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 )
             },
             confirmButton = {
                 Button(
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         showConfirmDialogOver2000 = false
                         viewModel.approveEstimate(ticket.id)
                     },
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp),
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
                 ) {
@@ -1766,7 +2297,9 @@ fun TicketDetailResidentScreen(
             dismissButton = {
                 OutlinedButton(
                     onClick = { showConfirmDialogOver2000 = false },
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp),
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(if (lang == Language.EN) "Cancel" else "বাতিল", style = TextStyle(fontSize = 15.sp))

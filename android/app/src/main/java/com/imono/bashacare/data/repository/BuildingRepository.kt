@@ -79,6 +79,7 @@ class BuildingRepository(
             buildingName = name,
             role = "admin",
             flatId = flatNo,
+            flatIds = listOf(flatNo),
             status = "approved",
             isFoundingOwner = true,
             joinedAt = now,
@@ -137,6 +138,7 @@ class BuildingRepository(
             buildingName = buildingName,
             role = role,
             flatId = flatNo,
+            flatIds = listOf(flatNo),
             status = "pending",
             isFoundingOwner = false,
             joinedAt = now,
@@ -300,8 +302,11 @@ class BuildingRepository(
             )
         } ?: throw IllegalStateException("Membership not found.")
 
+        val flatNo = m.flatId.trim().uppercase()
+        val updatedFlatIds = if (m.flatIds.isNotEmpty()) m.flatIds else if (flatNo.isNotEmpty()) listOf(flatNo) else emptyList()
         val updatedMembership = m.copy(
             buildingId = buildingId,
+            flatIds = updatedFlatIds,
             status = "approved",
             approvedAt = now
         )
@@ -331,7 +336,6 @@ class BuildingRepository(
         }
 
         // Update or create Flat document
-        val flatNo = m.flatId.trim().uppercase()
         val flatDocId = "${buildingId}_$flatNo"
         val flatRef = db.collection("flats").document(flatDocId)
         val flatSnap = flatRef.get().await()

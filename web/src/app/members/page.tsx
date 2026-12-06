@@ -14,7 +14,7 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { dateInputToEpochMs, toMillis } from "@/lib/exportUtils";
-import { getRoleFlags } from "@/lib/rbac";
+import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
 import { useAuth, BuildingMembership } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import Navbar from "@/components/Navbar";
@@ -29,6 +29,9 @@ import {
   Mail,
   AlertCircle,
   CheckCircle,
+  UserPlus,
+  AlertTriangle,
+  X,
 } from "lucide-react";
 
 interface JoinRequestRecord {
@@ -57,14 +60,24 @@ interface MemberRecord {
   phone: string;
   role: "admin" | "manager" | "owner" | "tenant";
   flatId: string;
+  flatIds: string[];
   isFoundingOwner: boolean;
   status: "approved";
   approvedAt?: number;
 }
 
+interface ExistingInviteUser {
+  uid: string;
+  fullName: string;
+  email: string;
+  existingRoleInBuilding: string | null;
+  existingFlatsInBuilding: string[];
+  hasOtherBuildings: boolean;
+}
+
 export default function MembersPage() {
   const router = useRouter();
-  const { user, activeMembership, loading: authLoading, isEmailVerified } = useAuth();
+  const { user, profile, activeMembership, loading: authLoading, isEmailVerified } = useAuth();
   const { t } = useI18n();
 
   const [copiedCode, setCopiedCode] = useState(false);
@@ -75,6 +88,17 @@ export default function MembersPage() {
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
   const [queryError, setQueryError] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  // Invite & Merge Modal State
+  const [showInviteModal, setShowInviteModal] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteTempName, setInviteTempName] = useState("");
+  const [inviteRole, setInviteRole] = useState<"owner" | "tenant" | "manager" | "admin">("owner");
+  const [inviteFlatId, setInviteFlatId] = useState("");
+  const [inviteSubmitting, setInviteSubmitting] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [inviteSuccessBanner, setInviteSuccessBanner] = useState<string | null>(null);
+  const [conflictUser, setConflictUser] = useState<ExistingInviteUser | null>(null);
 
   const activeBuildingId = activeMembership?.buildingId;
   const { isAdmin, isManager, isManagerOrAdmin } = getRoleFlags(
@@ -90,13 +114,15 @@ export default function MembersPage() {
         router.push("/login");
       } else if (!isEmailVerified) {
         router.push("/verify-email");
+      } else if (profile?.mustChangePassword) {
+        router.push("/complete-profile");
       } else if (!activeMembership || activeMembership.status !== "approved") {
         router.push("/onboarding");
       } else if (!isAuthorized) {
         router.push("/dashboard");
       }
     }
-  }, [user, authLoading, isEmailVerified, activeMembership, isAuthorized, router]);
+  }, [user, profile?.mustChangePassword, authLoading, isEmailVerified, activeMembership, isAuthorized, router]);
 
   const showToast = (type: "success" | "error", text: string) => {
     setToastMsg({ type, text });
@@ -251,6 +277,7 @@ export default function MembersPage() {
           const uData = d.data();
           const mem = uData.memberships?.[activeBuildingId] as BuildingMembership | undefined;
           if (mem) {
+            const flats = getAssignedFlats(mem);
             list.push({
               uid: d.id,
               username: uData.username || "",
@@ -258,7 +285,8 @@ export default function MembersPage() {
               email: uData.email || "",
               phone: uData.phone || "",
               role: mem.role,
-              flatId: mem.flatId || "OFFICE",
+              flatId: mem.flatId || flats[0] || "OFFICE",
+              flatIds: flats.length > 0 ? flats : [mem.flatId || "OFFICE"],
               isFoundingOwner: Boolean(mem.isFoundingOwner),
               status: "approved",
               approvedAt: mem.approvedAt,
@@ -306,12 +334,14 @@ export default function MembersPage() {
       const userSnap = await getDoc(userRef);
 
       if (userSnap.exists()) {
+        const cleanFlat = request.flatId.trim().toUpperCase();
         const updatedMembership: BuildingMembership = {
           buildingId: activeBuildingId,
           apartmentCode: request.apartmentCode,
           buildingName: request.buildingName,
           role: request.role,
-          flatId: request.flatId,
+          flatId: cleanFlat || request.flatId,
+          flatIds: cleanFlat ? [cleanFlat] : [],
           status: "approved",
           isFoundingOwner: false,
           joinedAt: request.createdAt,
@@ -430,6 +460,87 @@ export default function MembersPage() {
     }
   };
 
+  const openInviteModal = () => {
+    setInviteEmail("");
+    setInviteTempName("");
+    setInviteRole("owner");
+    setInviteFlatId("");
+    setInviteError(null);
+    setConflictUser(null);
+    setShowInviteModal(true);
+  };
+
+  const submitInvite = async (mergeExisting: boolean) => {
+    if (!activeBuildingId || !user) return;
+    setInviteError(null);
+    if (!mergeExisting) {
+      setConflictUser(null);
+    }
+
+    const cleanEmail = inviteEmail.trim().toLowerCase();
+    const cleanName = inviteTempName.trim();
+    const cleanFlat = inviteFlatId.trim().toUpperCase();
+    const requiresFlat = inviteRole === "owner" || inviteRole === "tenant";
+
+    if (!cleanEmail || !cleanName) {
+      setInviteError("Email and Temporary Name are required.");
+      return;
+    }
+    if (requiresFlat && !cleanFlat) {
+      setInviteError("Fixed Flat Number is required for Owner and Tenant invites.");
+      return;
+    }
+
+    try {
+      setInviteSubmitting(true);
+      const token = await user.getIdToken();
+      const res = await fetch("/api/invite-member", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          buildingId: activeBuildingId,
+          email: cleanEmail,
+          tempName: cleanName,
+          role: inviteRole,
+          flatId: cleanFlat || (inviteRole === "manager" || inviteRole === "admin" ? "Office" : ""),
+          mergeExisting,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (res.status === 409 && data?.code === "EMAIL_ALREADY_REGISTERED") {
+        setConflictUser(data.existingUser as ExistingInviteUser);
+        return;
+      }
+
+      if (!res.ok) {
+        setInviteError(data?.error || data?.message || "Failed to send invite.");
+        return;
+      }
+
+      const targetFlatLabel = cleanFlat || "Office";
+      if (data?.status === "merged") {
+        const msg = `Flat ${targetFlatLabel} merged and notification email sent to ${cleanEmail}`;
+        setInviteSuccessBanner(msg);
+        showToast("success", msg);
+      } else {
+        const msg = `Invite email sent to ${cleanEmail} with temporary password`;
+        setInviteSuccessBanner(msg);
+        showToast("success", msg);
+      }
+      setConflictUser(null);
+      setShowInviteModal(false);
+    } catch (err: unknown) {
+      setInviteError(err instanceof Error ? err.message : "Network error while inviting member.");
+    } finally {
+      setInviteSubmitting(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <Navbar />
@@ -480,6 +591,18 @@ export default function MembersPage() {
               <p className="text-xs sm:text-sm text-slate-500 mt-1">
                 {t("membersSubtitle")}
               </p>
+              {isManagerOrAdmin && (
+                <div className="mt-4">
+                  <button
+                    type="button"
+                    onClick={openInviteModal}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 bg-sky-700 hover:bg-sky-800 text-white rounded-xl text-xs font-bold transition-all shadow-sm"
+                  >
+                    <UserPlus className="w-4 h-4" />
+                    <span>Invite Member</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Apartment Code Share Box */}
@@ -511,6 +634,23 @@ export default function MembersPage() {
             </div>
           </div>
         </div>
+
+        {/* Invite Success Banner */}
+        {inviteSuccessBanner && (
+          <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-900 flex items-center justify-between gap-3 shadow-sm">
+            <div className="flex items-center gap-2.5 text-xs font-bold">
+              <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" />
+              <span>{inviteSuccessBanner}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setInviteSuccessBanner(null)}
+              className="p-1 text-emerald-700 hover:text-emerald-900"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
 
         {/* SECTION 1: Pending Join Requests Queue */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-8">
@@ -723,9 +863,16 @@ export default function MembersPage() {
                       </td>
 
                       <td className="py-3.5 px-4">
-                        <span className="font-extrabold text-slate-800 bg-slate-100 px-2.5 py-1 rounded uppercase">
-                          {member.flatId}
-                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          {member.flatIds.map((f) => (
+                            <span
+                              key={f}
+                              className="font-extrabold text-slate-800 bg-slate-100 px-2.5 py-1 rounded uppercase"
+                            >
+                              {f}
+                            </span>
+                          ))}
+                        </div>
                       </td>
 
                       <td className="py-3.5 px-4">
@@ -790,6 +937,187 @@ export default function MembersPage() {
           )}
         </div>
       </main>
+
+      {/* Invite Member Modal (Admin & Manager only) */}
+      {showInviteModal && isManagerOrAdmin && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-6 border border-slate-200 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center gap-2">
+                <UserPlus className="w-5 h-5 text-sky-700" />
+                <h3 className="text-lg font-bold text-slate-900">Invite Member</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowInviteModal(false)}
+                className="p-1 text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-500 mb-4">
+              Send an email invitation with auto-registration and a temporary password.
+            </p>
+
+            {inviteError && (
+              <div className="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <span>{inviteError}</span>
+              </div>
+            )}
+
+            {conflictUser && (
+              <div className="mb-4 p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 space-y-2.5">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div className="text-xs space-y-1">
+                    <div className="font-bold text-amber-900">Email already registered</div>
+                    <p className="text-amber-800">
+                      Account: <strong>{conflictUser.fullName || conflictUser.email}</strong> ({conflictUser.email})
+                    </p>
+                    <p className="text-amber-800">
+                      Current flat(s) in this building:{" "}
+                      <strong>
+                        {conflictUser.existingFlatsInBuilding.length > 0
+                          ? conflictUser.existingFlatsInBuilding.join(", ")
+                          : "None yet"}
+                      </strong>
+                      {conflictUser.existingRoleInBuilding
+                        ? ` (${conflictUser.existingRoleInBuilding})`
+                        : ""}
+                    </p>
+                    {conflictUser.hasOtherBuildings && (
+                      <p className="text-[11px] text-amber-700">
+                        This user also belongs to another BashaCare building.
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={inviteSubmitting}
+                  onClick={() => submitInvite(true)}
+                  className="w-full py-2.5 px-3 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-all disabled:opacity-50 flex items-center justify-center gap-1.5"
+                >
+                  {inviteSubmitting ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <span>
+                      Merge Flat {(inviteFlatId.trim() || "Office").toUpperCase()} with Existing Account
+                    </span>
+                  )}
+                </button>
+              </div>
+            )}
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                submitInvite(false);
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Email Address *
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={inviteEmail}
+                  onChange={(e) => {
+                    setInviteEmail(e.target.value);
+                    setConflictUser(null);
+                  }}
+                  placeholder="resident@example.com"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Temporary Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={inviteTempName}
+                  onChange={(e) => setInviteTempName(e.target.value)}
+                  placeholder="e.g. Rahim Uddin"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Role *
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    isAdmin
+                      ? (["owner", "tenant", "manager", "admin"] as const)
+                      : (["owner", "tenant"] as const)
+                  ).map((roleOption) => (
+                    <button
+                      key={roleOption}
+                      type="button"
+                      onClick={() => setInviteRole(roleOption)}
+                      className={`py-2 px-3 rounded-xl text-xs font-bold border capitalize transition-all ${
+                        inviteRole === roleOption
+                          ? "border-sky-600 bg-sky-50 text-sky-900"
+                          : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      {roleOption}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Fixed Flat Number{" "}
+                  {inviteRole === "owner" || inviteRole === "tenant" ? "*" : "(Optional — defaults to Office)"}
+                </label>
+                <input
+                  type="text"
+                  required={inviteRole === "owner" || inviteRole === "tenant"}
+                  value={inviteFlatId}
+                  onChange={(e) => setInviteFlatId(e.target.value)}
+                  placeholder={
+                    inviteRole === "owner" || inviteRole === "tenant" ? "e.g. 4B" : "Office"
+                  }
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs uppercase font-bold focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowInviteModal(false)}
+                  className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl"
+                >
+                  {t("cancel")}
+                </button>
+                <button
+                  type="submit"
+                  disabled={inviteSubmitting}
+                  className="flex-1 py-2.5 bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold rounded-xl disabled:opacity-50 flex items-center justify-center gap-1.5"
+                >
+                  {inviteSubmitting ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <>
+                      <Mail className="w-3.5 h-3.5" />
+                      <span>Send Invite</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

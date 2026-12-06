@@ -20,6 +20,7 @@ data class Membership(
     val buildingName: String = "",
     val role: String = "tenant", // "admin", "manager", "owner", "tenant"
     val flatId: String = "",
+    val flatIds: List<String> = emptyList(),
     val status: String = "pending", // "pending", "approved", "rejected"
     @get:PropertyName("isFoundingOwner")
     @set:PropertyName("isFoundingOwner")
@@ -40,11 +41,22 @@ data class Membership(
         !isAdminRole() && !isPureManagerRole() && !isOwnerRole()
 
     fun hasResidentialFlat(): Boolean {
-        val f = flatId.trim()
-        return f.isNotEmpty() &&
+        return getAssignedFlats(this).any { f ->
             !f.equals("Office", ignoreCase = true) &&
-            !f.equals("Common", ignoreCase = true)
+                !f.equals("Common", ignoreCase = true)
+        }
     }
+}
+
+fun getAssignedFlats(membership: Membership?): List<String> {
+    if (membership == null) return emptyList()
+    val fromList = membership.flatIds
+        .map { it.trim().uppercase() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+    if (fromList.isNotEmpty()) return fromList
+    val single = membership.flatId.trim().uppercase()
+    return if (single.isNotEmpty()) listOf(single) else emptyList()
 }
 
 data class User(
@@ -58,7 +70,10 @@ data class User(
     val memberships: Map<String, Membership> = emptyMap(),
     @get:PropertyName("isFoundingOwner")
     @set:PropertyName("isFoundingOwner")
-    var isFoundingOwner: Boolean = false
+    var isFoundingOwner: Boolean = false,
+    val mustChangePassword: Boolean = false,
+    val profileCompleted: Boolean = true,
+    val invitedBy: String = ""
 )
 
 data class Building(
@@ -200,12 +215,16 @@ fun DocumentSnapshot.toUserSafe(): User? {
         val membershipsMap = mutableMapOf<String, Membership>()
         membershipsRaw?.forEach { (k, v) ->
             if (k is String && v is Map<*, *>) {
+                val rawFlatIds = (v["flatIds"] as? List<*>)
+                    ?.mapNotNull { (it as? String)?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                    ?: emptyList()
                 membershipsMap[k] = Membership(
                     buildingId = v["buildingId"] as? String ?: k,
                     apartmentCode = v["apartmentCode"] as? String ?: "",
                     buildingName = v["buildingName"] as? String ?: "",
                     role = v["role"] as? String ?: "tenant",
                     flatId = v["flatId"] as? String ?: "",
+                    flatIds = rawFlatIds,
                     status = v["status"] as? String ?: "pending",
                     isFoundingOwner = v["isFoundingOwner"] as? Boolean ?: (v["foundingOwner"] as? Boolean ?: false),
                     joinedAt = parseEpochMillisAny(v["joinedAt"]) ?: 0L,
@@ -221,7 +240,10 @@ fun DocumentSnapshot.toUserSafe(): User? {
             phone = getString("phone") ?: "",
             activeBuildingId = getString("activeBuildingId") ?: "",
             memberships = membershipsMap,
-            isFoundingOwner = getBoolean("isFoundingOwner") ?: (getBoolean("foundingOwner") ?: false)
+            isFoundingOwner = getBoolean("isFoundingOwner") ?: (getBoolean("foundingOwner") ?: false),
+            mustChangePassword = getBoolean("mustChangePassword") ?: false,
+            profileCompleted = getBoolean("profileCompleted") ?: true,
+            invitedBy = getString("invitedBy") ?: ""
         )
     } catch (e: Exception) {
         toObject(User::class.java)

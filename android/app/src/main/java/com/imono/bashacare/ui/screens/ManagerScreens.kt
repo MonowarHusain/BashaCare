@@ -1,13 +1,20 @@
 package com.imono.bashacare.ui.screens
 
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.speech.RecognizerIntent
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -33,13 +41,16 @@ import androidx.compose.material.icons.filled.Announcement
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Construction
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.rounded.Build
@@ -75,7 +86,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -83,9 +96,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.imono.bashacare.data.local.MistriBookStore
 import com.imono.bashacare.data.model.Ticket
+import com.imono.bashacare.data.repository.ExistingInviteUser
+import com.imono.bashacare.data.repository.InviteResult
+import com.imono.bashacare.ui.components.ContactsBottomSheet
 import com.imono.bashacare.ui.components.EmptyStateCard
 import com.imono.bashacare.ui.components.HomeHeaderCard
+import com.imono.bashacare.ui.components.RepairProgressTracker
 import com.imono.bashacare.ui.components.SubScreenTopBar
 import com.imono.bashacare.ui.i18n.AppLanguageState
 import com.imono.bashacare.ui.i18n.Language
@@ -103,6 +121,9 @@ import com.imono.bashacare.ui.theme.StatusPendingText
 import com.imono.bashacare.ui.theme.StatusRejectedContainer
 import com.imono.bashacare.ui.theme.StatusRejectedText
 import com.imono.bashacare.ui.viewmodel.MainViewModel
+import com.imono.bashacare.util.FormatUtils
+import com.imono.bashacare.util.ReceiptPdfHelper
+import com.imono.bashacare.util.formatTaka
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -114,6 +135,7 @@ fun ManagerTileHubScreen(
     onNavigateToMemberRequests: () -> Unit,
     onNavigateToNotices: () -> Unit,
     onNavigateToLogProxyJob: () -> Unit,
+    onNavigateToBillsLedger: () -> Unit = {},
     onNavigateToSettings: () -> Unit
 ) {
     val user by viewModel.userDoc.collectAsState()
@@ -121,11 +143,15 @@ fun ManagerTileHubScreen(
     val tickets by viewModel.buildingTickets.collectAsState()
     val pendingMembers by viewModel.pendingMembers.collectAsState()
     val notices by viewModel.buildingNotices.collectAsState()
+    val readNoticeIds by viewModel.readNoticeIds.collectAsState()
     val pendingSyncCount by viewModel.pendingSyncCount.collectAsState()
     val roleViewMode by viewModel.roleViewMode.collectAsState()
 
     var showQuickGuideDialog by remember { mutableStateOf(false) }
+    var showContactsSheet by remember { mutableStateOf(false) }
+
     val lang = AppLanguageState.currentLanguage
+    val haptic = LocalHapticFeedback.current
 
     val openRepairBadgeCount = remember(tickets) {
         tickets.count { it.status == "open" || it.status == "in_progress" }
@@ -134,14 +160,22 @@ fun ManagerTileHubScreen(
         tickets.count { it.status == "awaiting_approval" || it.status == "awaiting_verification" }
     }
     val pendingMemberBadgeCount = remember(pendingMembers) { pendingMembers.size }
-    val noticeCount = remember(notices) { notices.size }
+    val unreadNoticeCount = remember(notices, readNoticeIds) { notices.count { it.id !in readNoticeIds } }
 
     val lockedSpend = remember(tickets) {
         tickets.filter { it.isLocked || it.status == "completed" }.sumOf { it.totalCost }
     }
 
+    val managerPettyCashDueSum = remember(tickets) {
+        tickets.filter { (it.isLocked || it.status == "completed") && it.paidFrom == "petty_cash" }.sumOf { it.pettyCashCost }
+    }
+
     val latestTicket = tickets.maxByOrNull { it.createdAt }
     val latestNotice = notices.maxByOrNull { it.createdAt }
+
+    val awaitingVerificationCount = remember(tickets) {
+        tickets.count { it.status == "awaiting_verification" }
+    }
 
     Scaffold(
         topBar = {
@@ -153,7 +187,6 @@ fun ManagerTileHubScreen(
             )
         },
         bottomBar = {
-            // Pinned Bottom Bar with navigationBarsPadding()
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -216,10 +249,10 @@ fun ManagerTileHubScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Building Snapshot Card (Compact 3-Column Row)
+            // 1. Building Snapshot Card (4-Column Metrics for Manager)
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -227,7 +260,6 @@ fun ManagerTileHubScreen(
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    // Top status pill
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -245,7 +277,7 @@ fun ManagerTileHubScreen(
                                 text = if (pendingSyncCount == 0)
                                     (if (lang == Language.EN) "● Online" else "● অনলাইন")
                                 else
-                                    (if (lang == Language.EN) "● Offline • $pendingSyncCount Pending" else "● অফলাইন • $pendingSyncCount বাকি"),
+                                    (if (lang == Language.EN) "● Offline • ${FormatUtils.toLocaleDigits(pendingSyncCount, lang)} Pending" else "● অফলাইন • ${FormatUtils.toLocaleDigits(pendingSyncCount, lang)} বাকি"),
                                 style = TextStyle(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
@@ -264,17 +296,16 @@ fun ManagerTileHubScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        // Col 1: Open
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (lang == Language.EN) "Open" else "খোলা",
-                                style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                style = TextStyle(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "$openRepairBadgeCount",
+                                text = FormatUtils.toLocaleDigits(openRepairBadgeCount, lang),
                                 style = TextStyle(
-                                    fontSize = 20.sp,
+                                    fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace,
                                     color = PrimaryBlue
@@ -282,17 +313,16 @@ fun ManagerTileHubScreen(
                             )
                         }
 
-                        // Col 2: Approval
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (lang == Language.EN) "Approval" else "অনুমোদন",
-                                style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                style = TextStyle(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "$approvalBadgeCount",
+                                text = FormatUtils.toLocaleDigits(approvalBadgeCount, lang),
                                 style = TextStyle(
-                                    fontSize = 20.sp,
+                                    fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace,
                                     color = ColorWarning
@@ -300,17 +330,48 @@ fun ManagerTileHubScreen(
                             )
                         }
 
-                        // Col 3: Locked Spend
-                        Column(modifier = Modifier.weight(1.2f)) {
+                        // Feature 4: Petty Cash Due KPI Metric
+                        Column(modifier = Modifier.weight(1.1f)) {
                             Text(
-                                text = if (lang == Language.EN) "Locked Spend" else "পরিশোধিত বিল",
-                                style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                text = if (lang == Language.EN) "Petty Cash Due" else "পেটি ক্যাশ পাওনা",
+                                style = TextStyle(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "৳ $lockedSpend",
+                                text = FormatUtils.formatTaka(managerPettyCashDueSum, lang),
                                 style = TextStyle(
-                                    fontSize = 20.sp,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = ColorWarning
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .clickable { onNavigateToBillsLedger() }
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = if (lang == Language.EN) "Locked Spend" else "পরিশোধিত বিল",
+                                    style = TextStyle(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Icon(Icons.Default.ChevronRight, contentDescription = "Ledger", tint = PrimaryBlue, modifier = Modifier.size(12.dp))
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = FormatUtils.formatTaka(lockedSpend, lang),
+                                style = TextStyle(
+                                    fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace,
                                     color = ColorSuccess
@@ -323,12 +384,101 @@ fun ManagerTileHubScreen(
                 }
             }
 
-            // 2. 2×2 Bento Action Grid for Manager
+            // 2. Manager Operational Banner
+            if (pendingMembers.isNotEmpty() || awaitingVerificationCount > 0) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(2.dp, ColorWarning),
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = ColorWarning.copy(alpha = 0.15f)
+                        ) {
+                            Text(
+                                text = if (lang == Language.EN) "OPERATIONAL ACTION NEEDED" else "জরুরি ব্যবস্থাপনা প্রয়োজন",
+                                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = ColorWarning),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        if (pendingMembers.isNotEmpty()) {
+                            Text(
+                                text = if (lang == Language.EN)
+                                    "${FormatUtils.toLocaleDigits(pendingMembers.size, lang)} resident join request(s) pending approval."
+                                else
+                                    "${FormatUtils.toLocaleDigits(pendingMembers.size, lang)} টি বাসিন্দার আবেদন আপনার অনুমোদনের অপেক্ষায় আছে।",
+                                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Button(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onNavigateToMemberRequests()
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 56.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                            ) {
+                                Icon(Icons.Default.GroupAdd, contentDescription = null, tint = Color.White)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (lang == Language.EN) "Review Join Requests" else "আবেদনসমূহ যাচাই করুন",
+                                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                )
+                            }
+                        }
+
+                        if (awaitingVerificationCount > 0) {
+                            if (pendingMembers.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
+
+                            Text(
+                                text = if (lang == Language.EN)
+                                    "${FormatUtils.toLocaleDigits(awaitingVerificationCount, lang)} ticket(s) ready for resident OTP entry."
+                                else
+                                    "${FormatUtils.toLocaleDigits(awaitingVerificationCount, lang)} টি কাজের বিল যাচাইয়ের জন্য প্রস্তুত।",
+                                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Button(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onNavigateToManagerRepairs()
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 56.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                            ) {
+                                Icon(Icons.Default.Build, contentDescription = null, tint = Color.White)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (lang == Language.EN) "Verify & Complete Jobs" else "কাজ সমাপ্তি ও কোড দিন",
+                                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. 2×2 Bento Action Grid for Manager
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Manager Tile 1: Repairs
                 BentoHubTile(
                     label = if (lang == Language.EN) "Repairs" else "মেরামত",
                     subtitle = if (lang == Language.EN) "Manage all tickets" else "মেরামত আবেদনসমূহ",
@@ -339,7 +489,6 @@ fun ManagerTileHubScreen(
                     modifier = Modifier.weight(1f)
                 )
 
-                // Manager Tile 2: Members
                 BentoHubTile(
                     label = if (lang == Language.EN) "Members" else "সদস্য",
                     subtitle = if (lang == Language.EN) "Approve residents" else "নতুন বাসিন্দা যোগ",
@@ -355,30 +504,28 @@ fun ManagerTileHubScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Manager Tile 3: Notices
                 BentoHubTile(
                     label = if (lang == Language.EN) "Notices" else "নোটিশ",
                     subtitle = if (lang == Language.EN) "Announcements" else "ঘোষণা ও বার্তা দিন",
                     icon = Icons.Default.Announcement,
                     accentColor = ColorSuccess,
-                    badgeCount = noticeCount,
+                    badgeCount = unreadNoticeCount,
                     onClick = onNavigateToNotices,
                     modifier = Modifier.weight(1f)
                 )
 
-                // Manager Tile 4: New Job
                 BentoHubTile(
-                    label = if (lang == Language.EN) "New Job" else "নতুন কাজ",
-                    subtitle = if (lang == Language.EN) "Entry on behalf" else "প্রক্সি কাজ এন্ট্রি",
-                    icon = Icons.Default.AddTask,
+                    label = if (lang == Language.EN) "Call Contacts" else "জরুরি যোগাযোগ",
+                    subtitle = if (lang == Language.EN) "Phone & emergency" else "ম্যানেজার ও ভবন হটলাইন",
+                    icon = Icons.Default.Call,
                     accentColor = PrimaryBlue,
                     badgeCount = 0,
-                    onClick = onNavigateToLogProxyJob,
+                    onClick = { showContactsSheet = true },
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            // 3. "Recent Activity" Preview Section
+            // 4. "Recent Activity" Preview Section
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -445,6 +592,14 @@ fun ManagerTileHubScreen(
         }
     }
 
+    if (showContactsSheet) {
+        ContactsBottomSheet(
+            building = activeBuilding,
+            isManagerOrAdmin = true,
+            onDismiss = { showContactsSheet = false }
+        )
+    }
+
     if (showQuickGuideDialog) {
         QuickGuideDialog(onDismiss = { showQuickGuideDialog = false })
     }
@@ -466,12 +621,21 @@ fun ManagerRepairsScreen(
     val bId = activeBuilding?.buildingId ?: ""
     val callerIsAdmin = user?.memberships?.get(bId)?.isAdminRole() == true
 
+    var selectedStatusFilter by remember { mutableStateOf("All") }
+
+    val statusFilteredTickets = remember(tickets, selectedStatusFilter) {
+        if (selectedStatusFilter == "All") tickets
+        else tickets.filter { it.status == selectedStatusFilter }
+    }
+
     val openCount = remember(tickets) {
         tickets.count { it.status == "open" || it.status == "in_progress" }
     }
     val pendingApprovalCount = remember(tickets) {
         tickets.count { it.status == "awaiting_approval" || it.status == "awaiting_verification" }
     }
+
+    val statusFilterList = listOf("All", "open", "awaiting_approval", "in_progress", "awaiting_verification", "completed")
 
     Scaffold(
         topBar = {
@@ -488,7 +652,6 @@ fun ManagerRepairsScreen(
                 .padding(innerPadding)
                 .padding(16.dp)
         ) {
-            // 2-column KPI Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -506,7 +669,7 @@ fun ManagerRepairsScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "$openCount",
+                            text = FormatUtils.toLocaleDigits(openCount, lang),
                             style = TextStyle(
                                 fontSize = 24.sp,
                                 fontWeight = FontWeight.Bold,
@@ -530,7 +693,7 @@ fun ManagerRepairsScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "$pendingApprovalCount",
+                            text = FormatUtils.toLocaleDigits(pendingApprovalCount, lang),
                             style = TextStyle(
                                 fontSize = 24.sp,
                                 fontWeight = FontWeight.Bold,
@@ -544,12 +707,56 @@ fun ManagerRepairsScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Full-width primary CTA button (no leading "+")
+            // Single-Tap Status Filter Pills
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(statusFilterList) { statusKey ->
+                    val isSelected = selectedStatusFilter == statusKey
+                    val count = if (statusKey == "All") tickets.size else tickets.count { it.status == statusKey }
+                    val label = when (statusKey) {
+                        "All" -> if (lang == Language.EN) "All" else "সব"
+                        "open" -> if (lang == Language.EN) "Open" else "খোলা"
+                        "awaiting_approval" -> if (lang == Language.EN) "Approval" else "অনুমোদন"
+                        "in_progress" -> if (lang == Language.EN) "Working" else "চলমান"
+                        "awaiting_verification" -> if (lang == Language.EN) "OTP Ready" else "ওটিপি প্রস্তুত"
+                        "completed" -> if (lang == Language.EN) "Locked" else "লকড"
+                        else -> statusKey
+                    }
+                    val displayText = "$label (${FormatUtils.toLocaleDigits(count, lang)})"
+
+                    Surface(
+                        onClick = { selectedStatusFilter = statusKey },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.heightIn(min = 40.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = displayText,
+                                style = TextStyle(
+                                    fontSize = 13.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
             Button(
                 onClick = onLogProxyTicketClick,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 54.dp),
+                    .heightIn(min = 56.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
             ) {
@@ -563,7 +770,7 @@ fun ManagerRepairsScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            if (tickets.isEmpty()) {
+            if (statusFilteredTickets.isEmpty()) {
                 EmptyStateCard(
                     icon = Icons.Rounded.Build,
                     title = if (lang == Language.EN) "No Repair Tickets" else "কোনো মেরামতের সমস্যা নেই",
@@ -576,7 +783,7 @@ fun ManagerRepairsScreen(
                 )
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(tickets) { ticket ->
+                    items(statusFilteredTickets) { ticket ->
                         ManagerTicketCard(
                             ticket = ticket,
                             showCommonOtpForAdmin = callerIsAdmin,
@@ -603,14 +810,20 @@ fun MemberRequestsScreen(
     viewModel: MainViewModel,
     onBackClick: () -> Unit
 ) {
+    val context = LocalContext.current
     val pendingMembers by viewModel.pendingMembers.collectAsState()
     val userDoc by viewModel.userDoc.collectAsState()
     val activeBuilding by viewModel.activeBuilding.collectAsState()
+    val haptic = LocalHapticFeedback.current
     val lang = AppLanguageState.currentLanguage
     val bId = activeBuilding?.buildingId ?: ""
     val callerMembership = userDoc?.memberships?.get(bId)
     val callerIsAdmin = callerMembership?.isAdminRole() == true
     val callerIsPureManager = callerMembership?.isPureManagerRole() == true
+    val canInvite = callerIsAdmin || callerIsPureManager
+
+    var showInviteDialog by remember { mutableStateOf(false) }
+    var inviteBannerText by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
         topBar = {
@@ -627,6 +840,66 @@ fun MemberRequestsScreen(
                 .padding(innerPadding)
                 .padding(16.dp)
         ) {
+            if (canInvite && bId.isNotEmpty()) {
+                Button(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        showInviteDialog = true
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                ) {
+                    Icon(Icons.Default.PersonAdd, contentDescription = null, tint = Color.White)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (lang == Language.EN) "Invite Member" else "সদস্য আমন্ত্রণ",
+                        style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            inviteBannerText?.let { bannerMsg ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = ColorSuccess.copy(alpha = 0.12f)),
+                    border = BorderStroke(1.dp, ColorSuccess),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = ColorSuccess)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = bannerMsg,
+                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ColorSuccess)
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Dismiss",
+                            tint = ColorSuccess,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clickable { inviteBannerText = null }
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
             if (pendingMembers.isEmpty()) {
                 EmptyStateCard(
                     icon = Icons.Rounded.Groups,
@@ -652,7 +925,7 @@ fun MemberRequestsScreen(
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = if (lang == Language.EN) "Mobile: ${user.phone}" else "মোবাইল: ${user.phone}",
+                                    text = if (lang == Language.EN) "Mobile: ${FormatUtils.toLocaleDigits(user.phone, lang)}" else "মোবাইল: ${FormatUtils.toLocaleDigits(user.phone, lang)}",
                                     style = TextStyle(fontSize = 14.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 )
                                 val roleDisplay = when {
@@ -665,7 +938,7 @@ fun MemberRequestsScreen(
                                 val canActOnMember = callerIsAdmin || (callerIsPureManager && targetIsResident)
 
                                 Text(
-                                    text = if (lang == Language.EN) "Flat: ${membership.flatId} | Role: $roleDisplay" else "ফ্ল্যাট: ${membership.flatId} | ভূমিকা: $roleDisplay",
+                                    text = if (lang == Language.EN) "Flat: ${FormatUtils.toLocaleDigits(membership.flatId, lang)} | Role: $roleDisplay" else "ফ্ল্যাট: ${FormatUtils.toLocaleDigits(membership.flatId, lang)} | ভূমিকা: $roleDisplay",
                                     style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = PrimaryBlue)
                                 )
                                 Spacer(modifier = Modifier.height(14.dp))
@@ -675,10 +948,13 @@ fun MemberRequestsScreen(
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Button(
-                                            onClick = { viewModel.approveMember(user.uid) },
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                viewModel.approveMember(user.uid)
+                                            },
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .heightIn(min = 48.dp),
+                                                .heightIn(min = 56.dp),
                                             shape = RoundedCornerShape(12.dp),
                                             colors = ButtonDefaults.buttonColors(containerColor = ColorSuccess)
                                         ) {
@@ -687,10 +963,13 @@ fun MemberRequestsScreen(
                                             Text(Strings.approveMember(), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White), maxLines = 1, softWrap = false)
                                         }
                                         OutlinedButton(
-                                            onClick = { viewModel.rejectMember(user.uid) },
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                viewModel.rejectMember(user.uid)
+                                            },
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .heightIn(min = 48.dp),
+                                                .heightIn(min = 56.dp),
                                             shape = RoundedCornerShape(12.dp),
                                             border = BorderStroke(1.dp, ColorDanger),
                                             colors = ButtonDefaults.outlinedButtonColors(contentColor = ColorDanger)
@@ -716,6 +995,310 @@ fun MemberRequestsScreen(
             }
         }
     }
+
+    if (showInviteDialog && bId.isNotEmpty()) {
+        InviteMemberDialog(
+            buildingId = bId,
+            callerIsAdmin = callerIsAdmin,
+            viewModel = viewModel,
+            onDismiss = { showInviteDialog = false },
+            onSuccess = { msg ->
+                showInviteDialog = false
+                inviteBannerText = msg
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun InviteMemberDialog(
+    buildingId: String,
+    callerIsAdmin: Boolean,
+    viewModel: MainViewModel,
+    onDismiss: () -> Unit,
+    onSuccess: (String) -> Unit
+) {
+    val lang = AppLanguageState.currentLanguage
+    val haptic = LocalHapticFeedback.current
+
+    var email by remember { mutableStateOf("") }
+    var tempName by remember { mutableStateOf("") }
+    var selectedRole by remember { mutableStateOf("owner") }
+    var flatId by remember { mutableStateOf("") }
+    var isSubmitting by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var conflictUser by remember { mutableStateOf<ExistingInviteUser?>(null) }
+
+    val availableRoles = if (callerIsAdmin) {
+        listOf("owner", "tenant", "manager", "admin")
+    } else {
+        listOf("owner", "tenant")
+    }
+
+    fun triggerInvite(mergeExisting: Boolean) {
+        val cleanEmail = email.trim().lowercase()
+        val cleanName = tempName.trim()
+        val cleanFlat = flatId.trim().uppercase()
+        val requiresFlat = selectedRole == "owner" || selectedRole == "tenant"
+
+        if (cleanEmail.isEmpty() || cleanName.isEmpty()) {
+            errorMsg = if (lang == Language.EN) "Email and Name are required." else "ইমেইল এবং নাম আবশ্যক।"
+            return
+        }
+        if (requiresFlat && cleanFlat.isEmpty()) {
+            errorMsg = if (lang == Language.EN) "Flat Number is required for Owner/Tenant." else "মালিক/ভাড়াটিয়ার জন্য ফ্ল্যাট নম্বর দিন।"
+            return
+        }
+
+        val resolvedFlat = cleanFlat.ifEmpty { if (selectedRole == "manager" || selectedRole == "admin") "Office" else "" }
+        isSubmitting = true
+        errorMsg = null
+        if (!mergeExisting) conflictUser = null
+
+        viewModel.inviteMember(
+            buildingId = buildingId,
+            email = cleanEmail,
+            tempName = cleanName,
+            role = selectedRole,
+            flatId = resolvedFlat,
+            mergeExisting = mergeExisting
+        ) { result ->
+            isSubmitting = false
+            when (result) {
+                is InviteResult.Invited -> {
+                    val msg = if (lang == Language.EN)
+                        "Invite email sent to ${result.email} with temporary password"
+                    else
+                        "${result.email} ঠিকানায় অস্থায়ী পাসওয়ার্ডসহ আমন্ত্রণ পাঠানো হয়েছে"
+                    onSuccess(msg)
+                }
+                is InviteResult.Merged -> {
+                    val msg = if (lang == Language.EN)
+                        "Flat $resolvedFlat merged and notification email sent"
+                    else
+                        "ফ্ল্যাট $resolvedFlat যুক্ত করা হয়েছে এবং ইমেইল পাঠানো হয়েছে"
+                    onSuccess(msg)
+                }
+                is InviteResult.Conflict -> {
+                    conflictUser = result.existingUser
+                }
+                is InviteResult.Error -> {
+                    errorMsg = result.message
+                }
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
+        title = {
+            Text(
+                text = if (lang == Language.EN) "Invite Member" else "সদস্য আমন্ত্রণ",
+                style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .imePadding(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = {
+                        email = it
+                        conflictUser = null
+                        errorMsg = null
+                    },
+                    label = { Text(Strings.email(lang)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = tempName,
+                    onValueChange = {
+                        tempName = it
+                        errorMsg = null
+                    },
+                    label = {
+                        Text(if (lang == Language.EN) "Temporary Name" else "অস্থায়ী নাম")
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text(
+                    text = if (lang == Language.EN) "Assign Role" else "ভূমিকা নির্বাচন করুন",
+                    style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                )
+
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    availableRoles.forEach { roleOpt ->
+                        val isSelected = selectedRole == roleOpt
+                        val roleLabel = when (roleOpt) {
+                            "owner" -> Strings.roleOwner(lang)
+                            "tenant" -> Strings.roleTenant(lang)
+                            "manager" -> Strings.roleManager(lang)
+                            else -> if (lang == Language.EN) "Admin" else "অ্যাডমিন"
+                        }
+                        Surface(
+                            onClick = { selectedRole = roleOpt },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSelected) PrimaryBlue.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.heightIn(min = 42.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = roleLabel,
+                                    style = TextStyle(
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.onSurface
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = flatId,
+                    onValueChange = {
+                        flatId = it
+                        errorMsg = null
+                    },
+                    label = {
+                        Text(
+                            if (selectedRole == "owner" || selectedRole == "tenant")
+                                Strings.flatNumber(lang)
+                            else
+                                if (lang == Language.EN) "Flat / Office (Optional)" else "ফ্ল্যাট / অফিস (ঐচ্ছিক)"
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                errorMsg?.let { err ->
+                    Text(
+                        text = err,
+                        color = ColorDanger,
+                        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    )
+                }
+
+                conflictUser?.let { existing ->
+                    val targetFlat = flatId.trim().uppercase().ifEmpty { "Office" }
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = ColorWarning.copy(alpha = 0.12f)),
+                        border = BorderStroke(1.dp, ColorWarning),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = if (lang == Language.EN) "Email already registered" else "এই ইমেইলটি আগে থেকেই নিবন্ধিত",
+                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ColorWarning)
+                            )
+                            Text(
+                                text = "${existing.fullName.ifBlank { existing.email }} (${existing.email})",
+                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            )
+                            val flatsTxt = if (existing.existingFlatsInBuilding.isNotEmpty())
+                                existing.existingFlatsInBuilding.joinToString(", ")
+                            else if (lang == Language.EN) "None in this building" else "এই ভবনে কোনো ফ্ল্যাট নেই"
+                            Text(
+                                text = if (lang == Language.EN) "Current flat(s): $flatsTxt" else "বর্তমান ফ্ল্যাট: $flatsTxt",
+                                style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            )
+
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Button(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    triggerInvite(mergeExisting = true)
+                                },
+                                enabled = !isSubmitting,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 56.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = ColorWarning)
+                            ) {
+                                if (isSubmitting) {
+                                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Text(
+                                        text = if (lang == Language.EN)
+                                            "Merge Flat $targetFlat with Existing Account"
+                                        else
+                                            "বিদ্যমান অ্যাকাউন্টে ফ্ল্যাট যুক্ত করুন ($targetFlat)",
+                                        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (conflictUser == null) {
+                Button(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        triggerInvite(mergeExisting = false)
+                    },
+                    enabled = !isSubmitting,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                ) {
+                    if (isSubmitting) {
+                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text(
+                            text = if (lang == Language.EN) "Send Email Invite" else "ইমেইল আমন্ত্রণ পাঠান",
+                            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        )
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            OutlinedButton(
+                onClick = onDismiss,
+                enabled = !isSubmitting,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Text(Strings.cancelButton(lang), style = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface))
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.surface
+    )
 }
 
 @Composable
@@ -728,7 +1311,8 @@ fun ManagerTicketCard(
     val context = LocalContext.current
     val lang = AppLanguageState.currentLanguage
     val dateFormat = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
-    val formattedDate = remember(ticket.createdAt) { dateFormat.format(Date(ticket.createdAt)) }
+    val formattedDateRaw = remember(ticket.createdAt) { dateFormat.format(Date(ticket.createdAt)) }
+    val formattedDate = remember(formattedDateRaw, lang) { FormatUtils.toLocaleDigits(formattedDateRaw, lang) }
 
     val (statusBg, statusText) = when (ticket.status) {
         "completed" -> StatusCompletedContainer to StatusCompletedText
@@ -737,7 +1321,7 @@ fun ManagerTicketCard(
         else -> StatusOpenContainer to StatusOpenText
     }
 
-    val flatLabel = if (lang == Language.EN) "Flat ${ticket.flatId}" else "ফ্ল্যাট ${ticket.flatId}"
+    val flatLabel = if (lang == Language.EN) "Flat ${FormatUtils.toLocaleDigits(ticket.flatId, lang)}" else "ফ্ল্যাট ${FormatUtils.toLocaleDigits(ticket.flatId, lang)}"
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -746,38 +1330,26 @@ fun ManagerTicketCard(
         shape = RoundedCornerShape(16.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // Header: Flat Badge + 17sp Title on left, Status Pill on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (ticket.flatId.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = PrimaryBlue.copy(alpha = 0.12f)
-                        ) {
-                            Text(
-                                text = flatLabel,
-                                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue),
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
+                if (ticket.flatId.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = PrimaryBlue.copy(alpha = 0.12f)
+                    ) {
+                        Text(
+                            text = flatLabel,
+                            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
                     }
-                    Text(
-                        text = ticket.title,
-                        style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                } else {
+                    Spacer(modifier = Modifier.width(1.dp))
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
                 AssistChip(
                     onClick = {},
                     label = {
@@ -790,15 +1362,31 @@ fun ManagerTicketCard(
                 )
             }
 
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = ticket.title,
+                style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Line 1: Category • Time Slot • Short Date
+            RepairProgressTracker(
+                status = ticket.status,
+                isLocked = ticket.isLocked,
+                isEmergencyOverride = ticket.isEmergencyOverride,
+                lang = lang
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
             Text(
                 text = "${ticket.category} • Slot: ${ticket.preferredSlot} • $formattedDate",
                 style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             )
 
-            // Line 2: Description Preview (if non-blank)
             if (ticket.description.isNotBlank()) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
@@ -817,7 +1405,6 @@ fun ManagerTicketCard(
                 )
             }
 
-            // Line 3: Summary Strip (Vendor & Monospace ৳ total)
             if (ticket.vendorName.isNotBlank() || ticket.totalCost > 0) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(
@@ -838,7 +1425,7 @@ fun ManagerTicketCard(
                             style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         )
                         Text(
-                            text = "৳ ${ticket.totalCost}",
+                            text = FormatUtils.formatTaka(ticket.totalCost, lang),
                             style = TextStyle(
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
@@ -850,10 +1437,9 @@ fun ManagerTicketCard(
                 }
             }
 
-            // Common-area OTP strip for Building Admin ONLY (never shown to pure Managers or for flat tickets)
             val isCommonTicket = ticket.scope == "common" || ticket.flatId.equals("Common", ignoreCase = true)
             if (showCommonOtpForAdmin && isCommonTicket && !ticket.isLocked &&
-                (ticket.status == "open" || ticket.status == "in_progress") &&
+                (ticket.status == "open" || ticket.status == "in_progress" || ticket.status == "awaiting_verification") &&
                 ticket.completionOtp.isNotBlank()
             ) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -875,7 +1461,7 @@ fun ManagerTicketCard(
                             style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
                         )
                         Text(
-                            text = ticket.completionOtp,
+                            text = FormatUtils.toLocaleDigits(ticket.completionOtp, lang),
                             style = TextStyle(
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
@@ -889,7 +1475,6 @@ fun ManagerTicketCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Action Buttons: Stacked Primary Workflow Buttons + Compact Utility Bottom Row
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -899,7 +1484,7 @@ fun ManagerTicketCard(
                         onClick = onEstimateClick,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp),
+                            .heightIn(min = 56.dp),
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
                     ) {
@@ -917,7 +1502,7 @@ fun ManagerTicketCard(
                         onClick = onCompleteClick,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp),
+                            .heightIn(min = 56.dp),
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = if (ticket.isLocked) ColorSuccess else PrimaryBlue)
                     ) {
@@ -932,18 +1517,41 @@ fun ManagerTicketCard(
                     }
                 }
 
-                // Utility Actions Row (Max 2 equal width buttons)
+                // 1-Tap Call Mistri Action Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (ticket.vendorPhone.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                val clean = ticket.vendorPhone.filter { it.isDigit() || it == '+' }
+                                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean"))
+                                context.startActivity(intent)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 44.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, PrimaryBlue),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue)
+                        ) {
+                            Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (lang == Language.EN) "Call Mistri" else "মিস্ত্রিকে কল",
+                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    }
+
                     OutlinedButton(
                         onClick = {
                             val sendIntent = Intent().apply {
                                 action = Intent.ACTION_SEND
                                 putExtra(
                                     Intent.EXTRA_TEXT,
-                                    "Ticket Details: ${ticket.title}\nFlat: ${ticket.flatId}\nStatus: ${ticket.status}\nCost: ৳${ticket.totalCost}"
+                                    "Ticket Details: ${ticket.title}\nFlat: ${ticket.flatId}\nStatus: ${ticket.status}\nCost: ${FormatUtils.formatTaka(ticket.totalCost, lang)}"
                                 )
                                 type = "text/plain"
                             }
@@ -971,7 +1579,7 @@ fun ManagerTicketCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LogProxyTicketScreen(
     viewModel: MainViewModel,
@@ -979,6 +1587,10 @@ fun LogProxyTicketScreen(
     onTicketCreated: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val lang = AppLanguageState.currentLanguage
+    val activeBuilding by viewModel.activeBuilding.collectAsState()
+
     var flatId by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
@@ -986,15 +1598,46 @@ fun LogProxyTicketScreen(
     var scope by remember { mutableStateOf("flat") }
     var isInterFlat by remember { mutableStateOf(false) }
     var preferredSlot by remember { mutableStateOf("9AM-12PM") }
+    var selectedChipTitle by remember { mutableStateOf<String?>(null) }
 
     val categories = listOf("Plumbing", "Electrical", "Lift/Generator", "Civil")
     val slots = listOf("9AM-12PM", "12PM-5PM", "5PM-9PM")
     var categoryExpanded by remember { mutableStateOf(false) }
     var slotExpanded by remember { mutableStateOf(false) }
 
+    val savedMistris = remember(activeBuilding) {
+        MistriBookStore.getSavedMistris(context, activeBuilding?.buildingId ?: "")
+    }
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val spokenText = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spokenText.isNullOrBlank()) {
+                description = if (description.isBlank()) spokenText else "$description\n$spokenText"
+                if (title.isBlank()) {
+                    title = spokenText.split(" ").take(6).joinToString(" ")
+                }
+            }
+        }
+    }
+
+    fun launchSpeechInput() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (lang == Language.BN) "bn-BD" else "en-US")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, if (lang == Language.BN) "সমস্যা বলুন..." else "Speak problem...")
+        }
+        try {
+            speechLauncher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, if (lang == Language.BN) "স্পিচ ইনপুট উপলব্ধ নেই" else "Speech recognition not available", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     val actionState by viewModel.actionState.collectAsState()
     val errorState by viewModel.errorState.collectAsState()
-    val lang = AppLanguageState.currentLanguage
 
     Scaffold(
         topBar = {
@@ -1013,6 +1656,55 @@ fun LogProxyTicketScreen(
                 .verticalScroll(rememberScrollState())
                 .imePadding()
         ) {
+            Text(
+                text = if (lang == Language.EN) "1-Tap Common Issues (Dhaka Flats)" else "এক ট্যাকে সাধারণ সমস্যা নির্বাচন করুন",
+                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                dhakaChips.forEach { chip ->
+                    val chipTitle = if (lang == Language.EN) chip.titleEn else chip.titleBn
+                    val isSelected = selectedChipTitle == chipTitle
+
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            selectedChipTitle = chipTitle
+                            title = chipTitle
+                            category = chip.category
+                            scope = chip.scope
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isSelected) PrimaryBlue.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = chipTitle,
+                                style = TextStyle(
+                                    fontSize = 14.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.onSurface
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Spacer(modifier = Modifier.height(18.dp))
+
             OutlinedTextField(
                 value = flatId,
                 onValueChange = { flatId = it },
@@ -1117,6 +1809,25 @@ fun LogProxyTicketScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            Spacer(modifier = Modifier.height(14.dp))
+
+            OutlinedButton(
+                onClick = { launchSpeechInput() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.5.dp, PrimaryBlue),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue)
+            ) {
+                Icon(Icons.Default.Mic, contentDescription = "Speak Problem", tint = PrimaryBlue, modifier = Modifier.size(24.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (lang == Language.EN) "Speak Problem" else "কথা বলে সমস্যা লিখুন",
+                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                )
+            }
+
             Spacer(modifier = Modifier.height(20.dp))
 
             errorState?.let { err ->
@@ -1126,6 +1837,7 @@ fun LogProxyTicketScreen(
 
             Button(
                 onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.createTicket(
                         targetFlatId = flatId,
                         title = title,
@@ -1141,7 +1853,7 @@ fun LogProxyTicketScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 54.dp),
+                    .heightIn(min = 56.dp),
                 shape = RoundedCornerShape(12.dp),
                 enabled = actionState == null,
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
@@ -1162,6 +1874,7 @@ fun EstimateOverrideDialog(
     viewModel: MainViewModel,
     onDismiss: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     val lang = AppLanguageState.currentLanguage
     var estimateText by remember { mutableStateOf("") }
     var isEmergency by remember { mutableStateOf(false) }
@@ -1221,6 +1934,7 @@ fun EstimateOverrideDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     if (isEmergency && emergencyReason.trim().isEmpty()) {
                         validationError = if (lang == Language.EN) "Specify the reason for emergency work." else "জরুরি কাজের সুনির্দিষ্ট কারণ লিখুন।"
                         return@Button
@@ -1232,7 +1946,7 @@ fun EstimateOverrideDialog(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 54.dp),
+                    .heightIn(min = 56.dp),
                 shape = RoundedCornerShape(10.dp),
                 enabled = actionState == null,
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
@@ -1245,7 +1959,7 @@ fun EstimateOverrideDialog(
                 onClick = onDismiss,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 54.dp),
+                    .heightIn(min = 56.dp),
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
@@ -1264,7 +1978,9 @@ fun CompleteJobScreen(
     onCompleteSuccess: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val lang = AppLanguageState.currentLanguage
+    val activeBuilding by viewModel.activeBuilding.collectAsState()
     val tickets by viewModel.buildingTickets.collectAsState()
     val ticket = remember(tickets, ticketId) { tickets.find { it.id == ticketId } }
 
@@ -1278,6 +1994,10 @@ fun CompleteJobScreen(
     var chargedTo by remember { mutableStateOf(ticket?.chargedTo ?: "flat") }
     var residentOtp by remember { mutableStateOf("") }
     var pettyCashError by remember { mutableStateOf<String?>(null) }
+
+    val savedMistris = remember(activeBuilding) {
+        MistriBookStore.getSavedMistris(context, activeBuilding?.buildingId ?: "")
+    }
 
     val partsCost = partsCostText.toDoubleOrNull() ?: 0.0
     val laborCost = laborCostText.toDoubleOrNull() ?: 0.0
@@ -1320,9 +2040,48 @@ fun CompleteJobScreen(
                 .verticalScroll(rememberScrollState())
                 .imePadding()
         ) {
-            Text(text = if (lang == Language.EN) "Flat ${ticket.flatId}: ${ticket.title}" else "ফ্ল্যাট ${ticket.flatId}: ${ticket.title}", style = TextStyle(fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
+            Text(text = if (lang == Language.EN) "Flat ${FormatUtils.toLocaleDigits(ticket.flatId, lang)}: ${ticket.title}" else "ফ্ল্যাট ${FormatUtils.toLocaleDigits(ticket.flatId, lang)}: ${ticket.title}", style = TextStyle(fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
 
             Spacer(modifier = Modifier.height(16.dp))
+
+            RepairProgressTracker(
+                status = ticket.status,
+                isLocked = ticket.isLocked,
+                isEmergencyOverride = ticket.isEmergencyOverride,
+                lang = lang
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Autocomplete Saved Mistris Chip Row
+            if (savedMistris.isNotEmpty() && !isLocked) {
+                Text(
+                    text = if (lang == Language.EN) "Saved Mistris" else "সংরক্ষিত মিস্ত্রি",
+                    style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(savedMistris) { m ->
+                        Surface(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                vendorName = m.name
+                                vendorPhone = m.phone
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            color = PrimaryBlue.copy(alpha = 0.1f),
+                            border = BorderStroke(1.dp, PrimaryBlue)
+                        ) {
+                            Text(
+                                text = "${m.name} (${FormatUtils.toLocaleDigits(m.phone, lang)})",
+                                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
 
             OutlinedTextField(
                 value = vendorName,
@@ -1341,73 +2100,95 @@ fun CompleteJobScreen(
                     value = vendorPhone,
                     onValueChange = { vendorPhone = it },
                     label = { Text(Strings.vendorPhone()) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     enabled = !isLocked,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     modifier = Modifier.weight(1f)
                 )
                 if (vendorPhone.isNotBlank()) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = { dialPhone(vendorPhone) },
-                        modifier = Modifier.heightIn(min = 54.dp),
-                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.heightIn(min = 56.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
                     ) {
                         Icon(Icons.Default.Call, contentDescription = null, tint = Color.White)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(Strings.callButton(), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White))
+                        Text(Strings.callButton(), color = Color.White)
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             OutlinedTextField(
                 value = partsCostText,
                 onValueChange = { partsCostText = it },
                 label = { Text(Strings.partsCost()) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 enabled = !isLocked,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth()
             )
+
             Spacer(modifier = Modifier.height(12.dp))
+
             OutlinedTextField(
                 value = laborCostText,
                 onValueChange = { laborCostText = it },
                 label = { Text(Strings.laborCost()) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 enabled = !isLocked,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth()
             )
+
             Spacer(modifier = Modifier.height(12.dp))
+
             OutlinedTextField(
                 value = pettyCashText,
                 onValueChange = {
                     pettyCashText = it
-                    val cost = it.toDoubleOrNull() ?: 0.0
-                    pettyCashError = if (cost > 500.0) (if (lang == Language.EN) "Petty cash cost cannot exceed ৳500." else "খুচরা খরচ ৳ ৫০০ এর বেশি হতে পারবে না।") else null
+                    val entered = it.toDoubleOrNull() ?: 0.0
+                    if (entered > 500.0) {
+                        pettyCashError = if (lang == Language.EN) "Petty Cash exceeds limit of ৳ 500." else "খুচরা খরচ ৳ ৫০০ এর সীমা অতিক্রম করেছে।"
+                    } else {
+                        pettyCashError = null
+                    }
                 },
                 label = { Text(Strings.pettyCashCost()) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 enabled = !isLocked,
+                isError = pettyCashError != null,
+                supportingText = {
+                    pettyCashError?.let { Text(it, color = ColorDanger) }
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            pettyCashError?.let { err ->
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(text = err, color = ColorDanger, style = TextStyle(fontSize = 14.sp))
-            }
+            Spacer(modifier = Modifier.height(16.dp))
 
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = "${Strings.totalCost()}: ৳ $calculatedTotal",
-                style = TextStyle(
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    color = PrimaryBlue
-                )
-            )
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, PrimaryBlue)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(text = Strings.totalCost(), style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface))
+                    Text(
+                        text = FormatUtils.formatTaka(calculatedTotal, lang),
+                        style = TextStyle(
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            color = PrimaryBlue
+                        )
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -1416,16 +2197,16 @@ fun CompleteJobScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(
                         selected = paidFrom == "petty_cash",
-                        onClick = { paidFrom = "petty_cash" },
+                        onClick = { if (!isLocked) paidFrom = "petty_cash" },
                         enabled = !isLocked
                     )
                     Text(Strings.paidFromPettyCash(), color = MaterialTheme.colorScheme.onSurface)
                 }
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(
                         selected = paidFrom == "committee_fund",
-                        onClick = { paidFrom = "committee_fund" },
+                        onClick = { if (!isLocked) paidFrom = "committee_fund" },
                         enabled = !isLocked
                     )
                     Text(Strings.paidFromCommitteeFund(), color = MaterialTheme.colorScheme.onSurface)
@@ -1439,16 +2220,16 @@ fun CompleteJobScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(
                         selected = chargedTo == "flat",
-                        onClick = { chargedTo = "flat" },
+                        onClick = { if (!isLocked) chargedTo = "flat" },
                         enabled = !isLocked
                     )
                     Text(Strings.chargedToFlat(), color = MaterialTheme.colorScheme.onSurface)
                 }
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(
                         selected = chargedTo == "common_fund",
-                        onClick = { chargedTo = "common_fund" },
+                        onClick = { if (!isLocked) chargedTo = "common_fund" },
                         enabled = !isLocked
                     )
                     Text(Strings.chargedToCommonFund(), color = MaterialTheme.colorScheme.onSurface)
@@ -1457,21 +2238,18 @@ fun CompleteJobScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            OutlinedTextField(
-                value = residentOtp,
-                onValueChange = { residentOtp = it },
-                label = { Text(Strings.enterResidentOtp()) },
-                leadingIcon = { Icon(Icons.Default.ConfirmationNumber, contentDescription = null) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                enabled = !isLocked,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Text(
-                text = Strings.residentNotHomeNote(),
-                style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            )
+            if (!isLocked) {
+                OutlinedTextField(
+                    value = residentOtp,
+                    onValueChange = { residentOtp = it },
+                    label = { Text(Strings.enterResidentOtp()) },
+                    supportingText = { Text(Strings.residentNotHomeNote()) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
 
-            Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(20.dp))
+            }
 
             errorState?.let { err ->
                 Text(text = err, color = ColorDanger, style = TextStyle(fontSize = 14.sp))
@@ -1481,29 +2259,34 @@ fun CompleteJobScreen(
             if (!isLocked) {
                 Button(
                     onClick = {
-                        if (pettyCashCost > 500.0) {
-                            pettyCashError = if (lang == Language.EN) "Petty cash cost cannot exceed ৳500." else "খুচরা খরচ ৳ ৫০০ এর বেশি হতে পারবে না।"
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val pCost = partsCostText.toDoubleOrNull() ?: 0.0
+                        val lCost = laborCostText.toDoubleOrNull() ?: 0.0
+                        val pcCost = pettyCashText.toDoubleOrNull() ?: 0.0
+                        if (pcCost > 500.0) {
+                            pettyCashError = if (lang == Language.EN) "Petty Cash exceeds limit of ৳ 500." else "খুচরা খরচ ৳ ৫০০ এর সীমা অতিক্রম করেছে।"
                             return@Button
                         }
                         viewModel.completeJob(
                             ticket = ticket,
                             vendorName = vendorName,
                             vendorPhone = vendorPhone,
-                            partsCost = partsCost,
-                            laborCost = laborCost,
-                            pettyCashCost = pettyCashCost,
+                            partsCost = pCost,
+                            laborCost = lCost,
+                            pettyCashCost = pcCost,
                             paidFrom = paidFrom,
                             chargedTo = chargedTo,
                             enteredOtp = residentOtp
                         ) {
+                            Toast.makeText(context, if (lang == Language.EN) "Repair Saved!" else "হিসাব সংরক্ষিত হয়েছে!", Toast.LENGTH_SHORT).show()
                             onCompleteSuccess()
                         }
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 54.dp),
+                        .heightIn(min = 56.dp),
                     shape = RoundedCornerShape(12.dp),
-                    enabled = actionState == null && pettyCashCost <= 500.0,
+                    enabled = actionState == null && pettyCashError == null,
                     colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
                 ) {
                     if (actionState != null) {
@@ -1512,78 +2295,27 @@ fun CompleteJobScreen(
                         Text(Strings.saveJobCompletion(), style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White))
                     }
                 }
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ColorSuccess.copy(alpha = 0.12f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Lock, contentDescription = null, tint = ColorSuccess, modifier = Modifier.size(28.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = Strings.billLockedMessage(),
+                            style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = ColorSuccess)
+                        )
+                    }
+                }
             }
         }
     }
-}
-
-@Composable
-fun PostNoticeDialog(
-    viewModel: MainViewModel,
-    onDismiss: () -> Unit
-) {
-    var title by remember { mutableStateOf("") }
-    var body by remember { mutableStateOf("") }
-
-    val actionState by viewModel.actionState.collectAsState()
-    val errorState by viewModel.errorState.collectAsState()
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(Strings.postNotice(), style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)) },
-        text = {
-            Column(modifier = Modifier.imePadding()) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(Strings.noticeTitleLabel()) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = body,
-                    onValueChange = { body = it },
-                    label = { Text(Strings.noticeMessageLabel()) },
-                    minLines = 3,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                errorState?.let { err ->
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(text = err, color = ColorDanger, style = TextStyle(fontSize = 14.sp))
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    viewModel.createNotice(title, body) {
-                        onDismiss()
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 54.dp),
-                shape = RoundedCornerShape(10.dp),
-                enabled = actionState == null,
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
-            ) {
-                Text(Strings.postButton(), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White))
-            }
-        },
-        dismissButton = {
-            OutlinedButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 54.dp),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Text(Strings.cancelButton(), style = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface))
-            }
-        },
-        containerColor = MaterialTheme.colorScheme.surface
-    )
 }

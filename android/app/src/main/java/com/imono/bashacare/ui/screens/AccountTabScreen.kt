@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -319,6 +320,62 @@ fun SettingsScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                }
+            }
+
+            // Alerts & Notifications Group
+            var alertsEnabled by remember {
+                mutableStateOf(context.getSharedPreferences("bashacare_prefs", Context.MODE_PRIVATE).getBoolean("alerts_enabled", true))
+            }
+
+            val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+            ) { isGranted ->
+                alertsEnabled = isGranted
+                context.getSharedPreferences("bashacare_prefs", Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("alerts_enabled", isGranted)
+                    .apply()
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (lang == Language.EN) "Alerts & Notifications" else "নোটিফিকেশন ও অ্যালার্ট",
+                            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (lang == Language.EN) "Real-time updates for approvals, OTP & notices" else "অনুমোদন, ওটিপি ও নোটিশের তাৎক্ষণিক বার্তা",
+                            style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        )
+                    }
+                    androidx.compose.material3.Switch(
+                        checked = alertsEnabled,
+                        onCheckedChange = { checked ->
+                            if (checked && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                alertsEnabled = checked
+                                context.getSharedPreferences("bashacare_prefs", Context.MODE_PRIVATE)
+                                    .edit()
+                                    .putBoolean("alerts_enabled", checked)
+                                    .apply()
+                            }
+                        }
+                    )
                 }
             }
 

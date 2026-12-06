@@ -6,7 +6,7 @@ import { collection, onSnapshot, doc, setDoc, query, where } from "firebase/fire
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
-import { getRoleFlags } from "@/lib/rbac";
+import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
 import Navbar from "@/components/Navbar";
 import {
   exportLedgerToExcel,
@@ -46,7 +46,7 @@ export default function LedgerPage() {
   const { t } = useI18n();
 
   const [rawTickets, setRawTickets] = useState<TicketRecord[]>([]);
-  const [tenantMoveInMs, setTenantMoveInMs] = useState<number>(0);
+  const [tenantMoveInByFlat, setTenantMoveInByFlat] = useState<Record<string, number>>({});
   const [adjustments, setAdjustments] = useState<AdjustmentNoteRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [queryError, setQueryError] = useState<string | null>(null);
@@ -60,6 +60,14 @@ export default function LedgerPage() {
   } = getRoleFlags(
     activeMembership?.role || profile?.role,
     activeMembership?.isFoundingOwner
+  );
+
+  const assignedFlats = useMemo(
+    () =>
+      getAssignedFlats(
+        activeMembership || (profile?.flatId ? { flatId: profile.flatId } : null)
+      ),
+    [activeMembership, profile?.flatId]
   );
 
   // Filters
@@ -83,13 +91,15 @@ export default function LedgerPage() {
         router.push("/login");
       } else if (!isEmailVerified) {
         router.push("/verify-email");
+      } else if (profile?.mustChangePassword) {
+        router.push("/complete-profile");
       } else if (!activeMembership || activeMembership.status !== "approved") {
         router.push("/onboarding");
       } else if (isTenant) {
         router.push("/dashboard");
       }
     }
-  }, [user, authLoading, isEmailVerified, activeMembership, isTenant, router]);
+  }, [user, profile?.mustChangePassword, authLoading, isEmailVerified, activeMembership, isTenant, router]);
 
   // Real-time Firestore subscriptions (buildingId filter only, client-side sort)
   useEffect(() => {
@@ -163,42 +173,45 @@ export default function LedgerPage() {
     };
   }, [user, isEmailVerified, activeBuildingId]);
 
-  // Tenant move-in privacy listener on flats/{buildingId}_{flatId}
+  // Tenant move-in privacy listeners on flats/{buildingId}_{flatId}
   useEffect(() => {
-    const flatId = activeMembership?.flatId || profile?.flatId;
-    if (!user || !isEmailVerified || activeRole !== "tenant" || !activeBuildingId || !flatId) {
-      setTenantMoveInMs(0);
+    if (!user || !isEmailVerified || activeRole !== "tenant" || !activeBuildingId || assignedFlats.length === 0) {
+      setTenantMoveInByFlat({});
       return;
     }
 
-    const unsubFlat = onSnapshot(
-      doc(db, "flats", `${activeBuildingId}_${flatId}`),
-      (flatSnap) => {
-        if (flatSnap.exists()) {
-          setTenantMoveInMs(toMillis(flatSnap.data().tenantMoveInDate || profile?.tenantMoveInDate));
-        } else {
-          setTenantMoveInMs(toMillis(profile?.tenantMoveInDate));
+    const fallbackMoveMs = toMillis(profile?.tenantMoveInDate);
+    const unsubs = assignedFlats.map((flat) =>
+      onSnapshot(
+        doc(db, "flats", `${activeBuildingId}_${flat}`),
+        (flatSnap) => {
+          const moveMs = flatSnap.exists()
+            ? toMillis(flatSnap.data().tenantMoveInDate || profile?.tenantMoveInDate)
+            : fallbackMoveMs;
+          setTenantMoveInByFlat((prev) => ({ ...prev, [flat]: moveMs }));
+        },
+        (err) => {
+          console.error("Ledger flat privacy listener error:", err);
+          setTenantMoveInByFlat((prev) => ({ ...prev, [flat]: fallbackMoveMs }));
         }
-      },
-      (err) => {
-        console.error("Ledger flat privacy listener error:", err);
-        setTenantMoveInMs(toMillis(profile?.tenantMoveInDate));
-      }
+      )
     );
 
-    return () => unsubFlat();
-  }, [user, isEmailVerified, activeRole, activeBuildingId, activeMembership?.flatId, profile?.flatId, profile?.tenantMoveInDate]);
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [user, isEmailVerified, activeRole, activeBuildingId, assignedFlats, profile?.tenantMoveInDate]);
 
   const tickets = useMemo(
     () =>
       filterTicketsForTenantPrivacy(
         rawTickets,
         activeRole,
-        activeMembership?.flatId || profile?.flatId,
-        tenantMoveInMs,
+        assignedFlats,
+        tenantMoveInByFlat,
         activeMembership?.isFoundingOwner
       ),
-    [rawTickets, activeRole, activeMembership?.flatId, profile?.flatId, tenantMoveInMs, activeMembership?.isFoundingOwner]
+    [rawTickets, activeRole, assignedFlats, tenantMoveInByFlat, activeMembership?.isFoundingOwner]
   );
 
   // Handle Save Adjustment Note

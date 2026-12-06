@@ -76,7 +76,9 @@ export default function LoginPage() {
         router.push(`/verify-email?email=${encodeURIComponent(targetEmail)}`);
       } else {
         const p = await refreshProfile();
-        if (!p?.activeBuildingId || p.memberships?.[p.activeBuildingId]?.status === "pending") {
+        if (p?.mustChangePassword) {
+          router.push("/complete-profile");
+        } else if (!p?.activeBuildingId || p.memberships?.[p.activeBuildingId]?.status === "pending") {
           router.push("/onboarding");
         } else {
           router.push("/dashboard");
@@ -113,9 +115,11 @@ export default function LoginPage() {
       const userSnap = await getDoc(userDocRef);
 
       if (userSnap.exists()) {
-        // Existing user -> refresh profile & route to /onboarding if pending or /dashboard if approved
+        // Existing user -> refresh profile & route to /complete-profile, /onboarding, or /dashboard
         const p = await refreshProfile();
-        if (!p?.activeBuildingId || p.memberships?.[p.activeBuildingId]?.status === "pending") {
+        if (p?.mustChangePassword) {
+          router.push("/complete-profile");
+        } else if (!p?.activeBuildingId || p.memberships?.[p.activeBuildingId]?.status === "pending") {
           router.push("/onboarding");
         } else {
           router.push("/dashboard");

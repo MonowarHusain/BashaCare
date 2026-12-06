@@ -13,8 +13,11 @@ import com.imono.bashacare.data.model.Membership
 import com.imono.bashacare.data.model.Notice
 import com.imono.bashacare.data.model.Ticket
 import com.imono.bashacare.data.model.User
+import com.imono.bashacare.data.model.getAssignedFlats
 import com.imono.bashacare.data.repository.AuthRepository
 import com.imono.bashacare.data.repository.BuildingRepository
+import com.imono.bashacare.data.repository.InviteRepository
+import com.imono.bashacare.data.repository.InviteResult
 import com.imono.bashacare.data.repository.NoticeRepository
 import com.imono.bashacare.data.repository.TicketRepository
 import kotlinx.coroutines.Dispatchers
@@ -39,8 +42,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = application.getSharedPreferences("bashacare_prefs", Context.MODE_PRIVATE)
     private val authRepo = AuthRepository()
     private val buildingRepo = BuildingRepository()
+    private val inviteRepo = InviteRepository()
     private val ticketRepo = TicketRepository(application)
     private val noticeRepo = NoticeRepository(application)
+
+    private val _readNoticeIds = MutableStateFlow<Set<String>>(
+        prefs.getStringSet("seen_notice_ids", emptySet()) ?: emptySet()
+    )
+    val readNoticeIds: StateFlow<Set<String>> = _readNoticeIds.asStateFlow()
+
+    fun markNoticesAsRead(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        val current = _readNoticeIds.value
+        val updated = current + ids
+        if (updated != current) {
+            _readNoticeIds.value = updated
+            prefs.edit().putStringSet("seen_notice_ids", updated).apply()
+        }
+    }
+
+    private var isInitialTicketsLoad = true
+    private var previousTicketMap = mapOf<String, String>()
+
+    private var isInitialNoticesLoad = true
+    private var previousNoticeIds = setOf<String>()
+
+    private var isInitialMembersLoad = true
+    private var previousMemberCount = 0
 
     private val _syncError = MutableStateFlow<String?>(null)
     val syncError: StateFlow<String?> = _syncError.asStateFlow()
@@ -99,10 +127,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val activeFlat: StateFlow<Flat?> = userDoc.flatMapLatest { u ->
         val bId = resolveActiveBuildingId(u)
         val m = u?.memberships?.get(bId)
-        val flatId = m?.flatId ?: ""
+        val flatId = getAssignedFlats(m).firstOrNull() ?: m?.flatId.orEmpty()
         if (bId.isEmpty() || flatId.isEmpty() || m?.status != "approved") flowOf(null)
         else buildingRepo.getFlatFlow(bId, flatId) { err -> _syncError.value = err }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val flatMoveInDates: StateFlow<Map<String, Long>> = userDoc.flatMapLatest { u ->
+        val bId = resolveActiveBuildingId(u)
+        val m = u?.memberships?.get(bId)
+        val flats = getAssignedFlats(m)
+        if (bId.isEmpty() || flats.isEmpty() || m?.status != "approved") {
+            flowOf(emptyMap())
+        } else {
+            val flows = flats.map { fId ->
+                buildingRepo.getFlatFlow(bId, fId) { err -> _syncError.value = err }
+            }
+            combine(flows) { flatArr ->
+                val map = mutableMapOf<String, Long>()
+                flats.forEachIndexed { idx, fId ->
+                    map[fId.uppercase()] = flatArr[idx]?.tenantMoveInDate ?: 0L
+                }
+                map
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val buildingTickets: StateFlow<List<Ticket>> = userDoc.flatMapLatest { u ->
@@ -157,6 +206,111 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _errorState = MutableStateFlow<String?>(null)
     val errorState: StateFlow<String?> = _errorState.asStateFlow()
+
+    init {
+        // Collect tickets for local alerts safely AFTER StateFlow properties are instantiated
+        viewModelScope.launch {
+            try {
+                buildingTickets.collect { tickets ->
+                    if (isInitialTicketsLoad) {
+                        if (tickets.isNotEmpty()) {
+                            isInitialTicketsLoad = false
+                            previousTicketMap = tickets.associate { it.id to it.status }
+                        }
+                        return@collect
+                    }
+
+                    val u = userDoc.value ?: return@collect
+                    val bId = resolveActiveBuildingId(u)
+                    val m = u.memberships[bId] ?: return@collect
+                    val isManager = m.isPureManagerRole()
+                    val isAdmin = m.isAdminRole()
+                    val isOwner = m.isOwnerRole()
+                    val myFlats = getAssignedFlats(m)
+
+                    tickets.forEach { ticket ->
+                        val prevStatus = previousTicketMap[ticket.id]
+                        if (prevStatus != null && prevStatus != ticket.status) {
+                            val isMyFlat = myFlats.any { ticket.flatId.trim().equals(it, ignoreCase = true) }
+                            val isCommon = ticket.scope == "common" || ticket.flatId.equals("Common", ignoreCase = true)
+
+                            if (ticket.status == "awaiting_approval" && (isAdmin || (isOwner && isMyFlat))) {
+                                com.imono.bashacare.util.LocalAlertManager.sendNotification(
+                                    getApplication(),
+                                    "Approval Needed (> ৳2,000)",
+                                    "Estimate approval needed for ${ticket.title} (Flat ${ticket.flatId})"
+                                )
+                            }
+
+                            if (ticket.status == "awaiting_verification" && !isManager && (isMyFlat || (isCommon && isAdmin))) {
+                                com.imono.bashacare.util.LocalAlertManager.sendNotification(
+                                    getApplication(),
+                                    "4-Digit Code Ready",
+                                    "Completion OTP for ${ticket.title} is ready: ${ticket.completionOtp}"
+                                )
+                            }
+                        }
+                    }
+                    previousTicketMap = tickets.associate { it.id to it.status }
+                }
+            } catch (_: Throwable) {}
+        }
+
+        // Collect notices for local alerts
+        viewModelScope.launch {
+            try {
+                buildingNotices.collect { notices ->
+                    if (isInitialNoticesLoad) {
+                        if (notices.isNotEmpty()) {
+                            isInitialNoticesLoad = false
+                            previousNoticeIds = notices.map { it.id }.toSet()
+                        }
+                        return@collect
+                    }
+
+                    notices.forEach { notice ->
+                        if (notice.id !in previousNoticeIds) {
+                            com.imono.bashacare.util.LocalAlertManager.sendNotification(
+                                getApplication(),
+                                "New Building Notice: ${notice.title}",
+                                notice.body
+                            )
+                        }
+                    }
+                    previousNoticeIds = notices.map { it.id }.toSet()
+                }
+            } catch (_: Throwable) {}
+        }
+
+        // Collect pending member requests for local alerts
+        viewModelScope.launch {
+            try {
+                pendingMembers.collect { members ->
+                    if (isInitialMembersLoad) {
+                        if (members.isNotEmpty()) {
+                            isInitialMembersLoad = false
+                            previousMemberCount = members.size
+                        }
+                        return@collect
+                    }
+
+                    if (members.size > previousMemberCount) {
+                        val u = userDoc.value ?: return@collect
+                        val bId = resolveActiveBuildingId(u)
+                        val m = u.memberships[bId]
+                        if (m?.isAdminRole() == true || m?.isPureManagerRole() == true) {
+                            com.imono.bashacare.util.LocalAlertManager.sendNotification(
+                                getApplication(),
+                                "New Resident Join Request",
+                                "${members.size} resident(s) pending approval."
+                            )
+                        }
+                    }
+                    previousMemberCount = members.size
+                }
+            } catch (_: Throwable) {}
+        }
+    }
 
     fun clearError() {
         _errorState.value = null
@@ -264,6 +418,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _actionState.value = null
                 _errorState.value = e.message
             }
+        }
+    }
+
+    fun completeFirstLoginProfile(
+        fullName: String,
+        phone: String,
+        newPassword: String,
+        onSuccess: () -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                _errorState.value = null
+                _actionState.value = "Saving profile..."
+                authRepo.completeFirstLoginProfile(fullName, phone, newPassword)
+                _actionState.value = null
+                onSuccess()
+            } catch (e: Exception) {
+                _actionState.value = null
+                _errorState.value = e.message ?: "Failed to update password and profile."
+            }
+        }
+    }
+
+    fun inviteMember(
+        buildingId: String,
+        email: String,
+        tempName: String,
+        role: String,
+        flatId: String,
+        mergeExisting: Boolean = false,
+        onResult: (InviteResult) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = inviteRepo.inviteMember(
+                buildingId = buildingId,
+                email = email,
+                tempName = tempName,
+                role = role,
+                flatId = flatId,
+                mergeExisting = mergeExisting
+            )
+            onResult(result)
         }
     }
 
@@ -404,7 +600,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _errorState.value = "Data access blocked: Membership status is not approved."
                 return@launch
             }
-            val flatId = targetFlatId ?: m.flatId
+            val flatId = targetFlatId?.takeIf { it.isNotBlank() }
+                ?: getAssignedFlats(m).firstOrNull()
+                ?: m.flatId
 
             try {
                 _actionState.value = "Creating Ticket..."
@@ -475,6 +673,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             try {
                 _actionState.value = "Saving Job Completion..."
+                if (vendorName.isNotBlank() && vendorPhone.isNotBlank()) {
+                    com.imono.bashacare.data.local.MistriBookStore.saveOrUpdateMistri(
+                        getApplication(),
+                        bId,
+                        vendorName,
+                        vendorPhone,
+                        ticket.category
+                    )
+                }
                 ticketRepo.completeJob(
                     ticket, vendorName, vendorPhone, partsCost, laborCost, pettyCashCost, paidFrom, chargedTo, enteredOtp
                 )

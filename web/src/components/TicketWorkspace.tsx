@@ -15,7 +15,7 @@ import {
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
-import { getRoleFlags } from "@/lib/rbac";
+import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
 import {
   exportLedgerToExcel,
   exportLedgerToPdf,
@@ -240,7 +240,7 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
   const [tickets, setTickets] = useState<TicketRecord[]>([]);
   const [adjustments, setAdjustments] = useState<AdjustmentNoteRecord[]>([]);
   const [notices, setNotices] = useState<NoticeRecord[]>([]);
-  const [tenantMoveInMs, setTenantMoveInMs] = useState<number>(0);
+  const [tenantMoveInByFlat, setTenantMoveInByFlat] = useState<Record<string, number>>({});
   const [dataLoading, setDataLoading] = useState(true);
   const [queryError, setQueryError] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
@@ -308,7 +308,13 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
     activeMembership?.role || profile?.role,
     activeMembership?.isFoundingOwner
   );
-  const userFlatId = (activeMembership?.flatId || profile?.flatId || "").trim().toUpperCase();
+  const assignedFlats = useMemo(
+    () =>
+      getAssignedFlats(
+        activeMembership || (profile?.flatId ? { flatId: profile.flatId } : null)
+      ),
+    [activeMembership, profile?.flatId]
+  );
 
   const isCommonTicket = (tk: TicketRecord) =>
     tk.scope?.toLowerCase() === "common" || tk.flatId?.toUpperCase() === "COMMON";
@@ -316,16 +322,18 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
   const canApproveEstimate = (tk: TicketRecord) => {
     if (isAdmin) return true;
     if (!isOwner || isCommonTicket(tk)) return false;
-    return !userFlatId || tk.flatId?.toUpperCase() === userFlatId;
+    const tkFlat = (tk.flatId || "").trim().toUpperCase();
+    return assignedFlats.length === 0 || assignedFlats.includes(tkFlat);
   };
 
   const canViewOtpForTicket = (tk: TicketRecord) => {
     if (tk.isLocked || !tk.completionOtp || isManager) return false;
     if (isCommonTicket(tk)) return isAdmin;
+    const tkFlat = (tk.flatId || "").trim().toUpperCase();
     return (
       (isOwner || isTenant || isAdmin) &&
-      Boolean(userFlatId) &&
-      tk.flatId?.toUpperCase() === userFlatId
+      assignedFlats.length > 0 &&
+      assignedFlats.includes(tkFlat)
     );
   };
 
@@ -435,45 +443,52 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
     };
   }, [user, isEmailVerified, activeBuildingId]);
 
-  // Tenant move-in privacy listener on flats/{buildingId}_{flatId}
+  // Tenant move-in privacy listeners on flats/{buildingId}_{flatId} for all assigned flats
   useEffect(() => {
-    if (!user || !isEmailVerified || !isTenant || !activeBuildingId || !activeMembership?.flatId) {
-      setTenantMoveInMs(0);
+    if (!user || !isEmailVerified || !isTenant || !activeBuildingId || assignedFlats.length === 0) {
+      setTenantMoveInByFlat({});
       return;
     }
 
-    const flatDocId = `${activeBuildingId}_${activeMembership.flatId}`;
-    const unsubscribeFlat = onSnapshot(
-      doc(db, "flats", flatDocId),
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data();
-          const moveMs = toMillis(data.tenantMoveInDate || profile?.tenantMoveInDate);
-          setTenantMoveInMs(moveMs);
-        } else {
-          setTenantMoveInMs(toMillis(profile?.tenantMoveInDate));
+    const fallbackMoveMs = toMillis(profile?.tenantMoveInDate);
+    const unsubs = assignedFlats.map((flat) => {
+      const flatDocId = `${activeBuildingId}_${flat}`;
+      return onSnapshot(
+        doc(db, "flats", flatDocId),
+        (snap) => {
+          const moveMs = snap.exists()
+            ? toMillis(snap.data().tenantMoveInDate || profile?.tenantMoveInDate)
+            : fallbackMoveMs;
+          setTenantMoveInByFlat((prev) => ({ ...prev, [flat]: moveMs }));
+        },
+        (err) => {
+          console.error("Firestore flat privacy listener error:", err);
+          setTenantMoveInByFlat((prev) => ({ ...prev, [flat]: fallbackMoveMs }));
         }
-      },
-      (err) => {
-        console.error("Firestore flat privacy listener error:", err);
-        setTenantMoveInMs(toMillis(profile?.tenantMoveInDate));
-      }
-    );
+      );
+    });
 
-    return () => unsubscribeFlat();
-  }, [user, isEmailVerified, isTenant, activeBuildingId, activeMembership?.flatId, profile?.tenantMoveInDate]);
+    return () => {
+      unsubs.forEach((unsub) => unsub());
+    };
+  }, [user, isEmailVerified, isTenant, activeBuildingId, assignedFlats, profile?.tenantMoveInDate]);
 
   // Visible tickets after role & tenant move-in privacy filtering
+  const tenantMoveInMs = useMemo(() => {
+    const vals = Object.values(tenantMoveInByFlat).filter((v) => v > 0);
+    return vals.length > 0 ? Math.min(...vals) : 0;
+  }, [tenantMoveInByFlat]);
+
   const visibleTickets = useMemo(
     () =>
       filterTicketsForTenantPrivacy(
         tickets,
         activeRole,
-        activeMembership?.flatId || profile?.flatId,
-        tenantMoveInMs,
+        assignedFlats,
+        tenantMoveInByFlat,
         activeMembership?.isFoundingOwner
       ),
-    [tickets, activeRole, activeMembership?.flatId, profile?.flatId, tenantMoveInMs, activeMembership?.isFoundingOwner]
+    [tickets, activeRole, assignedFlats, tenantMoveInByFlat, activeMembership?.isFoundingOwner]
   );
 
   // Live KPI metrics computed from loaded visible tickets
@@ -581,7 +596,7 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
     setCreateDesc("");
     setCreateCategory("Plumbing");
     setCreateScope("flat");
-    setCreateFlatId(activeMembership?.flatId || profile?.flatId || "");
+    setCreateFlatId(assignedFlats[0] || activeMembership?.flatId || profile?.flatId || "");
     setCreateIsInterFlat(false);
     setCreateSlot("9AM-12PM");
     setCreateError(null);
@@ -598,12 +613,15 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
     const title = createTitle.trim();
     const description = createDesc.trim();
     const effectiveScope: "flat" | "common" = createScope;
+    const candidateFlat = createFlatId.trim().toUpperCase();
     const resolvedFlatId =
       effectiveScope === "common"
         ? "COMMON"
-        : (isManagerOrAdmin ? createFlatId : activeMembership?.flatId || createFlatId)
-            .trim()
-            .toUpperCase();
+        : isManagerOrAdmin
+        ? candidateFlat
+        : assignedFlats.includes(candidateFlat)
+        ? candidateFlat
+        : assignedFlats[0] || candidateFlat;
 
     if (!title || !description) {
       setCreateError("Title and Description are required.");
@@ -1593,8 +1611,8 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
                     type="button"
                     onClick={() => {
                       setCreateScope("flat");
-                      if (createFlatId === "COMMON") {
-                        setCreateFlatId(activeMembership?.flatId || "");
+                      if (createFlatId === "COMMON" || !createFlatId) {
+                        setCreateFlatId(assignedFlats[0] || activeMembership?.flatId || "");
                       }
                     }}
                     className={`py-2 rounded-xl text-xs font-bold border ${
@@ -1626,17 +1644,42 @@ export default function TicketWorkspace({ mode = "dashboard" }: TicketWorkspaceP
               {createScope === "flat" && (
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    {t("flatUnit")} *
+                    {!isManagerOrAdmin && assignedFlats.length > 1
+                      ? `Select Flat (${t("flatUnit")}) *`
+                      : `${t("flatUnit")} *`}
                   </label>
-                  <input
-                    type="text"
-                    required
-                    disabled={!isManagerOrAdmin && Boolean(activeMembership?.flatId)}
-                    placeholder="e.g. 4A"
-                    value={createFlatId}
-                    onChange={(e) => setCreateFlatId(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs uppercase font-bold disabled:bg-slate-100 focus:ring-2 focus:ring-sky-600 focus:outline-none"
-                  />
+                  {!isManagerOrAdmin && assignedFlats.length > 1 ? (
+                    <div className="flex flex-wrap gap-2">
+                      {assignedFlats.map((flatOption) => {
+                        const selected =
+                          createFlatId.trim().toUpperCase() === flatOption;
+                        return (
+                          <button
+                            key={flatOption}
+                            type="button"
+                            onClick={() => setCreateFlatId(flatOption)}
+                            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition-all ${
+                              selected
+                                ? "border-sky-600 bg-sky-50 text-sky-900 ring-1 ring-sky-600"
+                                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                            }`}
+                          >
+                            Flat {flatOption}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <input
+                      type="text"
+                      required
+                      disabled={!isManagerOrAdmin && assignedFlats.length === 1}
+                      placeholder="e.g. 4A"
+                      value={createFlatId}
+                      onChange={(e) => setCreateFlatId(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs uppercase font-bold disabled:bg-slate-100 focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                    />
+                  )}
                 </div>
               )}
 

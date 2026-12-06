@@ -70,8 +70,10 @@ function OnboardingContent() {
   useEffect(() => {
     if (!authLoading && !user) {
       router.push("/login");
+    } else if (!authLoading && user && profile?.mustChangePassword) {
+      router.push("/complete-profile");
     }
-  }, [user, authLoading, router]);
+  }, [user, profile?.mustChangePassword, authLoading, router]);
 
   // If user already has an approved membership and not in forceNewMode, redirect to dashboard
   useEffect(() => {
@@ -173,6 +175,7 @@ function OnboardingContent() {
         buildingName: cleanName,
         role: "admin" as const,
         flatId: cleanFlatId,
+        flatIds: [cleanFlatId],
         status: "approved" as const,
         isFoundingOwner: true,
         joinedAt: now,
@@ -279,6 +282,7 @@ function OnboardingContent() {
         buildingName: targetBuilding.name || "Residential Apartment",
         role: joinRole,
         flatId: cleanFlatId,
+        flatIds: [cleanFlatId],
         status: "pending" as const,
         isFoundingOwner: false,
         joinedAt: now,

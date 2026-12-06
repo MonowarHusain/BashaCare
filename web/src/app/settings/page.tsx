@@ -64,13 +64,15 @@ export default function SettingsPage() {
         router.push("/login");
       } else if (!isEmailVerified) {
         router.push("/verify-email");
+      } else if (profile?.mustChangePassword) {
+        router.push("/complete-profile");
       } else if (!activeMembership || activeMembership.status !== "approved") {
         router.push("/onboarding");
       } else if (!isAuthorized) {
         router.push("/dashboard");
       }
     }
-  }, [user, authLoading, isEmailVerified, activeMembership, isAuthorized, router]);
+  }, [user, profile?.mustChangePassword, authLoading, isEmailVerified, activeMembership, isAuthorized, router]);
 
   const handleCopy = (key: string, value: string) => {
     navigator.clipboard.writeText(value);

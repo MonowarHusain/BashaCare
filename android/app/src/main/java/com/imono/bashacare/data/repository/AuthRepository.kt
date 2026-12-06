@@ -162,6 +162,32 @@ class AuthRepository(
         user.sendEmailVerification().await()
     }
 
+    suspend fun completeFirstLoginProfile(
+        fullName: String,
+        phone: String,
+        newPassword: String
+    ) {
+        val user = auth.currentUser ?: throw IllegalStateException("No authenticated user.")
+        val cleanName = fullName.trim()
+        val cleanPhone = phone.trim()
+        if (cleanName.isEmpty()) throw IllegalArgumentException("Full name is required.")
+        if (cleanPhone.isEmpty()) throw IllegalArgumentException("Phone number is required.")
+        if (newPassword.length < 8) {
+            throw IllegalArgumentException("Password must be at least 8 characters.")
+        }
+
+        user.updatePassword(newPassword).await()
+        db.collection("users").document(user.uid).update(
+            mapOf(
+                "fullName" to cleanName,
+                "phone" to cleanPhone,
+                "mustChangePassword" to false,
+                "profileCompleted" to true,
+                "updatedAt" to System.currentTimeMillis()
+            )
+        ).await()
+    }
+
     fun getUserFlow(
         uid: String,
         onError: ((String) -> Unit)? = null

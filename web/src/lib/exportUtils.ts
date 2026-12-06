@@ -158,25 +158,35 @@ export function mapFirestoreTicket(
 /**
  * Enforces role-scoped ticket visibility:
  * - admin / manager: all building tickets
- * - owner: own flat tickets (full history) + scope == "common" tickets
- * - tenant: own flat tickets with createdAt >= tenantMoveInMs (if > 0) + scope == "common" tickets
+ * - owner: own flat(s) tickets (full history) + scope == "common" tickets
+ * - tenant: own flat(s) tickets with createdAt >= tenantMoveInMs (if > 0) + scope == "common" tickets
  */
 export function filterTicketsForTenantPrivacy(
   tickets: TicketRecord[],
   role: string | undefined,
-  flatId: string | undefined,
-  tenantMoveInMs: number,
+  flatOrFlats: string | string[] | undefined,
+  tenantMoveInMs: number | Record<string, number>,
   isFoundingOwner?: boolean | null
 ): TicketRecord[] {
   const { isAdmin, isManager, isTenant } = getRoleFlags(role, isFoundingOwner);
   if (isAdmin || isManager) return tickets;
+
+  const assignedFlats = (Array.isArray(flatOrFlats) ? flatOrFlats : [flatOrFlats])
+    .map((f) => String(f || "").trim().toUpperCase())
+    .filter((f) => f.length > 0);
+
   return tickets.filter((ticket) => {
+    const tkFlat = (ticket.flatId || "").trim().toUpperCase();
     const isCommon =
-      ticket.scope?.toLowerCase() === "common" ||
-      ticket.flatId?.toUpperCase() === "COMMON";
+      ticket.scope?.toLowerCase() === "common" || tkFlat === "COMMON";
     if (isCommon) return true;
-    if (!flatId || ticket.flatId?.toUpperCase() !== flatId.toUpperCase()) return false;
-    if (isTenant && tenantMoveInMs > 0 && toMillis(ticket.createdAt) < tenantMoveInMs) {
+    if (assignedFlats.length === 0 || !assignedFlats.includes(tkFlat)) return false;
+
+    const moveMs =
+      typeof tenantMoveInMs === "number"
+        ? tenantMoveInMs
+        : tenantMoveInMs[tkFlat] || 0;
+    if (isTenant && moveMs > 0 && toMillis(ticket.createdAt) < moveMs) {
       return false;
     }
     return true;

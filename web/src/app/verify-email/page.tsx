@@ -12,7 +12,7 @@ import { MailCheck, CheckCircle2, RotateCw, LogOut, ArrowRight, AlertCircle, Loa
 function VerifyEmailContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, activeMembership, isEmailVerified, reloadUser, logout } = useAuth();
+  const { user, profile, activeMembership, isEmailVerified, reloadUser, logout } = useAuth();
   const { t } = useI18n();
 
   const queryEmail = searchParams.get("email") || user?.email || "";
@@ -24,13 +24,15 @@ function VerifyEmailContent() {
 
   useEffect(() => {
     if (isEmailVerified) {
-      if (!activeMembership || activeMembership.status !== "approved") {
+      if (profile?.mustChangePassword) {
+        router.push("/complete-profile");
+      } else if (!activeMembership || activeMembership.status !== "approved") {
         router.push("/onboarding");
       } else {
         router.push("/dashboard");
       }
     }
-  }, [isEmailVerified, activeMembership, router]);
+  }, [isEmailVerified, profile?.mustChangePassword, activeMembership, router]);
 
   useEffect(() => {
     let timer: NodeJS.Timeout;

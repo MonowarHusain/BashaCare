@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth, BuildingMembership } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
-import { getRoleFlags } from "@/lib/rbac";
+import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
 import {
   Building2,
   LayoutDashboard,
@@ -161,7 +161,10 @@ export default function Navbar() {
                             <div className="flex items-center gap-2 text-[10px] text-slate-500 mt-0.5 font-mono">
                               <span>{mem.apartmentCode}</span>
                               <span>•</span>
-                              <span>Unit {mem.flatId}</span>
+                              <span>
+                                {getAssignedFlats(mem).length > 1 ? "Units" : "Unit"}{" "}
+                                {getAssignedFlats(mem).join(", ") || mem.flatId}
+                              </span>
                             </div>
                           </div>
 
@@ -271,7 +274,8 @@ export default function Navbar() {
                       ? "Owner"
                       : "Tenant"
                     : profile?.role || "Resident"}{" "}
-                  • Unit {activeMembership?.flatId || profile?.flatId || "—"}
+                  • {getAssignedFlats(activeMembership).length > 1 ? "Units" : "Unit"}{" "}
+                  {getAssignedFlats(activeMembership).join(", ") || profile?.flatId || "—"}
                 </div>
               </div>
 
@@ -356,7 +360,9 @@ export default function Navbar() {
                     }`}
                   >
                     <span className="truncate">
-                      {mem.buildingName} • Unit {mem.flatId}
+                      {mem.buildingName} •{" "}
+                      {getAssignedFlats(mem).length > 1 ? "Units" : "Unit"}{" "}
+                      {getAssignedFlats(mem).join(", ") || mem.flatId}
                     </span>
                     <span className="text-[10px] font-mono uppercase text-slate-500 ml-2 shrink-0">
                       {mem.status}
