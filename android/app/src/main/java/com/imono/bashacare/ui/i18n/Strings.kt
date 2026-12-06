@@ -624,4 +624,24 @@ object Strings {
         Language.EN -> "Flat 5B, total bill ৳ 3,550. Completion code is 4, 8, 2, 9."
         Language.BN -> "ফ্ল্যাট 5B, মোট বিল ৳ ৩,৫৫০। কোড হলো চার, আট, দুই, নয়।"
     }
+
+    fun neuralVoicePersonaTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Neural Voice Persona"
+        Language.BN -> "নিউরাল কণ্ঠস্বর (অনলাইন)"
+    }
+
+    fun neuralVoicePersonaSubtitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Female (Kore) or Male (Charon)"
+        Language.BN -> "নারী (Kore) বা পুরুষ (Charon)"
+    }
+
+    fun offlineBanglaVoiceTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Offline Bangla Voice"
+        Language.BN -> "অফলাইন বাংলা কণ্ঠস্বর"
+    }
+
+    fun noOfflineBanglaVoiceDetected(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "No offline Bangla voice pack detected on this phone"
+        Language.BN -> "আপনার ফোনে কোনো অফলাইন বাংলা ভয়েস ইনস্টল করা নেই"
+    }
 }

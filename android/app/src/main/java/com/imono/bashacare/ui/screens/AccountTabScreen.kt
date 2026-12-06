@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
@@ -189,9 +190,10 @@ fun SettingsScreen(
     val prefs = remember { context.getSharedPreferences("bashacare_prefs", Context.MODE_PRIVATE) }
     var alertsEnabled by remember { mutableStateOf(prefs.getBoolean("alerts_enabled", true)) }
     var hapticsEnabled by remember { mutableStateOf(prefs.getBoolean("haptics_enabled", true)) }
-    var voiceSpeed by remember { mutableStateOf(prefs.getFloat("tts_speech_rate", 0.95f)) }
-    var preferredVoiceName by remember { mutableStateOf(prefs.getString("preferred_voice_name", "").orEmpty()) }
-    var preferredVoiceLabel by remember { mutableStateOf(prefs.getString("preferred_voice_label", "").orEmpty()) }
+    var voiceSpeed by remember { mutableStateOf(speechHelper.getSpeechRate()) }
+    var voiceGender by remember { mutableStateOf(speechHelper.getVoiceGender()) }
+    var preferredVoiceNameBn by remember { mutableStateOf(speechHelper.readPreferredVoiceName(Language.BN).orEmpty()) }
+    var preferredVoiceLabelBn by remember { mutableStateOf(speechHelper.readPreferredVoiceLabel(Language.BN)) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -613,6 +615,38 @@ fun SettingsScreen(
 
                         SettingDivider()
 
+                        // Neural Voice Persona
+                        SettingRowItem(
+                            title = Strings.neuralVoicePersonaTitle(lang),
+                            subtitle = Strings.neuralVoicePersonaSubtitle(lang),
+                            icon = Icons.Default.RecordVoiceOver,
+                            trailing = {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    SegmentedPillOption(
+                                        text = if (lang == Language.EN) "Female (Kore)" else "নারী (Kore)",
+                                        isSelected = voiceGender == "female",
+                                        onClick = {
+                                            voiceGender = "female"
+                                            speechHelper.setVoiceGender("female")
+                                        }
+                                    )
+                                    SegmentedPillOption(
+                                        text = if (lang == Language.EN) "Male (Charon)" else "পুরুষ (Charon)",
+                                        isSelected = voiceGender == "male",
+                                        onClick = {
+                                            voiceGender = "male"
+                                            speechHelper.setVoiceGender("male")
+                                        }
+                                    )
+                                }
+                            }
+                        )
+
+                        SettingDivider()
+
                         // Voice Read-Aloud Speed
                         SettingRowItem(
                             title = if (lang == Language.EN) "Voice Read-Aloud Speed" else "ভয়েস পড়ার গতি",
@@ -628,7 +662,7 @@ fun SettingsScreen(
                                         isSelected = voiceSpeed < 0.90f,
                                         onClick = {
                                             voiceSpeed = 0.80f
-                                            prefs.edit().putFloat("tts_speech_rate", 0.80f).apply()
+                                            speechHelper.setSpeechRate(0.80f)
                                         }
                                     )
                                     SegmentedPillOption(
@@ -636,19 +670,35 @@ fun SettingsScreen(
                                         isSelected = voiceSpeed >= 0.90f,
                                         onClick = {
                                             voiceSpeed = 0.95f
-                                            prefs.edit().putFloat("tts_speech_rate", 0.95f).apply()
+                                            speechHelper.setSpeechRate(0.95f)
                                         }
                                     )
 
                                     OutlinedButton(
                                         onClick = {
-                                            speechHelper.speak("settings_test", Strings.ttsSampleUtterance(lang))
+                                            val sampleText = if (lang == Language.BN) {
+                                                "ফ্ল্যাট ৫ বি, মোট বিল ৩,৫৫০ টাকা। কোড হলো চার, আট, দুই, নয়।"
+                                            } else {
+                                                "Flat 5B, total bill 3,550 Taka. Code is four, eight, two, nine."
+                                            }
+                                            speechHelper.speak("settings_test", sampleText, lang)
                                         },
                                         modifier = Modifier.heightIn(min = 36.dp),
                                         shape = RoundedCornerShape(8.dp),
                                         border = BorderStroke(1.dp, PrimaryBlue)
                                     ) {
-                                        Text(if (lang == Language.EN) "🔊 Test" else "🔊 পরীক্ষা", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue))
+                                        if (speechHelper.loadingId == "settings_test") {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                                color = PrimaryBlue
+                                            )
+                                        } else {
+                                            Text(
+                                                text = if (lang == Language.EN) "🔊 Test" else "🔊 পরীক্ষা",
+                                                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -656,15 +706,13 @@ fun SettingsScreen(
 
                         SettingDivider()
 
-                        // Voice Selection Row
-                        val activeVoiceSummary = if (preferredVoiceName.isBlank()) {
-                            Strings.voiceAutoBestShort(lang)
-                        } else {
-                            preferredVoiceLabel.ifBlank { preferredVoiceName }
+                        // Dedicated Offline Bangla Voice Row
+                        val activeBanglaSummary = preferredVoiceLabelBn.ifBlank {
+                            if (preferredVoiceNameBn.isBlank()) Strings.voiceAutoBestShort(lang) else preferredVoiceNameBn
                         }
                         SettingRowItem(
-                            title = Strings.voiceSelectionTitle(lang),
-                            subtitle = activeVoiceSummary,
+                            title = Strings.offlineBanglaVoiceTitle(lang),
+                            subtitle = activeBanglaSummary,
                             icon = Icons.Default.RecordVoiceOver,
                             onClick = { showVoicePickerSheet = true },
                             trailing = {
@@ -970,14 +1018,11 @@ fun SettingsScreen(
         VoicePickerSheet(
             lang = lang,
             speechHelper = speechHelper,
-            selectedVoiceName = preferredVoiceName,
+            selectedVoiceName = preferredVoiceNameBn,
             onSelectVoice = { voiceName, voiceLabel ->
-                preferredVoiceName = voiceName
-                preferredVoiceLabel = voiceLabel
-                prefs.edit()
-                    .putString("preferred_voice_name", voiceName)
-                    .putString("preferred_voice_label", voiceLabel)
-                    .apply()
+                preferredVoiceNameBn = voiceName
+                preferredVoiceLabelBn = voiceLabel
+                speechHelper.setPreferredVoice(Language.BN, voiceName, voiceLabel)
                 showVoicePickerSheet = false
             },
             onDismiss = {
@@ -1047,13 +1092,14 @@ private fun VoicePickerSheet(
     onSelectVoice: (voiceName: String, voiceLabel: String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var voices by remember { mutableStateOf<List<VoiceOption>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
 
-    LaunchedEffect(lang) {
+    LaunchedEffect(Unit) {
         isLoading = true
-        speechHelper.loadAvailableVoices(lang) { loaded ->
+        speechHelper.loadBanglaVoices { loaded ->
             voices = loaded
             isLoading = false
         }
@@ -1072,7 +1118,7 @@ private fun VoicePickerSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = Strings.voiceSelectionTitle(lang),
+                text = Strings.offlineBanglaVoiceTitle(lang),
                 style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
             )
             Text(
@@ -1094,9 +1140,9 @@ private fun VoicePickerSheet(
                 onPreview = {
                     speechHelper.previewVoice(
                         id = "preview_auto",
-                        sampleText = Strings.ttsSampleUtterance(lang),
+                        sampleText = Strings.ttsSampleUtterance(Language.BN),
                         voiceName = null,
-                        targetLang = lang
+                        targetLang = Language.BN
                     )
                 }
             )
@@ -1112,19 +1158,51 @@ private fun VoicePickerSheet(
                     CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = PrimaryBlue)
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = if (lang == Language.EN) "Loading installed voices..." else "ভয়েস লোড হচ্ছে...",
+                        text = if (lang == Language.EN) "Loading installed Bangla voices..." else "বাংলা ভয়েস লোড হচ্ছে...",
                         style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     )
                 }
             } else if (voices.isEmpty()) {
-                Text(
-                    text = if (lang == Language.EN)
-                        "No additional offline voices installed yet. Use 'Install Better Bangla Voice' below."
-                    else
-                        "অতিরিক্ত অফলাইন ভয়েস ইনস্টল করা নেই। নিচে 'উন্নত বাংলা ভয়েস ডাউনলোড' ব্যবহার করুন।",
-                    style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant),
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ColorWarning.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                        .border(1.dp, ColorWarning, RoundedCornerShape(12.dp))
+                        .padding(14.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Info, contentDescription = null, tint = ColorWarning, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = Strings.noOfflineBanglaVoiceDetected(lang),
+                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                val installIntent = Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
+                                try {
+                                    context.startActivity(installIntent)
+                                } catch (_: ActivityNotFoundException) {
+                                    try {
+                                        context.startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+                                    } catch (_: ActivityNotFoundException) {}
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = Strings.installBanglaVoiceTitle(lang),
+                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            )
+                        }
+                    }
+                }
             } else {
                 LazyColumn(
                     modifier = Modifier
@@ -1142,9 +1220,9 @@ private fun VoicePickerSheet(
                             onPreview = {
                                 speechHelper.previewVoice(
                                     id = "preview_${opt.name}",
-                                    sampleText = Strings.ttsSampleUtterance(lang),
+                                    sampleText = Strings.ttsSampleUtterance(Language.BN),
                                     voiceName = opt.name,
-                                    targetLang = lang
+                                    targetLang = Language.BN
                                 )
                             }
                         )
