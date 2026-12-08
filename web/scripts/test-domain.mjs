@@ -42,6 +42,7 @@ const domainMath = loadTsModule("src/lib/domainMath.ts", {
 const formatters = loadTsModule("src/lib/formatters.ts", {
   "@/lib/i18n": {},
 });
+const phoneValidation = loadTsModule("src/lib/phoneValidation.ts");
 
 test("getAssignedFlats merges unique uppercase flatIds and falls back to flatId", () => {
   assert.deepEqual(
@@ -143,4 +144,33 @@ test("formatTaka and toLocaleDigits format BDT cleanly in EN and BN", () => {
   assert.equal(formatters.formatTaka(0, "en"), "৳ 0");
   assert.equal(formatters.formatTaka(Number.NaN, "bn"), "৳ ০");
   assert.equal(formatters.toLocaleDigits("7314", "bn"), "৭৩১৪");
+});
+
+test("Bangladesh mobile validator accepts 013-019 and Bangla digits and rejects invalid numbers", () => {
+  const validPrefixes = ["013", "014", "015", "016", "017", "018", "019"];
+  for (const prefix of validPrefixes) {
+    assert.equal(phoneValidation.isValidBdMobile(`${prefix}12345678`), true);
+  }
+  assert.equal(phoneValidation.isValidBdMobile("০১৭১২৩৪৫৬৭৮"), true);
+  assert.equal(phoneValidation.isValidBdMobile("01712-345678"), true);
+  assert.equal(phoneValidation.isValidBdMobile("017 1234 5678"), true);
+
+  assert.equal(phoneValidation.isValidBdMobile("01012345678"), false);
+  assert.equal(phoneValidation.isValidBdMobile("01112345678"), false);
+  assert.equal(phoneValidation.isValidBdMobile("01212345678"), false);
+  assert.equal(phoneValidation.isValidBdMobile("+8801712345678"), false);
+  assert.equal(phoneValidation.isValidBdMobile("8801712345678"), false);
+  assert.equal(phoneValidation.isValidBdMobile("0171234567"), false);
+  assert.equal(phoneValidation.isValidBdMobile("017123456789"), false);
+
+  assert.equal(phoneValidation.normalizeBdMobileInput("০১৭-১২৩৪ 56789"), "01712345678");
+  assert.equal(phoneValidation.getBdMobileError("", "en", false), null);
+  assert.equal(
+    phoneValidation.getBdMobileError("", "en", true),
+    "Enter a valid 11-digit Bangladesh mobile number (013–019)."
+  );
+  assert.equal(
+    phoneValidation.getBdMobileError("01012345678", "bn", true),
+    "সঠিক ১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর দিন (০১৩–০১৯)।"
+  );
 });
