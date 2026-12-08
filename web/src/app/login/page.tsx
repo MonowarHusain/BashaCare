@@ -37,6 +37,7 @@ export default function LoginPage() {
   // Handle Unified Login (Email or Username)
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || googleLoading) return;
     setErrorMsg("");
 
     const cleanInput = identifier.trim();
@@ -103,6 +104,7 @@ export default function LoginPage() {
 
   // Handle Continue with Google
   const handleGoogleSignIn = async () => {
+    if (loading || googleLoading) return;
     try {
       setGoogleLoading(true);
       setErrorMsg("");
@@ -143,6 +145,7 @@ export default function LoginPage() {
   // Handle Forgot Password
   const handlePasswordReset = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (resetLoading) return;
     setResetError("");
     setResetSuccess("");
 

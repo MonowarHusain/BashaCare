@@ -164,6 +164,7 @@ export function ChangePasswordModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (changing) return;
     const currentUser = auth.currentUser;
     if (!currentUser || !currentUser.email) return;
     setError(null);

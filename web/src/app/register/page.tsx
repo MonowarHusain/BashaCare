@@ -54,6 +54,7 @@ export default function RegisterPage() {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || googleLoading) return;
     setErrorMsg("");
 
     const cleanUsername = username.toLowerCase().trim();
@@ -145,6 +146,7 @@ export default function RegisterPage() {
 
   // Handle Continue with Google on Registration Page
   const handleGoogleSignUp = async () => {
+    if (loading || googleLoading) return;
     try {
       setGoogleLoading(true);
       setErrorMsg("");
