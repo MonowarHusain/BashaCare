@@ -14,6 +14,7 @@ import { doc, getDoc, setDoc } from "firebase/firestore";
 import { auth, db, googleProvider } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
+import { getBdMobileError, normalizeBdMobileInput } from "@/lib/phoneValidation";
 import Navbar from "@/components/Navbar";
 import GoogleOnboardingModal from "@/components/GoogleOnboardingModal";
 import {
@@ -34,7 +35,7 @@ type RoleType = "owner" | "tenant" | "manager" | "admin";
 export default function RegisterPage() {
   const router = useRouter();
   const { refreshProfile } = useAuth();
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
 
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
@@ -76,6 +77,13 @@ export default function RegisterPage() {
       setErrorMsg("Please enter a valid email address.");
       return;
     }
+
+    const phoneError = getBdMobileError(phone, lang, true);
+    if (phoneError) {
+      setErrorMsg(phoneError);
+      return;
+    }
+    const normalizedPhone = normalizeBdMobileInput(phone);
 
     try {
       setLoading(true);
@@ -119,7 +127,7 @@ export default function RegisterPage() {
         username: cleanUsername,
         email: cleanEmail,
         fullName: fullName.trim(),
-        phone: phone.trim(),
+        phone: normalizedPhone,
         role,
         flatId: assignedFlat,
         emailVerified: false,
@@ -313,10 +321,12 @@ export default function RegisterPage() {
               <div className="relative">
                 <input
                   type="tel"
+                  inputMode="numeric"
+                  maxLength={11}
                   required
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="01712345678"
+                  onChange={(e) => setPhone(normalizeBdMobileInput(e.target.value))}
+                  placeholder="017XXXXXXXX"
                   className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none tabular-nums"
                 />
                 <Phone className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />

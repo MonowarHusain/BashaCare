@@ -7,6 +7,7 @@ import { doc, getDoc, setDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
+import { getBdMobileError, normalizeBdMobileInput } from "@/lib/phoneValidation";
 import { UserCheck, AtSign, Phone, Loader2, ArrowRight } from "lucide-react";
 
 interface GoogleOnboardingModalProps {
@@ -24,7 +25,7 @@ export default function GoogleOnboardingModal({
 }: GoogleOnboardingModalProps) {
   const router = useRouter();
   const { refreshProfile } = useAuth();
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
 
   // Suggest initial username from email
   const initialUsername = (
@@ -51,10 +52,12 @@ export default function GoogleOnboardingModal({
       return;
     }
 
-    if (!phone) {
-      setErrorMsg("Please provide your contact mobile number.");
+    const phoneError = getBdMobileError(phone, lang, true);
+    if (phoneError) {
+      setErrorMsg(phoneError);
       return;
     }
+    const normalizedPhone = normalizeBdMobileInput(phone);
 
     try {
       setLoading(true);
@@ -85,7 +88,7 @@ export default function GoogleOnboardingModal({
         username: cleanUsername,
         email: (user.email || "").toLowerCase().trim(),
         fullName: user.displayName || cleanUsername,
-        phone: phone.trim(),
+        phone: normalizedPhone,
         emailVerified: true,
         memberships: {},
         activeBuildingId: null,
@@ -163,10 +166,12 @@ export default function GoogleOnboardingModal({
             <div className="relative">
               <input
                 type="tel"
+                inputMode="numeric"
+                maxLength={11}
                 required
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="01712345678"
+                onChange={(e) => setPhone(normalizeBdMobileInput(e.target.value))}
+                placeholder="017XXXXXXXX"
                 className="w-full px-3 py-2.5 pl-9 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none"
               />
               <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3" />

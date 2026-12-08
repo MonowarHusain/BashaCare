@@ -6,6 +6,7 @@ import { db } from "@/lib/firebase";
 import { usePreferences } from "@/context/PreferencesContext";
 import { useToast } from "@/components/ToastProvider";
 import { MaintenanceCategory, MaintenanceSchedule } from "@/types/accounting";
+import { getBdMobileError, normalizeBdMobileInput } from "@/lib/phoneValidation";
 import { CalendarClock, Loader2, X } from "lucide-react";
 
 interface AddScheduleDrawerProps {
@@ -72,6 +73,14 @@ export default function AddScheduleDrawer({
       toast.error("Please enter a schedule title.");
       return;
     }
+    const vendorPhoneError = getBdMobileError(vendorPhone, lang, false);
+    if (vendorPhoneError) {
+      toast.error(vendorPhoneError);
+      return;
+    }
+    const normalizedVendorPhone = vendorPhone.trim()
+      ? normalizeBdMobileInput(vendorPhone)
+      : "";
 
     const lastMs =
       new Date(`${lastCompletedDate}T12:00:00+06:00`).getTime() || Date.now();
@@ -89,7 +98,7 @@ export default function AddScheduleDrawer({
         lastCompletedAt: lastMs,
         nextDueAt: nextMs,
         ...(vendorName.trim() ? { vendorName: vendorName.trim() } : {}),
-        ...(vendorPhone.trim() ? { vendorPhone: vendorPhone.trim() } : {}),
+        ...(normalizedVendorPhone ? { vendorPhone: normalizedVendorPhone } : {}),
         ...(notes.trim() ? { notes: notes.trim() } : {}),
         updatedAt: Date.now(),
       };
@@ -231,8 +240,10 @@ export default function AddScheduleDrawer({
               </label>
               <input
                 type="tel"
+                inputMode="numeric"
+                maxLength={11}
                 value={vendorPhone}
-                onChange={(e) => setVendorPhone(e.target.value)}
+                onChange={(e) => setVendorPhone(normalizeBdMobileInput(e.target.value))}
                 placeholder="017XXXXXXXX"
                 className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 tabular-nums"
               />

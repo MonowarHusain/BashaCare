@@ -8,6 +8,7 @@ import { auth, db } from "@/lib/firebase";
 import { getAssignedFlats, useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { getFriendlyAuthError } from "@/lib/authErrors";
+import { getBdMobileError, normalizeBdMobileInput } from "@/lib/phoneValidation";
 import Navbar from "@/components/Navbar";
 import {
   Building2,
@@ -86,10 +87,12 @@ export default function CompleteProfilePage() {
       setErrorMsg("Full name is required.");
       return;
     }
-    if (!cleanPhone) {
-      setErrorMsg("Phone number is required.");
+    const phoneError = getBdMobileError(cleanPhone, lang, true);
+    if (phoneError) {
+      setErrorMsg(phoneError);
       return;
     }
+    const normalizedPhone = normalizeBdMobileInput(cleanPhone);
     if (cleanUsername && !/^[a-z0-9_]+$/.test(cleanUsername)) {
       setErrorMsg("Username can only contain lowercase letters, numbers, and underscores.");
       return;
@@ -142,7 +145,7 @@ export default function CompleteProfilePage() {
       // 4. Update Firestore users/{uid}
       const updatePayload: Record<string, unknown> = {
         fullName: cleanName,
-        phone: cleanPhone,
+        phone: normalizedPhone,
         mustChangePassword: false,
         profileCompleted: true,
         updatedAt: Date.now(),
@@ -242,10 +245,12 @@ export default function CompleteProfilePage() {
               <div className="relative">
                 <input
                   type="tel"
+                  inputMode="numeric"
+                  maxLength={11}
                   required
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="e.g. 017XXXXXXXX"
+                  onChange={(e) => setPhone(normalizeBdMobileInput(e.target.value))}
+                  placeholder="017XXXXXXXX"
                   className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 tabular-nums focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
                 />
                 <Phone className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />

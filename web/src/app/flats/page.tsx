@@ -8,6 +8,7 @@ import { dateInputToEpochMs, toMillis } from "@/lib/exportUtils";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
+import { getBdMobileError, normalizeBdMobileInput } from "@/lib/phoneValidation";
 import AppShell from "@/components/AppShell";
 import {
   Building,
@@ -60,7 +61,7 @@ export default function FlatsPage() {
     loading: authLoading,
     isEmailVerified,
   } = useAuth();
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
 
   const { isManagerOrAdmin, isOwner, isTenant } = getRoleFlags(
     activeMembership?.role || profile?.role,
@@ -192,6 +193,16 @@ export default function FlatsPage() {
       setErrorMsg("Flat Unit Identifier is required.");
       return;
     }
+    const ownerPhoneError = getBdMobileError(modalOwnerPhone, lang, false);
+    if (ownerPhoneError) {
+      setErrorMsg(ownerPhoneError);
+      return;
+    }
+    const tenantPhoneError = getBdMobileError(modalTenantPhone, lang, false);
+    if (tenantPhoneError) {
+      setErrorMsg(tenantPhoneError);
+      return;
+    }
 
     try {
       setSubmitting(true);
@@ -209,10 +220,10 @@ export default function FlatsPage() {
         flatNumber: cleanFlatId,
         ownerId: modalOwnerId.trim() || "",
         ownerName: modalOwnerName.trim() || null,
-        ownerPhone: modalOwnerPhone.trim() || null,
+        ownerPhone: modalOwnerPhone.trim() ? normalizeBdMobileInput(modalOwnerPhone) : null,
         activeTenantId: modalTenantId.trim() || "",
         tenantName: modalTenantName.trim() || null,
-        tenantPhone: modalTenantPhone.trim() || null,
+        tenantPhone: modalTenantPhone.trim() ? normalizeBdMobileInput(modalTenantPhone) : null,
         tenantMoveInDate: dateInputToEpochMs(modalMoveInDate),
         updatedAt: Date.now(),
       };
@@ -437,10 +448,12 @@ export default function FlatsPage() {
                   <label className="block text-xs font-bold text-slate-700 mb-1">{t("ownerPhone")}</label>
                   <input
                     type="tel"
-                    placeholder="01712345678"
+                    inputMode="numeric"
+                    maxLength={11}
+                    placeholder="017XXXXXXXX"
                     value={modalOwnerPhone}
-                    onChange={(e) => setModalOwnerPhone(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                    onChange={(e) => setModalOwnerPhone(normalizeBdMobileInput(e.target.value))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none tabular-nums"
                   />
                 </div>
               </div>
@@ -460,10 +473,12 @@ export default function FlatsPage() {
                   <label className="block text-xs font-bold text-slate-700 mb-1">{t("tenantPhone")}</label>
                   <input
                     type="tel"
-                    placeholder="01812345678"
+                    inputMode="numeric"
+                    maxLength={11}
+                    placeholder="017XXXXXXXX"
                     value={modalTenantPhone}
-                    onChange={(e) => setModalTenantPhone(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                    onChange={(e) => setModalTenantPhone(normalizeBdMobileInput(e.target.value))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none tabular-nums"
                   />
                 </div>
               </div>

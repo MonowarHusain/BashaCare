@@ -19,6 +19,7 @@ import { isPettyCashWithinCap, requiresOwnerApproval } from "@/lib/domainMath";
 import { uploadTicketPhoto } from "@/lib/imageUpload";
 import { getRoleFlags } from "@/lib/rbac";
 import { formatShortDate, formatSpacedOtp, formatTaka } from "@/lib/formatters";
+import { getBdMobileError, normalizeBdMobileInput } from "@/lib/phoneValidation";
 import { TicketRecord, toMillis } from "@/lib/exportUtils";
 import { useWebSpeech } from "@/lib/webSpeech";
 import {
@@ -289,6 +290,14 @@ export default function TicketDrawer() {
       setFormError(t("emergencyReasonRequiredError"));
       return;
     }
+    const vendorPhoneError = getBdMobileError(vendorPhone, lang, false);
+    if (vendorPhoneError) {
+      setFormError(vendorPhoneError);
+      return;
+    }
+    const normalizedVendorPhone = vendorPhone.trim()
+      ? normalizeBdMobileInput(vendorPhone)
+      : "";
 
     const nextStatus = markVerificationReady
       ? "awaiting_verification"
@@ -301,7 +310,7 @@ export default function TicketDrawer() {
       setFormError(null);
       await updateDoc(doc(db, "tickets", ticket.id), {
         vendorName: vendorName.trim(),
-        vendorPhone: vendorPhone.trim(),
+        vendorPhone: normalizedVendorPhone,
         partsCost: estPartsNum,
         laborCost: estLaborNum,
         mozuriCost: estLaborNum,
@@ -983,8 +992,10 @@ export default function TicketDrawer() {
                         </label>
                         <input
                           type="tel"
+                          inputMode="numeric"
+                          maxLength={11}
                           value={vendorPhone}
-                          onChange={(e) => setVendorPhone(e.target.value)}
+                          onChange={(e) => setVendorPhone(normalizeBdMobileInput(e.target.value))}
                           placeholder="017XXXXXXXX"
                           className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] text-xs font-mono text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
                         />

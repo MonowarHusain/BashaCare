@@ -4,6 +4,7 @@ import { Resend } from "resend";
 import { ALLOWED_USER_ROLES, UserRole } from "@/lib/constants";
 import { getAssignedFlats } from "@/lib/rbac";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
+import { isValidBdMobile, normalizeBdMobileInput } from "@/lib/phoneValidation";
 import { escapeHtml, jsonError, requireBuildingRole } from "@/lib/serverAuth";
 
 export const dynamic = "force-dynamic";
@@ -188,6 +189,7 @@ export async function POST(req: NextRequest) {
       buildingId?: string;
       email?: string;
       tempName?: string;
+      phone?: string;
       role?: string;
       flatId?: string;
       mergeExisting?: boolean;
@@ -201,6 +203,7 @@ export async function POST(req: NextRequest) {
     const buildingId = String(body.buildingId || "").trim();
     const normalizedEmail = String(body.email || "").trim().toLowerCase();
     const tempName = String(body.tempName || "").trim();
+    const rawPhone = typeof body.phone === "string" ? body.phone.trim() : "";
     const requestedRoleRaw = String(body.role || "").trim().toLowerCase() as UserRole;
     const rawFlatInput = String(body.flatId || "").trim();
     const mergeExisting = body.mergeExisting === true;
@@ -217,6 +220,14 @@ export async function POST(req: NextRequest) {
     if (!tempName) {
       return jsonError(400, "MISSING_TEMP_NAME", "Temporary name is required.");
     }
+    if (rawPhone && !isValidBdMobile(rawPhone)) {
+      return jsonError(
+        400,
+        "INVALID_PHONE",
+        "Enter a valid 11-digit Bangladesh mobile number (013-019)."
+      );
+    }
+    const normalizedPhone = rawPhone ? normalizeBdMobileInput(rawPhone) : "";
     if (!ALLOWED_USER_ROLES.has(requestedRoleRaw)) {
       return jsonError(
         400,
@@ -401,7 +412,7 @@ export async function POST(req: NextRequest) {
             uid: existingUid,
             email: normalizedEmail,
             fullName: existingAuthUser.displayName || tempName,
-            phone: existingAuthUser.phoneNumber || "",
+            phone: normalizedPhone || existingAuthUser.phoneNumber || "",
             username: "",
             emailVerified: existingAuthUser.emailVerified,
             activeBuildingId: buildingId,
@@ -436,16 +447,16 @@ export async function POST(req: NextRequest) {
           flatPayload.ownerName = String(
             existingUserData.fullName || existingAuthUser.displayName || tempName
           );
-          if (existingUserData.phone) {
-            flatPayload.ownerPhone = String(existingUserData.phone);
+          if (existingUserData.phone || normalizedPhone) {
+            flatPayload.ownerPhone = String(existingUserData.phone || normalizedPhone);
           }
         } else if (resolvedRole === "tenant") {
           flatPayload.activeTenantId = existingUid;
           flatPayload.tenantName = String(
             existingUserData.fullName || existingAuthUser.displayName || tempName
           );
-          if (existingUserData.phone) {
-            flatPayload.tenantPhone = String(existingUserData.phone);
+          if (existingUserData.phone || normalizedPhone) {
+            flatPayload.tenantPhone = String(existingUserData.phone || normalizedPhone);
           }
           flatPayload.tenantMoveInDate = now;
         }
@@ -504,7 +515,7 @@ export async function POST(req: NextRequest) {
           uid: newUid,
           email: normalizedEmail,
           fullName: tempName,
-          phone: "",
+          phone: normalizedPhone,
           username: "",
           emailVerified: true,
           activeBuildingId: buildingId,
@@ -545,9 +556,15 @@ export async function POST(req: NextRequest) {
         if (requestedRoleRaw === "owner" || requestedRoleRaw === "admin") {
           flatPayload.ownerId = newUid;
           flatPayload.ownerName = tempName;
+          if (normalizedPhone) {
+            flatPayload.ownerPhone = normalizedPhone;
+          }
         } else if (requestedRoleRaw === "tenant") {
           flatPayload.activeTenantId = newUid;
           flatPayload.tenantName = tempName;
+          if (normalizedPhone) {
+            flatPayload.tenantPhone = normalizedPhone;
+          }
           flatPayload.tenantMoveInDate = now;
         }
         await adminDb.collection("flats").doc(flatDocId).set(flatPayload, { merge: true });

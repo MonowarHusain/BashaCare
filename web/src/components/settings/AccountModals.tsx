@@ -5,6 +5,7 @@ import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 
 import { doc, updateDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { useToast } from "@/components/ToastProvider";
+import { getBdMobileError, normalizeBdMobileInput } from "@/lib/phoneValidation";
 import { Loader2, X } from "lucide-react";
 
 interface EditProfileModalProps {
@@ -50,12 +51,18 @@ export function EditProfileModal({
       toast.error("Full name cannot be empty.");
       return;
     }
+    const phoneError = getBdMobileError(cleanPhone, lang, false);
+    if (phoneError) {
+      toast.error(phoneError);
+      return;
+    }
+    const normalizedPhone = cleanPhone ? normalizeBdMobileInput(cleanPhone) : "";
 
     try {
       setSaving(true);
       await updateDoc(doc(db, "users", userUid), {
         fullName: cleanName,
-        phone: cleanPhone,
+        phone: normalizedPhone,
         updatedAt: Date.now(),
       });
       await onSaved();
@@ -102,9 +109,11 @@ export function EditProfileModal({
             </label>
             <input
               type="tel"
+              inputMode="numeric"
+              maxLength={11}
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+88017..."
+              onChange={(e) => setPhone(normalizeBdMobileInput(e.target.value))}
+              placeholder="017XXXXXXXX"
               className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
             />
           </div>
