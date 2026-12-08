@@ -351,10 +351,23 @@ service cloud.firestore {
         ticketId.matches('demo_.*') &&
         isBuildingAdmin(request.resource.data.buildingId)
       ) || (
+        request.resource.data.get('buildingId', '') is string &&
+        request.resource.data.get('buildingId', '') != '' &&
         isApprovedMember(request.resource.data.buildingId) &&
+        (
+          request.resource.data.get('flatId', '') != '' ||
+          request.resource.data.get('flatNumber', '') != ''
+        ) &&
+        (!('createdBy' in request.resource.data) || request.resource.data.createdBy == request.auth.uid) &&
+        (!('createdByUid' in request.resource.data) || request.resource.data.createdByUid == request.auth.uid) &&
         request.resource.data.get('isLocked', false) != true &&
+        request.resource.data.get('otpVerified', false) != true &&
+        request.resource.data.get('receiptPhotoUrl', '') == '' &&
+        request.resource.data.get('receiptVerificationStatus', 'none') in ['none', ''] &&
+        (!('completionOtp' in request.resource.data) || request.resource.data.completionOtp is string) &&
         (
           !('issuePhotoUrls' in request.resource.data) ||
+          request.resource.data.issuePhotoUrls == null ||
           (request.resource.data.issuePhotoUrls is list && request.resource.data.issuePhotoUrls.size() <= 2)
         ) &&
         (
