@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Language } from "@/lib/i18n";
 
 interface SpeechRecognitionAlternativeLike {
@@ -180,12 +180,15 @@ export function useSpeechInput(
     }
   }, [lang]);
 
-  return {
-    isSupported,
-    isListening,
-    transcript,
-    error,
-    startListening,
-    stopListening,
-  };
+  return useMemo(
+    () => ({
+      isSupported,
+      isListening,
+      transcript,
+      error,
+      startListening,
+      stopListening,
+    }),
+    [isSupported, isListening, transcript, error, startListening, stopListening]
+  );
 }

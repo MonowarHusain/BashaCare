@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { collection, doc, setDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth, getAssignedFlats } from "@/context/AuthContext";
@@ -11,20 +11,30 @@ import { getRoleFlags } from "@/lib/rbac";
 import { useSpeechInput } from "@/lib/useSpeechInput";
 import { Loader2, Mic, Square, Wrench, X } from "lucide-react";
 
+type TicketCategoryKey = "Plumbing" | "Electrical" | "Lift/Generator" | "Civil";
+
+const CATEGORY_OPTIONS: { key: TicketCategoryKey; labelEn: string; labelBn: string }[] = [
+  { key: "Plumbing", labelEn: "Plumbing", labelBn: "প্লাম্বিং ও পানি" },
+  { key: "Electrical", labelEn: "Electrical", labelBn: "ইলেকট্রিক্যাল" },
+  { key: "Lift/Generator", labelEn: "Lift / Generator", labelBn: "লিফট ও জেনারেটর" },
+  { key: "Civil", labelEn: "Civil / Repairs", labelBn: "সিভিল ও মেরামত" },
+];
+
 const DHAKA_PRESETS: {
+  id: string;
   titleEn: string;
   titleBn: string;
-  category: "Plumbing" | "Electrical" | "Lift/Generator" | "Civil";
+  category: TicketCategoryKey;
   scope: "flat" | "common";
 }[] = [
-  { titleEn: "Tap / Pipe Leak", titleBn: "কল বা পাইপ লিক", category: "Plumbing", scope: "flat" },
-  { titleEn: "Toilet Flush", titleBn: "টয়লেট ফ্লাশ সমস্যা", category: "Plumbing", scope: "flat" },
-  { titleEn: "AC Not Cooling", titleBn: "এসি ঠান্ডা হচ্ছে না", category: "Electrical", scope: "flat" },
-  { titleEn: "Switch / Breaker Trip", titleBn: "সুইচ বা ব্রেকার ট্রিপ", category: "Electrical", scope: "flat" },
-  { titleEn: "Door / Lock Issue", titleBn: "দরজা বা তালা সমস্যা", category: "Civil", scope: "flat" },
-  { titleEn: "Wall Damp / Seepage", titleBn: "দেয়ালের ড্যাম্প/পানি চুঁইয়ে পড়া", category: "Plumbing", scope: "flat" },
-  { titleEn: "Lift Problem", titleBn: "লিফট সমস্যা", category: "Lift/Generator", scope: "common" },
-  { titleEn: "Water Shortage", titleBn: "পানির সমস্যা", category: "Plumbing", scope: "common" },
+  { id: "tap_leak", titleEn: "Tap / Pipe Leak", titleBn: "কল বা পাইপ লিক", category: "Plumbing", scope: "flat" },
+  { id: "toilet_flush", titleEn: "Toilet Flush", titleBn: "টয়লেট ফ্লাশ সমস্যা", category: "Plumbing", scope: "flat" },
+  { id: "ac_cooling", titleEn: "AC Not Cooling", titleBn: "এসি ঠান্ডা হচ্ছে না", category: "Electrical", scope: "flat" },
+  { id: "switch_breaker", titleEn: "Switch / Breaker Trip", titleBn: "সুইচ বা ব্রেকার ট্রিপ", category: "Electrical", scope: "flat" },
+  { id: "door_lock", titleEn: "Door / Lock Issue", titleBn: "দরজা বা তালা সমস্যা", category: "Civil", scope: "flat" },
+  { id: "wall_damp", titleEn: "Wall Damp / Seepage", titleBn: "দেয়ালের ড্যাম্প/পানি চুঁইয়ে পড়া", category: "Plumbing", scope: "flat" },
+  { id: "lift_problem", titleEn: "Lift Problem", titleBn: "লিফট সমস্যা", category: "Lift/Generator", scope: "common" },
+  { id: "water_shortage", titleEn: "Water Shortage", titleBn: "পানির সমস্যা", category: "Plumbing", scope: "common" },
 ];
 
 export default function CreateTicketModal() {
@@ -46,15 +56,18 @@ export default function CreateTicketModal() {
     [activeMembership, profile?.flatId]
   );
 
+  const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [category, setCategory] = useState<"Plumbing" | "Electrical" | "Lift/Generator" | "Civil">("Plumbing");
+  const [category, setCategory] = useState<TicketCategoryKey>("Plumbing");
   const [scope, setScope] = useState<"flat" | "common">("flat");
   const [flatId, setFlatId] = useState("");
   const [isInterFlat, setIsInterFlat] = useState(false);
   const [preferredSlot, setPreferredSlot] = useState<"9AM-12PM" | "12PM-5PM" | "5PM-9PM">("9AM-12PM");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const wasOpenRef = useRef(false);
+  const defaultFlat = assignedFlats[0] || activeMembership?.flatId || profile?.flatId || "";
 
   const speechInput = useSpeechInput(lang, (spoken) => {
     setDescription((prev) => {
@@ -62,21 +75,32 @@ export default function CreateTicketModal() {
       return existing ? `${existing} ${spoken}` : spoken;
     });
   });
+  const { isListening: isSpeechListening, stopListening: stopSpeechListening } = speechInput;
 
   useEffect(() => {
-    if (createModalOpen) {
+    if (createModalOpen && !wasOpenRef.current) {
+      setSelectedPresetId(null);
       setTitle("");
       setDescription("");
       setCategory("Plumbing");
       setScope("flat");
-      setFlatId(assignedFlats[0] || activeMembership?.flatId || profile?.flatId || "");
+      setFlatId(defaultFlat);
       setIsInterFlat(false);
       setPreferredSlot("9AM-12PM");
       setError(null);
-    } else if (speechInput.isListening) {
-      speechInput.stopListening();
+      setSubmitting(false);
+    } else if (!createModalOpen && wasOpenRef.current && isSpeechListening) {
+      stopSpeechListening();
     }
-  }, [createModalOpen, assignedFlats, activeMembership?.flatId, profile?.flatId, speechInput]);
+    wasOpenRef.current = createModalOpen;
+  }, [createModalOpen, defaultFlat, isSpeechListening, stopSpeechListening]);
+
+  // If flat metadata hydrates while open on flat scope, populate flatId without wiping user edits
+  useEffect(() => {
+    if (createModalOpen && scope === "flat" && !flatId && defaultFlat) {
+      setFlatId(defaultFlat);
+    }
+  }, [createModalOpen, scope, flatId, defaultFlat]);
 
   useEffect(() => {
     if (!createModalOpen) return;
@@ -91,8 +115,14 @@ export default function CreateTicketModal() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!user?.uid || !activeBuildingId) {
-      setError("Missing authenticated user or activeBuildingId.");
+      const msg =
+        lang === "bn"
+          ? "ব্যবহারকারীর সেশন বা বিল্ডিং তথ্য পাওয়া যায়নি।"
+          : "Missing authenticated user or active building.";
+      setError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -109,11 +139,21 @@ export default function CreateTicketModal() {
         : assignedFlats[0] || candidateFlat;
 
     if (!cleanTitle || !cleanDesc) {
-      setError("Title and Description are required.");
+      const msg =
+        lang === "bn"
+          ? "শিরোনাম এবং সমস্যার বিবরণ উভয়ই লিখুন।"
+          : "Title and Description are required.";
+      setError(msg);
+      toast.error(msg);
       return;
     }
     if (scope === "flat" && !resolvedFlatId) {
-      setError("Flat Unit ID is required for flat tickets.");
+      const msg =
+        lang === "bn"
+          ? "ফ্ল্যাটের সমস্যার জন্য ফ্ল্যাট নম্বর দিন।"
+          : "Flat Unit ID is required for flat tickets.";
+      setError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -147,6 +187,10 @@ export default function CreateTicketModal() {
         emergencyReason: "",
         isLocked: false,
         completionOtp: otp,
+        issuePhotoUrls: [],
+        receiptPhotoUrl: "",
+        otpVerified: false,
+        receiptVerificationStatus: "none",
         createdBy: user.uid,
         createdAt: Date.now(),
       });
@@ -160,7 +204,10 @@ export default function CreateTicketModal() {
       openTicketDrawer(ticketRef.id);
     } catch (err: unknown) {
       console.error("Could not raise ticket:", err);
-      setError(err instanceof Error ? err.message : "Failed to submit ticket.");
+      const errMsg =
+        err instanceof Error ? err.message : "Failed to submit ticket.";
+      setError(errMsg);
+      toast.error(errMsg);
     } finally {
       setSubmitting(false);
     }
@@ -206,22 +253,30 @@ export default function CreateTicketModal() {
           <div className="flex flex-wrap gap-2">
             {DHAKA_PRESETS.map((preset) => {
               const label = lang === "bn" ? preset.titleBn : preset.titleEn;
-              const selected = title === label;
+              const selected = selectedPresetId === preset.id;
               return (
                 <button
-                  key={preset.titleEn}
+                  key={preset.id}
                   type="button"
                   onClick={() => {
+                    const prevPreset = DHAKA_PRESETS.find((p) => p.id === selectedPresetId);
+                    const prevLabel = prevPreset
+                      ? lang === "bn"
+                        ? prevPreset.titleBn
+                        : prevPreset.titleEn
+                      : null;
+                    setSelectedPresetId(preset.id);
                     setTitle(label);
                     setCategory(preset.category);
                     setScope(preset.scope);
+                    setError(null);
                     if (preset.scope === "common") {
                       setIsInterFlat(false);
                       setFlatId("COMMON");
                     } else if (flatId === "COMMON" || !flatId) {
-                      setFlatId(assignedFlats[0] || activeMembership?.flatId || "");
+                      setFlatId(defaultFlat);
                     }
-                    if (!description.trim()) {
+                    if (!description.trim() || (prevLabel && description.trim() === prevLabel)) {
                       setDescription(label);
                     }
                   }}
@@ -244,7 +299,7 @@ export default function CreateTicketModal() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-3.5">
+        <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
               {t("ticketScopeLabel")}
@@ -332,17 +387,14 @@ export default function CreateTicketModal() {
               </label>
               <select
                 value={category}
-                onChange={(e) =>
-                  setCategory(
-                    e.target.value as "Plumbing" | "Electrical" | "Lift/Generator" | "Civil"
-                  )
-                }
+                onChange={(e) => setCategory(e.target.value as TicketCategoryKey)}
                 className="w-full px-3 py-2 border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#1c1c21] text-slate-900 dark:text-zinc-100 rounded-lg text-xs font-medium focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
               >
-                <option value="Plumbing">Plumbing</option>
-                <option value="Electrical">Electrical</option>
-                <option value="Lift/Generator">Lift/Generator</option>
-                <option value="Civil">Civil</option>
+                {CATEGORY_OPTIONS.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {lang === "bn" ? opt.labelBn : opt.labelEn}
+                  </option>
+                ))}
               </select>
             </div>
 
