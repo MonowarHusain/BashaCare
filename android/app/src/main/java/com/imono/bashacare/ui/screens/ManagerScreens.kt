@@ -22,6 +22,7 @@ import com.imono.bashacare.ui.theme.StatusOpenContainer
 import com.imono.bashacare.ui.theme.StatusOpenText
 import com.imono.bashacare.ui.theme.StatusPendingContainer
 import com.imono.bashacare.ui.theme.StatusPendingText
+import com.imono.bashacare.util.PhoneValidation
 import com.imono.bashacare.util.rememberSpeechHelper
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Stop
@@ -1924,6 +1925,7 @@ fun CompleteJobScreen(
     var chargedTo by remember { mutableStateOf(ticket?.chargedTo ?: "flat") }
     var residentOtp by remember { mutableStateOf("") }
     var pettyCashError by remember { mutableStateOf<String?>(null) }
+    var vendorPhoneError by remember { mutableStateOf<String?>(null) }
 
     val savedMistris = remember(activeBuilding) {
         MistriBookStore.getSavedMistris(context, activeBuilding?.buildingId ?: "")
@@ -2038,10 +2040,17 @@ fun CompleteJobScreen(
             ) {
                 OutlinedTextField(
                     value = vendorPhone,
-                    onValueChange = { vendorPhone = it },
+                    onValueChange = {
+                        vendorPhone = PhoneValidation.normalizeInput(it)
+                        vendorPhoneError = null
+                    },
                     label = { Text(Strings.vendorPhone()) },
+                    placeholder = { Text("017XXXXXXXX") },
                     enabled = !isLocked,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    isError = vendorPhoneError != null,
+                    supportingText = vendorPhoneError?.let { err -> { Text(err, color = ColorDanger) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
                 if (vendorPhone.isNotBlank()) {
@@ -2243,10 +2252,15 @@ fun CompleteJobScreen(
                             pettyCashError = if (lang == Language.EN) "Petty Cash exceeds limit of ৳ 500." else "খুচরা খরচ ৳ ৫০০ এর সীমা অতিক্রম করেছে।"
                             return@Button
                         }
+                        if (!PhoneValidation.isValidOptionalBdMobile(vendorPhone)) {
+                            vendorPhoneError = Strings.invalidBdMobile(lang)
+                            return@Button
+                        }
+                        val normalizedVendorPhone = if (vendorPhone.isNotBlank()) PhoneValidation.normalizeInput(vendorPhone) else ""
                         viewModel.completeJob(
                             ticket = ticket,
                             vendorName = vendorName,
-                            vendorPhone = vendorPhone,
+                            vendorPhone = normalizedVendorPhone,
                             partsCost = pCost,
                             laborCost = lCost,
                             pettyCashCost = pcCost,

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
+import com.imono.bashacare.util.PhoneValidation
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -322,12 +323,19 @@ fun EditProfileSheet(
             OutlinedTextField(
                 value = phoneInput,
                 onValueChange = {
-                    phoneInput = it
+                    phoneInput = PhoneValidation.normalizeInput(it)
                     localError = null
                 },
                 label = { Text(Strings.phone(lang)) },
+                placeholder = { Text("017XXXXXXXX") },
                 leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                isError = phoneInput.isNotEmpty() && !PhoneValidation.isValidBdMobile(phoneInput),
+                supportingText = {
+                    if (phoneInput.isNotEmpty() && !PhoneValidation.isValidBdMobile(phoneInput)) {
+                        Text(Strings.invalidBdMobile(lang))
+                    }
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -346,7 +354,12 @@ fun EditProfileSheet(
                         localError = if (lang == Language.EN) "Full name cannot be empty." else "নাম খালি রাখা যাবে না।"
                         return@Button
                     }
-                    viewModel.updateUserProfile(cleanName, cleanPhone) {
+                    if (!PhoneValidation.isValidOptionalBdMobile(cleanPhone)) {
+                        localError = Strings.invalidBdMobile(lang)
+                        return@Button
+                    }
+                    val normalizedPhone = if (cleanPhone.isNotEmpty()) PhoneValidation.normalizeInput(cleanPhone) else ""
+                    viewModel.updateUserProfile(cleanName, normalizedPhone) {
                         Toast.makeText(context, if (lang == Language.EN) "Profile updated!" else "প্রোফাইল আপডেট হয়েছে!", Toast.LENGTH_SHORT).show()
                         onDismiss()
                     }

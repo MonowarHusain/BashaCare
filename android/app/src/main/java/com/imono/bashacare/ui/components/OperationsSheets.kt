@@ -28,6 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.imono.bashacare.ui.i18n.Language
+import com.imono.bashacare.ui.i18n.Strings
+import com.imono.bashacare.util.PhoneValidation
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -291,21 +293,30 @@ fun AddScheduleSheet(
                 )
                 OutlinedTextField(
                     value = vendorPhoneStr,
-                    onValueChange = { vendorPhoneStr = it },
+                    onValueChange = { vendorPhoneStr = PhoneValidation.normalizeInput(it) },
                     label = { Text(if (isBn) "ফোন নম্বর" else "Vendor Phone") },
-                    modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
+                    placeholder = { Text("017XXXXXXXX") },
+                    isError = vendorPhoneStr.isNotEmpty() && !PhoneValidation.isValidBdMobile(vendorPhoneStr),
+                    supportingText = {
+                        if (vendorPhoneStr.isNotEmpty() && !PhoneValidation.isValidBdMobile(vendorPhoneStr)) {
+                            Text(Strings.invalidBdMobile(lang))
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
                 )
             }
 
             Button(
                 onClick = {
                     val interval = intervalStr.toIntOrNull() ?: 1
-                    if (titleStr.trim().isNotEmpty()) {
-                        onSubmit(titleStr.trim(), selectedCategory, interval, vendorNameStr.trim(), vendorPhoneStr.trim(), notesStr.trim())
+                    if (titleStr.trim().isNotEmpty() && PhoneValidation.isValidOptionalBdMobile(vendorPhoneStr)) {
+                        val normalizedVendorPhone = if (vendorPhoneStr.isNotBlank()) PhoneValidation.normalizeInput(vendorPhoneStr) else ""
+                        onSubmit(titleStr.trim(), selectedCategory, interval, vendorNameStr.trim(), normalizedVendorPhone, notesStr.trim())
                     }
                 },
-                enabled = titleStr.trim().isNotEmpty(),
+                enabled = titleStr.trim().isNotEmpty() && PhoneValidation.isValidOptionalBdMobile(vendorPhoneStr),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),

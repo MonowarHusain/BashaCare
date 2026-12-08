@@ -1,6 +1,7 @@
 package com.imono.bashacare.ui.screens
 
 import android.widget.Toast
+import com.imono.bashacare.util.PhoneValidation
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -217,12 +218,19 @@ fun CompleteProfileScreen(
                 OutlinedTextField(
                     value = phone,
                     onValueChange = {
-                        phone = it
+                        phone = PhoneValidation.normalizeInput(it)
                         localError = null
                     },
                     label = { Text(Strings.phone(lang)) },
+                    placeholder = { Text("017XXXXXXXX") },
                     leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    isError = !PhoneValidation.isValidOptionalBdMobile(phone) || (localError != null && !PhoneValidation.isValidBdMobile(phone)),
+                    supportingText = {
+                        if (phone.isNotEmpty() && !PhoneValidation.isValidBdMobile(phone)) {
+                            Text(Strings.invalidBdMobile(lang))
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -281,8 +289,8 @@ fun CompleteProfileScreen(
                             cleanName.isEmpty() -> {
                                 localError = if (lang == Language.EN) "Full name is required." else "পুরো নাম লিখুন।"
                             }
-                            cleanPhone.isEmpty() -> {
-                                localError = if (lang == Language.EN) "Phone number is required." else "মোবাইল নম্বর লিখুন।"
+                            !PhoneValidation.isValidBdMobile(cleanPhone) -> {
+                                localError = Strings.invalidBdMobile(lang)
                             }
                             newPassword.length < 8 -> {
                                 localError = if (lang == Language.EN)
@@ -300,7 +308,7 @@ fun CompleteProfileScreen(
                                 localError = null
                                 viewModel.completeFirstLoginProfile(
                                     fullName = cleanName,
-                                    phone = cleanPhone,
+                                    phone = PhoneValidation.normalizeInput(cleanPhone),
                                     newPassword = newPassword
                                 ) {
                                     Toast.makeText(

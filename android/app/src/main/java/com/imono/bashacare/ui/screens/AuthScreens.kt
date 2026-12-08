@@ -1,6 +1,7 @@
 package com.imono.bashacare.ui.screens
 
 import android.widget.Toast
+import com.imono.bashacare.util.PhoneValidation
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -259,6 +260,7 @@ fun RegisterScreen(
     var username by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
+    var phoneError by remember { mutableStateOf<String?>(null) }
     var password by remember { mutableStateOf("") }
 
     val actionState by viewModel.actionState.collectAsState()
@@ -322,10 +324,16 @@ fun RegisterScreen(
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedTextField(
                     value = phone,
-                    onValueChange = { phone = it },
+                    onValueChange = {
+                        phone = PhoneValidation.normalizeInput(it)
+                        phoneError = null
+                    },
                     label = { Text(Strings.phone(), style = MaterialTheme.typography.bodyLarge) },
+                    placeholder = { Text("017XXXXXXXX") },
                     leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    isError = phoneError != null,
+                    supportingText = phoneError?.let { err -> { Text(err) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -353,7 +361,17 @@ fun RegisterScreen(
 
                 Button(
                     onClick = {
-                        viewModel.register(fullName, username.trim().lowercase(), email, phone, password) {
+                        if (!PhoneValidation.isValidBdMobile(phone)) {
+                            phoneError = Strings.invalidBdMobile()
+                            return@Button
+                        }
+                        viewModel.register(
+                            fullName,
+                            username.trim().lowercase(),
+                            email,
+                            PhoneValidation.normalizeInput(phone),
+                            password
+                        ) {
                             onRegisterSuccess()
                         }
                     },

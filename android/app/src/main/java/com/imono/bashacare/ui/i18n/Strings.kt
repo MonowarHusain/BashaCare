@@ -62,6 +62,11 @@ object Strings {
         Language.BN -> "মোবাইল নম্বর"
     }
 
+    fun invalidBdMobile(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Enter a valid 11-digit Bangladesh mobile number (013–019)."
+        Language.BN -> "সঠিক ১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর দিন (০১৩–০১৯)।"
+    }
+
     fun alreadyHaveAccount(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "Already have an account? Sign In"
         Language.BN -> "অ্যাকাউন্ট আছে? সাইন ইন করুন"
