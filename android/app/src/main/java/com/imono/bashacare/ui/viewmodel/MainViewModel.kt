@@ -811,17 +811,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch {
-            val uid = firebaseUser.value?.uid ?: return@launch
+            _errorState.value = null
+            val uid = firebaseUser.value?.uid
+            if (uid.isNullOrBlank()) {
+                _errorState.value = "Authentication required. Please sign in again."
+                return@launch
+            }
             val bId = resolveActiveBuildingId(userDoc.value)
-            if (bId.isEmpty()) return@launch
-            val m = userDoc.value?.memberships?.get(bId) ?: return@launch
+            if (bId.isEmpty()) {
+                _errorState.value = "No active building selected."
+                return@launch
+            }
+            val m = userDoc.value?.memberships?.get(bId)
+            if (m == null) {
+                _errorState.value = "Building membership record not found."
+                return@launch
+            }
             if (m.status != "approved") {
                 _errorState.value = "Data access blocked: Membership status is not approved."
                 return@launch
             }
-            val flatId = targetFlatId?.takeIf { it.isNotBlank() }
-                ?: getAssignedFlats(m).firstOrNull()
-                ?: m.flatId
+            val flatId = if (scope == "common") {
+                "COMMON"
+            } else {
+                (targetFlatId?.takeIf { it.isNotBlank() }
+                    ?: getAssignedFlats(m).firstOrNull()
+                    ?: m.flatId).trim().uppercase()
+            }
+            if (scope != "common" && flatId.isBlank()) {
+                _errorState.value = "Flat Unit ID is required for flat tickets."
+                return@launch
+            }
 
             try {
                 _actionState.value = "Creating Ticket..."
@@ -836,12 +856,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     preferredSlot = preferredSlot,
                     createdByUid = uid
                 )
-                _actionState.value = null
                 onSuccess()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
+                _errorState.value = e.localizedMessage ?: e.message ?: "Failed to submit ticket."
+            } finally {
                 _actionState.value = null
-                _errorState.value = e.message
             }
         }
     }

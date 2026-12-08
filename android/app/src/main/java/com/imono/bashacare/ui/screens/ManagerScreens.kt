@@ -92,14 +92,18 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -1627,10 +1631,21 @@ fun LogProxyTicketScreen(
     var scope by remember { mutableStateOf("flat") }
     var isInterFlat by remember { mutableStateOf(false) }
     var preferredSlot by remember { mutableStateOf("9AM-12PM") }
-    var selectedChipTitle by remember { mutableStateOf<String?>(null) }
+    var selectedChipId by remember { mutableStateOf<String?>(null) }
+    var localError by remember { mutableStateOf<String?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
 
-    val categories = listOf("Plumbing", "Electrical", "Lift/Generator", "Civil")
-    val slots = listOf("9AM-12PM", "12PM-5PM", "5PM-9PM")
+    val categories = listOf(
+        "Plumbing" to Strings.catPlumbing(lang),
+        "Electrical" to Strings.catElectrical(lang),
+        "Lift/Generator" to Strings.catLiftGenerator(lang),
+        "Civil" to Strings.catCivil(lang)
+    )
+    val slots = listOf(
+        "9AM-12PM" to Strings.slotMorning(lang),
+        "12PM-5PM" to Strings.slotAfternoon(lang),
+        "5PM-9PM" to Strings.slotEvening(lang)
+    )
     var categoryExpanded by remember { mutableStateOf(false) }
     var slotExpanded by remember { mutableStateOf(false) }
 
@@ -1668,6 +1683,19 @@ fun LogProxyTicketScreen(
     val actionState by viewModel.actionState.collectAsState()
     val errorState by viewModel.errorState.collectAsState()
 
+    LaunchedEffect(errorState) {
+        val msg = errorState
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+    LaunchedEffect(localError) {
+        val msg = localError
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
     Scaffold(
         topBar = {
             SubScreenTopBar(
@@ -1675,15 +1703,17 @@ fun LogProxyTicketScreen(
                 onBackClick = onBackClick
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(20.dp)
-                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp)
         ) {
             Text(
                 text = if (lang == Language.EN) "1-Tap Common Issues (Dhaka Flats)" else "এক ট্যাকে সাধারণ সমস্যা নির্বাচন করুন",
@@ -1698,15 +1728,27 @@ fun LogProxyTicketScreen(
             ) {
                 dhakaChips.forEach { chip ->
                     val chipTitle = if (lang == Language.EN) chip.titleEn else chip.titleBn
-                    val isSelected = selectedChipTitle == chipTitle
+                    val isSelected = selectedChipId == chip.id
 
                     Surface(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            selectedChipTitle = chipTitle
+                            val prevChip = dhakaChips.find { it.id == selectedChipId }
+                            val prevTitle = prevChip?.let { if (lang == Language.EN) it.titleEn else it.titleBn }
+                            selectedChipId = chip.id
                             title = chipTitle
                             category = chip.category
                             scope = chip.scope
+                            localError = null
+                            if (chip.scope == "common") {
+                                isInterFlat = false
+                                flatId = "COMMON"
+                            } else if (flatId == "COMMON") {
+                                flatId = ""
+                            }
+                            if (description.isBlank() || (prevTitle != null && description.trim() == prevTitle)) {
+                                description = chipTitle
+                            }
                         },
                         shape = RoundedCornerShape(12.dp),
                         color = if (isSelected) PrimaryBlue.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface,
@@ -1734,25 +1776,60 @@ fun LogProxyTicketScreen(
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             Spacer(modifier = Modifier.height(18.dp))
 
-            OutlinedTextField(
-                value = flatId,
-                onValueChange = { flatId = it },
-                label = { Text(Strings.flatNumber()) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(12.dp))
+            if (scope == "flat") {
+                OutlinedTextField(
+                    value = flatId,
+                    onValueChange = {
+                        flatId = it
+                        localError = null
+                    },
+                    label = { Text(Strings.flatNumber()) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
 
             Text(text = Strings.scopeLabel(), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = scope == "flat", onClick = { scope = "flat" })
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable {
+                        scope = "flat"
+                        localError = null
+                        if (flatId == "COMMON") flatId = ""
+                    }
+                ) {
+                    RadioButton(
+                        selected = scope == "flat",
+                        onClick = {
+                            scope = "flat"
+                            localError = null
+                            if (flatId == "COMMON") flatId = ""
+                        }
+                    )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(Strings.scopeInsideFlat(), color = MaterialTheme.colorScheme.onSurface)
                 }
                 Spacer(modifier = Modifier.width(16.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = scope == "common", onClick = { scope = "common" })
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable {
+                        scope = "common"
+                        isInterFlat = false
+                        flatId = "COMMON"
+                        localError = null
+                    }
+                ) {
+                    RadioButton(
+                        selected = scope == "common",
+                        onClick = {
+                            scope = "common"
+                            isInterFlat = false
+                            flatId = "COMMON"
+                            localError = null
+                        }
+                    )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(Strings.scopeCommonArea(), color = MaterialTheme.colorScheme.onSurface)
                 }
@@ -1760,27 +1837,28 @@ fun LogProxyTicketScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            val selectedCategoryLabel = categories.find { it.first == category }?.second ?: category
             ExposedDropdownMenuBox(
                 expanded = categoryExpanded,
                 onExpandedChange = { categoryExpanded = !categoryExpanded }
             ) {
                 OutlinedTextField(
-                    value = category,
+                    value = selectedCategoryLabel,
                     onValueChange = {},
                     readOnly = true,
                     label = { Text(Strings.categoryLabel()) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) },
-                    modifier = Modifier.menuAnchor().fillMaxWidth()
+                    modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
                 )
                 ExposedDropdownMenu(
                     expanded = categoryExpanded,
                     onDismissRequest = { categoryExpanded = false }
                 ) {
-                    categories.forEach { cat ->
+                    categories.forEach { (catKey, catLabel) ->
                         DropdownMenuItem(
-                            text = { Text(cat) },
+                            text = { Text(catLabel) },
                             onClick = {
-                                category = cat
+                                category = catKey
                                 categoryExpanded = false
                             }
                         )
@@ -1790,27 +1868,28 @@ fun LogProxyTicketScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            val selectedSlotLabel = slots.find { it.first == preferredSlot }?.second ?: preferredSlot
             ExposedDropdownMenuBox(
                 expanded = slotExpanded,
                 onExpandedChange = { slotExpanded = !slotExpanded }
             ) {
                 OutlinedTextField(
-                    value = preferredSlot,
+                    value = selectedSlotLabel,
                     onValueChange = {},
                     readOnly = true,
                     label = { Text(Strings.preferredSlot()) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = slotExpanded) },
-                    modifier = Modifier.menuAnchor().fillMaxWidth()
+                    modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
                 )
                 ExposedDropdownMenu(
                     expanded = slotExpanded,
                     onDismissRequest = { slotExpanded = false }
                 ) {
-                    slots.forEach { slot ->
+                    slots.forEach { (slotKey, slotLabel) ->
                         DropdownMenuItem(
-                            text = { Text(slot) },
+                            text = { Text(slotLabel) },
                             onClick = {
-                                preferredSlot = slot
+                                preferredSlot = slotKey
                                 slotExpanded = false
                             }
                         )
@@ -1855,7 +1934,10 @@ fun LogProxyTicketScreen(
 
             OutlinedTextField(
                 value = description,
-                onValueChange = { description = it },
+                onValueChange = {
+                    description = it
+                    localError = null
+                },
                 label = { Text(Strings.ticketDescription()) },
                 minLines = 3,
                 modifier = Modifier.fillMaxWidth()
@@ -1863,25 +1945,42 @@ fun LogProxyTicketScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            errorState?.let { err ->
-                Text(text = err, color = ColorDanger, style = TextStyle(fontSize = 14.sp))
+            (localError ?: errorState)?.let { err ->
+                Text(text = err, color = ColorDanger, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium))
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
             Button(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    viewModel.createTicket(
-                        targetFlatId = flatId,
-                        title = title,
-                        description = description,
-                        category = category,
-                        scope = scope,
-                        isInterFlat = isInterFlat,
-                        preferredSlot = preferredSlot
-                    ) {
-                        Toast.makeText(context, if (lang == Language.EN) "Proxy Ticket Logged!" else "প্রক্সি টিকেট জমা দেওয়া হয়েছে!", Toast.LENGTH_SHORT).show()
-                        onTicketCreated()
+                    when {
+                        scope == "flat" && flatId.isBlank() -> {
+                            localError = if (lang == Language.EN)
+                                "Flat number is required for flat tickets."
+                            else
+                                "ফ্ল্যাট নম্বর লিখুন।"
+                        }
+                        title.isBlank() || description.isBlank() -> {
+                            localError = if (lang == Language.EN)
+                                "Please enter both a problem title and description."
+                            else
+                                "অনুগ্রহ করে সমস্যার শিরোনাম এবং বিবরণ লিখুন।"
+                        }
+                        else -> {
+                            localError = null
+                            viewModel.createTicket(
+                                targetFlatId = if (scope == "common") "COMMON" else flatId.trim().uppercase(),
+                                title = title,
+                                description = description,
+                                category = category,
+                                scope = scope,
+                                isInterFlat = isInterFlat,
+                                preferredSlot = preferredSlot
+                            ) {
+                                Toast.makeText(context, if (lang == Language.EN) "Proxy Ticket Logged!" else "প্রক্সি টিকেট জমা দেওয়া হয়েছে!", Toast.LENGTH_SHORT).show()
+                                onTicketCreated()
+                            }
+                        }
                     }
                 },
                 modifier = Modifier
@@ -1897,6 +1996,7 @@ fun LogProxyTicketScreen(
                     Text(Strings.submitTicket(), style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White))
                 }
             }
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }

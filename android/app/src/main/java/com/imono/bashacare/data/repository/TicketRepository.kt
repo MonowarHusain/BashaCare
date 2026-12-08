@@ -3,6 +3,7 @@ package com.imono.bashacare.data.repository
 import android.content.Context
 import android.util.Log
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.imono.bashacare.data.local.AppDatabase
 import com.imono.bashacare.data.local.PendingSyncEntity
 import com.imono.bashacare.data.local.SyncWorker
@@ -49,9 +50,16 @@ class TicketRepository(
     ): Ticket {
         val title = titleInput.trim()
         val description = descriptionInput.trim()
+        val resolvedFlatId = if (scope == "common") "COMMON" else flatId.trim().uppercase()
 
+        if (buildingId.isBlank()) {
+            throw IllegalArgumentException("Active building is missing.")
+        }
         if (title.isEmpty() || description.isEmpty()) {
             throw IllegalArgumentException("Title and Description cannot be empty.")
+        }
+        if (scope != "common" && resolvedFlatId.isEmpty()) {
+            throw IllegalArgumentException("Flat Unit ID is required for flat tickets.")
         }
 
         val ticketRef = db.collection("tickets").document()
@@ -61,20 +69,19 @@ class TicketRepository(
         val ticket = Ticket(
             id = ticketId,
             buildingId = buildingId,
-            flatId = if (scope == "common") "COMMON" else flatId.trim().uppercase(),
+            flatId = resolvedFlatId,
             title = title,
             description = description,
             category = category,
             scope = scope,
-            isInterFlat = isInterFlat,
+            isInterFlat = if (scope == "common") false else isInterFlat,
             preferredSlot = preferredSlot,
             status = "open",
+            chargedTo = if (scope == "common") "common_fund" else "flat",
             completionOtp = otp,
             createdBy = createdByUid,
             createdAt = System.currentTimeMillis()
         )
-
-        cacheDao.upsertTicket(ticket.toEntity(isSynced = false))
 
         val json = JSONObject().apply {
             put("id", ticket.id)
@@ -104,6 +111,7 @@ class TicketRepository(
         }
 
         if (!isNetworkAvailable(context)) {
+            cacheDao.upsertTicket(ticket.toEntity(isSynced = false))
             pendingDao.insert(
                 PendingSyncEntity(
                     type = "CREATE_TICKET",
@@ -116,10 +124,21 @@ class TicketRepository(
 
         try {
             ticketRef.set(ticket).await()
-            cacheDao.markTicketSynced(ticket.id)
+            cacheDao.upsertTicket(ticket.toEntity(isSynced = true))
         } catch (e: Exception) {
             if (e is CancellationException) throw e
+            val isNonTransientRuleOrValidation =
+                e is FirebaseFirestoreException && (
+                    e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+                    e.code == FirebaseFirestoreException.Code.INVALID_ARGUMENT ||
+                    e.code == FirebaseFirestoreException.Code.FAILED_PRECONDITION ||
+                    e.code == FirebaseFirestoreException.Code.UNAUTHENTICATED
+                )
+            if (isNonTransientRuleOrValidation) {
+                throw e
+            }
             Log.e("TicketRepository", "Offline fallback queuing ticket ${ticket.id}: ${e.message}", e)
+            cacheDao.upsertTicket(ticket.toEntity(isSynced = false))
             pendingDao.insert(
                 PendingSyncEntity(
                     type = "CREATE_TICKET",

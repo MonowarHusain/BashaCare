@@ -87,6 +87,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -149,6 +151,7 @@ import java.util.Date
 import java.util.Locale
 
 data class DhakaProblemChip(
+    val id: String,
     val titleEn: String,
     val titleBn: String,
     val category: String,
@@ -156,14 +159,14 @@ data class DhakaProblemChip(
 )
 
 val dhakaChips = listOf(
-    DhakaProblemChip("Tap / Pipe Leak", "কল বা পাইপ লিক", "Plumbing"),
-    DhakaProblemChip("Toilet Flush", "টয়লেট ফ্লাশ সমস্যা", "Plumbing"),
-    DhakaProblemChip("AC Not Cooling", "এসি ঠান্ডা হচ্ছে না", "Electrical"),
-    DhakaProblemChip("Switch / Breaker Trip", "সুইচ বা ব্রেকার ট্রিপ", "Electrical"),
-    DhakaProblemChip("Door / Lock Issue", "দরজা বা তালা সমস্যা", "Civil"),
-    DhakaProblemChip("Wall Damp / Seepage", "দেয়ালের ড্যাম্প/পানি চুঁইয়ে পড়া", "Plumbing"),
-    DhakaProblemChip("Lift Problem", "লিফট সমস্যা", "Lift/Generator", scope = "common"),
-    DhakaProblemChip("Water Shortage", "পানির সমস্যা", "Plumbing", scope = "common")
+    DhakaProblemChip("tap_leak", "Tap / Pipe Leak", "কল বা পাইপ লিক", "Plumbing"),
+    DhakaProblemChip("toilet_flush", "Toilet Flush", "টয়লেট ফ্লাশ সমস্যা", "Plumbing"),
+    DhakaProblemChip("ac_cooling", "AC Not Cooling", "এসি ঠান্ডা হচ্ছে না", "Electrical"),
+    DhakaProblemChip("switch_breaker", "Switch / Breaker Trip", "সুইচ বা ব্রেকার ট্রিপ", "Electrical"),
+    DhakaProblemChip("door_lock", "Door / Lock Issue", "দরজা বা তালা সমস্যা", "Civil"),
+    DhakaProblemChip("wall_damp", "Wall Damp / Seepage", "দেয়ালের ড্যাম্প/পানি চুঁইয়ে পড়া", "Plumbing"),
+    DhakaProblemChip("lift_problem", "Lift Problem", "লিফট সমস্যা", "Lift/Generator", scope = "common"),
+    DhakaProblemChip("water_shortage", "Water Shortage", "পানির সমস্যা", "Plumbing", scope = "common")
 )
 
 @Composable
@@ -1194,7 +1197,15 @@ fun CreateTicketScreen(
     var category by remember { mutableStateOf("Plumbing") }
     var isInterFlat by remember { mutableStateOf(false) }
     var preferredSlot by remember { mutableStateOf("9AM-12PM") }
-    var selectedChipTitle by remember { mutableStateOf<String?>(null) }
+    var selectedChipId by remember { mutableStateOf<String?>(null) }
+    var localError by remember { mutableStateOf<String?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(assignedFlats) {
+        if (scope == "flat" && selectedFlatId.isBlank()) {
+            selectedFlatId = assignedFlats.firstOrNull().orEmpty()
+        }
+    }
 
     val slots = listOf(
         "9AM-12PM" to Strings.slotMorning(),
@@ -1232,6 +1243,19 @@ fun CreateTicketScreen(
     val actionState by viewModel.actionState.collectAsState()
     val errorState by viewModel.errorState.collectAsState()
 
+    LaunchedEffect(errorState) {
+        val msg = errorState
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+    LaunchedEffect(localError) {
+        val msg = localError
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
     Scaffold(
         topBar = {
             SubScreenTopBar(
@@ -1239,15 +1263,17 @@ fun CreateTicketScreen(
                 onBackClick = onBackClick
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(20.dp)
-                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp)
         ) {
             Text(
                 text = if (lang == Language.EN) "1-Tap Common Issues (Dhaka Flats)" else "এক ট্যাকে সাধারণ সমস্যা নির্বাচন করুন",
@@ -1262,15 +1288,27 @@ fun CreateTicketScreen(
             ) {
                 dhakaChips.forEach { chip ->
                     val chipTitle = if (lang == Language.EN) chip.titleEn else chip.titleBn
-                    val isSelected = selectedChipTitle == chipTitle
+                    val isSelected = selectedChipId == chip.id
 
                     Surface(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            selectedChipTitle = chipTitle
+                            val prevChip = dhakaChips.find { it.id == selectedChipId }
+                            val prevTitle = prevChip?.let { if (lang == Language.EN) it.titleEn else it.titleBn }
+                            selectedChipId = chip.id
                             title = chipTitle
                             category = chip.category
                             scope = chip.scope
+                            localError = null
+                            if (chip.scope == "common") {
+                                isInterFlat = false
+                                selectedFlatId = "COMMON"
+                            } else if (selectedFlatId.isBlank() || selectedFlatId == "COMMON") {
+                                selectedFlatId = assignedFlats.firstOrNull().orEmpty()
+                            }
+                            if (description.isBlank() || (prevTitle != null && description.trim() == prevTitle)) {
+                                description = chipTitle
+                            }
                         },
                         shape = RoundedCornerShape(12.dp),
                         color = if (isSelected) PrimaryBlue.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface,
@@ -1304,10 +1342,25 @@ fun CreateTicketScreen(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clickable { scope = "flat" }
+                        .clickable {
+                            scope = "flat"
+                            localError = null
+                            if (selectedFlatId.isBlank() || selectedFlatId == "COMMON") {
+                                selectedFlatId = assignedFlats.firstOrNull().orEmpty()
+                            }
+                        }
                         .padding(vertical = 8.dp)
                 ) {
-                    RadioButton(selected = scope == "flat", onClick = { scope = "flat" })
+                    RadioButton(
+                        selected = scope == "flat",
+                        onClick = {
+                            scope = "flat"
+                            localError = null
+                            if (selectedFlatId.isBlank() || selectedFlatId == "COMMON") {
+                                selectedFlatId = assignedFlats.firstOrNull().orEmpty()
+                            }
+                        }
+                    )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(Strings.scopeInsideFlat(), color = MaterialTheme.colorScheme.onSurface)
                 }
@@ -1315,10 +1368,23 @@ fun CreateTicketScreen(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clickable { scope = "common" }
+                        .clickable {
+                            scope = "common"
+                            isInterFlat = false
+                            selectedFlatId = "COMMON"
+                            localError = null
+                        }
                         .padding(vertical = 8.dp)
                 ) {
-                    RadioButton(selected = scope == "common", onClick = { scope = "common" })
+                    RadioButton(
+                        selected = scope == "common",
+                        onClick = {
+                            scope = "common"
+                            isInterFlat = false
+                            selectedFlatId = "COMMON"
+                            localError = null
+                        }
+                    )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(Strings.scopeCommonArea(), color = MaterialTheme.colorScheme.onSurface)
                 }
@@ -1471,7 +1537,10 @@ fun CreateTicketScreen(
             Spacer(modifier = Modifier.height(4.dp))
             OutlinedTextField(
                 value = title,
-                onValueChange = { title = it },
+                onValueChange = {
+                    title = it
+                    localError = null
+                },
                 label = { Text(Strings.ticketTitle()) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -1499,7 +1568,10 @@ fun CreateTicketScreen(
 
             OutlinedTextField(
                 value = description,
-                onValueChange = { description = it },
+                onValueChange = {
+                    description = it
+                    localError = null
+                },
                 label = { Text(Strings.ticketDescription()) },
                 minLines = 3,
                 modifier = Modifier.fillMaxWidth()
@@ -1507,11 +1579,11 @@ fun CreateTicketScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            errorState?.let { err ->
+            (localError ?: errorState)?.let { err ->
                 Text(
                     text = err,
                     color = ColorDanger,
-                    style = TextStyle(fontSize = 14.sp)
+                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 )
                 Spacer(modifier = Modifier.height(12.dp))
             }
@@ -1519,17 +1591,39 @@ fun CreateTicketScreen(
             Button(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    viewModel.createTicket(
-                        targetFlatId = if (scope == "common") "COMMON" else selectedFlatId.ifBlank { null },
-                        title = title,
-                        description = description,
-                        category = category,
-                        scope = scope,
-                        isInterFlat = isInterFlat,
-                        preferredSlot = preferredSlot
-                    ) {
-                        Toast.makeText(context, if (lang == Language.EN) "Ticket Submitted!" else "সমস্যা জমা দেওয়া হয়েছে!", Toast.LENGTH_SHORT).show()
-                        onTicketCreated()
+                    val resolvedFlat = if (scope == "common") {
+                        "COMMON"
+                    } else {
+                        selectedFlatId.ifBlank { assignedFlats.firstOrNull().orEmpty() }
+                    }
+                    when {
+                        title.isBlank() || description.isBlank() -> {
+                            localError = if (lang == Language.EN)
+                                "Please enter both a problem title and description."
+                            else
+                                "অনুগ্রহ করে সমস্যার শিরোনাম এবং বিবরণ লিখুন।"
+                        }
+                        scope == "flat" && resolvedFlat.isBlank() -> {
+                            localError = if (lang == Language.EN)
+                                "Please select a flat unit."
+                            else
+                                "অনুগ্রহ করে ফ্ল্যাট নির্বাচন করুন।"
+                        }
+                        else -> {
+                            localError = null
+                            viewModel.createTicket(
+                                targetFlatId = resolvedFlat,
+                                title = title,
+                                description = description,
+                                category = category,
+                                scope = scope,
+                                isInterFlat = isInterFlat,
+                                preferredSlot = preferredSlot
+                            ) {
+                                Toast.makeText(context, if (lang == Language.EN) "Ticket Submitted!" else "সমস্যা জমা দেওয়া হয়েছে!", Toast.LENGTH_SHORT).show()
+                                onTicketCreated()
+                            }
+                        }
                     }
                 },
                 modifier = Modifier
@@ -1548,6 +1642,7 @@ fun CreateTicketScreen(
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
