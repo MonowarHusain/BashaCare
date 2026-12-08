@@ -6,6 +6,8 @@ import { updatePassword, updateProfile } from "firebase/auth";
 import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { getAssignedFlats, useAuth } from "@/context/AuthContext";
+import { useI18n } from "@/context/I18nContext";
+import { getFriendlyAuthError } from "@/lib/authErrors";
 import Navbar from "@/components/Navbar";
 import {
   Building2,
@@ -23,6 +25,7 @@ import {
 export default function CompleteProfilePage() {
   const router = useRouter();
   const { user, profile, activeMembership, loading: authLoading, refreshProfile } = useAuth();
+  const { lang } = useI18n();
 
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
@@ -155,14 +158,7 @@ export default function CompleteProfilePage() {
       router.replace("/dashboard");
     } catch (err: unknown) {
       console.error("Complete profile error:", err);
-      const message = err instanceof Error ? err.message : "Failed to complete profile.";
-      if (message.includes("auth/requires-recent-login")) {
-        setErrorMsg(
-          "Your login session is too old for a password update. Please Sign Out and sign back in with your temporary password."
-        );
-      } else {
-        setErrorMsg(message);
-      }
+      setErrorMsg(getFriendlyAuthError(err, lang));
     } finally {
       setSubmitting(false);
     }

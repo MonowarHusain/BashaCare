@@ -8,6 +8,7 @@ import { doc, getDoc } from "firebase/firestore";
 import { auth, db, googleProvider } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
+import { getFriendlyAuthError } from "@/lib/authErrors";
 import Navbar from "@/components/Navbar";
 import GoogleOnboardingModal from "@/components/GoogleOnboardingModal";
 import { LogIn, User, Lock, Loader2, ArrowRight, ShieldCheck, KeyRound, CheckCircle } from "lucide-react";
@@ -15,7 +16,7 @@ import { LogIn, User, Lock, Loader2, ArrowRight, ShieldCheck, KeyRound, CheckCir
 export default function LoginPage() {
   const router = useRouter();
   const { reloadUser, refreshProfile } = useAuth();
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
 
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -87,16 +88,7 @@ export default function LoginPage() {
       }
     } catch (err: unknown) {
       console.error("Login error:", err);
-      const message = err instanceof Error ? err.message : "Authentication failed";
-      if (
-        message.includes("auth/invalid-credential") ||
-        message.includes("auth/wrong-password") ||
-        message.includes("auth/user-not-found")
-      ) {
-        setErrorMsg("Invalid email/username or password. Please verify and try again.");
-      } else {
-        setErrorMsg(message);
-      }
+      setErrorMsg(getFriendlyAuthError(err, lang));
     } finally {
       setLoading(false);
     }
@@ -135,7 +127,7 @@ export default function LoginPage() {
       console.error("Google sign-in error:", err);
       const message = err instanceof Error ? err.message : "Google sign-in failed";
       if (!message.includes("auth/popup-closed-by-user")) {
-        setErrorMsg(message);
+        setErrorMsg(getFriendlyAuthError(err, lang));
       }
     } finally {
       setGoogleLoading(false);
@@ -173,7 +165,7 @@ export default function LoginPage() {
       await sendPasswordResetEmail(auth, targetEmail);
       setResetSuccess(`Password reset instructions have been dispatched to ${targetEmail}. Please check your inbox.`);
     } catch (err: unknown) {
-      setResetError(err instanceof Error ? err.message : "Failed to send reset email.");
+      setResetError(getFriendlyAuthError(err, lang));
     } finally {
       setResetLoading(false);
     }
