@@ -24,17 +24,83 @@ const DHAKA_PRESETS: {
   id: string;
   titleEn: string;
   titleBn: string;
+  starterDescEn: string;
+  starterDescBn: string;
   category: TicketCategoryKey;
   scope: "flat" | "common";
 }[] = [
-  { id: "tap_leak", titleEn: "Tap / Pipe Leak", titleBn: "কল বা পাইপ লিক", category: "Plumbing", scope: "flat" },
-  { id: "toilet_flush", titleEn: "Toilet Flush", titleBn: "টয়লেট ফ্লাশ সমস্যা", category: "Plumbing", scope: "flat" },
-  { id: "ac_cooling", titleEn: "AC Not Cooling", titleBn: "এসি ঠান্ডা হচ্ছে না", category: "Electrical", scope: "flat" },
-  { id: "switch_breaker", titleEn: "Switch / Breaker Trip", titleBn: "সুইচ বা ব্রেকার ট্রিপ", category: "Electrical", scope: "flat" },
-  { id: "door_lock", titleEn: "Door / Lock Issue", titleBn: "দরজা বা তালা সমস্যা", category: "Civil", scope: "flat" },
-  { id: "wall_damp", titleEn: "Wall Damp / Seepage", titleBn: "দেয়ালের ড্যাম্প/পানি চুঁইয়ে পড়া", category: "Plumbing", scope: "flat" },
-  { id: "lift_problem", titleEn: "Lift Problem", titleBn: "লিফট সমস্যা", category: "Lift/Generator", scope: "common" },
-  { id: "water_shortage", titleEn: "Water Shortage", titleBn: "পানির সমস্যা", category: "Plumbing", scope: "common" },
+  {
+    id: "tap_leak",
+    titleEn: "Tap / Pipe Leak",
+    titleBn: "কল বা পাইপ লিক",
+    starterDescEn: "Tap or water pipe is leaking and needs plumbing repair.",
+    starterDescBn: "কল বা পানির পাইপ লিক হচ্ছে, মেরামত প্রয়োজন।",
+    category: "Plumbing",
+    scope: "flat",
+  },
+  {
+    id: "toilet_flush",
+    titleEn: "Toilet Flush",
+    titleBn: "টয়লেট ফ্লাশ সমস্যা",
+    starterDescEn: "Toilet flush mechanism is malfunctioning or leaking water.",
+    starterDescBn: "টয়লেট ফ্লাশ ঠিকমতো কাজ করছে না বা পানি পড়ছে।",
+    category: "Plumbing",
+    scope: "flat",
+  },
+  {
+    id: "ac_cooling",
+    titleEn: "AC Not Cooling",
+    titleBn: "এসি ঠান্ডা হচ্ছে না",
+    starterDescEn: "Air conditioner is running but not cooling properly; please check electrical/AC connection.",
+    starterDescBn: "এসি চলছে কিন্তু ঘর ঠান্ডা হচ্ছে না; বৈদ্যুতিক সংযোগ পরীক্ষা করা প্রয়োজন।",
+    category: "Electrical",
+    scope: "flat",
+  },
+  {
+    id: "switch_breaker",
+    titleEn: "Switch / Breaker Trip",
+    titleBn: "সুইচ বা ব্রেকার ট্রিপ",
+    starterDescEn: "Electrical switch or circuit breaker keeps tripping.",
+    starterDescBn: "বৈদ্যুতিক সুইচ বা সার্কিট ব্রেকার বারবার ট্রিপ করছে।",
+    category: "Electrical",
+    scope: "flat",
+  },
+  {
+    id: "door_lock",
+    titleEn: "Door / Lock Issue",
+    titleBn: "দরজা বা তালা সমস্যা",
+    starterDescEn: "Door latch, hinge, or lock is damaged or jammed.",
+    starterDescBn: "দরজার ছিটকিনি, কব্জা বা তালা নষ্ট বা আটকে গেছে।",
+    category: "Civil",
+    scope: "flat",
+  },
+  {
+    id: "wall_damp",
+    titleEn: "Wall Damp / Seepage",
+    titleBn: "দেয়ালের ড্যাম্প/পানি চুঁইয়ে পড়া",
+    starterDescEn: "Dampness or water seepage noticed on wall/ceiling.",
+    starterDescBn: "দেয়াল বা ছাদে ড্যাম্প ও পানি চুঁইয়ে পড়ার সমস্যা দেখা দিয়েছে।",
+    category: "Plumbing",
+    scope: "flat",
+  },
+  {
+    id: "lift_problem",
+    titleEn: "Lift Problem",
+    titleBn: "লিফট সমস্যা",
+    starterDescEn: "Building lift is malfunctioning or stopped working.",
+    starterDescBn: "বিল্ডিংয়ের লিফট ঠিকমতো কাজ করছে না বা বন্ধ হয়ে আছে।",
+    category: "Lift/Generator",
+    scope: "common",
+  },
+  {
+    id: "water_shortage",
+    titleEn: "Water Shortage",
+    titleBn: "পানির সমস্যা",
+    starterDescEn: "Common water supply pressure is low or water is unavailable.",
+    starterDescBn: "পানির সাপ্লাই কম বা একদম পানি আসছে না।",
+    category: "Plumbing",
+    scope: "common",
+  },
 ];
 
 export default function CreateTicketModal() {
@@ -89,8 +155,11 @@ export default function CreateTicketModal() {
       setPreferredSlot("9AM-12PM");
       setError(null);
       setSubmitting(false);
-    } else if (!createModalOpen && wasOpenRef.current && isSpeechListening) {
-      stopSpeechListening();
+    } else if (!createModalOpen && wasOpenRef.current) {
+      setSelectedPresetId(null);
+      if (isSpeechListening) {
+        stopSpeechListening();
+      }
     }
     wasOpenRef.current = createModalOpen;
   }, [createModalOpen, defaultFlat, isSpeechListening, stopSpeechListening]);
@@ -200,6 +269,7 @@ export default function CreateTicketModal() {
           ? `টিকিট জমা হয়েছে (${resolvedFlatId})`
           : `Repair ticket submitted (${resolvedFlatId})`
       );
+      setSelectedPresetId(null);
       closeCreateTicketModal();
       openTicketDrawer(ticketRef.id);
     } catch (err: unknown) {
@@ -253,18 +323,24 @@ export default function CreateTicketModal() {
           <div className="flex flex-wrap gap-2">
             {DHAKA_PRESETS.map((preset) => {
               const label = lang === "bn" ? preset.titleBn : preset.titleEn;
+              const starterDesc =
+                lang === "bn" ? preset.starterDescBn : preset.starterDescEn;
               const selected = selectedPresetId === preset.id;
               return (
                 <button
                   key={preset.id}
                   type="button"
+                  aria-pressed={selected}
                   onClick={() => {
                     const prevPreset = DHAKA_PRESETS.find((p) => p.id === selectedPresetId);
-                    const prevLabel = prevPreset
-                      ? lang === "bn"
-                        ? prevPreset.titleBn
-                        : prevPreset.titleEn
-                      : null;
+                    const isPrevAutoDesc = prevPreset
+                      ? [
+                          prevPreset.titleEn,
+                          prevPreset.titleBn,
+                          prevPreset.starterDescEn,
+                          prevPreset.starterDescBn,
+                        ].includes(description.trim())
+                      : false;
                     setSelectedPresetId(preset.id);
                     setTitle(label);
                     setCategory(preset.category);
@@ -276,13 +352,13 @@ export default function CreateTicketModal() {
                     } else if (flatId === "COMMON" || !flatId) {
                       setFlatId(defaultFlat);
                     }
-                    if (!description.trim() || (prevLabel && description.trim() === prevLabel)) {
-                      setDescription(label);
+                    if (!description.trim() || isPrevAutoDesc) {
+                      setDescription(starterDesc);
                     }
                   }}
-                  className={`min-h-[44px] px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors ${
+                  className={`min-h-[44px] px-3 py-1.5 rounded-xl border text-xs font-medium cursor-pointer transition-colors ${
                     selected
-                      ? "border-[#007AFF] bg-[#007AFF]/12 text-[#007AFF] font-semibold"
+                      ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF] font-semibold"
                       : "border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#F2F2F7] dark:bg-black text-[#111114] dark:text-[#F2F2F7] hover:border-[#007AFF]"
                   }`}
                 >
@@ -439,7 +515,19 @@ export default function CreateTicketModal() {
               required
               placeholder="e.g. Bathroom tap leakage"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                const nextTitle = e.target.value;
+                setTitle(nextTitle);
+                if (selectedPresetId) {
+                  const activePreset = DHAKA_PRESETS.find((p) => p.id === selectedPresetId);
+                  if (
+                    !activePreset ||
+                    (nextTitle !== activePreset.titleEn && nextTitle !== activePreset.titleBn)
+                  ) {
+                    setSelectedPresetId(null);
+                  }
+                }
+              }}
               className="w-full min-h-[48px] px-3.5 py-2 border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-black text-[#111114] dark:text-[#F2F2F7] rounded-xl text-sm focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
             />
           </div>
