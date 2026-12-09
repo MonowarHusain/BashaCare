@@ -177,7 +177,9 @@ export default function SettingsPage() {
                     )}
                   </div>
                   <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
-                    {user?.email}
+                    {user?.email ||
+                      profile?.email ||
+                      (lang === "bn" ? "মোবাইল ওটিপি অ্যাকাউন্ট" : "Mobile OTP Account")}
                     {profile?.username ? ` • @${profile.username}` : ""}
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
@@ -566,29 +568,28 @@ export default function SettingsPage() {
             {lang === "bn" ? "নিরাপত্তা ও সেশন" : "Security & Session"}
           </h2>
           <section className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] divide-y divide-black/[0.06] dark:divide-white/[0.06]">
-            <div className="px-4 py-3.5 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-2.5">
-                <KeyRound className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
-                <div>
-                  <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
-                    {lang === "bn" ? "পাসওয়ার্ড পরিবর্তন" : "Change Password"}
-                  </div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    {hasPasswordProvider
-                      ? "Re-authenticate and update your account password"
-                      : "Signed in via Google — manage password in your Google Account"}
+            {hasPasswordProvider && (
+              <div className="px-4 py-3.5 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-2.5">
+                  <KeyRound className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
+                  <div>
+                    <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                      {lang === "bn" ? "পাসওয়ার্ড পরিবর্তন" : "Change Password"}
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      Re-authenticate and update your account password
+                    </div>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setPasswordModalOpen(true)}
+                  className="px-3 py-1.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.04] shrink-0"
+                >
+                  {lang === "bn" ? "আপডেট" : "Update"}
+                </button>
               </div>
-              <button
-                type="button"
-                disabled={!hasPasswordProvider}
-                onClick={() => setPasswordModalOpen(true)}
-                className="px-3 py-1.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.04] disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
-              >
-                {lang === "bn" ? "আপডেট" : "Update"}
-              </button>
-            </div>
+            )}
 
             <div className="px-4 py-3.5 flex items-center justify-between gap-4">
               <div className="flex items-center gap-2.5">
@@ -651,12 +652,14 @@ export default function SettingsPage() {
         />
       )}
 
-      <ChangePasswordModal
-        open={passwordModalOpen}
-        onClose={() => setPasswordModalOpen(false)}
-        lang={lang}
-        cancelLabel={t("cancel")}
-      />
+      {hasPasswordProvider && (
+        <ChangePasswordModal
+          open={passwordModalOpen}
+          onClose={() => setPasswordModalOpen(false)}
+          lang={lang}
+          cancelLabel={t("cancel")}
+        />
+      )}
 
       <ConfirmModal
         open={signOutConfirmOpen}

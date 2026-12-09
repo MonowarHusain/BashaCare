@@ -39,9 +39,20 @@ export default function CompleteProfilePage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
+  const isPhoneOtpAccount = Boolean(
+    profile?.authMethod === "phone_otp" || (!user?.email && !profile?.email)
+  );
+  const needsPhoneProfileName =
+    isPhoneOtpAccount &&
+    (!profile?.fullName?.trim() ||
+      profile.fullName.trim() === profile.phone ||
+      profile.profileCompleted === false);
+
   useEffect(() => {
     if (profile && !initialized) {
-      setFullName(profile.fullName || "");
+      const initialName =
+        profile.fullName && profile.fullName !== profile.phone ? profile.fullName : "";
+      setFullName(initialName);
       setPhone(profile.phone || "");
       setUsername(profile.username || "");
       setInitialized(true);
@@ -52,7 +63,7 @@ export default function CompleteProfilePage() {
     if (!authLoading) {
       if (!user) {
         router.replace("/login");
-      } else if (profile && profile.mustChangePassword !== true) {
+      } else if (profile && profile.mustChangePassword !== true && !needsPhoneProfileName) {
         if (!activeMembership || activeMembership.status !== "approved") {
           router.replace("/onboarding");
         } else {
@@ -60,7 +71,7 @@ export default function CompleteProfilePage() {
         }
       }
     }
-  }, [authLoading, user, profile, activeMembership, router]);
+  }, [authLoading, user, profile, activeMembership, needsPhoneProfileName, router]);
 
   const assignedFlats = getAssignedFlats(activeMembership);
   const flatsLabel = assignedFlats.length > 0 ? assignedFlats.join(", ") : activeMembership?.flatId || "—";
@@ -97,11 +108,11 @@ export default function CompleteProfilePage() {
       setErrorMsg("Username can only contain lowercase letters, numbers, and underscores.");
       return;
     }
-    if (newPassword.length < 8) {
+    if (!isPhoneOtpAccount && newPassword.length < 8) {
       setErrorMsg("New password must be at least 8 characters long.");
       return;
     }
-    if (newPassword !== confirmPassword) {
+    if (!isPhoneOtpAccount && newPassword !== confirmPassword) {
       setErrorMsg("Passwords do not match. Please re-enter carefully.");
       return;
     }
@@ -113,7 +124,7 @@ export default function CompleteProfilePage() {
     try {
       setSubmitting(true);
 
-      // 1. Validate optional username availability before mutating password
+      // 1. Validate optional username availability before mutating profile/password
       let shouldCreateUsernameDoc = false;
       if (cleanUsername) {
         const usernameRef = doc(db, "usernames", cleanUsername);
@@ -130,8 +141,10 @@ export default function CompleteProfilePage() {
         }
       }
 
-      // 2. Update Firebase Auth password & displayName
-      await updatePassword(auth.currentUser, newPassword);
+      // 2. Update Firebase Auth password (email-invited users) & displayName
+      if (!isPhoneOtpAccount) {
+        await updatePassword(auth.currentUser, newPassword);
+      }
       await updateProfile(auth.currentUser, { displayName: cleanName }).catch(() => undefined);
 
       // 3. Reserve username if provided and unused
@@ -157,7 +170,11 @@ export default function CompleteProfilePage() {
       await updateDoc(doc(db, "users", user.uid), updatePayload);
       await refreshProfile();
 
-      setSuccessMsg("Password updated & profile completed! Redirecting to dashboard...");
+      setSuccessMsg(
+        isPhoneOtpAccount
+          ? "Profile completed! Redirecting to dashboard..."
+          : "Password updated & profile completed! Redirecting to dashboard..."
+      );
       router.replace("/dashboard");
     } catch (err: unknown) {
       console.error("Complete profile error:", err);
@@ -240,7 +257,7 @@ export default function CompleteProfilePage() {
 
             <div>
               <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                Mobile Phone Number *
+                Mobile Phone Number * {isPhoneOtpAccount ? "(Verified via OTP)" : ""}
               </label>
               <div className="relative">
                 <input
@@ -248,10 +265,12 @@ export default function CompleteProfilePage() {
                   inputMode="numeric"
                   maxLength={11}
                   required
+                  readOnly={isPhoneOtpAccount}
+                  disabled={isPhoneOtpAccount}
                   value={phone}
                   onChange={(e) => setPhone(normalizeBdMobileInput(e.target.value))}
                   placeholder="017XXXXXXXX"
-                  className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 tabular-nums focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                  className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 tabular-nums disabled:opacity-70 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
                 />
                 <Phone className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
               </div>
@@ -273,43 +292,45 @@ export default function CompleteProfilePage() {
               </div>
             </div>
 
-            <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.06] space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                  New Password (min 8 characters) *
-                </label>
-                <div className="relative">
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Enter new password"
-                    className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
-                  />
-                  <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+            {!isPhoneOtpAccount && (
+              <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.06] space-y-3">
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                    New Password (min 8 characters) *
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Enter new password"
+                      className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                    />
+                    <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                  </div>
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                  Confirm New Password *
-                </label>
-                <div className="relative">
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-enter new password"
-                    className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
-                  />
-                  <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                    Confirm New Password *
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Re-enter new password"
+                      className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                    />
+                    <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             <button
               type="submit"
@@ -321,7 +342,11 @@ export default function CompleteProfilePage() {
               ) : (
                 <>
                   <ShieldCheck className="w-4 h-4" />
-                  <span>Save Password &amp; Enter Dashboard</span>
+                  <span>
+                    {isPhoneOtpAccount
+                      ? "Save Profile & Enter Dashboard"
+                      : "Save Password & Enter Dashboard"}
+                  </span>
                 </>
               )}
             </button>
