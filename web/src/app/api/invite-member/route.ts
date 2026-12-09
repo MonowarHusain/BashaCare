@@ -6,6 +6,7 @@ import { getAssignedFlats } from "@/lib/rbac";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { isValidBdMobile, normalizeBdMobileInput } from "@/lib/phoneValidation";
 import { escapeHtml, jsonError, requireBuildingRole } from "@/lib/serverAuth";
+import { isZendSmsConfigured, sendZendSms } from "@/lib/zendSms";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -214,8 +215,15 @@ export async function POST(req: NextRequest) {
     const { uid: callerUid, roleFlags } = guard.caller;
     const { isAdmin: isCallerAdmin, isManager: isCallerManager } = roleFlags;
 
-    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    if (normalizedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       return jsonError(400, "INVALID_EMAIL", "A valid email address is required.");
+    }
+    if (!normalizedEmail && !rawPhone) {
+      return jsonError(
+        400,
+        "MISSING_CONTACT",
+        "Provide either an email address or a valid 11-digit mobile number."
+      );
     }
     if (!tempName) {
       return jsonError(400, "MISSING_TEMP_NAME", "Temporary name is required.");
@@ -273,6 +281,313 @@ export async function POST(req: NextRequest) {
     const buildingData = buildingSnap.data() || {};
     const buildingName = String(buildingData.name || buildingId);
     const apartmentCode = String(buildingData.apartmentCode || "");
+    const now = Date.now();
+
+    // Phone-only member branch (skips Resend email, authenticates via Zend SMS OTP)
+    if (!normalizedEmail && normalizedPhone) {
+      const e164Phone = `+88${normalizedPhone}`;
+      let existingPhoneUid: string | null = null;
+      let existingPhoneDisplayName = "";
+      let existingPhoneEmail = "";
+
+      try {
+        const byPhone = await adminAuth.getUserByPhoneNumber(e164Phone);
+        existingPhoneUid = byPhone.uid;
+        existingPhoneDisplayName = byPhone.displayName || "";
+        existingPhoneEmail = byPhone.email || "";
+      } catch (err: unknown) {
+        const code = (err as { code?: string })?.code;
+        if (code !== "auth/user-not-found") {
+          throw err;
+        }
+      }
+
+      if (!existingPhoneUid) {
+        const byDoc = await adminDb
+          .collection("users")
+          .where("phone", "==", normalizedPhone)
+          .limit(1)
+          .get();
+        if (!byDoc.empty) {
+          existingPhoneUid = byDoc.docs[0].id;
+        }
+      }
+
+      const targetFlatLabel =
+        cleanFlatId.toUpperCase() === "OFFICE" ? "Office" : cleanFlatId.toUpperCase();
+
+      if (existingPhoneUid) {
+        const existingUserRef = adminDb.collection("users").doc(existingPhoneUid);
+        const existingUserSnap = await existingUserRef.get();
+        const existingUserData = existingUserSnap.exists ? existingUserSnap.data() || {} : {};
+        const existingMemberships = (existingUserData.memberships || {}) as Record<
+          string,
+          Record<string, unknown>
+        >;
+        const existingMemInBuilding = existingMemberships[buildingId] as
+          | {
+              role?: string;
+              flatId?: string;
+              flatIds?: string[];
+              status?: string;
+              isFoundingOwner?: boolean;
+              joinedAt?: number;
+              approvedAt?: number;
+            }
+          | undefined;
+        const existingFlatsInBuilding = getAssignedFlats(existingMemInBuilding);
+        const existingRoleInBuilding = existingMemInBuilding?.role || null;
+        const hasOtherBuildings = Object.keys(existingMemberships).some(
+          (bId) => bId !== buildingId
+        );
+
+        if (!mergeExisting) {
+          return NextResponse.json(
+            {
+              code: "PHONE_ALREADY_REGISTERED",
+              message: "This mobile number is already registered on BashaCare.",
+              existingUser: {
+                uid: existingPhoneUid,
+                fullName: String(
+                  existingUserData.fullName || existingPhoneDisplayName || normalizedPhone
+                ),
+                email: String(existingUserData.email || existingPhoneEmail || ""),
+                phone: normalizedPhone,
+                existingRoleInBuilding,
+                existingFlatsInBuilding,
+                hasOtherBuildings,
+              },
+            },
+            { status: 409 }
+          );
+        }
+
+        let resolvedRole = requestedRoleRaw;
+        let preservedFoundingOwner = Boolean(existingMemInBuilding?.isFoundingOwner);
+        if (
+          existingMemInBuilding &&
+          (existingMemInBuilding.role?.toLowerCase() === "admin" ||
+            existingMemInBuilding.isFoundingOwner === true)
+        ) {
+          resolvedRole = "admin";
+          preservedFoundingOwner = Boolean(existingMemInBuilding.isFoundingOwner);
+        } else if (
+          isCallerManager &&
+          !isCallerAdmin &&
+          existingMemInBuilding?.role?.toLowerCase() === "manager"
+        ) {
+          resolvedRole = "manager";
+        }
+
+        const mergedFlatIds = Array.from(
+          new Set(
+            [...existingFlatsInBuilding, targetFlatLabel]
+              .map((f) => f.trim().toUpperCase())
+              .filter((f) => f.length > 0 && f !== "OFFICE")
+          )
+        );
+        const finalFlatIds = mergedFlatIds.length > 0 ? mergedFlatIds : [targetFlatLabel];
+        const existingPrimaryFlat =
+          typeof existingMemInBuilding?.flatId === "string"
+            ? existingMemInBuilding.flatId.trim()
+            : "";
+        const primaryFlatId =
+          existingPrimaryFlat && existingPrimaryFlat.toUpperCase() !== "OFFICE"
+            ? existingPrimaryFlat
+            : targetFlatLabel;
+
+        const updatedMembership = {
+          buildingId,
+          apartmentCode,
+          buildingName,
+          role: resolvedRole,
+          flatId: primaryFlatId,
+          flatIds: finalFlatIds,
+          status: "approved",
+          isFoundingOwner: preservedFoundingOwner,
+          joinedAt: existingMemInBuilding?.joinedAt || now,
+          approvedAt: existingMemInBuilding?.approvedAt || now,
+        };
+
+        await existingUserRef.set(
+          {
+            uid: existingPhoneUid,
+            email: String(existingUserData.email || existingPhoneEmail || ""),
+            fullName: String(
+              existingUserData.fullName || existingPhoneDisplayName || tempName
+            ),
+            phone: normalizedPhone,
+            username: String(existingUserData.username || ""),
+            authMethod:
+              existingUserData.authMethod === "email" && existingUserData.email
+                ? "email"
+                : "phone_otp",
+            emailVerified: true,
+            mustChangePassword: Boolean(
+              existingUserData.mustChangePassword && existingUserData.email
+            ),
+            profileCompleted: true,
+            activeBuildingId: existingUserData.activeBuildingId || buildingId,
+            updatedAt: now,
+            createdAt: Number(existingUserData.createdAt || now),
+            memberships: {
+              ...existingMemberships,
+              [buildingId]: updatedMembership,
+            },
+          },
+          { merge: true }
+        );
+
+        if (
+          targetFlatLabel.toUpperCase() !== "OFFICE" &&
+          targetFlatLabel.toUpperCase() !== "COMMON"
+        ) {
+          const flatDocId = `${buildingId}_${targetFlatLabel}`;
+          const flatPayload: Record<string, unknown> = {
+            id: flatDocId,
+            docId: flatDocId,
+            buildingId,
+            flatId: targetFlatLabel,
+            flatNumber: targetFlatLabel,
+            updatedAt: now,
+          };
+          if (resolvedRole === "owner" || resolvedRole === "admin") {
+            flatPayload.ownerId = existingPhoneUid;
+            flatPayload.ownerName = String(
+              existingUserData.fullName || existingPhoneDisplayName || tempName
+            );
+            flatPayload.ownerPhone = normalizedPhone;
+          } else if (resolvedRole === "tenant") {
+            flatPayload.activeTenantId = existingPhoneUid;
+            flatPayload.tenantName = String(
+              existingUserData.fullName || existingPhoneDisplayName || tempName
+            );
+            flatPayload.tenantPhone = normalizedPhone;
+            flatPayload.tenantMoveInDate = now;
+          }
+          await adminDb.collection("flats").doc(flatDocId).set(flatPayload, { merge: true });
+        }
+
+        let smsSent = false;
+        if (isZendSmsConfigured()) {
+          try {
+            await sendZendSms(
+              normalizedPhone,
+              `BashaCare: Flat ${targetFlatLabel} was added to your account in ${buildingName}. Log in with Mobile OTP at bashacare-web.vercel.app`,
+              `invite-${buildingId}-${normalizedPhone}`
+            );
+            smsSent = true;
+          } catch (smsErr) {
+            console.warn("Merge SMS welcome failed (non-blocking):", smsErr);
+          }
+        }
+
+        return NextResponse.json({
+          status: "merged",
+          uid: existingPhoneUid,
+          phone: normalizedPhone,
+          flatIds: finalFlatIds,
+          authMethod: "phone_otp",
+          smsSent,
+        });
+      }
+
+      // Brand-new phone-only user
+      const createdPhoneUser = await adminAuth.createUser({
+        phoneNumber: e164Phone,
+        displayName: tempName,
+      });
+      const newPhoneUid = createdPhoneUser.uid;
+
+      try {
+        await adminDb
+          .collection("users")
+          .doc(newPhoneUid)
+          .set({
+            uid: newPhoneUid,
+            email: "",
+            fullName: tempName,
+            phone: normalizedPhone,
+            username: "",
+            authMethod: "phone_otp",
+            emailVerified: true,
+            activeBuildingId: buildingId,
+            mustChangePassword: false,
+            profileCompleted: true,
+            invitedBy: callerUid,
+            createdAt: now,
+            updatedAt: now,
+            memberships: {
+              [buildingId]: {
+                buildingId,
+                apartmentCode,
+                buildingName,
+                role: requestedRoleRaw,
+                flatId: targetFlatLabel,
+                flatIds: [targetFlatLabel],
+                status: "approved",
+                isFoundingOwner: false,
+                joinedAt: now,
+                approvedAt: now,
+              },
+            },
+          });
+
+        if (
+          targetFlatLabel.toUpperCase() !== "OFFICE" &&
+          targetFlatLabel.toUpperCase() !== "COMMON"
+        ) {
+          const flatDocId = `${buildingId}_${targetFlatLabel}`;
+          const flatPayload: Record<string, unknown> = {
+            id: flatDocId,
+            docId: flatDocId,
+            buildingId,
+            flatId: targetFlatLabel,
+            flatNumber: targetFlatLabel,
+            updatedAt: now,
+          };
+          if (requestedRoleRaw === "owner" || requestedRoleRaw === "admin") {
+            flatPayload.ownerId = newPhoneUid;
+            flatPayload.ownerName = tempName;
+            flatPayload.ownerPhone = normalizedPhone;
+          } else if (requestedRoleRaw === "tenant") {
+            flatPayload.activeTenantId = newPhoneUid;
+            flatPayload.tenantName = tempName;
+            flatPayload.tenantPhone = normalizedPhone;
+            flatPayload.tenantMoveInDate = now;
+          }
+          await adminDb.collection("flats").doc(flatDocId).set(flatPayload, { merge: true });
+        }
+      } catch (phoneCreateErr) {
+        await adminAuth.deleteUser(newPhoneUid).catch(() => undefined);
+        await adminDb.collection("users").doc(newPhoneUid).delete().catch(() => undefined);
+        throw phoneCreateErr;
+      }
+
+      let smsSent = false;
+      if (isZendSmsConfigured()) {
+        try {
+          await sendZendSms(
+            normalizedPhone,
+            `BashaCare: You were added to ${buildingName} (Flat ${targetFlatLabel}). Log in with Mobile OTP at bashacare-web.vercel.app`,
+            `invite-${buildingId}-${normalizedPhone}`
+          );
+          smsSent = true;
+        } catch (smsErr) {
+          console.warn("Invite SMS welcome failed (non-blocking):", smsErr);
+        }
+      }
+
+      return NextResponse.json({
+        status: "invited",
+        uid: newPhoneUid,
+        phone: normalizedPhone,
+        flatId: targetFlatLabel,
+        role: requestedRoleRaw,
+        authMethod: "phone_otp",
+        smsSent,
+      });
+    }
 
     const resendApiKey = process.env.RESEND_API_KEY;
     if (!resendApiKey) {
@@ -295,8 +610,6 @@ export async function POST(req: NextRequest) {
         throw err;
       }
     }
-
-    const now = Date.now();
 
     if (existingAuthUser) {
       const existingUid = existingAuthUser.uid;

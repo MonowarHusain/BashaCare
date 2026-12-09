@@ -4,12 +4,14 @@ import React, { useEffect, useState } from "react";
 import { User } from "firebase/auth";
 import { usePreferences } from "@/context/PreferencesContext";
 import { useToast } from "@/components/ToastProvider";
+import { getBdMobileError, normalizeBdMobileInput } from "@/lib/phoneValidation";
 import {
   AlertCircle,
   AlertTriangle,
   GitMerge,
   Loader2,
   Mail,
+  Phone,
   UserPlus,
   X,
 } from "lucide-react";
@@ -18,6 +20,7 @@ export interface ExistingInviteUser {
   uid: string;
   fullName: string;
   email: string;
+  phone?: string;
   existingRoleInBuilding: string | null;
   existingFlatsInBuilding: string[];
   hasOtherBuildings: boolean;
@@ -46,6 +49,7 @@ export default function InviteMemberDrawer({
   const { toast } = useToast();
 
   const [inviteEmail, setInviteEmail] = useState("");
+  const [invitePhone, setInvitePhone] = useState("");
   const [inviteTempName, setInviteTempName] = useState("");
   const [inviteRole, setInviteRole] = useState<"owner" | "tenant" | "manager" | "admin">("owner");
   const [inviteFlatId, setInviteFlatId] = useState("");
@@ -56,6 +60,7 @@ export default function InviteMemberDrawer({
   useEffect(() => {
     if (!open) return;
     setInviteEmail("");
+    setInvitePhone("");
     setInviteTempName("");
     setInviteRole("owner");
     setInviteFlatId("");
@@ -82,14 +87,29 @@ export default function InviteMemberDrawer({
     }
 
     const cleanEmail = inviteEmail.trim().toLowerCase();
+    const cleanPhone = invitePhone.trim();
     const cleanName = inviteTempName.trim();
     const cleanFlat = inviteFlatId.trim().toUpperCase();
     const requiresFlat = inviteRole === "owner" || inviteRole === "tenant";
 
-    if (!cleanEmail || !cleanName) {
-      setInviteError("Email and Temporary Name are required.");
+    if (!cleanName) {
+      setInviteError("Temporary Name is required.");
       return;
     }
+    if (!cleanEmail && !cleanPhone) {
+      setInviteError(
+        lang === "bn"
+          ? "ইমেইল অথবা ১১ সংখ্যার মোবাইল নম্বর দিন।"
+          : "Provide either an Email Address or an 11-digit Mobile Number."
+      );
+      return;
+    }
+    const phoneErr = getBdMobileError(cleanPhone, lang, false);
+    if (phoneErr) {
+      setInviteError(phoneErr);
+      return;
+    }
+    const normalizedPhone = cleanPhone ? normalizeBdMobileInput(cleanPhone) : "";
     if (requiresFlat && !cleanFlat) {
       setInviteError("Fixed Flat Number is required for Owner and Tenant invites.");
       return;
@@ -106,7 +126,8 @@ export default function InviteMemberDrawer({
         },
         body: JSON.stringify({
           buildingId: activeBuildingId,
-          email: cleanEmail,
+          ...(cleanEmail ? { email: cleanEmail } : {}),
+          ...(normalizedPhone ? { phone: normalizedPhone } : {}),
           tempName: cleanName,
           role: inviteRole,
           flatId:
@@ -118,7 +139,10 @@ export default function InviteMemberDrawer({
 
       const data = await res.json().catch(() => ({}));
 
-      if (res.status === 409 && data?.code === "EMAIL_ALREADY_REGISTERED") {
+      if (
+        res.status === 409 &&
+        (data?.code === "EMAIL_ALREADY_REGISTERED" || data?.code === "PHONE_ALREADY_REGISTERED")
+      ) {
         setConflictUser(data.existingUser as ExistingInviteUser);
         return;
       }
@@ -129,10 +153,13 @@ export default function InviteMemberDrawer({
       }
 
       const targetFlatLabel = cleanFlat || "Office";
-      const msg =
-        data?.status === "merged"
+      const msg = cleanEmail
+        ? data?.status === "merged"
           ? `Flat ${targetFlatLabel} merged and notification email sent to ${cleanEmail}`
-          : `Invite email sent to ${cleanEmail} with temporary password`;
+          : `Invite email sent to ${cleanEmail} with temporary password`
+        : data?.status === "merged"
+        ? `Flat ${targetFlatLabel} linked to ${normalizedPhone}${data?.smsSent ? " & SMS alert sent" : ""}`
+        : `Member added (${normalizedPhone})${data?.smsSent ? " & welcome SMS sent" : " — ready for Mobile OTP login"}`;
 
       onSuccessBanner(msg);
       toast.success(msg);
@@ -161,7 +188,7 @@ export default function InviteMemberDrawer({
                 {lang === "bn" ? "সদস্য আমন্ত্রণ ও ফ্ল্যাট মার্জ" : "Invite & Merge Member"}
               </h3>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Auto-register via Resend email or link a flat to an existing account
+                Invite via email or 11-digit BD mobile (Mobile OTP login)
               </p>
             </div>
           </div>
@@ -189,8 +216,8 @@ export default function InviteMemberDrawer({
                 <div className="text-xs space-y-1 text-amber-950 dark:text-amber-100">
                   <div className="font-semibold">Account already exists on BashaCare</div>
                   <p className="text-amber-800 dark:text-amber-200">
-                    <strong>{conflictUser.fullName || conflictUser.email}</strong> (
-                    {conflictUser.email})
+                    <strong>{conflictUser.fullName || conflictUser.email || conflictUser.phone}</strong> (
+                    {conflictUser.email || conflictUser.phone})
                   </p>
                   <p className="text-amber-800 dark:text-amber-200">
                     Existing flats in this building:{" "}
@@ -240,11 +267,12 @@ export default function InviteMemberDrawer({
           >
             <div>
               <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
-                Email Address *
+                {lang === "bn"
+                  ? "ইমেইল (মোবাইল দিলে ঐচ্ছিক)"
+                  : "Email (Optional if mobile provided)"}
               </label>
               <input
                 type="email"
-                required
                 value={inviteEmail}
                 onChange={(e) => {
                   setInviteEmail(e.target.value);
@@ -253,6 +281,34 @@ export default function InviteMemberDrawer({
                 placeholder="resident@example.com"
                 className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
               />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                {lang === "bn"
+                  ? "১১ সংখ্যার মোবাইল নম্বর (বাংলাদেশ)"
+                  : "Mobile Number (11-digit BD)"}
+              </label>
+              <div className="relative">
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={11}
+                  value={invitePhone}
+                  onChange={(e) => {
+                    setInvitePhone(normalizeBdMobileInput(e.target.value));
+                    setConflictUser(null);
+                  }}
+                  placeholder="017XXXXXXXX"
+                  className="w-full px-3 py-2 pl-8 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+                />
+                <Phone className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-2.5" />
+              </div>
+              <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                {lang === "bn"
+                  ? "ইমেইল না থাকলে বাসিন্দারা মোবাইল ওটিপি দিয়ে সরাসরি লগইন করতে পারবেন।"
+                  : "Residents without email can sign in directly with Mobile OTP."}
+              </p>
             </div>
 
             <div>

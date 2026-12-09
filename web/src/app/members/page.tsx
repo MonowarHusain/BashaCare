@@ -920,7 +920,11 @@ function MembersPageContent() {
                                 )}
                               </div>
                               <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-                                @{member.username || member.email.split("@")[0]}
+                                {member.username
+                                  ? `@${member.username}`
+                                  : member.email
+                                  ? `@${member.email.split("@")[0]}`
+                                  : member.phone || (lang === "bn" ? "মোবাইল ওটিপি" : "Mobile OTP")}
                               </div>
                             </div>
                           </div>
@@ -929,7 +933,8 @@ function MembersPageContent() {
                         <td className="py-3 px-4">
                           <div className="space-y-0.5">
                             <div className="text-zinc-700 dark:text-zinc-300 truncate max-w-[200px]">
-                              {member.email || "—"}
+                              {member.email ||
+                                (lang === "bn" ? "মোবাইল ওটিপি সদস্য" : "Phone OTP member")}
                             </div>
                             {member.phone ? (
                               <a
