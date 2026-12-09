@@ -25,9 +25,10 @@ export interface BuildingMembership {
 export interface UserProfile {
   uid: string;
   username: string;
-  email: string;
+  email?: string;
   fullName: string;
   phone: string;
+  authMethod?: "email" | "phone_otp";
   role?: "owner" | "tenant" | "manager" | "admin";
   flatId?: string;
   tenantMoveInDate?: string;
@@ -231,7 +232,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const isDemoEmail = Boolean(user?.email?.toLowerCase().endsWith("@bashacare.demo"));
-  const isEmailVerified = Boolean(user?.emailVerified || profile?.emailVerified || isDemoEmail);
+  const isPhoneOtpUser = Boolean(
+    profile?.authMethod === "phone_otp" || (user?.phoneNumber && !user?.email)
+  );
+  const isEmailVerified = Boolean(
+    user?.emailVerified || profile?.emailVerified || isDemoEmail || isPhoneOtpUser
+  );
 
   // Enforce forced first-login password change & profile completion across all routes
   useEffect(() => {

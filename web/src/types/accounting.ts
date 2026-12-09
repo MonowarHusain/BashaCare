@@ -99,6 +99,26 @@ export interface DigestLog {
   summary: CommitteeBalanceSummary;
 }
 
+export type AuthMethod = "email" | "phone_otp";
+
+export interface Invitation {
+  id: string;
+  buildingId: string;
+  apartmentCode?: string;
+  buildingName?: string;
+  email?: string;
+  phone: string;
+  fullName: string;
+  role: "admin" | "manager" | "owner" | "tenant";
+  flatId: string;
+  flatIds?: string[];
+  authMethod?: AuthMethod;
+  status: "pending" | "accepted" | "cancelled";
+  invitedBy: string;
+  createdAt: number;
+  acceptedAt?: number;
+}
+
 export const computeServiceBillTotal = calculateServiceBillTotal;
 
 /**
