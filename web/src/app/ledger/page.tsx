@@ -344,7 +344,7 @@ function LedgerPageContent() {
     for (const tk of filteredTickets) {
       const tkTotal = getTicketTotal(tk);
       allSpend += tkTotal;
-      if (tk.isLocked || tk.status === "completed") {
+      if (tk.isLocked || tk.status === "completed" || tk.status === "closed") {
         lockedSpend += tkTotal;
       }
       parts += tk.partsCost || 0;
@@ -361,7 +361,10 @@ function LedgerPageContent() {
           (tk) =>
             tk.paidFrom === "MANAGER_PETTY_CASH" &&
             tk.status !== "rejected" &&
-            (tk.isLocked || tk.status === "completed" || (tk.pettyCashCost || 0) > 0)
+            (tk.isLocked ||
+              tk.status === "completed" ||
+              tk.status === "closed" ||
+              (tk.pettyCashCost || 0) > 0)
         )
         .reduce((sum, tk) => sum + (tk.pettyCashCost || getTicketTotal(tk)), 0),
     [visibleTickets]

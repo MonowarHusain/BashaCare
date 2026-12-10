@@ -466,6 +466,26 @@ export default function LoginPage() {
                     </>
                   )}
                 </button>
+                <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.06] text-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowForgotModal(false);
+                      setResetError("");
+                      setResetSuccess("");
+                      setAuthTab("mobile");
+                      setErrorMsg("");
+                    }}
+                    className="text-xs font-medium text-[#007AFF] hover:underline inline-flex items-center gap-1"
+                  >
+                    <Phone className="w-3 h-3" />
+                    <span>
+                      {lang === "bn"
+                        ? "অথবা মোবাইল এসএমএস ওটিপি দিয়ে সাইন ইন করুন"
+                        : "Or sign in directly with Mobile SMS OTP"}
+                    </span>
+                  </button>
+                </div>
               </form>
             ) : (
               <form onSubmit={handleVerifyOtp} className="space-y-4">
@@ -649,6 +669,22 @@ export default function LoginPage() {
                     </>
                   )}
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthTab("mobile");
+                    setErrorMsg("");
+                  }}
+                  className="w-full py-2 px-3 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-[#FBFBFD] dark:bg-[#0B0B0D] hover:bg-zinc-100 dark:hover:bg-white/[0.04] text-xs font-medium text-[#007AFF] flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  <span>
+                    {lang === "bn"
+                      ? "পাসওয়ার্ড ছাড়াই মোবাইল ওটিপি দিয়ে সাইন ইন করুন"
+                      : "1-Tap Switch: Sign in via Mobile SMS OTP"}
+                  </span>
+                </button>
               </form>
             </>
           )}
@@ -737,6 +773,26 @@ export default function LoginPage() {
                     className="flex-1 py-2 bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold rounded-lg disabled:opacity-50 flex items-center justify-center gap-1"
                   >
                     {resetLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Send Link"}
+                  </button>
+                </div>
+                <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.06] text-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowForgotModal(false);
+                      setResetError("");
+                      setResetSuccess("");
+                      setAuthTab("mobile");
+                      setErrorMsg("");
+                    }}
+                    className="text-xs font-medium text-[#007AFF] hover:underline inline-flex items-center gap-1"
+                  >
+                    <Phone className="w-3 h-3" />
+                    <span>
+                      {lang === "bn"
+                        ? "অথবা মোবাইল এসএমএস ওটিপি দিয়ে সাইন ইন করুন"
+                        : "Or sign in directly with Mobile SMS OTP"}
+                    </span>
                   </button>
                 </div>
               </form>

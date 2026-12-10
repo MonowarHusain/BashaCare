@@ -39,11 +39,19 @@ interface StatusBadgeProps {
 }
 
 export function StatusBadge({ status, isLocked, label }: StatusBadgeProps) {
-  if (isLocked || status === "completed") {
+  if (isLocked || status === "completed" || status === "closed") {
     return (
       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold">
         <Lock className="w-3 h-3" />
         <span>{label || "Locked"}</span>
+      </span>
+    );
+  }
+  if (status === "work_done") {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-900 text-[#007AFF] text-[11px] font-semibold">
+        <Clock className="w-3 h-3" />
+        <span>{label || "Work Done"}</span>
       </span>
     );
   }

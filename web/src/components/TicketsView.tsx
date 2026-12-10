@@ -91,10 +91,10 @@ export default function TicketsView() {
       ).length,
       in_progress: visibleTickets.filter((tk) => tk.status === "in_progress").length,
       awaiting_verification: visibleTickets.filter(
-        (tk) => tk.status === "awaiting_verification"
+        (tk) => tk.status === "awaiting_verification" || tk.status === "work_done"
       ).length,
       completed: visibleTickets.filter(
-        (tk) => tk.status === "completed" || tk.isLocked
+        (tk) => tk.status === "completed" || tk.status === "closed" || tk.isLocked
       ).length,
       unverified_receipts: visibleTickets.filter(
         (tk) => Boolean(tk.receiptPhotoUrl) && tk.receiptVerificationStatus !== "verified"
@@ -110,7 +110,9 @@ export default function TicketsView() {
         statusFilter === "all" ||
         tk.status === statusFilter ||
         (statusFilter === "awaiting_approval" && tk.status === "pending_approval") ||
-        (statusFilter === "completed" && tk.isLocked) ||
+        (statusFilter === "awaiting_verification" && tk.status === "work_done") ||
+        (statusFilter === "completed" &&
+          (tk.isLocked || tk.status === "completed" || tk.status === "closed")) ||
         (statusFilter === "unverified_receipts" &&
           Boolean(tk.receiptPhotoUrl) &&
           tk.receiptVerificationStatus !== "verified");

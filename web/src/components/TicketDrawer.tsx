@@ -14,6 +14,7 @@ import {
   APPROVAL_THRESHOLD_BDT,
   MAX_ISSUE_PHOTOS_PER_TICKET,
   PETTY_CASH_CAP_BDT,
+  isTicketFinalized,
 } from "@/lib/constants";
 import { isPettyCashWithinCap, requiresOwnerApproval } from "@/lib/domainMath";
 import { uploadTicketPhoto } from "@/lib/imageUpload";
@@ -46,16 +47,24 @@ import {
 } from "lucide-react";
 
 export function getTicketStepIndex(ticket: TicketRecord): number {
-  if (ticket.isLocked || ticket.status === "completed") return 3;
-  if (ticket.status === "in_progress" || ticket.status === "awaiting_verification") return 2;
+  if (isTicketFinalized(ticket.status, ticket.isLocked)) return 3;
+  if (
+    ticket.status === "in_progress" ||
+    ticket.status === "awaiting_verification" ||
+    ticket.status === "work_done"
+  ) {
+    return 2;
+  }
   if (ticket.status === "awaiting_approval" || ticket.status === "pending_approval") return 1;
   return 0;
 }
 
 export function StatusBadge({ status, isLocked }: { status: string; isLocked?: boolean }) {
   const label =
-    isLocked || status === "completed"
+    isTicketFinalized(status, isLocked)
       ? "Locked"
+      : status === "work_done"
+      ? "Work Done"
       : status === "awaiting_approval" || status === "pending_approval"
       ? "Awaiting Approval"
       : status === "awaiting_verification"
@@ -65,7 +74,7 @@ export function StatusBadge({ status, isLocked }: { status: string; isLocked?: b
       : status === "rejected"
       ? "Rejected"
       : "Open";
-  return <SharedStatusBadge status={status} isLocked={isLocked} label={label} />;
+  return <SharedStatusBadge status={status} isLocked={isTicketFinalized(status, isLocked)} label={label} />;
 }
 
 function downloadSingleTicketReceiptPdf(ticket: TicketRecord, buildingName: string) {
@@ -153,9 +162,12 @@ export default function TicketDrawer() {
   const [isEmergency, setIsEmergency] = useState(false);
   const [emergencyReason, setEmergencyReason] = useState("");
 
-  // OTP lock input
+  // OTP & Admin Override inputs
   const [otpInput, setOtpInput] = useState("");
   const [copiedOtp, setCopiedOtp] = useState(false);
+  const [showOverridePanel, setShowOverridePanel] = useState(false);
+  const [overrideReason, setOverrideReason] = useState("");
+  const [waiveReceipt, setWaiveReceipt] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploadingPhotoKind, setUploadingPhotoKind] = useState<"issue" | "receipt" | null>(null);
   const [verifyingReceipt, setVerifyingReceipt] = useState(false);
@@ -178,6 +190,9 @@ export default function TicketDrawer() {
     setIsEmergency(Boolean(selectedTicket.isEmergencyOverride));
     setEmergencyReason(selectedTicket.emergencyReason || "");
     setOtpInput("");
+    setShowOverridePanel(false);
+    setOverrideReason("");
+    setWaiveReceipt(false);
     setFormError(null);
     setCopiedOtp(false);
     setUploadingPhotoKind(null);
@@ -211,13 +226,17 @@ export default function TicketDrawer() {
   const tkFlatUpper = (ticket.flatId || "").trim().toUpperCase();
   const isMyFlat = assignedFlats.includes(tkFlatUpper);
 
+  const isFinalized = isTicketFinalized(ticket.status, ticket.isLocked);
+  const isVerificationStage =
+    ticket.status === "awaiting_verification" || ticket.status === "work_done";
+
   const canApproveEstimate =
-    !ticket.isLocked &&
+    !isFinalized &&
     (isAdmin || (isOwner && !isCommon && (assignedFlats.length === 0 || isMyFlat)));
 
   // STRICT RBAC: Manager MUST NEVER see completionOtp
   const canViewOtp =
-    !ticket.isLocked &&
+    !isFinalized &&
     !isManager &&
     Boolean(ticket.completionOtp) &&
     (isCommon ? isAdmin : (isOwner || isTenant || isAdmin) && isMyFlat);
@@ -229,7 +248,7 @@ export default function TicketDrawer() {
   const issuePhotos = (ticket.issuePhotoUrls || []).slice(0, MAX_ISSUE_PHOTOS_PER_TICKET);
   const effectiveBuildingId = ticket.buildingId || activeBuildingId || "";
   const canUploadIssuePhoto =
-    !ticket.isLocked &&
+    !isFinalized &&
     issuePhotos.length < MAX_ISSUE_PHOTOS_PER_TICKET &&
     Boolean(effectiveBuildingId) &&
     (isManagerOrAdmin || ticket.createdBy === user?.uid || isCommon || isMyFlat);
@@ -241,7 +260,7 @@ export default function TicketDrawer() {
     (isAdmin || ((isOwner || isTenant) && (isMyFlat || isCommon)));
 
   const hasReceiptGateSatisfied = Boolean(ticket.receiptPhotoUrl) || totalCost <= 0;
-  const isOtpGateSatisfied = Boolean(ticket.otpVerified || ticket.isLocked);
+  const isOtpGateSatisfied = Boolean(ticket.otpVerified || isFinalized);
 
   const estPartsNum = Math.max(0, Number(parts) || 0);
   const estLaborNum = Math.max(0, Number(labor) || 0);
@@ -252,11 +271,21 @@ export default function TicketDrawer() {
   const steps = ["Reported", "Approved", "Working", "Locked"];
 
   const statusGuidance = (() => {
-    if (ticket.isLocked || ticket.status === "completed") {
+    if (isFinalized) {
+      if (ticket.closureMethod === "admin_override") {
+        return ticket.overrideReason
+          ? `Closed & permanently locked via Admin Override: "${ticket.overrideReason}".`
+          : "Closed & permanently locked via Admin Override in the building financial ledger.";
+      }
       return "Verified via 4-digit OTP and permanently locked in the building financial ledger.";
     }
     if (ticket.status === "rejected") {
       return "Estimate was rejected. Manager may revise and re-submit or close the ticket.";
+    }
+    if (ticket.status === "work_done") {
+      return isManager
+        ? "Work is marked Done (Awaiting Verification). Enter resident OTP (with receipt if > ৳0) to close, or Admin can override."
+        : "Work is marked Done (Awaiting Verification)! Share the 4-digit OTP below once you've inspected the repair.";
     }
     if (ticket.status === "awaiting_verification") {
       return isManager
@@ -370,8 +399,11 @@ export default function TicketDrawer() {
   };
 
   const callCloseGateApi = async (payload: {
+    mode?: "mark_work_done" | "verify_otp" | "admin_override";
     otp?: string;
     receiptPhotoUrl?: string;
+    overrideReason?: string;
+    waiveReceipt?: boolean;
   }) => {
     const idToken = await auth.currentUser?.getIdToken();
     if (!idToken) {
@@ -433,11 +465,40 @@ export default function TicketDrawer() {
     }
   };
 
+  const handleMarkWorkDone = async () => {
+    if (isFinalized || !isManagerOrAdmin || !effectiveBuildingId) return;
+    try {
+      setBusy(true);
+      setFormError(null);
+      await callCloseGateApi({
+        mode: "mark_work_done",
+        ...(ticket.receiptPhotoUrl ? { receiptPhotoUrl: ticket.receiptPhotoUrl } : {}),
+      });
+      toast.success(
+        lang === "bn"
+          ? "কাজ সম্পন্ন হিসেবে চিহ্নিত হয়েছে (যাচাইয়ের অপেক্ষায়)।"
+          : "Marked Work Done (Awaiting Verification)."
+      );
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : "Failed to mark work done.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleVerifyOtpGate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (ticket.isLocked || !isManagerOrAdmin || !effectiveBuildingId) return;
+    if (isFinalized || !isManagerOrAdmin || !effectiveBuildingId) return;
     if (!isPettyCashWithinCap(estPettyNum)) {
       setFormError(t("pettyCashLimitError"));
+      return;
+    }
+    if (totalCost > 0 && !ticket.receiptPhotoUrl) {
+      setFormError(
+        lang === "bn"
+          ? "মোট খরচ ৳০-এর বেশি হলে আগে ভেন্ডর রসিদের ছবি আপলোড করুন।"
+          : "Vendor receipt photo is required before closing when total cost exceeds ৳0."
+      );
       return;
     }
     const entered = otpInput.trim();
@@ -449,19 +510,59 @@ export default function TicketDrawer() {
     try {
       setBusy(true);
       setFormError(null);
-      const result = await callCloseGateApi({ otp: entered });
+      await callCloseGateApi({ mode: "verify_otp", otp: entered });
       setOtpInput("");
       toast.success(
-        result.isLocked
-          ? lang === "bn"
-            ? "ওটিপি যাচাই সম্পন্ন — টিকিট স্থায়ীভাবে লক হয়েছে!"
-            : "OTP & receipt verified — ticket permanently locked in ledger!"
-          : lang === "bn"
-          ? "ওটিপি যাচাই হয়েছে — টিকিট লক করতে ভেন্ডর রসিদ আপলোড করুন"
-          : "OTP verified — upload vendor receipt photo to lock ticket."
+        lang === "bn"
+          ? "ওটিপি যাচাই সম্পন্ন — টিকিট স্থায়ীভাবে লক ও বন্ধ হয়েছে!"
+          : "OTP & receipt verified — ticket closed and permanently locked!"
       );
     } catch (err: unknown) {
       setFormError(err instanceof Error ? err.message : "Failed to verify OTP.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAdminOverrideClose = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isFinalized || !isAdmin || !effectiveBuildingId) return;
+    const cleanReason = overrideReason.trim();
+    if (cleanReason.length < 4) {
+      setFormError(
+        lang === "bn"
+          ? "অ্যাডমিন ওভাররাইডের জন্য কমপক্ষে ৪ অক্ষরের কারণ লিখুন।"
+          : "Override reason (at least 4 characters) is required."
+      );
+      return;
+    }
+    if (totalCost > 0 && !ticket.receiptPhotoUrl && !waiveReceipt) {
+      setFormError(
+        lang === "bn"
+          ? "রসিদ আপলোড করুন অথবা কারণ উল্লেখ করে রসিদ মওকুফ নির্বাচন করুন।"
+          : "Upload a vendor receipt photo or check Waive Receipt with your override reason."
+      );
+      return;
+    }
+
+    try {
+      setBusy(true);
+      setFormError(null);
+      await callCloseGateApi({
+        mode: "admin_override",
+        overrideReason: cleanReason,
+        waiveReceipt,
+      });
+      setOverrideReason("");
+      setWaiveReceipt(false);
+      setShowOverridePanel(false);
+      toast.success(
+        lang === "bn"
+          ? "অ্যাডমিন ওভাররাইড দিয়ে টিকিট বন্ধ ও লক করা হয়েছে!"
+          : "Ticket closed & locked via Admin Override."
+      );
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : "Admin override closure failed.");
     } finally {
       setBusy(false);
     }
@@ -862,7 +963,7 @@ export default function TicketDrawer() {
             {/* ROLE-AWARE ACTION PANELS */}
 
             {/* 1. Resident / Admin OTP Card (NEVER visible to Manager) */}
-            {canViewOtp && ticket.status === "awaiting_verification" && (
+            {canViewOtp && isVerificationStage && (
               <div className="p-4 rounded-xl border border-[#007AFF]/40 bg-[#007AFF]/5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[#007AFF] flex items-center gap-1.5">
@@ -954,14 +1055,16 @@ export default function TicketDrawer() {
                 </div>
               )}
 
-            {/* 3. Manager / Admin Inline Estimate + OTP Verification Form (when not locked) */}
-            {isManagerOrAdmin && !ticket.isLocked && (
+            {/* 3. Manager / Admin Inline Estimate + Lifecycle Closure Form (when not locked) */}
+            {isManagerOrAdmin && !isFinalized && (
               <div className="p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-slate-50/60 dark:bg-[#19191d] space-y-3.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-900 dark:text-zinc-100 flex items-center gap-1.5">
                     <Wrench className="w-3.5 h-3.5 text-[#007AFF]" />
                     <span>
-                      {ticket.status === "awaiting_verification"
+                      {ticket.status === "work_done"
+                        ? "Work Done (Awaiting Verification)"
+                        : ticket.status === "awaiting_verification"
                         ? "Verify Resident OTP & Lock Bill"
                         : "Log / Update Estimate & Costs"}
                     </span>
@@ -971,7 +1074,7 @@ export default function TicketDrawer() {
                   </span>
                 </div>
 
-                {ticket.status !== "awaiting_verification" ? (
+                {!isVerificationStage ? (
                   <>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
@@ -1098,19 +1201,55 @@ export default function TicketDrawer() {
                         {busy ? "Saving..." : requiresOwnerApproval(estTotalPreview, isEmergency) ? `Submit Estimate (>৳${APPROVAL_THRESHOLD_BDT.toLocaleString()})` : "Save & Start Work"}
                       </button>
                       {(ticket.status === "in_progress" || !requiresOwnerApproval(estTotalPreview, isEmergency)) && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleSaveEstimate(true)}
-                          className="flex-1 py-2 px-3 rounded-lg border border-slate-300 dark:border-[#26262c] bg-white dark:bg-[#141417] hover:bg-slate-100 dark:hover:bg-[#1c1c21] text-slate-800 dark:text-zinc-100 text-xs font-semibold disabled:opacity-50"
-                        >
-                          Request OTP
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleSaveEstimate(true)}
+                            className="flex-1 py-2 px-3 rounded-lg border border-slate-300 dark:border-[#26262c] bg-white dark:bg-[#141417] hover:bg-slate-100 dark:hover:bg-[#1c1c21] text-slate-800 dark:text-zinc-100 text-xs font-semibold disabled:opacity-50"
+                          >
+                            Request OTP
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={handleMarkWorkDone}
+                            className="flex-1 py-2 px-3 rounded-lg border border-[#007AFF]/40 bg-[#007AFF]/10 hover:bg-[#007AFF]/15 text-[#007AFF] text-xs font-semibold disabled:opacity-50"
+                          >
+                            {lang === "bn" ? "কাজ সম্পন্ন" : "Mark Work Done"}
+                          </button>
+                        </>
                       )}
                     </div>
                   </>
                 ) : (
                   <div className="space-y-3.5">
+                    {ticket.status === "work_done" ? (
+                      <div className="px-3 py-2 rounded-lg border border-[#007AFF]/30 bg-[#007AFF]/10 text-[#007AFF] text-xs font-medium flex items-center justify-between gap-2">
+                        <span>
+                          {lang === "bn"
+                            ? "কাজ সম্পন্ন — বাসিন্দার ওটিপি বা অ্যাডমিন যাচাইয়ের অপেক্ষায়"
+                            : "Work Done (Awaiting Verification)"}
+                        </span>
+                        {ticket.workDoneAt && (
+                          <span className="text-[11px] opacity-80 tabular-nums">
+                            {formatShortDate(ticket.workDoneAt, lang)}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busy || uploadingPhotoKind !== null}
+                        onClick={handleMarkWorkDone}
+                        className="w-full py-2 px-3 rounded-lg border border-[#007AFF]/40 bg-[#007AFF]/10 hover:bg-[#007AFF]/15 text-[#007AFF] text-xs font-semibold disabled:opacity-50"
+                      >
+                        {lang === "bn"
+                          ? "কাজ সম্পন্ন হিসেবে চিহ্নিত করুন (ওটিপি ছাড়াই)"
+                          : "Mark Work Done (Non-Blocking)"}
+                      </button>
+                    )}
+
                     {/* 2-Step Dual-Gate Status Bar */}
                     <div className="rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-[#FBFBFD] dark:bg-[#0B0B0D] divide-y divide-black/[0.06] dark:divide-white/[0.06] text-xs">
                       <div className="px-3 py-2 flex items-center justify-between">
@@ -1200,15 +1339,74 @@ export default function TicketDrawer() {
                         />
                         <button
                           type="submit"
-                          disabled={busy || uploadingPhotoKind !== null || otpInput.trim().length < 4}
+                          disabled={
+                            busy ||
+                            uploadingPhotoKind !== null ||
+                            otpInput.trim().length < 4 ||
+                            (totalCost > 0 && !ticket.receiptPhotoUrl)
+                          }
                           className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
                         >
                           {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
                           <span>
                             {hasReceiptGateSatisfied
-                              ? "Verify OTP & Lock Record"
-                              : "Verify Resident OTP (Gate 1)"}
+                              ? "Verify OTP & Close Ticket"
+                              : "Upload Receipt Above First"}
                           </span>
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                )}
+
+                {/* Admin-Only Audited Override Close (STRICTLY hidden from Manager/Owner/Tenant) */}
+                {isAdmin && (
+                  <div className="pt-2.5 border-t border-black/[0.08] dark:border-white/[0.08]">
+                    <button
+                      type="button"
+                      onClick={() => setShowOverridePanel((prev) => !prev)}
+                      className="w-full py-2 px-3 rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/15 text-amber-800 dark:text-amber-300 text-xs font-semibold flex items-center justify-between"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>
+                          {lang === "bn" ? "অ্যাডমিন ওভাররাইড ক্লোজ" : "Admin Override Close"}
+                        </span>
+                      </span>
+                      <span>{showOverridePanel ? "−" : "+"}</span>
+                    </button>
+
+                    {showOverridePanel && (
+                      <form onSubmit={handleAdminOverrideClose} className="mt-2.5 space-y-2.5 p-3 rounded-lg bg-white dark:bg-[#141417] border border-amber-500/30">
+                        <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                          Audited emergency/committee closure when resident OTP is unavailable. Reason is permanently logged.
+                        </p>
+                        <textarea
+                          rows={2}
+                          required
+                          value={overrideReason}
+                          onChange={(e) => setOverrideReason(e.target.value)}
+                          placeholder="Audit reason (min 4 chars), e.g. Owner travelling abroad, verified via phone."
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] bg-[#FBFBFD] dark:bg-[#0B0B0D] text-xs text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                        />
+                        {totalCost > 0 && !ticket.receiptPhotoUrl && (
+                          <label className="flex items-center gap-2 text-[11px] font-medium text-amber-900 dark:text-amber-200">
+                            <input
+                              type="checkbox"
+                              checked={waiveReceipt}
+                              onChange={(e) => setWaiveReceipt(e.target.checked)}
+                              className="rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                            />
+                            <span>Waive vendor receipt photo (logged with audit reason)</span>
+                          </label>
+                        )}
+                        <button
+                          type="submit"
+                          disabled={busy || uploadingPhotoKind !== null}
+                          className="w-full py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
+                        >
+                          {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
+                          <span>Close &amp; Lock via Admin Override</span>
                         </button>
                       </form>
                     )}
@@ -1218,24 +1416,33 @@ export default function TicketDrawer() {
             )}
 
             {/* 4. Locked Immutable Audit Banner + Large-Print Receipt & WhatsApp Share */}
-            {(ticket.isLocked || Boolean(ticket.receiptPhotoUrl)) && (
+            {(isFinalized || Boolean(ticket.receiptPhotoUrl)) && (
               <div
                 className={`p-4 rounded-2xl border space-y-3 print-only-card ${
-                  ticket.isLocked
+                  isFinalized
                     ? "border-emerald-300 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/25"
                     : "border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E]"
                 }`}
               >
-                {ticket.isLocked && (
+                {isFinalized && (
                   <div className="flex items-start gap-2.5">
                     <Lock className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                     <div>
-                      <div className="text-xs font-bold text-emerald-900 dark:text-emerald-300">
-                        Verified &amp; Permanently Locked
+                      <div className="text-xs font-bold text-emerald-900 dark:text-emerald-300 flex flex-wrap items-center gap-1.5">
+                        <span>
+                          {ticket.closureMethod === "admin_override"
+                            ? "Closed via Admin Override & Locked"
+                            : "Verified & Permanently Locked"}
+                        </span>
                       </div>
                       <p className="text-xs text-emerald-800 dark:text-emerald-400 mt-0.5">
                         Flat {ticket.flatId} • {ticket.title} • {formatTaka(totalCost, lang)}
                       </p>
+                      {ticket.closureMethod === "admin_override" && ticket.overrideReason && (
+                        <p className="text-[11px] text-amber-800 dark:text-amber-300 mt-1">
+                          Override reason: {ticket.overrideReason}
+                        </p>
+                      )}
                     </div>
                   </div>
                 )}

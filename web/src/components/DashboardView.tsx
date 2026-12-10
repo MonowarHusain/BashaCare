@@ -84,7 +84,12 @@ export default function DashboardView() {
   const residentOtpTickets = useMemo(
     () =>
       visibleTickets.filter((tk) => {
-        if (tk.status !== "awaiting_verification" || tk.isLocked || !tk.completionOtp || isManager) {
+        if (
+          (tk.status !== "awaiting_verification" && tk.status !== "work_done") ||
+          tk.isLocked ||
+          !tk.completionOtp ||
+          isManager
+        ) {
           return false;
         }
         if (isCommonTicket(tk)) return isAdmin;
@@ -97,7 +102,9 @@ export default function DashboardView() {
   const managerVerificationQueue = useMemo(() => {
     if (!isManagerOrAdmin) return [];
     return visibleTickets.filter(
-      (tk) => tk.status === "awaiting_verification" && !tk.isLocked
+      (tk) =>
+        (tk.status === "awaiting_verification" || tk.status === "work_done") &&
+        !tk.isLocked
     );
   }, [visibleTickets, isManagerOrAdmin]);
 

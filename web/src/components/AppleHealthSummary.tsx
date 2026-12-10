@@ -186,7 +186,8 @@ export default function AppleHealthSummary({
           tk.status === "in_progress" ||
           tk.status === "awaiting_approval" ||
           tk.status === "pending_approval" ||
-          tk.status === "awaiting_verification"
+          tk.status === "awaiting_verification" ||
+          tk.status === "work_done"
       ).length,
     [visibleTickets]
   );
