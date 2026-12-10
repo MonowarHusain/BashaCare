@@ -1345,6 +1345,10 @@ fun TicketItemCard(
     }
 }
 
+/**
+ * Raised Maintenance Ticket composable (Stitch node_11187166873716504706)
+ * Features single-column numbered steps, canonical category mapping, and native voice-to-text.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CreateTicketScreen(
