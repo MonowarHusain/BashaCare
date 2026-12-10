@@ -1,5 +1,7 @@
 package com.imono.bashacare.ui.i18n
 
+import com.imono.bashacare.util.FormatUtils
+
 object Strings {
     fun appTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "BashaCare"
@@ -244,6 +246,26 @@ object Strings {
     fun logBuildingIssue(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "+ Log Building / Flat Issue"
         Language.BN -> "+ নতুন কাজ / সমস্যা লিপিবদ্ধ করুন"
+    }
+
+    fun adminFusedHomeTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Admin Command & Overview"
+        Language.BN -> "অ্যাডমিন কমান্ড ও সারসংক্ষেপ"
+    }
+
+    fun auditReceiptsWithCount(count: Int, lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Audit Receipts (${FormatUtils.toLocaleDigits(count, lang)})"
+        Language.BN -> "রসিদ যাচাই (${FormatUtils.toLocaleDigits(count, lang)})"
+    }
+
+    fun viewFullLedger(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "View Full Ledger →"
+        Language.BN -> "সম্পূর্ণ লেজার দেখুন →"
+    }
+
+    fun viewAllTickets(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "View All Tickets →"
+        Language.BN -> "সব টিকিট দেখুন →"
     }
 
     fun recentMaintenanceTickets(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
