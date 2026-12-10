@@ -15,6 +15,7 @@ import { formatNumber } from "@/lib/formatters";
 import CommandPalette from "@/components/CommandPalette";
 import TicketDrawer from "@/components/TicketDrawer";
 import CreateTicketModal from "@/components/CreateTicketModal";
+import IMonoAttribution from "@/components/IMonoAttribution";
 import {
   Building2,
   LayoutDashboard,
@@ -391,6 +392,9 @@ export default function AppShell({
           <LogOut className="w-3.5 h-3.5" />
           <span>{lang === "bn" ? "লগআউট" : "Sign Out"}</span>
         </button>
+        <div className="pt-1 flex justify-center">
+          <IMonoAttribution compact />
+        </div>
       </div>
     </div>
   );

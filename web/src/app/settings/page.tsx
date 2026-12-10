@@ -14,6 +14,7 @@ import { RoleBadge } from "@/components/Badges";
 import ConfirmModal from "@/components/ConfirmModal";
 import { ChangePasswordModal, EditProfileModal } from "@/components/settings/AccountModals";
 import AdminUtilitiesAccordion from "@/components/settings/AdminUtilitiesAccordion";
+import IMonoAttribution from "@/components/IMonoAttribution";
 import {
   Building2,
   Check,
@@ -634,8 +635,8 @@ export default function SettingsPage() {
         )}
 
         {/* Quiet Footer */}
-        <footer className="pt-4 text-center text-[11px] text-zinc-400 dark:text-zinc-500">
-          BashaCare v1.0.0 • Developed by iMono • imono.pro.bd
+        <footer className="pt-4 text-center">
+          <IMonoAttribution prefixText="BashaCare v1.0.0" />
         </footer>
       </div>
 

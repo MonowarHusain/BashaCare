@@ -18,6 +18,7 @@ import { getFriendlyAuthError } from "@/lib/authErrors";
 import { getBdMobileError, normalizeBdMobileInput } from "@/lib/phoneValidation";
 import Navbar from "@/components/Navbar";
 import GoogleOnboardingModal from "@/components/GoogleOnboardingModal";
+import IMonoAttribution from "@/components/IMonoAttribution";
 import {
   LogIn,
   User,
@@ -375,7 +376,7 @@ export default function LoginPage() {
     <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex flex-col text-zinc-900 dark:text-zinc-50">
       <Navbar />
 
-      <main className="flex-1 flex items-center justify-center p-4 py-12">
+      <main className="flex-1 flex flex-col items-center justify-center p-4 py-12">
         <div className="w-full max-w-md bg-white dark:bg-[#141417] rounded-xl border border-black/[0.08] dark:border-white/[0.08] p-7 sm:p-8 shadow-xs">
           <div className="text-center mb-6">
             <div className="inline-flex p-2.5 rounded-xl bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF] mb-2.5">
@@ -713,6 +714,10 @@ export default function LoginPage() {
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
             <span>Role-Protected Access • Firebase Auth Security</span>
           </div>
+        </div>
+
+        <div className="mt-5 text-center">
+          <IMonoAttribution prefixText="BashaCare" />
         </div>
       </main>
 

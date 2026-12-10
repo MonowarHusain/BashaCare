@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useI18n } from "@/context/I18nContext";
 import Navbar from "@/components/Navbar";
+import IMonoAttribution from "@/components/IMonoAttribution";
 import {
   Building2,
   ShieldCheck,
@@ -26,9 +27,12 @@ export default function HomePage() {
       {/* Hero Section */}
       <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 py-12 w-full">
         <div className="text-center max-w-3xl mx-auto mb-14">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-100 text-sky-800 text-xs font-semibold mb-4">
-            <ShieldCheck className="w-4 h-4 text-sky-700" />
-            <span>BashaCare • Residential Building Operations & Ledger</span>
+          <div className="flex flex-col items-center gap-2 mb-4">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-100 text-sky-800 text-xs font-semibold">
+              <ShieldCheck className="w-4 h-4 text-sky-700" />
+              <span>BashaCare • Residential Building Operations &amp; Ledger</span>
+            </div>
+            <IMonoAttribution onLightSurface />
           </div>
           <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-slate-900 leading-tight">
             {t("tagline")}
@@ -154,8 +158,11 @@ export default function HomePage() {
       </main>
 
       {/* Footer */}
-      <footer className="mt-16 border-t border-slate-200 py-6 text-center text-xs text-slate-500">
-        <p>BashaCare (বাসা-কেয়ার) • Residential Building Maintenance & Financial Management</p>
+      <footer className="mt-16 border-t border-slate-200 py-6 text-center text-xs text-slate-500 space-y-2">
+        <p>BashaCare (বাসা-কেয়ার) • Residential Building Maintenance &amp; Financial Management</p>
+        <div>
+          <IMonoAttribution prefixText="BashaCare" onLightSurface />
+        </div>
       </footer>
     </div>
   );
