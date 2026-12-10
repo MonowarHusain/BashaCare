@@ -354,6 +354,9 @@ fun AppNavigationDrawer(
                                 )
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        IMonoAttribution(lang = lang)
                     }
                 }
             }

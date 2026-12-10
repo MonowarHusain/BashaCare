@@ -526,6 +526,9 @@ fun LoginScreen(
         TextButton(onClick = onNavigateToRegister) {
             Text(Strings.dontHaveAccount(lang), style = MaterialTheme.typography.labelLarge)
         }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        com.imono.bashacare.ui.components.IMonoAttribution(lang = lang)
     }
 }
 

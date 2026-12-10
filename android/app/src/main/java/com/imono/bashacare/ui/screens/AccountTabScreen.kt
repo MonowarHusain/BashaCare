@@ -1083,12 +1083,8 @@ fun SettingsScreen(
                         text = "BashaCare v1.0.0",
                         style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Developed by iMono • imono.pro.bd",
-                        style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)),
-                        textAlign = TextAlign.Center
-                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    com.imono.bashacare.ui.components.IMonoAttribution(lang = lang)
                 }
             }
         }
