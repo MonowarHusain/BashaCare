@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -233,6 +234,49 @@ fun AppNavigationDrawer(
                                 icon = Icons.Default.Engineering,
                                 label = if (lang == Language.EN) "Building Operations" else "ভবন পরিচালনা",
                                 onClick = { closeDrawerAnd(onNavigateToOperations) }
+                            )
+                        }
+
+                        val bId = viewModel.resolveActiveBuildingId(user)
+                        val membership = user?.memberships?.get(bId)
+                        val isAdmin = membership?.isAdminRole() == true
+
+                        if (isAdmin) {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+                            Text(
+                                text = if (lang == Language.EN) "ADMINISTRATION" else "অ্যাডমিন সেকশন",
+                                style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.padding(start = 12.dp, bottom = 6.dp)
+                            )
+
+                            DrawerNavItem(
+                                icon = Icons.Default.Groups,
+                                label = if (lang == Language.EN) "Residents & Flats" else "সদস্য ও ফ্ল্যাট ডিরেক্টরি",
+                                onClick = {
+                                    closeDrawerAnd {
+                                        viewModel.navigateToAdminSubScreen(com.imono.bashacare.ui.viewmodel.AdminSubScreen.ResidentsDirectory)
+                                    }
+                                }
+                            )
+
+                            DrawerNavItem(
+                                icon = Icons.Default.Settings,
+                                label = if (lang == Language.EN) "Building & Payment Settings" else "ভবন ও পেমেন্ট সেটিংস",
+                                onClick = {
+                                    closeDrawerAnd {
+                                        viewModel.navigateToAdminSubScreen(com.imono.bashacare.ui.viewmodel.AdminSubScreen.BuildingSettings)
+                                    }
+                                }
+                            )
+
+                            DrawerNavItem(
+                                icon = Icons.Default.Share,
+                                label = if (lang == Language.EN) "Share Monthly Report" else "মাসিক রিপোর্ট শেয়ার করুন",
+                                onClick = {
+                                    closeDrawerAnd {
+                                        viewModel.shareBuildingSummaryReport(context)
+                                    }
+                                }
                             )
                         }
 

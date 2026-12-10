@@ -205,11 +205,26 @@ fun BashaCareMainApp(
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-        if (startDestination == "loading") {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+        val activeAdminSubScreen by viewModel.activeAdminSubScreen.collectAsState()
+        when (activeAdminSubScreen) {
+            com.imono.bashacare.ui.viewmodel.AdminSubScreen.ResidentsDirectory -> {
+                com.imono.bashacare.ui.screens.ResidentsDirectoryScreen(
+                    viewModel = viewModel,
+                    onBack = { viewModel.navigateToAdminSubScreen(com.imono.bashacare.ui.viewmodel.AdminSubScreen.None) }
+                )
             }
-        } else {
+            com.imono.bashacare.ui.viewmodel.AdminSubScreen.BuildingSettings -> {
+                com.imono.bashacare.ui.screens.BuildingSettingsScreen(
+                    viewModel = viewModel,
+                    onBack = { viewModel.navigateToAdminSubScreen(com.imono.bashacare.ui.viewmodel.AdminSubScreen.None) }
+                )
+            }
+            else -> {
+                if (startDestination == "loading") {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                } else {
             NavHost(
                 navController = navController,
                 startDestination = startDestination
@@ -403,7 +418,9 @@ fun BashaCareMainApp(
                     )
                 }
             }
-        }
+            }
+            }
         }
     }
+}
 }
