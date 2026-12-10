@@ -1,7 +1,7 @@
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import type { TicketStatus } from "@/lib/constants";
+import type { TicketClosureMethod, TicketStatus } from "@/lib/constants";
 import { isTicketVisibleToTenant } from "@/lib/domainMath";
 import { getRoleFlags } from "@/lib/rbac";
 import {
@@ -57,6 +57,13 @@ export interface TicketRecord {
   createdBy?: string;
   createdAt: number;
   completedAt?: number;
+  workDoneAt?: number;
+  workDoneBy?: string;
+  closureMethod?: TicketClosureMethod;
+  overrideReason?: string;
+  waiveReceipt?: boolean;
+  closedAt?: number;
+  closedBy?: string;
 }
 
 export function toMillis(val: unknown): number {
@@ -127,6 +134,10 @@ export function mapFirestoreTicket(
   const createdMs = toMillis(data.createdAt);
   const completedMs =
     data.completedAt != null ? toMillis(data.completedAt) : 0;
+  const closedMs =
+    data.closedAt != null ? toMillis(data.closedAt) : 0;
+  const workDoneMs =
+    data.workDoneAt != null ? toMillis(data.workDoneAt) : 0;
 
   return {
     id,
@@ -203,7 +214,26 @@ export function mapFirestoreTicket(
     vendorPhone: (data.vendorPhone as string) || "",
     createdBy: data.createdBy as string | undefined,
     createdAt: createdMs || Date.now(),
-    completedAt: completedMs > 0 ? completedMs : undefined,
+    completedAt: completedMs > 0 ? completedMs : closedMs > 0 ? closedMs : undefined,
+    workDoneAt: workDoneMs > 0 ? workDoneMs : undefined,
+    workDoneBy:
+      typeof data.workDoneBy === "string" && data.workDoneBy.trim()
+        ? data.workDoneBy.trim()
+        : undefined,
+    closureMethod:
+      data.closureMethod === "otp" || data.closureMethod === "admin_override"
+        ? data.closureMethod
+        : undefined,
+    overrideReason:
+      typeof data.overrideReason === "string" && data.overrideReason.trim()
+        ? data.overrideReason.trim()
+        : undefined,
+    waiveReceipt: Boolean(data.waiveReceipt),
+    closedAt: closedMs > 0 ? closedMs : undefined,
+    closedBy:
+      typeof data.closedBy === "string" && data.closedBy.trim()
+        ? data.closedBy.trim()
+        : undefined,
   };
 }
 

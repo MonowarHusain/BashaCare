@@ -1,20 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isTicketFinalized } from "@/lib/constants";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { jsonError, requireBuildingRole } from "@/lib/serverAuth";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type CloseGateMode = "mark_work_done" | "verify_otp" | "admin_override";
 
 interface CloseGateBody {
   buildingId?: unknown;
   ticketId?: unknown;
+  mode?: unknown;
   otp?: unknown;
   receiptPhotoUrl?: unknown;
+  overrideReason?: unknown;
+  waiveReceipt?: unknown;
 }
 
 function isAllowedReceiptUrl(url: string): boolean {
   const clean = url.trim();
   if (!clean) return false;
-  const configuredEndpoint = (process.env.IMAGEKIT_URL_ENDPOINT || "")
+  const configuredEndpoint = (
+    process.env.IMAGEKIT_URL_ENDPOINT ||
+    process.env.NEXT_PUBLIC_IMAGEKIT_URL_ENDPOINT ||
+    ""
+  )
     .trim()
     .replace(/\/+$/, "");
   if (configuredEndpoint && clean.startsWith(configuredEndpoint)) {
@@ -49,6 +60,25 @@ export async function POST(request: NextRequest) {
     return authResult.response;
   }
 
+  const rawMode =
+    typeof body.mode === "string" ? (body.mode.trim() as CloseGateMode | "") : "";
+  if (
+    rawMode !== "" &&
+    rawMode !== "mark_work_done" &&
+    rawMode !== "verify_otp" &&
+    rawMode !== "admin_override"
+  ) {
+    return jsonError(400, "INVALID_MODE", "Unsupported closure mode.");
+  }
+
+  if (rawMode === "admin_override" && !authResult.caller.roleFlags.isAdmin) {
+    return jsonError(
+      403,
+      "ADMIN_ONLY",
+      "Forbidden: Only a Building Admin can force-close via override."
+    );
+  }
+
   const adminDb = getAdminDb();
   const ticketRef = adminDb.collection("tickets").doc(ticketId);
   const ticketSnap = await ticketRef.get();
@@ -64,7 +94,12 @@ export async function POST(request: NextRequest) {
       "Ticket does not belong to this building."
     );
   }
-  if (ticket.isLocked === true) {
+  if (
+    isTicketFinalized(
+      typeof ticket.status === "string" ? ticket.status : undefined,
+      ticket.isLocked === true
+    )
+  ) {
     return jsonError(
       409,
       "TICKET_LOCKED",
@@ -106,14 +141,132 @@ export async function POST(request: NextRequest) {
     nextReceiptVerificationStatus = "unverified";
   }
 
+  const totalCost = Number(ticket.totalCost) || 0;
   const enteredOtp = typeof body.otp === "string" ? body.otp.trim() : "";
   const existingOtpVerified = ticket.otpVerified === true;
-  let nextOtpVerified = existingOtpVerified;
 
+  // Mode 1: Non-blocking work_done handoff without locking or requiring OTP
+  if (rawMode === "mark_work_done") {
+    updates.status = "work_done";
+    updates.workDoneAt = now;
+    updates.workDoneBy = authResult.caller.uid;
+    updates.isLocked = false;
+    await ticketRef.update(updates);
+
+    return NextResponse.json({
+      status: "work_done",
+      isLocked: false,
+      otpVerified: existingOtpVerified,
+      receiptPhotoUrl: nextReceiptUrl || null,
+      receiptVerificationStatus: nextReceiptVerificationStatus,
+      workDoneAt: now,
+      workDoneBy: authResult.caller.uid,
+    });
+  }
+
+  // Mode 3: Admin Override Force-Close (audited)
+  if (rawMode === "admin_override") {
+    const overrideReason =
+      typeof body.overrideReason === "string" ? body.overrideReason.trim() : "";
+    if (overrideReason.length < 4) {
+      if (incomingReceiptUrl) {
+        await ticketRef.update(updates);
+      }
+      return jsonError(
+        400,
+        "OVERRIDE_REASON_REQUIRED",
+        "Override reason must be at least 4 characters."
+      );
+    }
+
+    const waiveReceipt = body.waiveReceipt === true;
+    if (totalCost > 0 && !nextReceiptUrl && !waiveReceipt) {
+      return jsonError(
+        400,
+        "RECEIPT_REQUIRED",
+        "Vendor receipt photo is required when total cost exceeds ৳0 unless waived."
+      );
+    }
+
+    updates.status = "closed";
+    updates.isLocked = true;
+    updates.closureMethod = "admin_override";
+    updates.overrideReason = overrideReason;
+    updates.waiveReceipt = waiveReceipt;
+    updates.closedAt = now;
+    updates.closedBy = authResult.caller.uid;
+    updates.completedAt = now;
+    if (!nextReceiptUrl) {
+      nextReceiptVerificationStatus = "none";
+      updates.receiptVerificationStatus = "none";
+    }
+
+    await ticketRef.update(updates);
+
+    return NextResponse.json({
+      status: "closed",
+      isLocked: true,
+      closureMethod: "admin_override",
+      overrideReason,
+      waiveReceipt,
+      closedAt: now,
+      closedBy: authResult.caller.uid,
+      otpVerified: existingOtpVerified,
+      receiptPhotoUrl: nextReceiptUrl || null,
+      receiptVerificationStatus: nextReceiptVerificationStatus,
+    });
+  }
+
+  // Mode 2: Standard in-app 4-digit OTP verification closure
+  if (rawMode === "verify_otp") {
+    if (totalCost > 0 && !nextReceiptUrl) {
+      return jsonError(
+        400,
+        "RECEIPT_REQUIRED",
+        "Vendor receipt photo is required before closing when total cost exceeds ৳0."
+      );
+    }
+
+    const expectedOtp = String(ticket.completionOtp || "").trim();
+    if (!enteredOtp || !expectedOtp || enteredOtp !== expectedOtp) {
+      if (incomingReceiptUrl) {
+        await ticketRef.update(updates);
+      }
+      return jsonError(400, "INVALID_OTP", "Incorrect 4-digit OTP.");
+    }
+
+    updates.otpVerified = true;
+    updates.otpVerifiedAt = now;
+    updates.status = "closed";
+    updates.isLocked = true;
+    updates.closureMethod = "otp";
+    updates.closedAt = now;
+    updates.closedBy = authResult.caller.uid;
+    updates.completedAt = now;
+    if (totalCost <= 0 && !nextReceiptUrl) {
+      nextReceiptVerificationStatus = "none";
+      updates.receiptVerificationStatus = "none";
+    }
+
+    await ticketRef.update(updates);
+
+    return NextResponse.json({
+      status: "closed",
+      isLocked: true,
+      closureMethod: "otp",
+      closedAt: now,
+      closedBy: authResult.caller.uid,
+      otpVerified: true,
+      receiptPhotoUrl: nextReceiptUrl || null,
+      receiptVerificationStatus: nextReceiptVerificationStatus,
+    });
+  }
+
+  // Receipt-only or legacy dual-gate call when `mode` is omitted
+  let nextOtpVerified = existingOtpVerified;
   if (enteredOtp) {
     const expectedOtp = String(ticket.completionOtp || "").trim();
     if (!expectedOtp || enteredOtp !== expectedOtp) {
-      // Persist any newly uploaded receipt photo before failing on OTP mismatch
       if (incomingReceiptUrl) {
         await ticketRef.update(updates);
       }
@@ -124,7 +277,6 @@ export async function POST(request: NextRequest) {
     updates.otpVerifiedAt = now;
   }
 
-  const totalCost = Number(ticket.totalCost) || 0;
   const hasReceiptGate = Boolean(nextReceiptUrl) || totalCost <= 0;
   const shouldLock = nextOtpVerified && hasReceiptGate;
 
@@ -132,10 +284,13 @@ export async function POST(request: NextRequest) {
   let nextLocked = false;
 
   if (shouldLock) {
-    nextStatus = "completed";
+    nextStatus = "closed";
     nextLocked = true;
-    updates.status = "completed";
+    updates.status = "closed";
     updates.isLocked = true;
+    updates.closureMethod = "otp";
+    updates.closedAt = now;
+    updates.closedBy = authResult.caller.uid;
     updates.completedAt = now;
     if (totalCost <= 0 && !nextReceiptUrl) {
       nextReceiptVerificationStatus = "none";

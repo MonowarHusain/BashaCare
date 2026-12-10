@@ -2,6 +2,7 @@ import {
   APPROVAL_THRESHOLD_BDT,
   DEFAULT_VACANT_DISCOUNT_PCT,
   PETTY_CASH_CAP_BDT,
+  isTicketFinalized,
 } from "@/lib/constants";
 import type {
   BuildingExpense,
@@ -229,7 +230,7 @@ export function calculateCommitteeCashflow(params: {
   const unpaidFlatsCount = bills.filter((b) => b.status !== "paid").length;
 
   const totalLockedRepairs = tickets
-    .filter((t) => t.isLocked || t.status === "completed")
+    .filter((t) => isTicketFinalized(t.status, t.isLocked))
     .reduce((s, t) => s + resolveTicketCost(t), 0);
 
   const totalDieselCost = expenses

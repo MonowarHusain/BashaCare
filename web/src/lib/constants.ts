@@ -28,14 +28,25 @@ export const ALLOWED_USER_ROLES: ReadonlySet<UserRole> = new Set<UserRole>([
   "tenant",
 ]);
 
+export type TicketClosureMethod = "otp" | "admin_override";
+
 export type TicketStatus =
   | "open"
   | "awaiting_approval"
   | "pending_approval"
   | "in_progress"
   | "awaiting_verification"
+  | "work_done"
   | "completed"
+  | "closed"
   | "rejected";
+
+export function isTicketFinalized(
+  status?: string,
+  isLocked?: boolean
+): boolean {
+  return Boolean(isLocked || status === "completed" || status === "closed");
+}
 
 export type BillStatus = "unpaid" | "submitted" | "paid";
 
