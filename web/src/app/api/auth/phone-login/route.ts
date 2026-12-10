@@ -19,18 +19,23 @@ function isAuthNotFound(err: unknown): boolean {
 
 export async function POST(req: NextRequest) {
   try {
-    let body: { phone?: string; password?: string } = {};
+    let body: { phone?: string; phoneNumber?: string; password?: string } = {};
     try {
       const parsed: unknown = await req.json();
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
         return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
       }
-      body = parsed as { phone?: string; password?: string };
+      body = parsed as { phone?: string; phoneNumber?: string; password?: string };
     } catch {
       return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
     }
 
-    const rawPhone = typeof body.phone === "string" ? body.phone : "";
+    const rawPhone =
+      typeof body.phone === "string"
+        ? body.phone
+        : typeof body.phoneNumber === "string"
+        ? body.phoneNumber
+        : "";
     const phone11 = normalizeBdPhoneForAuth(rawPhone);
     if (!phone11) {
       return jsonError(

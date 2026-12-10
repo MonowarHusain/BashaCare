@@ -48,7 +48,9 @@ export async function POST(req: NextRequest) {
   try {
     let body: {
       phone?: string;
+      phoneNumber?: string;
       otp?: string;
+      code?: string;
       purpose?: string;
       newPassword?: string;
     } = {};
@@ -59,7 +61,9 @@ export async function POST(req: NextRequest) {
       }
       body = parsed as {
         phone?: string;
+        phoneNumber?: string;
         otp?: string;
+        code?: string;
         purpose?: string;
         newPassword?: string;
       };
@@ -85,7 +89,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const rawPhone = typeof body.phone === "string" ? body.phone : "";
+    const rawPhone =
+      typeof body.phone === "string"
+        ? body.phone
+        : typeof body.phoneNumber === "string"
+        ? body.phoneNumber
+        : "";
     const phone11 = normalizeBdPhoneForAuth(rawPhone);
     if (!phone11) {
       return jsonError(
@@ -95,7 +104,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const otp = String(body.otp || "").trim();
+    const rawOtp =
+      typeof body.otp === "string"
+        ? body.otp
+        : typeof body.code === "string"
+        ? body.code
+        : "";
+    const otp = rawOtp.trim();
     if (!/^\d{6}$/.test(otp)) {
       return jsonError(
         400,

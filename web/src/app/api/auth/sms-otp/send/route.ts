@@ -43,13 +43,13 @@ function buildOtpSmsCopy(otp: string, purpose: OtpPurpose): string {
 
 export async function POST(req: NextRequest) {
   try {
-    let body: { phone?: string; purpose?: string } = {};
+    let body: { phone?: string; phoneNumber?: string; purpose?: string } = {};
     try {
       const parsed: unknown = await req.json();
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
         return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
       }
-      body = parsed as { phone?: string; purpose?: string };
+      body = parsed as { phone?: string; phoneNumber?: string; purpose?: string };
     } catch {
       return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
     }
@@ -59,7 +59,12 @@ export async function POST(req: NextRequest) {
       return jsonError(400, "INVALID_PURPOSE", "Invalid OTP purpose.");
     }
 
-    const rawPhone = typeof body.phone === "string" ? body.phone : "";
+    const rawPhone =
+      typeof body.phone === "string"
+        ? body.phone
+        : typeof body.phoneNumber === "string"
+        ? body.phoneNumber
+        : "";
     const phone11 = normalizeBdPhoneForAuth(rawPhone);
     if (!phone11) {
       return jsonError(
