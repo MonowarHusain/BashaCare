@@ -24,9 +24,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import com.imono.bashacare.BuildConfig
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -138,7 +135,6 @@ import com.imono.bashacare.util.VoiceOption
 import com.imono.bashacare.util.rememberSpeechHelper
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     viewModel: MainViewModel,
@@ -278,85 +274,6 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-
-            if (com.imono.bashacare.BuildConfig.DEBUG) {
-                item(key = "debug_role_switcher", contentType = "debug") {
-                    val debugRoleOverride by viewModel.debugRoleOverride.collectAsState()
-                    val pendingJobs by viewModel.pendingMediaJobs.collectAsState()
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.5.dp, PrimaryBlue),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "🛠️ Developer Role Inspector",
-                                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = PrimaryBlue.copy(alpha = 0.15f)
-                                ) {
-                                    Text(
-                                        text = "DEBUG ONLY",
-                                        style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue),
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Test RBAC roles instantly without logging out. Offline queue: ${pendingJobs.size} pending job(s).",
-                                style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            )
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            val roles = listOf(
-                                null to "Live Role",
-                                "owner" to "Owner",
-                                "tenant" to "Tenant",
-                                "manager" to "Manager",
-                                "admin" to "Admin"
-                            )
-
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                for ((roleKey, roleLabel) in roles) {
-                                    val isSelected = debugRoleOverride == roleKey
-                                    Surface(
-                                        onClick = { viewModel.setDebugRoleOverride(roleKey) },
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.surface,
-                                        border = BorderStroke(1.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
-                                        modifier = Modifier.heightIn(min = 44.dp)
-                                    ) {
-                                        Text(
-                                            text = roleLabel,
-                                            style = TextStyle(
-                                                fontSize = 13.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
-                                            ),
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
 
             // Section 1: PROFILE & IDENTITY HERO CARD
             item(key = "profile_hero", contentType = "hero") {

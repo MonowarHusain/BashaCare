@@ -88,15 +88,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
     val darkTheme: StateFlow<Boolean> = _darkTheme.asStateFlow()
 
-    private val _debugRoleOverride = MutableStateFlow<String?>(null)
-    val debugRoleOverride: StateFlow<String?> = _debugRoleOverride.asStateFlow()
-
-    fun setDebugRoleOverride(role: String?) {
-        if (com.imono.bashacare.BuildConfig.DEBUG) {
-            _debugRoleOverride.value = role
-        }
-    }
-
     fun setDarkTheme(dark: Boolean) {
         _darkTheme.value = dark
         AppThemeState.setDarkTheme(getApplication(), dark)
@@ -320,12 +311,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val effectiveRole: StateFlow<String> = combine(
         userDoc,
         activeBuilding,
-        debugRoleOverride,
         roleViewMode
-    ) { user, building, debugOverride, roleMode ->
-        if (com.imono.bashacare.BuildConfig.DEBUG && !debugOverride.isNullOrBlank()) {
-            return@combine debugOverride.lowercase()
-        }
+    ) { user, _, roleMode ->
         val bId = resolveActiveBuildingId(user)
         val m = user?.memberships?.get(bId)
         when {
