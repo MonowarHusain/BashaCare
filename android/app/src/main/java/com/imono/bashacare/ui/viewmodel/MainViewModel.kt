@@ -537,6 +537,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun formatAuthError(e: Exception, defaultMsg: String): String {
+        val msg = e.message ?: ""
+        return when {
+            msg.contains("unexpected end of stream", ignoreCase = true) ||
+            msg.contains("okhttp", ignoreCase = true) ||
+            msg.contains("RecaptchaCallWrapper", ignoreCase = true) ->
+                "Network connection error. Please check your internet connection and try again."
+            msg.contains("INVALID_LOGIN_CREDENTIALS", ignoreCase = true) ||
+            msg.contains("invalid-credential", ignoreCase = true) ||
+            msg.contains("wrong-password", ignoreCase = true) ||
+            msg.contains("user-not-found", ignoreCase = true) ->
+                "Invalid email/username or password. Please try again."
+            msg.contains("email-already-in-use", ignoreCase = true) ->
+                "An account with this email already exists."
+            msg.contains("An internal error has occurred", ignoreCase = true) ->
+                "Network request timeout. Please check your internet connection and try again."
+            else -> msg.ifBlank { defaultMsg }
+        }
+    }
+
     fun login(emailOrUser: String, pass: String, onSuccess: () -> Unit) {
         viewModelScope.launch {
             try {
@@ -547,7 +567,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 _actionState.value = null
-                _errorState.value = e.message ?: "Login failed."
+                _errorState.value = formatAuthError(e, "Login failed.")
             }
         }
     }
@@ -569,7 +589,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 _actionState.value = null
-                _errorState.value = e.message ?: "Registration failed."
+                _errorState.value = formatAuthError(e, "Registration failed.")
             }
         }
     }
@@ -584,7 +604,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 _actionState.value = null
-                _errorState.value = e.message ?: "Google Sign-In failed."
+                _errorState.value = formatAuthError(e, "Google Sign-In failed.")
             }
         }
     }
@@ -599,7 +619,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 _actionState.value = null
-                _errorState.value = e.message ?: "Failed to send reset email."
+                _errorState.value = formatAuthError(e, "Failed to send reset email.")
             }
         }
     }
