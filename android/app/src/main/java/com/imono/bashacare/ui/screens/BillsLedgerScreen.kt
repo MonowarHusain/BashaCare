@@ -4,6 +4,7 @@ import android.widget.Toast
 import com.imono.bashacare.ui.components.ReceiptAuditCard
 import com.imono.bashacare.ui.components.PhotoLightboxDialog
 import com.imono.bashacare.ui.components.DisplayPhoto
+import com.imono.bashacare.ui.components.AppBottomBar
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -214,6 +215,20 @@ fun BillsLedgerScreen(
             SubScreenTopBar(
                 title = if (isBn) "বিল ও হিসাব লেজার" else "Bills & Financial Ledger",
                 onBackClick = onBackClick
+            )
+        },
+        bottomBar = {
+            AppBottomBar(
+                selectedTab = 2,
+                onTabSelected = { tab ->
+                    when (tab) {
+                        0 -> onBackClick()
+                        1 -> onBackClick()
+                        2 -> {}
+                        3 -> onBackClick()
+                    }
+                },
+                billsBadgeCount = unverifiedCount
             )
         },
         containerColor = MaterialTheme.colorScheme.background

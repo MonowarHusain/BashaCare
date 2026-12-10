@@ -15,6 +15,7 @@ import com.imono.bashacare.ui.components.ReceiptAuditCard
 import com.imono.bashacare.ui.components.HealthSummaryCard
 import com.imono.bashacare.ui.components.SeniorQuickBar
 import com.imono.bashacare.ui.components.VoiceInputButton
+import com.imono.bashacare.ui.components.AppBottomBar
 import com.imono.bashacare.ui.theme.LocalEasyMode
 import com.imono.bashacare.ui.theme.StatusCompletedContainer
 import com.imono.bashacare.ui.theme.StatusCompletedText
@@ -222,60 +223,19 @@ fun ManagerTileHubScreen(
             )
         },
         bottomBar = {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding(),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { showQuickGuideDialog = true },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 52.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    ) {
-                        Icon(Icons.Default.HelpOutline, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (lang == Language.EN) "Quick Guide" else "ব্যবহারবিধি",
-                            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        )
+            AppBottomBar(
+                selectedTab = 0,
+                onTabSelected = { tab ->
+                    when (tab) {
+                        0 -> {}
+                        1 -> onNavigateToManagerRepairs()
+                        2 -> onNavigateToBillsLedger()
+                        3 -> onNavigateToSettings()
                     }
-
-                    OutlinedButton(
-                        onClick = onNavigateToSettings,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 52.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    ) {
-                        Icon(Icons.Default.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (lang == Language.EN) "Settings" else "সেটিংস",
-                            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        )
-                    }
-                }
-            }
+                },
+                pendingCount = openRepairBadgeCount + approvalBadgeCount,
+                isManager = true
+            )
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
@@ -942,6 +902,21 @@ fun ManagerRepairsScreen(
             SubScreenTopBar(
                 title = if (lang == Language.EN) "Repairs" else "মেরামত",
                 onBackClick = onBackClick
+            )
+        },
+        bottomBar = {
+            AppBottomBar(
+                selectedTab = 1,
+                onTabSelected = { tab ->
+                    when (tab) {
+                        0 -> onBackClick()
+                        1 -> {}
+                        2 -> onBackClick()
+                        3 -> onBackClick()
+                    }
+                },
+                pendingCount = openCount + pendingApprovalCount,
+                isManager = true
             )
         },
         containerColor = MaterialTheme.colorScheme.background

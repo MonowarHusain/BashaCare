@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import com.imono.bashacare.ui.components.AppBottomBar
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -221,6 +222,19 @@ fun SettingsScreen(
             SubScreenTopBar(
                 title = if (lang == Language.EN) "Settings" else "সেটিংস",
                 onBackClick = onBackClick
+            )
+        },
+        bottomBar = {
+            AppBottomBar(
+                selectedTab = 3,
+                onTabSelected = { tab ->
+                    when (tab) {
+                        0 -> onBackClick()
+                        1 -> onBackClick()
+                        2 -> onBackClick()
+                        3 -> {}
+                    }
+                }
             )
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },

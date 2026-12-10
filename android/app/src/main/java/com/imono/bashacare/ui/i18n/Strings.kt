@@ -513,6 +513,27 @@ object Strings {
         Language.BN -> "বিল নিশ্চিত ও লক করুন"
     }
 
+    // Bottom Nav Tab Labels
+    fun tabHome(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Home"
+        Language.BN -> "হোম"
+    }
+
+    fun tabTicketsShort(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Tickets"
+        Language.BN -> "টিকেট"
+    }
+
+    fun tabBillsShort(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Bills"
+        Language.BN -> "বিল"
+    }
+
+    fun tabAccountShort(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Account"
+        Language.BN -> "অ্যাকাউন্ট"
+    }
+
     // Manager Screen
     fun managerHomeTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "Manager Dashboard"

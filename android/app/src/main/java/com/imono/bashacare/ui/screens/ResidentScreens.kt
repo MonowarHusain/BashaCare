@@ -824,6 +824,20 @@ fun ResidentRepairsScreen(
                 onBackClick = onBackClick
             )
         },
+        bottomBar = {
+            AppBottomBar(
+                selectedTab = 1,
+                onTabSelected = { tab ->
+                    when (tab) {
+                        0 -> onBackClick()
+                        1 -> {}
+                        2 -> onBackClick()
+                        3 -> onBackClick()
+                    }
+                },
+                pendingCount = activeCount
+            )
+        },
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         Column(
