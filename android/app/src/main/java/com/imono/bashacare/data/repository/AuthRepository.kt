@@ -8,11 +8,19 @@ import com.imono.bashacare.data.model.User
 import com.imono.bashacare.data.model.UsernameDoc
 import com.imono.bashacare.data.model.toUserSafe
 import com.imono.bashacare.data.model.toUsernameDocSafe
+import com.imono.bashacare.util.PhoneValidation
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
 
 class AuthRepository(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance().apply {
@@ -220,6 +228,114 @@ class AuthRepository(
         val user = auth.currentUser ?: return false
         user.reload().await()
         return user.isEmailVerified || user.email?.lowercase()?.endsWith("@bashacare.demo") == true
+    }
+
+    suspend fun sendSmsOtp(phone11: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val normalized = PhoneValidation.normalizeInput(phone11)
+            if (!PhoneValidation.isValidBdMobile(normalized)) {
+                return@withContext Result.failure(IllegalArgumentException("INVALID_PHONE"))
+            }
+
+            val baseUrl = com.imono.bashacare.BuildConfig.API_BASE_URL
+            val url = URL("$baseUrl/api/auth/sms-otp/send")
+            val conn = url.openConnection() as HttpURLConnection
+            conn.apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 15_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+
+            val jsonBody = JSONObject().apply {
+                put("phone", normalized)
+            }
+
+            conn.outputStream.use { os ->
+                os.write(jsonBody.toString().toByteArray(Charsets.UTF_8))
+            }
+
+            val statusCode = conn.responseCode
+            val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
+
+            if (statusCode in 200..299) {
+                Result.success(Unit)
+            } else {
+                val json = try { JSONObject(text) } catch (_: Exception) { null }
+                val code = json?.optString("code")?.ifBlank { null } ?: "SMS_PROVIDER_ERROR"
+                Result.failure(Exception(code))
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Result.failure(e)
+        }
+    }
+
+    suspend fun verifySmsOtp(phone11: String, otp6: String): Result<FirebaseUser> = withContext(Dispatchers.IO) {
+        try {
+            val normalized = PhoneValidation.normalizeInput(phone11)
+            val cleanOtp = otp6.trim()
+            if (cleanOtp.length != 6) {
+                return@withContext Result.failure(IllegalArgumentException("INVALID_OTP"))
+            }
+
+            val baseUrl = com.imono.bashacare.BuildConfig.API_BASE_URL
+            val url = URL("$baseUrl/api/auth/sms-otp/verify")
+            val conn = url.openConnection() as HttpURLConnection
+            conn.apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 15_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+
+            val jsonBody = JSONObject().apply {
+                put("phone", normalized)
+                put("otp", cleanOtp)
+            }
+
+            conn.outputStream.use { os ->
+                os.write(jsonBody.toString().toByteArray(Charsets.UTF_8))
+            }
+
+            val statusCode = conn.responseCode
+            val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
+
+            if (statusCode in 200..299) {
+                val json = JSONObject(text)
+                val customToken = json.getString("customToken")
+                val result = auth.signInWithCustomToken(customToken).await()
+                val user = result.user ?: throw IllegalStateException("Firebase sign in failed")
+
+                val userRef = db.collection("users").document(user.uid)
+                val docSnap = userRef.get().await()
+                if (!docSnap.exists()) {
+                    val newUser = User(
+                        uid = user.uid,
+                        fullName = "",
+                        username = "",
+                        email = "",
+                        phone = normalized,
+                        activeBuildingId = "",
+                        memberships = emptyMap()
+                    )
+                    userRef.set(newUser).await()
+                }
+
+                Result.success(user)
+            } else {
+                val json = try { JSONObject(text) } catch (_: Exception) { null }
+                val code = json?.optString("code")?.ifBlank { null } ?: "INVALID_OTP"
+                Result.failure(Exception(code))
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Result.failure(e)
+        }
     }
 
     suspend fun resendVerificationEmail() {

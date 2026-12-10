@@ -248,6 +248,21 @@ object Strings {
         Language.BN -> "+ নতুন কাজ / সমস্যা লিপিবদ্ধ করুন"
     }
 
+    fun formatSmsError(code: String, lang: Language = AppLanguageState.currentLanguage): String {
+        return when (code.trim().uppercase()) {
+            "PHONE_NOT_REGISTERED" -> if (lang == Language.BN) "মোবাইল নম্বরটি নিবন্ধিত নয়। অ্যাডমিনের সাথে যোগাযোগ করুন।" else "Phone number is not registered. Please contact your building admin."
+            "COOLDOWN" -> if (lang == Language.BN) "নতুন কোডের জন্য কিছুক্ষণ অপেক্ষা করুন।" else "Please wait before requesting a new code."
+            "DAILY_LIMIT_REACHED" -> if (lang == Language.BN) "দৈনিক এসএমএস সীমা শেষ হয়েছে। আগামীকাল আবার চেষ্টা করুন।" else "Daily SMS limit reached. Please try again tomorrow."
+            "INVALID_OTP" -> if (lang == Language.BN) "ভুল ৬-ডিজিটের কোড। আবার চেষ্টা করুন।" else "Invalid 6-digit verification code."
+            "OTP_EXPIRED" -> if (lang == Language.BN) "কোডের মেয়াদ শেষ হয়েছে। নতুন কোডের অনুরোধ করুন।" else "Verification code has expired. Please request a new code."
+            "OTP_MAX_ATTEMPTS" -> if (lang == Language.BN) "সর্বোচ্চ চেষ্টার সীমা পার হয়েছে। নতুন কোড চান।" else "Maximum OTP attempts exceeded. Please request a new code."
+            "SMS_NOT_CONFIGURED" -> if (lang == Language.BN) "এসএমএস গেটওয়ে সাময়িকভাবে অকার্যকর।" else "SMS gateway is temporarily unavailable."
+            "SMS_PROVIDER_ERROR" -> if (lang == Language.BN) "এসএমএস পাঠাতে ব্যর্থ হয়েছে। পরে চেষ্টা করুন।" else "Failed to deliver SMS. Please try again later."
+            "INVALID_PHONE" -> invalidBdMobile(lang)
+            else -> code
+        }
+    }
+
     fun adminFusedHomeTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "Admin Command & Overview"
         Language.BN -> "অ্যাডমিন কমান্ড ও সারসংক্ষেপ"

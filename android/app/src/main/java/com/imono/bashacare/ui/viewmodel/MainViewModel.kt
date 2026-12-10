@@ -3,6 +3,7 @@ package com.imono.bashacare.ui.viewmodel
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
+import com.imono.bashacare.ui.i18n.Strings
 import com.imono.bashacare.ui.theme.AppThemeState
 import com.imono.bashacare.util.ShareHelper
 import androidx.lifecycle.viewModelScope
@@ -610,6 +611,67 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = formatAuthError(e, "Login failed.")
+            }
+        }
+    }
+
+    fun sendSmsOtp(
+        phone11: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            try {
+                _actionState.value = "Sending SMS OTP..."
+                _errorState.value = null
+                val result = authRepo.sendSmsOtp(phone11)
+                _actionState.value = null
+                result.fold(
+                    onSuccess = { onSuccess() },
+                    onFailure = { e ->
+                        val rawCode = e.message ?: "SMS_PROVIDER_ERROR"
+                        val localizedMsg = Strings.formatSmsError(rawCode)
+                        _errorState.value = localizedMsg
+                        onError(localizedMsg)
+                    }
+                )
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _actionState.value = null
+                val localizedMsg = Strings.formatSmsError(e.message ?: "SMS_PROVIDER_ERROR")
+                _errorState.value = localizedMsg
+                onError(localizedMsg)
+            }
+        }
+    }
+
+    fun verifySmsOtp(
+        phone11: String,
+        otp6: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            try {
+                _actionState.value = "Verifying Code..."
+                _errorState.value = null
+                val result = authRepo.verifySmsOtp(phone11, otp6)
+                _actionState.value = null
+                result.fold(
+                    onSuccess = { onSuccess() },
+                    onFailure = { e ->
+                        val rawCode = e.message ?: "INVALID_OTP"
+                        val localizedMsg = Strings.formatSmsError(rawCode)
+                        _errorState.value = localizedMsg
+                        onError(localizedMsg)
+                    }
+                )
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _actionState.value = null
+                val localizedMsg = Strings.formatSmsError(e.message ?: "INVALID_OTP")
+                _errorState.value = localizedMsg
+                onError(localizedMsg)
             }
         }
     }
