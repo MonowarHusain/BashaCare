@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import com.imono.bashacare.ui.theme.AppThemeState
+import com.imono.bashacare.util.ShareHelper
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkManager
 import com.google.firebase.auth.AuthCredential
@@ -1440,4 +1441,155 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             MediaClosureSyncWorker.enqueue(context)
         }
     }
+
+    private val _activeAdminSubScreen = MutableStateFlow(AdminSubScreen.None)
+    val activeAdminSubScreen: StateFlow<AdminSubScreen> = _activeAdminSubScreen.asStateFlow()
+
+    fun navigateToAdminSubScreen(screen: AdminSubScreen) {
+        _activeAdminSubScreen.value = screen
+    }
+
+    private val _ticketInitialFilter = MutableStateFlow<String?>(null)
+    val ticketInitialFilter: StateFlow<String?> = _ticketInitialFilter.asStateFlow()
+
+    fun setTicketInitialFilter(filter: String?) {
+        _ticketInitialFilter.value = filter
+    }
+
+    private val _buildingMembers = MutableStateFlow<List<Membership>>(emptyList())
+    val buildingMembers: StateFlow<List<Membership>> = _buildingMembers.asStateFlow()
+
+    fun loadBuildingMemberships() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val bId = resolveActiveBuildingId(userDoc.value)
+            val members = buildingRepo.fetchBuildingMemberships(bId)
+            _buildingMembers.value = members
+        }
+    }
+
+    fun inviteOrAddMemberByAdmin(
+        fullName: String,
+        phone11: String,
+        email: String,
+        flatNumber: String,
+        role: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val bId = resolveActiveBuildingId(userDoc.value)
+                val adminUid = firebaseUser.value?.uid ?: ""
+                buildingRepo.inviteOrAddMemberByAdmin(
+                    buildingId = bId,
+                    adminUid = adminUid,
+                    fullName = fullName,
+                    phone11 = phone11,
+                    email = email,
+                    flatNumber = flatNumber,
+                    role = role
+                )
+                val updatedMembers = buildingRepo.fetchBuildingMemberships(bId)
+                _buildingMembers.value = updatedMembers
+                withContext(Dispatchers.Main) {
+                    onSuccess()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onError(e.localizedMessage ?: "Failed to add resident")
+                }
+            }
+        }
+    }
+
+    fun updateMemberRole(uid: String, newRole: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val bId = resolveActiveBuildingId(userDoc.value)
+                buildingRepo.updateMemberRole(bId, uid, newRole)
+                val updatedMembers = buildingRepo.fetchBuildingMemberships(bId)
+                _buildingMembers.value = updatedMembers
+                withContext(Dispatchers.Main) {
+                    onSuccess()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onError(e.localizedMessage ?: "Failed to update role")
+                }
+            }
+        }
+    }
+
+    fun removeMember(uid: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val bId = resolveActiveBuildingId(userDoc.value)
+                buildingRepo.removeMember(bId, uid)
+                val updatedMembers = buildingRepo.fetchBuildingMemberships(bId)
+                _buildingMembers.value = updatedMembers
+                withContext(Dispatchers.Main) {
+                    onSuccess()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onError(e.localizedMessage ?: "Failed to remove member")
+                }
+            }
+        }
+    }
+
+    fun updateBuildingSettings(
+        monthlyServiceCharge: Double,
+        paymentDueDay: Int,
+        bkashNumber: String,
+        paymentInstructions: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val bId = resolveActiveBuildingId(userDoc.value)
+                buildingRepo.updateBuildingSettings(
+                    buildingId = bId,
+                    monthlyServiceCharge = monthlyServiceCharge,
+                    paymentDueDay = paymentDueDay,
+                    bkashNumber = bkashNumber,
+                    paymentInstructions = paymentInstructions
+                )
+                withContext(Dispatchers.Main) {
+                    onSuccess()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onError(e.localizedMessage ?: "Failed to update building settings")
+                }
+            }
+        }
+    }
+
+    fun shareBuildingSummaryReport(context: Context) {
+        val b = activeBuilding.value
+        val bName = b?.name ?: "BashaCare Building"
+        val tickets = buildingTickets.value
+        val openCount = tickets.count { it.status == "open" || it.status == "in_progress" }
+        val completedCount = tickets.count { it.status == "completed" }
+        val totalCost = tickets.sumOf { it.totalCost }
+
+        val summaryText = """
+            🏢 BashaCare Building Summary Report
+            ------------------------------------
+            Building: $bName (Code: ${b?.apartmentCode ?: "N/A"})
+            Open Repairs: $openCount
+            Completed Repairs: $completedCount
+            Total Repair Costs: ৳${totalCost.toInt()}
+            Manager Phone: ${b?.managerPhone.orEmpty().ifBlank { "N/A" }}
+            Payment bKash: ${b?.bkashNumber.orEmpty().ifBlank { "N/A" }}
+
+            Exported via BashaCare Admin Systems.
+        """.trimIndent()
+
+        ShareHelper.shareText(context, summaryText, "Share Building Summary Report")
+    }
 }
+
+enum class AdminSubScreen { None, ResidentsDirectory, BuildingSettings }

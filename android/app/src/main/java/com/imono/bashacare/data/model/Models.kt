@@ -87,7 +87,11 @@ data class Building(
     val createdBy: String = "",
     val majorRepairThreshold: Double = BashaCareConstants.APPROVAL_THRESHOLD_BDT,
     val pettyCashCap: Double = BashaCareConstants.PETTY_CASH_CAP_BDT,
-    val managerPhone: String = ""
+    val managerPhone: String = "",
+    val monthlyServiceCharge: Double = 1500.0,
+    val paymentDueDay: Int = 10,
+    val bkashNumber: String = "",
+    val paymentInstructions: String = ""
 )
 
 @Immutable

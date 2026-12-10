@@ -13,6 +13,7 @@ import com.imono.bashacare.data.model.toBuildingSafe
 import com.imono.bashacare.data.model.toFlatSafe
 import com.imono.bashacare.data.model.toJoinRequestSafe
 import com.imono.bashacare.data.model.toUserSafe
+import com.imono.bashacare.util.PhoneValidation
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -671,5 +672,140 @@ class BuildingRepository(
         }
 
         batch.commit().await()
+    }
+
+    suspend fun updateBuildingSettings(
+        buildingId: String,
+        monthlyServiceCharge: Double,
+        paymentDueDay: Int,
+        bkashNumber: String,
+        paymentInstructions: String
+    ) {
+        if (buildingId.isBlank()) return
+        val updates = mapOf<String, Any>(
+            "monthlyServiceCharge" to monthlyServiceCharge,
+            "paymentDueDay" to paymentDueDay,
+            "bkashNumber" to bkashNumber.trim(),
+            "paymentInstructions" to paymentInstructions.trim()
+        )
+        db.collection("buildings").document(buildingId).update(updates).await()
+    }
+
+    suspend fun fetchBuildingMemberships(buildingId: String): List<Membership> {
+        if (buildingId.isBlank()) return emptyList()
+        val snap = db.collection("memberships")
+            .whereEqualTo("buildingId", buildingId)
+            .get()
+            .await()
+        return snap.documents.mapNotNull { doc ->
+            try {
+                doc.toObject(Membership::class.java)
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    suspend fun inviteOrAddMemberByAdmin(
+        buildingId: String,
+        adminUid: String,
+        fullName: String,
+        phone11: String,
+        email: String,
+        flatNumber: String,
+        role: String
+    ) {
+        val cleanPhone = PhoneValidation.normalizeInput(phone11)
+        val cleanEmail = email.trim().lowercase()
+        val cleanFlat = flatNumber.trim().uppercase()
+        val cleanName = fullName.trim()
+
+        if (cleanName.isBlank()) throw IllegalArgumentException("Full Name is required.")
+        if (!PhoneValidation.isValidBdMobile(cleanPhone) && cleanEmail.isBlank()) {
+            throw IllegalArgumentException("A valid 11-digit BD Phone Number or Email is required.")
+        }
+
+        val now = System.currentTimeMillis()
+        val targetUid = "user_${cleanPhone.ifBlank { cleanEmail.replace("@", "_").replace(".", "_") }}"
+
+        val userRef = db.collection("users").document(targetUid)
+        val userSnap = userRef.get().await()
+        val existingUser = if (userSnap.exists()) userSnap.toUserSafe() else null
+
+        val updatedMemberships = (existingUser?.memberships ?: emptyMap()).toMutableMap()
+        updatedMemberships[buildingId] = Membership(
+            buildingId = buildingId,
+            buildingName = "",
+            role = role.lowercase(),
+            flatId = cleanFlat,
+            flatIds = if (cleanFlat.isNotBlank()) listOf(cleanFlat) else emptyList(),
+            status = "approved",
+            joinedAt = now
+        )
+
+        val updatedUser = User(
+            uid = targetUid,
+            fullName = cleanName.ifBlank { existingUser?.fullName ?: "" },
+            phone = cleanPhone.ifBlank { existingUser?.phone ?: "" },
+            email = cleanEmail.ifBlank { existingUser?.email ?: "" },
+            activeBuildingId = buildingId,
+            memberships = updatedMemberships
+        )
+
+        val batch = db.batch()
+        batch.set(userRef, updatedUser)
+
+        val memRef = db.collection("memberships").document("${buildingId}_${targetUid}")
+        val memDoc = mapOf(
+            "docId" to "${buildingId}_${targetUid}",
+            "buildingId" to buildingId,
+            "uid" to targetUid,
+            "fullName" to cleanName,
+            "phone" to cleanPhone,
+            "email" to cleanEmail,
+            "flatId" to cleanFlat,
+            "role" to role.lowercase(),
+            "status" to "approved",
+            "joinedAt" to now,
+            "invitedBy" to adminUid
+        )
+        batch.set(memRef, memDoc)
+
+        batch.commit().await()
+    }
+
+    suspend fun updateMemberRole(buildingId: String, uid: String, newRole: String) {
+        val memRef = db.collection("memberships").document("${buildingId}_${uid}")
+        memRef.update("role", newRole.lowercase()).await()
+
+        val userRef = db.collection("users").document(uid)
+        val userSnap = userRef.get().await()
+        if (userSnap.exists()) {
+            val user = userSnap.toUserSafe()
+            if (user != null) {
+                val updatedMemberships = user.memberships.toMutableMap()
+                val existingMem = updatedMemberships[buildingId]
+                if (existingMem != null) {
+                    updatedMemberships[buildingId] = existingMem.copy(role = newRole.lowercase())
+                    userRef.update("memberships", updatedMemberships).await()
+                }
+            }
+        }
+    }
+
+    suspend fun removeMember(buildingId: String, uid: String) {
+        val memRef = db.collection("memberships").document("${buildingId}_${uid}")
+        memRef.delete().await()
+
+        val userRef = db.collection("users").document(uid)
+        val userSnap = userRef.get().await()
+        if (userSnap.exists()) {
+            val user = userSnap.toUserSafe()
+            if (user != null) {
+                val updatedMemberships = user.memberships.toMutableMap()
+                updatedMemberships.remove(buildingId)
+                userRef.update("memberships", updatedMemberships).await()
+            }
+        }
     }
 }

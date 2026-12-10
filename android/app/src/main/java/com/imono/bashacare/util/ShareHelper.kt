@@ -86,7 +86,7 @@ object ShareHelper {
         shareText(context, message, if (lang == Language.BN) "মেরামত বিবরণ শেয়ার করুন" else "Share Repair Record")
     }
 
-    private fun shareText(context: Context, text: String, chooserTitle: String) {
+    fun shareText(context: Context, text: String, chooserTitle: String) {
         try {
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
