@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
       return jsonError(
         503,
         "SMS_NOT_CONFIGURED",
-        "Zend SMS API key is not configured on server."
+        "ZEND_SMS_API_KEY is missing on server."
       );
     }
 
@@ -112,16 +112,17 @@ export async function POST(req: NextRequest) {
     const otpHash = crypto.createHash("sha256").update(otp).digest("hex");
     const expiresAt = now + OTP_EXPIRY_MS;
 
-    await sendZendSms(
+    const sent = await sendZendSms(
       phone11,
       `Your BashaCare login code is ${otp}. Valid for 5 minutes.`,
-      `otp-${phone11}-${now}`
+      `bashacare-otp-${phone11}-${now}`
     );
 
     await challengeRef.set(
       {
         phone: phone11,
         otpHash,
+        messageId: sent.messageId ?? null,
         expiresAt,
         attempts: 0,
         lastSentAt: now,
@@ -140,14 +141,17 @@ export async function POST(req: NextRequest) {
     });
   } catch (err: unknown) {
     if (err instanceof ZendSmsError) {
-      const code =
-        err.status === 502 ||
-        err.appCode === "SMS_GATEWAY_ERROR" ||
-        err.appCode === "SMS_GATEWAY_TIMEOUT"
-          ? "SMS_PROVIDER_ERROR"
-          : err.appCode;
-      const status = code === "SMS_PROVIDER_ERROR" ? 502 : err.status;
-      return jsonError(status, code, err.message);
+      if (err.appCode === "SENDER_ID_NOT_APPROVED") {
+        return jsonError(503, "SENDER_ID_NOT_APPROVED", err.message);
+      }
+      if (err.appCode === "SMS_NOT_CONFIGURED") {
+        return jsonError(503, "SMS_NOT_CONFIGURED", err.message);
+      }
+      return jsonError(
+        err.status === 400 ? 400 : 502,
+        err.status === 400 ? err.appCode : "SMS_PROVIDER_ERROR",
+        err.message
+      );
     }
     console.error("POST /api/auth/sms-otp/send error:", err);
     return jsonError(500, "INTERNAL_ERROR", "Failed to send SMS OTP.");

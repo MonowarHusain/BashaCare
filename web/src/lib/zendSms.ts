@@ -3,6 +3,8 @@ import { isValidBdMobile, normalizeBdMobileInput } from "@/lib/phoneValidation";
 const DEFAULT_ZENDSMS_API_URL = "https://api.zendsms.com";
 const ZENDSMS_TIMEOUT_MS = 10_000;
 
+let cachedSenderId: string | null = null;
+
 interface ZendSmsEnvelope<T = Record<string, unknown>> {
   success?: boolean;
   code?: number;
@@ -117,8 +119,8 @@ export function mapZendSmsError(code: number): ZendSmsMappedError {
       };
     case 2201:
       return {
-        status: 503,
-        code: "SMS_BALANCE_LOW",
+        status: 502,
+        code: "SMS_PROVIDER_ERROR",
         message: "SMS gateway balance is low. Please contact your building administrator.",
       };
     case 2001:
@@ -128,30 +130,35 @@ export function mapZendSmsError(code: number): ZendSmsMappedError {
     case 2102:
     case 2103:
       return {
-        status: 503,
-        code: "SMS_GATEWAY_CONFIG_ERROR",
-        message: "SMS gateway configuration error. Please contact administrator.",
+        status: 502,
+        code: "SMS_PROVIDER_ERROR",
+        message: "SMS gateway authorization or sender ID error.",
       };
     default:
       return {
         status: 502,
-        code: "SMS_GATEWAY_ERROR",
+        code: "SMS_PROVIDER_ERROR",
         message: "Unable to process SMS request right now. Please try again.",
       };
   }
 }
 
-function getZendConfig(): { apiUrl: string; apiKey: string; senderId: string } {
-  const apiUrl = (
+function getZendBaseUrl(): string {
+  const rawUrl = (
     process.env.ZEND_SMS_API_URL?.trim() ||
     process.env.ZENDSMS_API_URL?.trim() ||
     DEFAULT_ZENDSMS_API_URL
   ).replace(/\/+$/, "");
+  return rawUrl.replace(/\/api\/v1\/send-sms$/, "");
+}
+
+function getZendConfig(): { apiUrl: string; apiKey: string; envSenderId: string } {
+  const apiUrl = getZendBaseUrl();
   const apiKey =
     process.env.ZEND_SMS_API_KEY?.trim() ||
     process.env.ZENDSMS_API_KEY?.trim() ||
     "";
-  const senderId =
+  const envSenderId =
     process.env.ZEND_SMS_SENDER_ID?.trim() ||
     process.env.ZENDSMS_SENDER_ID?.trim() ||
     "";
@@ -160,51 +167,85 @@ function getZendConfig(): { apiUrl: string; apiKey: string; senderId: string } {
       status: 503,
       appCode: "SMS_NOT_CONFIGURED",
       zendCode: 0,
-      message: "Zend SMS API key is not configured on server.",
+      message: "ZEND_SMS_API_KEY is missing on server.",
     });
   }
-  return { apiUrl, apiKey, senderId };
+  return { apiUrl, apiKey, envSenderId };
 }
 
-async function zendPost<T>(
-  path: string,
-  payload: Record<string, unknown>
-): Promise<{ httpStatus: number; envelope: ZendSmsEnvelope<T> }> {
-  const { apiUrl, apiKey } = getZendConfig();
+function extractActiveSenderId(body: unknown): string | null {
+  if (!body || typeof body !== "object") return null;
+  const root = body as Record<string, unknown>;
+  const data = root.data ?? root.sender_ids ?? root.items ?? root;
+
+  let list: unknown[] = [];
+  if (Array.isArray(data)) {
+    list = data;
+  } else if (data && typeof data === "object") {
+    const obj = data as Record<string, unknown>;
+    if (Array.isArray(obj.sender_ids)) list = obj.sender_ids;
+    else if (Array.isArray(obj.items)) list = obj.items;
+    else if (Array.isArray(obj.list)) list = obj.list;
+    else if (typeof obj.sender_id === "string" && obj.sender_id.trim()) {
+      list = [obj];
+    }
+  }
+
+  for (const entry of list) {
+    if (typeof entry === "string" && entry.trim()) {
+      return entry.trim();
+    }
+    if (entry && typeof entry === "object") {
+      const item = entry as Record<string, unknown>;
+      const rawStatus =
+        typeof item.status === "string" ? item.status.trim().toLowerCase() : "";
+      const explicitlyInactive =
+        item.active === false ||
+        item.is_active === false ||
+        (rawStatus !== "" &&
+          !["active", "approved", "verified", "enabled"].includes(rawStatus));
+      if (explicitlyInactive) continue;
+
+      const candidate =
+        (typeof item.sender_id === "string" && item.sender_id.trim()) ||
+        (typeof item.senderId === "string" && item.senderId.trim()) ||
+        (typeof item.name === "string" && item.name.trim()) ||
+        (typeof item.id === "string" && item.id.trim()) ||
+        "";
+      if (candidate) return candidate;
+    }
+  }
+
+  return null;
+}
+
+async function fetchJsonWithTimeout(
+  url: string,
+  init: RequestInit
+): Promise<{ httpStatus: number; json: unknown }> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), ZENDSMS_TIMEOUT_MS);
-
   try {
-    const res = await fetch(`${apiUrl}${path}`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    });
-
-    let envelope: ZendSmsEnvelope<T> = {};
+    const res = await fetch(url, { ...init, signal: controller.signal });
+    let json: unknown = {};
     try {
-      envelope = (await res.json()) as ZendSmsEnvelope<T>;
+      json = await res.json();
     } catch {
-      envelope = {};
+      json = {};
     }
-    return { httpStatus: res.status, envelope };
+    return { httpStatus: res.status, json };
   } catch (err: unknown) {
     if (err instanceof Error && err.name === "AbortError") {
       throw new ZendSmsError({
         status: 504,
-        appCode: "SMS_GATEWAY_TIMEOUT",
+        appCode: "SMS_PROVIDER_ERROR",
         zendCode: 0,
-        message: "SMS gateway request timed out. Please try again.",
+        message: "SMS gateway request timed out.",
       });
     }
     throw new ZendSmsError({
       status: 502,
-      appCode: "SMS_GATEWAY_ERROR",
+      appCode: "SMS_PROVIDER_ERROR",
       zendCode: 0,
       message: "Could not reach SMS gateway.",
     });
@@ -213,10 +254,93 @@ async function zendPost<T>(
   }
 }
 
-function logCriticalGatewayError(code: number, requestId?: string): void {
-  if (code === 2201) {
-    console.error(`[ZendSMS] Wallet balance low (code=2201, request_id=${requestId || "n/a"})`);
+export async function resolveZendSenderId(): Promise<string> {
+  const { apiUrl, apiKey, envSenderId } = getZendConfig();
+  if (envSenderId) return envSenderId;
+  if (cachedSenderId) return cachedSenderId;
+
+  // 1. Primary JSON endpoint: GET /api/v1/sender-ids
+  try {
+    const primary = await fetchJsonWithTimeout(`${apiUrl}/api/v1/sender-ids`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        Accept: "application/json",
+      },
+    });
+    if (primary.httpStatus >= 200 && primary.httpStatus < 300) {
+      const resolved = extractActiveSenderId(primary.json);
+      if (resolved) {
+        cachedSenderId = resolved;
+        return resolved;
+      }
+    }
+  } catch (err) {
+    if (err instanceof ZendSmsError && err.status === 504) {
+      throw err;
+    }
+  }
+
+  // 2. Fallback simple endpoint: GET /api/v1/simple/sender-ids?api_key=...
+  try {
+    const fallback = await fetchJsonWithTimeout(
+      `${apiUrl}/api/v1/simple/sender-ids?api_key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "GET",
+        headers: { Accept: "application/json" },
+      }
+    );
+    if (fallback.httpStatus >= 200 && fallback.httpStatus < 300) {
+      const resolved = extractActiveSenderId(fallback.json);
+      if (resolved) {
+        cachedSenderId = resolved;
+        return resolved;
+      }
+    }
+  } catch {
+    // Handled cleanly below as SENDER_ID_NOT_APPROVED
+  }
+
+  throw new ZendSmsError({
+    status: 503,
+    appCode: "SENDER_ID_NOT_APPROVED",
+    zendCode: 2103,
+    message: "No approved sender ID found on ZendSMS account.",
+  });
+}
+
+async function zendPost<T>(
+  path: string,
+  payload: Record<string, unknown>
+): Promise<{ httpStatus: number; envelope: ZendSmsEnvelope<T> }> {
+  const { apiUrl, apiKey } = getZendConfig();
+  const { httpStatus, json } = await fetchJsonWithTimeout(`${apiUrl}${path}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const envelope =
+    json && typeof json === "object" ? (json as ZendSmsEnvelope<T>) : {};
+  return { httpStatus, envelope };
+}
+
+function logCriticalGatewayError(
+  httpStatus: number,
+  code: number,
+  requestId?: string
+): void {
+  if (httpStatus === 402 || code === 2201) {
+    console.error(
+      `[ZendSMS] Wallet balance low (http=${httpStatus}, code=${code}, request_id=${requestId || "n/a"})`
+    );
   } else if (
+    httpStatus === 401 ||
+    httpStatus === 403 ||
     code === 2001 ||
     code === 2002 ||
     code === 2003 ||
@@ -225,7 +349,7 @@ function logCriticalGatewayError(code: number, requestId?: string): void {
     code === 2103
   ) {
     console.error(
-      `[ZendSMS] Gateway config/auth error (code=${code}, request_id=${requestId || "n/a"})`
+      `[ZendSMS] Gateway auth/sender error (http=${httpStatus}, code=${code}, request_id=${requestId || "n/a"})`
     );
   }
 }
@@ -235,7 +359,7 @@ export async function sendZendOtp(
   opts?: { expirySec?: number; brand?: string }
 ): Promise<{ otpId: string; messageId: string; expiresIn: number }> {
   const recipient = toInternationalBdMsisdn(phone11);
-  const { senderId } = getZendConfig();
+  const senderId = await resolveZendSenderId();
 
   const { httpStatus, envelope } = await zendPost<{
     otp_id?: string;
@@ -250,7 +374,7 @@ export async function sendZendOtp(
 
   const code = Number(envelope.code || 0);
   if ((httpStatus !== 200 && httpStatus !== 202) || code !== 1000 || !envelope.data?.otp_id) {
-    logCriticalGatewayError(code, envelope.request_id);
+    logCriticalGatewayError(httpStatus, code, envelope.request_id);
     const mapped = mapZendSmsError(code);
     throw new ZendSmsError({
       status: mapped.status,
@@ -287,7 +411,7 @@ export async function verifyZendOtp(
     envelope.data?.verified === true;
 
   if (!verified) {
-    logCriticalGatewayError(code, envelope.request_id);
+    logCriticalGatewayError(httpStatus, code, envelope.request_id);
   }
 
   return {
@@ -302,33 +426,51 @@ export async function sendZendSms(
   phone11: string,
   message: string,
   clientRef?: string
-): Promise<{ messageId: string; code: number }> {
+): Promise<{ messageId: string | null; code: number }> {
   const recipient = toInternationalBdMsisdn(phone11);
-  const { senderId } = getZendConfig();
+  const senderId = await resolveZendSenderId();
 
   const payload: Record<string, unknown> = {
     recipient,
+    sender_id: senderId,
     message,
   };
-  if (senderId) {
-    payload.sender_id = senderId;
-  }
   if (clientRef) {
     payload.client_ref = clientRef;
   }
 
-  const { httpStatus, envelope } = await zendPost<{ message_id?: string }>(
-    "/api/v1/send-sms",
-    payload
-  );
+  const { httpStatus, envelope } = await zendPost<{
+    message_id?: string;
+    status?: string;
+  }>("/api/v1/send-sms", payload);
 
   const code = Number(envelope.code || 0);
-  if ((httpStatus !== 200 && httpStatus !== 202) || (code !== 0 && code !== 1000 && !envelope.success)) {
-    logCriticalGatewayError(code, envelope.request_id);
-    const mapped = mapZendSmsError(code);
+  const isHttpSuccess = httpStatus === 200 || httpStatus === 202;
+  const isBodySuccess =
+    envelope.success === true ||
+    envelope.data?.status === "QUEUED" ||
+    code === 1000;
+
+  if (!isHttpSuccess || !isBodySuccess) {
+    if (httpStatus === 403 || code === 2103) {
+      cachedSenderId = null;
+    }
+    logCriticalGatewayError(httpStatus, code, envelope.request_id);
+    const mapped = mapZendSmsError(
+      code ||
+        (httpStatus === 401
+          ? 2001
+          : httpStatus === 402
+          ? 2201
+          : httpStatus === 403
+          ? 2103
+          : httpStatus === 429
+          ? 2202
+          : 0)
+    );
     throw new ZendSmsError({
-      status: mapped.status >= 500 && mapped.code !== "SMS_BALANCE_LOW" && mapped.code !== "SMS_GATEWAY_CONFIG_ERROR" ? 502 : mapped.status,
-      appCode: mapped.status === 502 || mapped.code === "SMS_GATEWAY_ERROR" ? "SMS_PROVIDER_ERROR" : mapped.code,
+      status: 502,
+      appCode: "SMS_PROVIDER_ERROR",
       zendCode: code,
       message: envelope.message || mapped.message,
       requestId: envelope.request_id,
@@ -336,7 +478,7 @@ export async function sendZendSms(
   }
 
   return {
-    messageId: String(envelope.data?.message_id || ""),
+    messageId: envelope.data?.message_id ? String(envelope.data.message_id) : null,
     code,
   };
 }
