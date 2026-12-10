@@ -17,13 +17,42 @@ const OTP_EXPIRY_MS = 5 * 60 * 1000;
 const DAILY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const DAILY_MAX_SENDS = 6;
 
+type OtpPurpose = "activate" | "reset_password" | "emergency_login";
+
+function parseOtpPurpose(raw: unknown): OtpPurpose | null {
+  if (raw === undefined || raw === null || raw === "") {
+    return "emergency_login";
+  }
+  if (raw === "activate" || raw === "reset_password" || raw === "emergency_login") {
+    return raw;
+  }
+  return null;
+}
+
+function buildOtpSmsCopy(otp: string, purpose: OtpPurpose): string {
+  switch (purpose) {
+    case "activate":
+      return `Your BashaCare account activation code is ${otp}. Valid for 5 minutes. - Developed by iMono`;
+    case "reset_password":
+      return `Your BashaCare password reset code is ${otp}. Valid for 5 minutes. - Developed by iMono`;
+    case "emergency_login":
+    default:
+      return `Your BashaCare login code is ${otp}. Valid for 5 minutes. - Developed by iMono`;
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
-    let body: { phone?: string } = {};
+    let body: { phone?: string; purpose?: string } = {};
     try {
-      body = (await req.json()) as { phone?: string };
+      body = (await req.json()) as { phone?: string; purpose?: string };
     } catch {
       return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
+    }
+
+    const purpose = parseOtpPurpose(body.purpose);
+    if (!purpose) {
+      return jsonError(400, "INVALID_PURPOSE", "Invalid OTP purpose.");
     }
 
     const rawPhone = typeof body.phone === "string" ? body.phone : "";
@@ -114,13 +143,14 @@ export async function POST(req: NextRequest) {
 
     const sent = await sendZendSms(
       phone11,
-      `Your BashaCare login code is ${otp}. Valid for 5 minutes. - Developed by iMono`,
+      buildOtpSmsCopy(otp, purpose),
       `bashacare-otp-${phone11}-${now}`
     );
 
     await challengeRef.set(
       {
         phone: phone11,
+        purpose,
         otpHash,
         messageId: sent.messageId ?? null,
         expiresAt,

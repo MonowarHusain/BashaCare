@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import type { UserRecord } from "firebase-admin/auth";
 import { FieldValue } from "firebase-admin/firestore";
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
@@ -10,6 +11,27 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const MAX_VERIFY_ATTEMPTS = 5;
+const PHONE_SYNTHETIC_DOMAIN = "phone.bashacare.imono";
+
+type OtpPurpose = "activate" | "reset_password" | "emergency_login";
+
+function parseOtpPurpose(raw: unknown): OtpPurpose | null {
+  if (raw === undefined || raw === null || raw === "") {
+    return "emergency_login";
+  }
+  if (raw === "activate" || raw === "reset_password" || raw === "emergency_login") {
+    return raw;
+  }
+  return null;
+}
+
+function isAuthNotFound(err: unknown): boolean {
+  const code =
+    typeof err === "object" && err !== null && "code" in err
+      ? String((err as { code?: unknown }).code)
+      : "";
+  return code === "auth/user-not-found";
+}
 
 function timingSafeHexEquals(aHex: string, bHex: string): boolean {
   if (!aHex || !bHex || aHex.length !== bHex.length) return false;
@@ -25,11 +47,39 @@ function timingSafeHexEquals(aHex: string, bHex: string): boolean {
 
 export async function POST(req: NextRequest) {
   try {
-    let body: { phone?: string; otp?: string } = {};
+    let body: {
+      phone?: string;
+      otp?: string;
+      purpose?: string;
+      newPassword?: string;
+    } = {};
     try {
-      body = (await req.json()) as { phone?: string; otp?: string };
+      body = (await req.json()) as {
+        phone?: string;
+        otp?: string;
+        purpose?: string;
+        newPassword?: string;
+      };
     } catch {
       return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
+    }
+
+    const purpose = parseOtpPurpose(body.purpose);
+    if (!purpose) {
+      return jsonError(400, "INVALID_PURPOSE", "Invalid OTP purpose.");
+    }
+
+    const newPassword =
+      typeof body.newPassword === "string" ? body.newPassword : "";
+    if (
+      (purpose === "activate" || purpose === "reset_password") &&
+      newPassword.length < 6
+    ) {
+      return jsonError(
+        400,
+        "WEAK_PASSWORD",
+        "Password must be at least 6 characters."
+      );
     }
 
     const rawPhone = typeof body.phone === "string" ? body.phone : "";
@@ -124,6 +174,21 @@ export async function POST(req: NextRequest) {
       ? (existingUserDoc.data() as Record<string, unknown>)
       : null;
 
+    let membershipName = "";
+    let membershipUid = "";
+    if (membershipsSnap && !membershipsSnap.empty) {
+      for (const memDoc of membershipsSnap.docs) {
+        const d = memDoc.data();
+        if (!membershipName && typeof d.fullName === "string" && d.fullName.trim()) {
+          membershipName = d.fullName.trim();
+        }
+        if (!membershipUid) {
+          const candidate = String(d.userId || d.uid || "").trim();
+          if (candidate) membershipUid = candidate;
+        }
+      }
+    }
+
     let pendingInviteName = "";
     let pendingInviteEmail = "";
     for (const invDoc of pendingInvitesSnap.docs) {
@@ -137,51 +202,78 @@ export async function POST(req: NextRequest) {
     }
 
     const e164Phone = `+88${phone11}`;
+    const syntheticEmail = `${phone11}@${PHONE_SYNTHETIC_DOMAIN}`;
+    const existingProfileEmail =
+      typeof existingUserData?.email === "string"
+        ? existingUserData.email.trim().toLowerCase()
+        : "";
+    const resolvedRealEmail = existingProfileEmail || pendingInviteEmail || "";
+    const resolvedDisplayName =
+      (typeof existingUserData?.fullName === "string" &&
+        existingUserData.fullName.trim()) ||
+      pendingInviteName ||
+      membershipName ||
+      phone11;
+
+    let authUser: UserRecord | null = null;
+    const candidateUids = [existingUserDoc?.id, membershipUid, `phone_${phone11}`].filter(
+      (v): v is string => Boolean(v)
+    );
+
+    for (const candidateUid of candidateUids) {
+      try {
+        authUser = await adminAuth.getUser(candidateUid);
+        break;
+      } catch (err) {
+        if (!isAuthNotFound(err)) throw err;
+      }
+    }
+
+    if (!authUser) {
+      try {
+        authUser = await adminAuth.getUserByEmail(syntheticEmail);
+      } catch (err) {
+        if (!isAuthNotFound(err)) throw err;
+      }
+    }
+
+    if (!authUser && resolvedRealEmail) {
+      try {
+        authUser = await adminAuth.getUserByEmail(resolvedRealEmail);
+      } catch (err) {
+        if (!isAuthNotFound(err)) throw err;
+      }
+    }
+
+    if (!authUser) {
+      try {
+        authUser = await adminAuth.getUserByPhoneNumber(e164Phone);
+      } catch (err) {
+        if (!isAuthNotFound(err)) throw err;
+      }
+    }
+
     let uid = "";
-
-    if (existingUserDoc) {
-      try {
-        const authUser = await adminAuth.getUser(existingUserDoc.id);
-        uid = authUser.uid;
-      } catch (err: unknown) {
-        const code =
-          typeof err === "object" && err !== null && "code" in err
-            ? String((err as { code?: unknown }).code)
-            : "";
-        if (code !== "auth/user-not-found") throw err;
-      }
-    }
-
-    if (!uid) {
-      try {
-        const byPhone = await adminAuth.getUserByPhoneNumber(e164Phone);
-        uid = byPhone.uid;
-      } catch (err: unknown) {
-        const code =
-          typeof err === "object" && err !== null && "code" in err
-            ? String((err as { code?: unknown }).code)
-            : "";
-        if (code !== "auth/user-not-found") throw err;
-      }
-    }
-
-    if (!uid) {
+    if (!authUser) {
       const deterministicUid = `phone_${phone11}`;
-      try {
-        const existingDeterministic = await adminAuth.getUser(deterministicUid);
-        uid = existingDeterministic.uid;
-      } catch (err: unknown) {
-        const code =
-          typeof err === "object" && err !== null && "code" in err
-            ? String((err as { code?: unknown }).code)
-            : "";
-        if (code !== "auth/user-not-found") throw err;
-        const created = await adminAuth.createUser({
-          uid: deterministicUid,
-          phoneNumber: e164Phone,
-          displayName: pendingInviteName || phone11,
+      const created = await adminAuth.createUser({
+        uid: deterministicUid,
+        email: resolvedRealEmail || syntheticEmail,
+        emailVerified: true,
+        phoneNumber: e164Phone,
+        displayName: resolvedDisplayName,
+        ...(newPassword ? { password: newPassword } : {}),
+      });
+      uid = created.uid;
+    } else {
+      uid = authUser.uid;
+      if (newPassword) {
+        await adminAuth.updateUser(uid, {
+          password: newPassword,
+          ...(!authUser.email
+            ? { email: resolvedRealEmail || syntheticEmail, emailVerified: true }
+            : {}),
         });
-        uid = created.uid;
       }
     }
 
@@ -272,7 +364,7 @@ export async function POST(req: NextRequest) {
     const resolvedEmail = existingEmail || pendingInviteEmail || "";
     const existingFullName =
       typeof userDocData.fullName === "string" ? userDocData.fullName.trim() : "";
-    const resolvedFullName = existingFullName || pendingInviteName || "";
+    const resolvedFullName = existingFullName || pendingInviteName || membershipName || "";
     const hasRealName = Boolean(resolvedFullName && resolvedFullName !== phone11);
     const resolvedAuthMethod =
       userDocData.authMethod === "email" || (!userDocData.authMethod && existingEmail)
@@ -290,7 +382,9 @@ export async function POST(req: NextRequest) {
         authMethod: resolvedAuthMethod,
         emailVerified: true,
         mustChangePassword:
-          resolvedAuthMethod === "email"
+          newPassword
+            ? false
+            : resolvedAuthMethod === "email"
             ? Boolean(userDocData.mustChangePassword)
             : false,
         profileCompleted: hasRealName,
