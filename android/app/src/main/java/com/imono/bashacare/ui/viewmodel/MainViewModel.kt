@@ -316,6 +316,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         flowOf(roleStr)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "tenant")
 
+    val effectiveRole: StateFlow<String> = combine(
+        userDoc,
+        activeBuilding,
+        debugRoleOverride,
+        roleViewMode
+    ) { user, building, debugOverride, roleMode ->
+        if (com.imono.bashacare.BuildConfig.DEBUG && !debugOverride.isNullOrBlank()) {
+            return@combine debugOverride.lowercase()
+        }
+        val bId = resolveActiveBuildingId(user)
+        val m = user?.memberships?.get(bId)
+        when {
+            m == null -> "resident"
+            m.isAdminRole() -> if (m.hasResidentialFlat() && roleMode == RoleViewMode.RESIDENT) "resident" else "admin"
+            m.isPureManagerRole() -> "manager"
+            m.isOwnerRole() -> "owner"
+            else -> "tenant"
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "resident")
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val serviceBills: StateFlow<List<ServiceBill>> = userDoc.flatMapLatest { u ->
         val bId = resolveActiveBuildingId(u)

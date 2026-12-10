@@ -281,31 +281,88 @@ fun BashaCareMainApp(
                     )
                 }
                 composable("resident_home") {
-                    ResidentTileHubScreen(
-                        viewModel = viewModel,
-                        onNavigateToCreateTicket = { navController.navigate("create_ticket") },
-                        onNavigateToRepairs = { navigateToTab(1) },
-                        onNavigateToNotices = { navController.navigate("notices") },
-                        onNavigateToBillsLedger = { navigateToTab(2) },
-                        onNavigateToBilling = { navController.navigate("service_billing") },
-                        onNavigateToOperations = { navController.navigate("operations") },
-                        onNavigateToSettings = { navigateToTab(3) },
-                        onNavigateToTab = { tab -> navigateToTab(tab) }
-                    )
+                    val effectiveRole by viewModel.effectiveRole.collectAsState()
+                    if (effectiveRole == "admin") {
+                        com.imono.bashacare.ui.screens.AdminFusedHomeScreen(
+                            viewModel = viewModel,
+                            onNavigateToCreateTicket = { navController.navigate("create_ticket") },
+                            onNavigateToUnverifiedReceipts = {
+                                viewModel.setTicketInitialFilter("Unverified Receipts")
+                                navigateToTab(1)
+                            },
+                            onNavigateToResidentsDirectory = {
+                                viewModel.navigateToAdminSubScreen(com.imono.bashacare.ui.viewmodel.AdminSubScreen.ResidentsDirectory)
+                            },
+                            onNavigateToBuildingSettings = {
+                                viewModel.navigateToAdminSubScreen(com.imono.bashacare.ui.viewmodel.AdminSubScreen.BuildingSettings)
+                            },
+                            onNavigateToBillsLedger = { navigateToTab(2) },
+                            onNavigateToRepairs = { navigateToTab(1) },
+                            onNavigateToTicketDetail = { ticketId -> navController.navigate("ticket_detail/$ticketId") },
+                            onNavigateToTab = { tab -> navigateToTab(tab) }
+                        )
+                    } else if (effectiveRole == "manager") {
+                        ManagerTileHubScreen(
+                            viewModel = viewModel,
+                            onNavigateToManagerRepairs = { navigateToTab(1) },
+                            onNavigateToMemberRequests = { navController.navigate("member_requests") },
+                            onNavigateToNotices = { navController.navigate("notices") },
+                            onNavigateToLogProxyJob = { navController.navigate("log_proxy_ticket") },
+                            onNavigateToBillsLedger = { navigateToTab(2) },
+                            onNavigateToBilling = { navController.navigate("service_billing") },
+                            onNavigateToOperations = { navController.navigate("operations") },
+                            onNavigateToSettings = { navigateToTab(3) },
+                            onNavigateToTab = { tab -> navigateToTab(tab) }
+                        )
+                    } else {
+                        ResidentTileHubScreen(
+                            viewModel = viewModel,
+                            onNavigateToCreateTicket = { navController.navigate("create_ticket") },
+                            onNavigateToRepairs = { navigateToTab(1) },
+                            onNavigateToNotices = { navController.navigate("notices") },
+                            onNavigateToBillsLedger = { navigateToTab(2) },
+                            onNavigateToBilling = { navController.navigate("service_billing") },
+                            onNavigateToOperations = { navController.navigate("operations") },
+                            onNavigateToSettings = { navigateToTab(3) },
+                            onNavigateToTab = { tab -> navigateToTab(tab) }
+                        )
+                    }
                 }
                 composable("manager_home") {
-                    ManagerTileHubScreen(
-                        viewModel = viewModel,
-                        onNavigateToManagerRepairs = { navigateToTab(1) },
-                        onNavigateToMemberRequests = { navController.navigate("member_requests") },
-                        onNavigateToNotices = { navController.navigate("notices") },
-                        onNavigateToLogProxyJob = { navController.navigate("log_proxy_ticket") },
-                        onNavigateToBillsLedger = { navigateToTab(2) },
-                        onNavigateToBilling = { navController.navigate("service_billing") },
-                        onNavigateToOperations = { navController.navigate("operations") },
-                        onNavigateToSettings = { navigateToTab(3) },
-                        onNavigateToTab = { tab -> navigateToTab(tab) }
-                    )
+                    val effectiveRole by viewModel.effectiveRole.collectAsState()
+                    if (effectiveRole == "admin") {
+                        com.imono.bashacare.ui.screens.AdminFusedHomeScreen(
+                            viewModel = viewModel,
+                            onNavigateToCreateTicket = { navController.navigate("create_ticket") },
+                            onNavigateToUnverifiedReceipts = {
+                                viewModel.setTicketInitialFilter("Unverified Receipts")
+                                navigateToTab(1)
+                            },
+                            onNavigateToResidentsDirectory = {
+                                viewModel.navigateToAdminSubScreen(com.imono.bashacare.ui.viewmodel.AdminSubScreen.ResidentsDirectory)
+                            },
+                            onNavigateToBuildingSettings = {
+                                viewModel.navigateToAdminSubScreen(com.imono.bashacare.ui.viewmodel.AdminSubScreen.BuildingSettings)
+                            },
+                            onNavigateToBillsLedger = { navigateToTab(2) },
+                            onNavigateToRepairs = { navigateToTab(1) },
+                            onNavigateToTicketDetail = { ticketId -> navController.navigate("ticket_detail/$ticketId") },
+                            onNavigateToTab = { tab -> navigateToTab(tab) }
+                        )
+                    } else {
+                        ManagerTileHubScreen(
+                            viewModel = viewModel,
+                            onNavigateToManagerRepairs = { navigateToTab(1) },
+                            onNavigateToMemberRequests = { navController.navigate("member_requests") },
+                            onNavigateToNotices = { navController.navigate("notices") },
+                            onNavigateToLogProxyJob = { navController.navigate("log_proxy_ticket") },
+                            onNavigateToBillsLedger = { navigateToTab(2) },
+                            onNavigateToBilling = { navController.navigate("service_billing") },
+                            onNavigateToOperations = { navController.navigate("operations") },
+                            onNavigateToSettings = { navigateToTab(3) },
+                            onNavigateToTab = { tab -> navigateToTab(tab) }
+                        )
+                    }
                 }
                 composable("resident_repairs") {
                     ResidentRepairsScreen(
