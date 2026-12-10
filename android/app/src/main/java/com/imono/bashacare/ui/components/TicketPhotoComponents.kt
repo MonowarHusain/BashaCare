@@ -565,7 +565,8 @@ fun ReceiptAuditCard(
     ticket: Ticket,
     userRole: String,
     onVerifyClick: () -> Unit,
-    onPhotoClick: (String) -> Unit
+    onPhotoClick: (String) -> Unit,
+    onFlagClick: (() -> Unit)? = null
 ) {
     if (ticket.receiptPhotoUrl.isBlank()) return
 
@@ -653,27 +654,49 @@ fun ReceiptAuditCard(
 
             // Strict RBAC: Managers must NEVER see or trigger the "Verify Receipt" CTA button
             if (!isManager && !isVerified) {
-                Button(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onVerifyClick()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF047857), contentColor = Color.White)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onVerifyClick()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF047857), contentColor = Color.White)
                     ) {
-                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(22.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = Strings.verifyReceiptButton(lang),
-                            style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(22.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = Strings.verifyReceiptButton(lang),
+                                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    }
+
+                    if (onFlagClick != null) {
+                        OutlinedButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onFlagClick()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.5.dp, ColorDanger),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = ColorDanger)
+                        ) {
+                            Text(
+                                text = if (lang == Language.EN) "Flag / Re-upload Needed" else "ত্রুটি চিহ্নিত করুন / নতুন রসিদ চাই",
+                                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ColorDanger)
+                            )
+                        }
                     }
                 }
             }

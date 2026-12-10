@@ -384,6 +384,7 @@ fun BuildingSettingsScreen(
     var dueDay by remember { mutableStateOf(building?.paymentDueDay?.toString() ?: "10") }
     var bkashNo by remember { mutableStateOf(building?.bkashNumber ?: "") }
     var instructions by remember { mutableStateOf(building?.paymentInstructions ?: "") }
+    var noticeText by remember { mutableStateOf(building?.activeNotice ?: "") }
 
     var isSaving by remember { mutableStateOf(false) }
     var saveSuccessBanner by remember { mutableStateOf(false) }
@@ -483,6 +484,32 @@ fun BuildingSettingsScreen(
                 }
             }
 
+            BashaCareCard {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = if (isBn) "ভবন নোটিশ ও ঘোষণা" else "Building Announcement / Notice",
+                        style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    )
+
+                    OutlinedTextField(
+                        value = noticeText,
+                        onValueChange = { noticeText = it; saveSuccessBanner = false; localError = null },
+                        label = { Text(if (isBn) "হোমে প্রদর্শিত নোটিশ" else "Notice Displayed on Home") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (noticeText.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = { noticeText = "" },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(if (isBn) "নোটিশ মুছে ফেলুন" else "Clear Notice")
+                        }
+                    }
+                }
+            }
+
             localError?.let { err ->
                 Text(text = err, color = ColorDanger, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold))
             }
@@ -496,21 +523,16 @@ fun BuildingSettingsScreen(
                     val dueDayVal = dueDay.toIntOrNull() ?: 10
 
                     isSaving = true
-                    viewModel.updateBuildingSettings(
-                        monthlyServiceCharge = chargeVal,
-                        paymentDueDay = dueDayVal,
+                    viewModel.saveBuildingSettingsAndNotice(
+                        monthlyCharge = chargeVal,
+                        dueDay = dueDayVal,
                         bkashNumber = bkashNo,
                         paymentInstructions = instructions,
-                        onSuccess = {
-                            isSaving = false
-                            saveSuccessBanner = true
-                            Toast.makeText(context, if (isBn) "সেটিংস সংরক্ষিত হয়েছে!" else "Settings Saved!", Toast.LENGTH_SHORT).show()
-                        },
-                        onError = { err ->
-                            isSaving = false
-                            localError = err
-                        }
+                        activeNotice = noticeText
                     )
+                    isSaving = false
+                    saveSuccessBanner = true
+                    Toast.makeText(context, if (isBn) "সেটিংস সংরক্ষিত হয়েছে!" else "Settings Saved!", Toast.LENGTH_SHORT).show()
                 }
             )
         }
