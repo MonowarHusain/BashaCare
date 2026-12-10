@@ -230,6 +230,41 @@ class AuthRepository(
         return user.isEmailVerified || user.email?.lowercase()?.endsWith("@bashacare.demo") == true
     }
 
+    private fun isKnownSmsErrorCode(code: String): Boolean {
+        val upper = code.trim().uppercase()
+        return upper in setOf(
+            "PHONE_NOT_REGISTERED",
+            "COOLDOWN",
+            "DAILY_LIMIT_REACHED",
+            "INVALID_OTP",
+            "INVALID_OTP_FORMAT",
+            "OTP_EXPIRED",
+            "OTP_MAX_ATTEMPTS",
+            "SMS_INSUFFICIENT_BALANCE",
+            "SMS_NOT_CONFIGURED",
+            "SMS_PROVIDER_ERROR",
+            "INVALID_PHONE"
+        )
+    }
+
+    private fun parseSmsErrorResponse(statusCode: Int, conn: HttpURLConnection, text: String, fallbackCode: String): Exception {
+        val json = try { JSONObject(text) } catch (_: Exception) { null }
+        val code = json?.optString("code")?.takeIf { it.isNotBlank() }
+        val errorDetail = json?.optString("error")?.takeIf { it.isNotBlank() }
+
+        val message = when {
+            code != null && isKnownSmsErrorCode(code) -> code
+            code != null && errorDetail != null -> "$code: $errorDetail"
+            code != null -> code
+            errorDetail != null -> "HTTP $statusCode: $errorDetail"
+            else -> {
+                val respMsg = try { conn.responseMessage } catch (_: Exception) { null }
+                if (!respMsg.isNullOrBlank()) "HTTP $statusCode ($respMsg)" else "HTTP $statusCode ($fallbackCode)"
+            }
+        }
+        return Exception(message)
+    }
+
     suspend fun sendSmsOtp(phone11: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val normalized = PhoneValidation.normalizeInput(phone11)
@@ -237,7 +272,7 @@ class AuthRepository(
                 return@withContext Result.failure(IllegalArgumentException("INVALID_PHONE"))
             }
 
-            val baseUrl = com.imono.bashacare.BuildConfig.API_BASE_URL
+            val baseUrl = com.imono.bashacare.BuildConfig.API_BASE_URL.trimEnd('/')
             val url = URL("$baseUrl/api/auth/sms-otp/send")
             val conn = url.openConnection() as HttpURLConnection
             conn.apply {
@@ -245,11 +280,13 @@ class AuthRepository(
                 connectTimeout = 15_000
                 readTimeout = 15_000
                 doOutput = true
-                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
             }
 
             val jsonBody = JSONObject().apply {
                 put("phone", normalized)
+                put("phoneNumber", normalized)
             }
 
             conn.outputStream.use { os ->
@@ -263,9 +300,7 @@ class AuthRepository(
             if (statusCode in 200..299) {
                 Result.success(Unit)
             } else {
-                val json = try { JSONObject(text) } catch (_: Exception) { null }
-                val code = json?.optString("code")?.ifBlank { null } ?: "SMS_PROVIDER_ERROR"
-                Result.failure(Exception(code))
+                Result.failure(parseSmsErrorResponse(statusCode, conn, text, "SMS_PROVIDER_ERROR"))
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -278,10 +313,10 @@ class AuthRepository(
             val normalized = PhoneValidation.normalizeInput(phone11)
             val cleanOtp = otp6.trim()
             if (cleanOtp.length != 6) {
-                return@withContext Result.failure(IllegalArgumentException("INVALID_OTP"))
+                return@withContext Result.failure(IllegalArgumentException("INVALID_OTP_FORMAT"))
             }
 
-            val baseUrl = com.imono.bashacare.BuildConfig.API_BASE_URL
+            val baseUrl = com.imono.bashacare.BuildConfig.API_BASE_URL.trimEnd('/')
             val url = URL("$baseUrl/api/auth/sms-otp/verify")
             val conn = url.openConnection() as HttpURLConnection
             conn.apply {
@@ -289,12 +324,15 @@ class AuthRepository(
                 connectTimeout = 15_000
                 readTimeout = 15_000
                 doOutput = true
-                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
             }
 
             val jsonBody = JSONObject().apply {
                 put("phone", normalized)
+                put("phoneNumber", normalized)
                 put("otp", cleanOtp)
+                put("code", cleanOtp)
             }
 
             conn.outputStream.use { os ->
@@ -328,9 +366,7 @@ class AuthRepository(
 
                 Result.success(user)
             } else {
-                val json = try { JSONObject(text) } catch (_: Exception) { null }
-                val code = json?.optString("code")?.ifBlank { null } ?: "INVALID_OTP"
-                Result.failure(Exception(code))
+                Result.failure(parseSmsErrorResponse(statusCode, conn, text, "INVALID_OTP"))
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e

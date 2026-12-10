@@ -249,17 +249,36 @@ object Strings {
     }
 
     fun formatSmsError(code: String, lang: Language = AppLanguageState.currentLanguage): String {
-        return when (code.trim().uppercase()) {
+        val clean = code.trim()
+        val upper = clean.uppercase()
+        val primaryKey = when {
+            upper == "PHONE_NOT_REGISTERED" || upper.startsWith("PHONE_NOT_REGISTERED:") -> "PHONE_NOT_REGISTERED"
+            upper == "COOLDOWN" || upper.startsWith("COOLDOWN:") -> "COOLDOWN"
+            upper == "DAILY_LIMIT_REACHED" || upper.startsWith("DAILY_LIMIT_REACHED:") -> "DAILY_LIMIT_REACHED"
+            upper == "INVALID_OTP" || upper.startsWith("INVALID_OTP:") -> "INVALID_OTP"
+            upper == "INVALID_OTP_FORMAT" || upper.startsWith("INVALID_OTP_FORMAT:") -> "INVALID_OTP_FORMAT"
+            upper == "OTP_EXPIRED" || upper.startsWith("OTP_EXPIRED:") -> "OTP_EXPIRED"
+            upper == "OTP_MAX_ATTEMPTS" || upper.startsWith("OTP_MAX_ATTEMPTS:") -> "OTP_MAX_ATTEMPTS"
+            upper == "SMS_INSUFFICIENT_BALANCE" || upper.startsWith("SMS_INSUFFICIENT_BALANCE:") -> "SMS_INSUFFICIENT_BALANCE"
+            upper == "SMS_NOT_CONFIGURED" || upper.startsWith("SMS_NOT_CONFIGURED:") -> "SMS_NOT_CONFIGURED"
+            upper == "SMS_PROVIDER_ERROR" || upper.startsWith("SMS_PROVIDER_ERROR:") -> "SMS_PROVIDER_ERROR"
+            upper == "INVALID_PHONE" || upper.startsWith("INVALID_PHONE:") -> "INVALID_PHONE"
+            else -> ""
+        }
+
+        return when (primaryKey) {
             "PHONE_NOT_REGISTERED" -> if (lang == Language.BN) "মোবাইল নম্বরটি নিবন্ধিত নয়। অ্যাডমিনের সাথে যোগাযোগ করুন।" else "Phone number is not registered. Please contact your building admin."
-            "COOLDOWN" -> if (lang == Language.BN) "নতুন কোডের জন্য কিছুক্ষণ অপেক্ষা করুন।" else "Please wait before requesting a new code."
-            "DAILY_LIMIT_REACHED" -> if (lang == Language.BN) "দৈনিক এসএমএস সীমা শেষ হয়েছে। আগামীকাল আবার চেষ্টা করুন।" else "Daily SMS limit reached. Please try again tomorrow."
+            "COOLDOWN" -> if (lang == Language.BN) "নতুন কোডের জন্য কিছুক্ষণ অপেক্ষা করুন।" else "Please wait before requesting another code."
+            "DAILY_LIMIT_REACHED" -> if (lang == Language.BN) "দৈনিক এসএমএস কোডের সীমা (২৪ ঘণ্টায় ৬টি) শেষ হয়েছে। আগামীকাল আবার চেষ্টা করুন।" else "Daily SMS OTP limit reached (6 per 24 hours). Please try again tomorrow."
             "INVALID_OTP" -> if (lang == Language.BN) "ভুল ৬-ডিজিটের কোড। আবার চেষ্টা করুন।" else "Invalid 6-digit verification code."
+            "INVALID_OTP_FORMAT" -> if (lang == Language.BN) "সঠিক ৬-ডিজিটের ভেরিফিকেশন কোড লিখুন।" else "Enter a valid 6-digit verification code."
             "OTP_EXPIRED" -> if (lang == Language.BN) "কোডের মেয়াদ শেষ হয়েছে। নতুন কোডের অনুরোধ করুন।" else "Verification code has expired. Please request a new code."
-            "OTP_MAX_ATTEMPTS" -> if (lang == Language.BN) "সর্বোচ্চ চেষ্টার সীমা পার হয়েছে। নতুন কোড চান।" else "Maximum OTP attempts exceeded. Please request a new code."
+            "OTP_MAX_ATTEMPTS" -> if (lang == Language.BN) "সর্বোচ্চ চেষ্টার সীমা পার হয়েছে। নতুন কোড চান।" else "Maximum verification attempts exceeded. Please request a new code."
+            "SMS_INSUFFICIENT_BALANCE" -> if (lang == Language.BN) "এসএমএস গেটওয়ে ব্যালেন্স শেষ। অ্যাডমিনের সাথে যোগাযোগ করুন।" else "SMS gateway balance is low. Please contact building admin."
             "SMS_NOT_CONFIGURED" -> if (lang == Language.BN) "এসএমএস গেটওয়ে সাময়িকভাবে অকার্যকর।" else "SMS gateway is temporarily unavailable."
             "SMS_PROVIDER_ERROR" -> if (lang == Language.BN) "এসএমএস পাঠাতে ব্যর্থ হয়েছে। পরে চেষ্টা করুন।" else "Failed to deliver SMS. Please try again later."
             "INVALID_PHONE" -> invalidBdMobile(lang)
-            else -> code
+            else -> clean
         }
     }
 

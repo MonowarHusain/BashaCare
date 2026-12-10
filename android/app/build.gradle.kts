@@ -16,7 +16,11 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        buildConfigField("String", "API_BASE_URL", "\"https://bashacare-api.web.app\"")
+        val apiBaseUrl = (project.findProperty("BASHACARE_API_BASE_URL") as? String)
+            ?.takeIf { it.isNotBlank() }
+            ?: "https://bashacare-web.vercel.app"
+
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
