@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
 val LocalEasyMode = compositionLocalOf { false }
@@ -58,43 +59,55 @@ object AppThemeState {
     }
 }
 
-private val appleHealthLightColorScheme = lightColorScheme(
-    primary = PrimaryBlue,
+// BashaCare Senior-Friendly Theme Defaults
+object BashaCareThemeDefaults {
+    val BorderWidth = 1.5.dp
+    val FlatShadowElevation = 0.dp
+    val MinimumTouchTargetSize = 56.dp
+}
+
+// Senior-Friendly High-Contrast Light Color Scheme
+private val bashacareLightColorScheme = lightColorScheme(
+    primary = PrimaryBlue,                           // #0066CC Primary Action
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE5F1FF),
-    onPrimaryContainer = PrimaryBlue,
-    secondary = LightTextSecondary,
+    primaryContainer = PrimaryContainerLight,        // #EFF6FF Soft Blue Container
+    onPrimaryContainer = OnPrimaryContainerLight,    // #111827 Primary Text on container
+    secondary = LightTextSecondary,                  // #374151 Secondary Text
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFF1F1F4),
+    secondaryContainer = Color(0xFFE2E8F0),
     onSecondaryContainer = LightTextPrimary,
-    tertiary = ColorWarning,
+    tertiary = ColorWarning,                         // #B45309 Pending / Due Amber
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFFF3E0),
-    onTertiaryContainer = ColorWarning,
-    background = LightPageBackground,
-    onBackground = LightTextPrimary,
-    surface = LightCardBackground,
-    onSurface = LightTextPrimary,
-    surfaceVariant = LightPageBackground,
-    onSurfaceVariant = LightTextSecondary,
-    outline = LightHairlineBorder,
-    error = ColorDanger,
-    onError = Color.White
+    tertiaryContainer = AmberContainerLight,         // #FFFBEB Soft Amber Container
+    onTertiaryContainer = ColorWarning,              // #B45309
+    background = LightPageBackground,                // #FBFBFD Canvas
+    onBackground = LightTextPrimary,                 // #111827 Primary Text
+    surface = LightCardBackground,                   // #FFFFFF Card Surface
+    onSurface = LightTextPrimary,                    // #111827 Primary Text
+    surfaceVariant = LightPageBackground,            // #FBFBFD Canvas Surface Variant
+    onSurfaceVariant = LightTextSecondary,           // #374151 Secondary Text
+    outline = LightHairlineBorder,                   // #CBD5E1 Border (1.5.dp)
+    outlineVariant = LightHairlineBorder,            // #CBD5E1 Border
+    error = ColorDanger,                             // #B91C1C Urgent / Error
+    onError = Color.White,
+    errorContainer = RedContainerLight,              // #FEF2F2 Soft Red Container
+    onErrorContainer = ColorDanger
 )
 
-private val appleHealthDarkColorScheme = darkColorScheme(
+// Safe Dark Color Scheme
+private val bashacareDarkColorScheme = darkColorScheme(
     primary = DarkAccentBlue,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFF003875),
-    onPrimaryContainer = Color(0xFFE5F1FF),
+    onPrimary = Color.Black,
+    primaryContainer = Color(0xFF0369A1),
+    onPrimaryContainer = Color(0xFFF0F9FF),
     secondary = DarkTextSecondary,
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFF2C2C2E),
+    onSecondary = Color.Black,
+    secondaryContainer = Color(0xFF334155),
     onSecondaryContainer = DarkTextPrimary,
-    tertiary = ColorWarning,
-    onTertiary = Color.White,
-    tertiaryContainer = Color(0xFF4D2C00),
-    onTertiaryContainer = Color(0xFFFFF3E0),
+    tertiary = DarkColorWarning,
+    onTertiary = Color.Black,
+    tertiaryContainer = Color(0xFF78350F),
+    onTertiaryContainer = Color(0xFFFEF3C7),
     background = DarkPageBackground,
     onBackground = DarkTextPrimary,
     surface = DarkCardBackground,
@@ -102,8 +115,11 @@ private val appleHealthDarkColorScheme = darkColorScheme(
     surfaceVariant = DarkPageBackground,
     onSurfaceVariant = DarkTextSecondary,
     outline = DarkHairlineBorder,
-    error = ColorDanger,
-    onError = Color.White
+    outlineVariant = DarkHairlineBorder,
+    error = DarkColorDanger,
+    onError = Color.Black,
+    errorContainer = Color(0xFF7F1D1D),
+    onErrorContainer = Color(0xFFFEE2E2)
 )
 
 @Composable
@@ -119,14 +135,14 @@ fun BashaCareTheme(
         fontScale = (currentDensity.fontScale * textScaleLevel).coerceAtMost(1.8f)
     )
 
-    val colorScheme = if (darkTheme) appleHealthDarkColorScheme else appleHealthLightColorScheme
+    val colorScheme = if (darkTheme) bashacareDarkColorScheme else bashacareLightColorScheme
 
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window
             if (window != null) {
-                val statusBarColor = if (darkTheme) 0xFF000000.toInt() else 0xFFF2F2F7.toInt()
+                val statusBarColor = if (darkTheme) 0xFF0F172A.toInt() else 0xFFFBFBFD.toInt()
                 window.statusBarColor = statusBarColor
                 WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
             }
@@ -144,4 +160,3 @@ fun BashaCareTheme(
         )
     }
 }
-
