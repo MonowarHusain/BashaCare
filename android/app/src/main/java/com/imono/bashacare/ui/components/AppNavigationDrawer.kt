@@ -397,3 +397,14 @@ private fun DrawerNavItem(
         )
     )
 }
+
+@androidx.compose.ui.tooling.preview.Preview(name = "Light", showBackground = true)
+@androidx.compose.ui.tooling.preview.Preview(name = "Dark", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@Composable
+fun AppNavigationDrawerPreview() {
+    com.imono.bashacare.ui.theme.BashaCareTheme {
+        androidx.compose.material3.ModalDrawerSheet {
+            Text("BashaCare Side Drawer Preview", modifier = Modifier.padding(16.dp))
+        }
+    }
+}
