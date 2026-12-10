@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -307,12 +308,12 @@ fun ResidentTileHubScreen(
                         onReadSummaryClick = { speechHelper.speak("home_summary", summaryText, lang) }
                     )
 
-                    // Top Bar Extension: Sync Status Pill + EN/বাংলা Language Toggle
+                    // Top Bar Extension: Dedicated Dynamic Sync Status Pill
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.Start,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // Dynamic Sync Status Pill
@@ -342,20 +343,6 @@ fun ResidentTileHubScreen(
                                     )
                                 )
                             }
-                        }
-
-                        // EN / বাং Toggle Chip
-                        Surface(
-                            onClick = { AppLanguageState.toggle() },
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                        ) {
-                            Text(
-                                text = if (lang == Language.EN) "EN / বাং" else "বাং / EN",
-                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.5.dp)
@@ -819,7 +806,7 @@ fun ResidentRepairsScreen(
         topBar = {
             SubScreenTopBar(
                 title = if (lang == Language.EN) "Repairs" else "মেরামত",
-                onBackClick = onBackClick
+                onBackClick = null
             )
         },
         bottomBar = {
@@ -899,6 +886,7 @@ fun ResidentRepairsScreen(
             // Status Filter Pills Strip
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 items(

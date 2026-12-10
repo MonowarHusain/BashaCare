@@ -222,8 +222,8 @@ object Strings {
     }
 
     fun reportProblemButton(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
-        Language.EN -> "+ Report a Problem"
-        Language.BN -> "+ নতুন সমস্যা জানান"
+        Language.EN -> "Report a Problem"
+        Language.BN -> "নতুন সমস্যা জানান"
     }
 
     fun needsYourAction(lang: Language = AppLanguageState.currentLanguage) = when (lang) {

@@ -216,7 +216,7 @@ fun BillsLedgerScreen(
         topBar = {
             SubScreenTopBar(
                 title = if (isBn) "বিল ও হিসাব লেজার" else "Bills & Financial Ledger",
-                onBackClick = onBackClick
+                onBackClick = null
             )
         },
         bottomBar = {

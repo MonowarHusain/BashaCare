@@ -34,6 +34,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -899,7 +900,7 @@ fun ManagerRepairsScreen(
         topBar = {
             SubScreenTopBar(
                 title = if (lang == Language.EN) "Repairs" else "মেরামত",
-                onBackClick = onBackClick
+                onBackClick = null
             )
         },
         bottomBar = {
@@ -978,6 +979,7 @@ fun ManagerRepairsScreen(
             // Single-Tap Status Filter Pills
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 items(

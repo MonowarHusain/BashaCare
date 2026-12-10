@@ -223,7 +223,7 @@ fun SettingsScreen(
         topBar = {
             SubScreenTopBar(
                 title = if (lang == Language.EN) "Settings" else "সেটিংস",
-                onBackClick = onBackClick
+                onBackClick = null
             )
         },
         bottomBar = {
