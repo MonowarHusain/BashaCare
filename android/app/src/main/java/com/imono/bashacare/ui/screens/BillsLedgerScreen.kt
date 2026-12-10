@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Share
@@ -128,6 +129,7 @@ fun BillsLedgerScreen(
     var ownerTabIndex by remember { mutableIntStateOf(0) }
     var selectedMonthFilter by remember { mutableStateOf("All") }
     var showNrbDigestSheet by remember { mutableStateOf(false) }
+    var showBillPaymentInfoSheet by remember { mutableStateOf(false) }
 
     val monthFormatter = remember { SimpleDateFormat("MMM yyyy", Locale.US) }
     val monthKeyFormatter = remember { SimpleDateFormat("yyyy-MM", Locale.US) }
@@ -349,6 +351,23 @@ fun BillsLedgerScreen(
                         )
                     }
 
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = { showBillPaymentInfoSheet = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.5.dp, PrimaryBlue)
+                    ) {
+                        Icon(Icons.Default.Payment, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isBn) "পেমেন্ট নির্দেশিকা ও বিবরণ" else "How to Pay / Payment Info",
+                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                        )
+                    }
+
                     if (onNavigateToBilling != null || onNavigateToOperations != null) {
                         Spacer(modifier = Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -564,6 +583,18 @@ fun BillsLedgerScreen(
         PhotoLightboxDialog(
             photo = selectedLightboxPhoto!!,
             onDismissRequest = { selectedLightboxPhoto = null }
+        )
+    }
+
+    if (showBillPaymentInfoSheet) {
+        val currentMonthBill = remember(serviceBills, currentMonthKey, assignedFlats) {
+            serviceBills.find { it.monthKey == currentMonthKey && it.flatNumber.uppercase() in assignedFlats.map { f -> f.uppercase() } }
+        }
+        com.imono.bashacare.ui.components.BillPaymentInfoSheet(
+            bill = currentMonthBill,
+            building = activeBuilding,
+            flatId = flatsLabel,
+            onDismiss = { showBillPaymentInfoSheet = false }
         )
     }
 }

@@ -199,6 +199,7 @@ fun ResidentTileHubScreen(
 
     var showQuickGuideDialog by remember { mutableStateOf(false) }
     var showContactsSheet by remember { mutableStateOf(false) }
+    var showBillInfoSheet by remember { mutableStateOf(false) }
 
     val bId = activeBuilding?.buildingId ?: ""
     val membership = user?.memberships?.get(bId)
@@ -529,7 +530,7 @@ fun ResidentTileHubScreen(
 
                         // Outlined 56.dp Button (does not compete visually with solid blue OTP CTA)
                         OutlinedButton(
-                            onClick = onNavigateToBillsLedger,
+                            onClick = { showBillInfoSheet = true },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 56.dp),
@@ -642,6 +643,15 @@ fun ResidentTileHubScreen(
                 }
             }
         }
+    }
+
+    if (showBillInfoSheet) {
+        com.imono.bashacare.ui.components.BillPaymentInfoSheet(
+            bill = unpaidBill,
+            building = activeBuilding,
+            flatId = activeFlat?.flatNumber ?: "",
+            onDismiss = { showBillInfoSheet = false }
+        )
     }
 
     if (showContactsSheet) {
