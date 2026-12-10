@@ -1649,9 +1649,11 @@ fun ManagerTicketCard(
                     if (ticket.vendorPhone.isNotBlank()) {
                         OutlinedButton(
                             onClick = {
-                                val clean = ticket.vendorPhone.filter { it.isDigit() || it == '+' }
-                                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean"))
-                                context.startActivity(intent)
+                                try {
+                                    val clean = ticket.vendorPhone.filter { it.isDigit() || it == '+' }
+                                    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean"))
+                                    context.startActivity(intent)
+                                } catch (_: Exception) {}
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -1671,15 +1673,17 @@ fun ManagerTicketCard(
 
                     OutlinedButton(
                         onClick = {
-                            val sendIntent = Intent().apply {
-                                action = Intent.ACTION_SEND
-                                putExtra(
-                                    Intent.EXTRA_TEXT,
-                                    "Ticket Details: ${ticket.title}\nFlat: ${ticket.flatId}\nStatus: ${ticket.status}\nCost: ${FormatUtils.formatTaka(ticket.totalCost, lang)}"
-                                )
-                                type = "text/plain"
-                            }
-                            context.startActivity(Intent.createChooser(sendIntent, "Share Ticket"))
+                            try {
+                                val sendIntent = Intent().apply {
+                                    action = Intent.ACTION_SEND
+                                    putExtra(
+                                        Intent.EXTRA_TEXT,
+                                        "Ticket Details: ${ticket.title}\nFlat: ${ticket.flatId}\nStatus: ${ticket.status}\nCost: ${FormatUtils.formatTaka(ticket.totalCost, lang)}"
+                                    )
+                                    type = "text/plain"
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, "Share Ticket"))
+                            } catch (_: Exception) {}
                         },
                         modifier = Modifier
                             .weight(1f)
@@ -2151,8 +2155,10 @@ fun CompleteJobScreen(
 
     fun dialPhone(phoneNumber: String) {
         if (phoneNumber.isNotBlank()) {
-            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${phoneNumber.trim()}"))
-            context.startActivity(intent)
+            try {
+                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${phoneNumber.trim()}"))
+                context.startActivity(intent)
+            } catch (_: Exception) {}
         }
     }
 

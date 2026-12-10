@@ -1349,7 +1349,9 @@ fun TicketItemCard(
                                 )
                                 type = "text/plain"
                             }
-                            context.startActivity(Intent.createChooser(sendIntent, "Share Ticket"))
+                            try {
+                                context.startActivity(Intent.createChooser(sendIntent, "Share Ticket"))
+                            } catch (_: Exception) {}
                         },
                         modifier = Modifier
                             .weight(1f)
@@ -1954,8 +1956,10 @@ fun TicketDetailResidentScreen(
 
     fun dialPhone(phoneNumber: String) {
         if (phoneNumber.isNotBlank()) {
-            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${phoneNumber.trim()}"))
-            context.startActivity(intent)
+            try {
+                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${phoneNumber.trim()}"))
+                context.startActivity(intent)
+            } catch (_: Exception) {}
         }
     }
 

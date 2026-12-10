@@ -16,9 +16,9 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        val apiBaseUrl = (project.findProperty("BASHACARE_API_BASE_URL") as? String)
+        val apiBaseUrl = ((project.findProperty("BASHACARE_API_BASE_URL") as? String)
             ?.takeIf { it.isNotBlank() }
-            ?: "https://bashacare-web.vercel.app"
+            ?: "https://bashacare-web.vercel.app").trimEnd('/')
 
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
 

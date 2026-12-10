@@ -93,8 +93,10 @@ fun ReceiptScreen(
 
     fun dialPhone(phoneNumber: String) {
         if (phoneNumber.isNotBlank()) {
-            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${phoneNumber.trim()}"))
-            context.startActivity(intent)
+            try {
+                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${phoneNumber.trim()}"))
+                context.startActivity(intent)
+            } catch (_: Exception) {}
         }
     }
 
@@ -170,7 +172,9 @@ fun ReceiptScreen(
             type = "text/plain"
         }
         val shareIntent = Intent.createChooser(sendIntent, Strings.shareReceipt())
-        context.startActivity(shareIntent)
+        try {
+            context.startActivity(shareIntent)
+        } catch (_: Exception) {}
     }
 
     Scaffold(

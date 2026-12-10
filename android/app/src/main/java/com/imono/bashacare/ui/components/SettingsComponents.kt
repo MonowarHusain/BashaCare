@@ -484,8 +484,10 @@ fun MistriBookSheet(
     fun dialPhone(phoneNumber: String) {
         val clean = phoneNumber.filter { it.isDigit() || it == '+' }
         if (clean.isNotBlank()) {
-            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean"))
-            context.startActivity(intent)
+            try {
+                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean"))
+                context.startActivity(intent)
+            } catch (_: Exception) {}
         }
     }
 

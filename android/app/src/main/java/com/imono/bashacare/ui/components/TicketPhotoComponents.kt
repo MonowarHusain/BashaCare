@@ -116,7 +116,12 @@ fun PhotoSourceSheet(
                 photoFile
             )
             tempCameraUri = uri
-            takePictureLauncher.launch(uri)
+            try {
+                takePictureLauncher.launch(uri)
+            } catch (_: Exception) {
+                Toast.makeText(context, "Could not open camera app", Toast.LENGTH_SHORT).show()
+                onDismissRequest()
+            }
         } else {
             Toast.makeText(context, "Camera permission is required to take photos", Toast.LENGTH_SHORT).show()
             onDismissRequest()
@@ -152,15 +157,19 @@ fun PhotoSourceSheet(
 
             Surface(
                 onClick = {
-                    val cameraTempDir = File(context.cacheDir, "camera_temp").apply { if (!exists()) mkdirs() }
-                    val photoFile = File(cameraTempDir, "camera_${UUID.randomUUID()}.jpg")
-                    val uri = FileProvider.getUriForFile(
-                        context,
-                        "${context.packageName}.fileprovider",
-                        photoFile
-                    )
-                    tempCameraUri = uri
-                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    try {
+                        val cameraTempDir = File(context.cacheDir, "camera_temp").apply { if (!exists()) mkdirs() }
+                        val photoFile = File(cameraTempDir, "camera_${UUID.randomUUID()}.jpg")
+                        val uri = FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.fileprovider",
+                            photoFile
+                        )
+                        tempCameraUri = uri
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "Could not launch camera", Toast.LENGTH_SHORT).show()
+                    }
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -189,9 +198,13 @@ fun PhotoSourceSheet(
 
             Surface(
                 onClick = {
-                    pickMediaLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
+                    try {
+                        pickMediaLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "Could not open photo picker", Toast.LENGTH_SHORT).show()
+                    }
                 },
                 modifier = Modifier
                     .fillMaxWidth()

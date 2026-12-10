@@ -267,9 +267,11 @@ object ReceiptPdfHelper {
         try {
             context.startActivity(intent)
         } catch (_: Exception) {
-            val chooser = android.content.Intent.createChooser(intent.apply { setPackage(null) }, "Share Receipt")
-            chooser.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(chooser)
+            try {
+                val chooser = android.content.Intent.createChooser(intent.apply { setPackage(null) }, "Share Receipt")
+                chooser.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(chooser)
+            } catch (_: Exception) {}
         }
     }
 }
