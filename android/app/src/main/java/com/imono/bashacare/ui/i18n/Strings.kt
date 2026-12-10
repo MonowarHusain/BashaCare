@@ -333,6 +333,51 @@ object Strings {
         Language.BN -> "লুকান"
     }
 
+    fun firstTimeHere(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "First time here?"
+        Language.BN -> "প্রথমবার এসেছেন?"
+    }
+
+    fun activateAccount(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Activate Account"
+        Language.BN -> "একাউন্ট সক্রিয় করুন"
+    }
+
+    fun loginWithSmsOtp(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Login with SMS OTP"
+        Language.BN -> "এসএমএস ওটিপি দিয়ে প্রবেশ করুন"
+    }
+
+    fun backToSignIn(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "← Back to Sign In"
+        Language.BN -> "← সাইন ইনে ফিরে যান"
+    }
+
+    fun mobileTab(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Mobile"
+        Language.BN -> "মোবাইল"
+    }
+
+    fun emailTab(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Email"
+        Language.BN -> "ইমেইল"
+    }
+
+    fun activateYourAccountTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Activate Your Account"
+        Language.BN -> "আপনার একাউন্ট সক্রিয় করুন"
+    }
+
+    fun resetPasswordTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Reset Password via OTP"
+        Language.BN -> "ওটিপি দিয়ে পাসওয়ার্ড রিসেট"
+    }
+
+    fun loginWithSmsOtpTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Login with SMS OTP"
+        Language.BN -> "এসএমএস ওটিপি দিয়ে প্রবেশ করুন"
+    }
+
     fun formatSmsError(code: String, lang: Language = AppLanguageState.currentLanguage): String {
         val clean = code.trim()
         val upper = clean.uppercase()

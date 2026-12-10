@@ -11,6 +11,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,6 +44,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -145,6 +147,27 @@ fun LoginScreen(
         }
     }
 
+    // 1-Tap SMS User Consent Autofill Launcher
+    val smsConsentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val message = result.data?.getStringExtra(SmsRetriever.EXTRA_SMS_MESSAGE)
+            if (!message.isNullOrBlank()) {
+                val pattern = Pattern.compile("\\b\\d{6}\\b")
+                val matcher = pattern.matcher(message)
+                if (matcher.find()) {
+                    val extractedOtp = matcher.group(0)
+                    if (!extractedOtp.isNullOrBlank()) {
+                        otpCode = extractedOtp
+                        Toast.makeText(context, if (lang == Language.BN) "কোড অটোফিল করা হয়েছে!" else "OTP Autofilled!", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
+    // Start SMS User Consent Listener when entering Step 2 in any OTP mode
     LaunchedEffect(otpStep, viewMode) {
         if (otpStep == 2 && viewMode in listOf(LoginViewMode.OTP_ACTIVATE, LoginViewMode.OTP_FORGOT_PASSWORD, LoginViewMode.OTP_EMERGENCY)) {
             try {
@@ -200,51 +223,128 @@ fun LoginScreen(
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(24.dp)
+            .padding(horizontal = 20.dp, vertical = 16.dp)
             .verticalScroll(rememberScrollState())
             .imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        // COMPACT HEADER
         Icon(
             Icons.Default.Apartment,
             contentDescription = "Logo",
-            modifier = Modifier.size(80.dp),
+            modifier = Modifier.size(48.dp),
             tint = MaterialTheme.colorScheme.primary
         )
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = Strings.appTitle(lang),
-            style = MaterialTheme.typography.headlineLarge,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
         Text(
             text = Strings.appSubtitle(lang),
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
+        // MAIN SIGN-IN CARD
         Card(
             modifier = Modifier.fillMaxWidth(),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant)
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+            shape = RoundedCornerShape(16.dp)
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.padding(18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                when (viewMode) {
-                    LoginViewMode.PHONE_PASSWORD -> {
-                        // PRIMARY MODE: Phone + Password Sign In
-                        Text(
-                            text = if (lang == Language.BN) "মোবাইল নম্বর ও পাসওয়ার্ড দিয়ে প্রবেশ করুন" else "Sign in with Mobile Number & Password",
-                            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
-                            modifier = Modifier.align(Alignment.Start)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
+                if (viewMode == LoginViewMode.PHONE_PASSWORD || viewMode == LoginViewMode.EMAIL_PASSWORD) {
+                    // SEGMENTED PILL TOGGLE (Mobile | Email)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val isMobileSelected = viewMode == LoginViewMode.PHONE_PASSWORD
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .clickable { resetToMode(LoginViewMode.PHONE_PASSWORD) },
+                                shape = RoundedCornerShape(20.dp),
+                                color = if (isMobileSelected) PrimaryBlue else Color.Transparent
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.Phone,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = if (isMobileSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = Strings.mobileTab(lang),
+                                        style = TextStyle(
+                                            fontSize = 14.sp,
+                                            fontWeight = if (isMobileSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isMobileSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    )
+                                }
+                            }
 
+                            val isEmailSelected = viewMode == LoginViewMode.EMAIL_PASSWORD
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .clickable { resetToMode(LoginViewMode.EMAIL_PASSWORD) },
+                                shape = RoundedCornerShape(20.dp),
+                                color = if (isEmailSelected) PrimaryBlue else Color.Transparent
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.Person,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = if (isEmailSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = Strings.emailTab(lang),
+                                        style = TextStyle(
+                                            fontSize = 14.sp,
+                                            fontWeight = if (isEmailSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isEmailSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    if (viewMode == LoginViewMode.PHONE_PASSWORD) {
+                        // MOBILE + PASSWORD MODE
                         OutlinedTextField(
                             value = phoneInput,
                             onValueChange = {
@@ -288,8 +388,23 @@ fun LoginScreen(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
                         )
 
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(
+                                onClick = { resetToMode(LoginViewMode.OTP_FORGOT_PASSWORD) },
+                                modifier = Modifier.heightIn(min = 44.dp)
+                            ) {
+                                Text(
+                                    text = Strings.forgotPasswordOption(lang),
+                                    style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = PrimaryBlue)
+                                )
+                            }
+                        }
+
                         (localSmsError ?: errorState)?.let { err ->
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = err,
                                 color = MaterialTheme.colorScheme.error,
@@ -298,7 +413,7 @@ fun LoginScreen(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(18.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
                         Button(
                             onClick = {
@@ -333,60 +448,8 @@ fun LoginScreen(
                                 )
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        // Purpose-built Action Links
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            TextButton(onClick = { resetToMode(LoginViewMode.OTP_ACTIVATE) }) {
-                                Text(
-                                    text = Strings.activateAccountOption(lang),
-                                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
-                                )
-                            }
-
-                            TextButton(onClick = { resetToMode(LoginViewMode.OTP_FORGOT_PASSWORD) }) {
-                                Text(
-                                    text = Strings.forgotPasswordOption(lang),
-                                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                )
-                            }
-
-                            TextButton(onClick = { resetToMode(LoginViewMode.OTP_EMERGENCY) }) {
-                                Text(
-                                    text = Strings.emergencyOtpOption(lang),
-                                    style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.secondary)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(4.dp))
-
-                            OutlinedButton(
-                                onClick = { resetToMode(LoginViewMode.EMAIL_PASSWORD) },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text(
-                                    text = Strings.useEmailPasswordInstead(lang),
-                                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                )
-                            }
-                        }
-                    }
-
-                    LoginViewMode.EMAIL_PASSWORD -> {
-                        // SECONDARY MODE: Email / Username Sign In
-                        Text(
-                            text = if (lang == Language.BN) "ইমেইল বা ইউজারনেম দিয়ে প্রবেশ করুন" else "Sign in with Email or Username",
-                            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
-                            modifier = Modifier.align(Alignment.Start)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-
+                    } else {
+                        // EMAIL + PASSWORD MODE
                         OutlinedTextField(
                             value = emailOrUsername,
                             onValueChange = { emailOrUsername = it },
@@ -415,31 +478,33 @@ fun LoginScreen(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
                         )
 
-                        Spacer(modifier = Modifier.height(6.dp))
-
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End
                         ) {
-                            TextButton(onClick = {
-                                if (emailOrUsername.trim().isEmpty()) {
-                                    Toast.makeText(context, if (lang == Language.BN) "প্রথমে আপনার ইমেইল বা ইউজারনেম লিখুন।" else "Please enter your Email or Username first.", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    viewModel.sendPasswordReset(emailOrUsername) {
-                                        Toast.makeText(context, if (lang == Language.BN) "পাসওয়ার্ড রিসেট লিঙ্ক পাঠানো হয়েছে!" else "Password reset link sent!", Toast.LENGTH_LONG).show()
+                            TextButton(
+                                onClick = {
+                                    if (emailOrUsername.trim().isEmpty()) {
+                                        Toast.makeText(context, if (lang == Language.BN) "প্রথমে আপনার ইমেইল বা ইউজারনেম লিখুন।" else "Please enter your Email or Username first.", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        viewModel.sendPasswordReset(emailOrUsername) {
+                                            Toast.makeText(context, if (lang == Language.BN) "পাসওয়ার্ড রিসেট লিঙ্ক পাঠানো হয়েছে!" else "Password reset link sent!", Toast.LENGTH_LONG).show()
+                                        }
                                     }
-                                }
-                            }) {
-                                Text(Strings.forgotPassword(lang), style = MaterialTheme.typography.labelLarge)
+                                },
+                                modifier = Modifier.heightIn(min = 44.dp)
+                            ) {
+                                Text(Strings.forgotPassword(lang), style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = PrimaryBlue))
                             }
                         }
 
                         errorState?.let { err ->
+                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = err,
                                 color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(vertical = 4.dp).align(Alignment.Start)
+                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                                modifier = Modifier.align(Alignment.Start)
                             )
                         }
 
@@ -471,280 +536,296 @@ fun LoginScreen(
                             onClick = { handleGoogleSignIn() },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 52.dp),
+                                .heightIn(min = 48.dp),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text(Strings.continueWithGoogle(lang), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold))
+                            Text(Strings.continueWithGoogle(lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold))
                         }
+                    }
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                    // SINGLE FALLBACK OPTION AT CARD FOOTER
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 12.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
 
-                        TextButton(onClick = { resetToMode(LoginViewMode.PHONE_PASSWORD) }) {
+                    TextButton(
+                        onClick = { resetToMode(LoginViewMode.OTP_EMERGENCY) },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Sms, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary)
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = Strings.usePhonePasswordInstead(lang),
-                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                                text = Strings.loginWithSmsOtp(lang),
+                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                            )
+                        }
+                    }
+                } else {
+                    // FOCUSED SUB-FLOW CARDS (Activation, Password Reset, Emergency OTP)
+                    val purpose = when (viewMode) {
+                        LoginViewMode.OTP_ACTIVATE -> "activate"
+                        LoginViewMode.OTP_FORGOT_PASSWORD -> "reset_password"
+                        else -> "emergency_login"
+                    }
+
+                    val flowTitle = when (viewMode) {
+                        LoginViewMode.OTP_ACTIVATE -> Strings.activateYourAccountTitle(lang)
+                        LoginViewMode.OTP_FORGOT_PASSWORD -> Strings.resetPasswordTitle(lang)
+                        else -> Strings.loginWithSmsOtpTitle(lang)
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = flowTitle,
+                            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        TextButton(
+                            onClick = { resetToMode(LoginViewMode.PHONE_PASSWORD) },
+                            modifier = Modifier.heightIn(min = 44.dp)
+                        ) {
+                            Text(
+                                text = Strings.backToSignIn(lang),
+                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
                             )
                         }
                     }
 
-                    LoginViewMode.OTP_ACTIVATE,
-                    LoginViewMode.OTP_FORGOT_PASSWORD,
-                    LoginViewMode.OTP_EMERGENCY -> {
-                        // OTP FLOWS (Activation, Password Reset, Emergency OTP)
-                        val purpose = when (viewMode) {
-                            LoginViewMode.OTP_ACTIVATE -> "activate"
-                            LoginViewMode.OTP_FORGOT_PASSWORD -> "reset_password"
-                            else -> "emergency_login"
-                        }
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                        val flowTitle = when (viewMode) {
-                            LoginViewMode.OTP_ACTIVATE -> Strings.activateAccountOption(lang)
-                            LoginViewMode.OTP_FORGOT_PASSWORD -> Strings.forgotPasswordOption(lang)
-                            else -> Strings.emergencyOtpOption(lang)
-                        }
-
-                        Text(
-                            text = flowTitle,
-                            style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary),
-                            modifier = Modifier.align(Alignment.Start)
+                    if (otpStep == 1) {
+                        // Step 1: Input Phone
+                        OutlinedTextField(
+                            value = phoneInput,
+                            onValueChange = {
+                                phoneInput = PhoneValidation.normalizeInput(it)
+                                localSmsError = null
+                            },
+                            label = { Text(Strings.phone(lang)) },
+                            placeholder = { Text("017XXXXXXXX") },
+                            leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            textStyle = TextStyle(
+                                fontSize = 16.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
 
-                        if (otpStep == 1) {
-                            // Step 1: Input Phone
-                            OutlinedTextField(
-                                value = phoneInput,
-                                onValueChange = {
-                                    phoneInput = PhoneValidation.normalizeInput(it)
-                                    localSmsError = null
-                                },
-                                label = { Text(Strings.phone(lang)) },
-                                placeholder = { Text("017XXXXXXXX") },
-                                leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                textStyle = TextStyle(
-                                    fontSize = 16.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                            )
-
-                            (localSmsError ?: errorState)?.let { err ->
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = err,
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                                    modifier = Modifier.align(Alignment.Start)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(18.dp))
-
-                            val sendBtnText = when (viewMode) {
-                                LoginViewMode.OTP_ACTIVATE -> Strings.sendActivationCodeBtn(lang)
-                                LoginViewMode.OTP_FORGOT_PASSWORD -> Strings.sendResetCodeBtn(lang)
-                                else -> Strings.sendEmergencyCodeBtn(lang)
-                            }
-
-                            Button(
-                                onClick = {
-                                    val cleanPhone = PhoneValidation.normalizeInput(phoneInput)
-                                    if (!PhoneValidation.isValidBdMobile(cleanPhone)) {
-                                        localSmsError = Strings.invalidBdMobile(lang)
-                                    } else {
-                                        localSmsError = null
-                                        viewModel.sendSmsOtp(
-                                            phone11 = cleanPhone,
-                                            purpose = purpose,
-                                            onSuccess = {
-                                                otpStep = 2
-                                                resendCooldown = 60
-                                            },
-                                            onError = { err -> localSmsError = err }
-                                        )
-                                    }
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 56.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                enabled = actionState == null,
-                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
-                            ) {
-                                if (actionState != null) {
-                                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
-                                } else {
-                                    Text(
-                                        text = sendBtnText,
-                                        style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            if (viewMode == LoginViewMode.OTP_FORGOT_PASSWORD) {
-                                TextButton(onClick = { resetToMode(LoginViewMode.EMAIL_PASSWORD) }) {
-                                    Text(
-                                        text = Strings.resetViaEmailLink(lang),
-                                        style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    )
-                                }
-                            }
-
-                            TextButton(onClick = { resetToMode(LoginViewMode.PHONE_PASSWORD) }) {
-                                Text(
-                                    text = Strings.backToPhoneLogin(lang),
-                                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
-                                )
-                            }
-                        } else {
-                            // Step 2: Input OTP (+ New Password for Activate / Reset)
+                        (localSmsError ?: errorState)?.let { err ->
+                            Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = if (lang == Language.BN) "$phoneInput নম্বরে কোড পাঠানো হয়েছে" else "Code sent to $phoneInput",
-                                style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant),
+                                text = err,
+                                color = MaterialTheme.colorScheme.error,
+                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold),
                                 modifier = Modifier.align(Alignment.Start)
                             )
+                        }
 
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        val sendBtnText = when (viewMode) {
+                            LoginViewMode.OTP_ACTIVATE -> Strings.sendActivationCodeBtn(lang)
+                            LoginViewMode.OTP_FORGOT_PASSWORD -> Strings.sendResetCodeBtn(lang)
+                            else -> Strings.sendEmergencyCodeBtn(lang)
+                        }
+
+                        Button(
+                            onClick = {
+                                val cleanPhone = PhoneValidation.normalizeInput(phoneInput)
+                                if (!PhoneValidation.isValidBdMobile(cleanPhone)) {
+                                    localSmsError = Strings.invalidBdMobile(lang)
+                                } else {
+                                    localSmsError = null
+                                    viewModel.sendSmsOtp(
+                                        phone11 = cleanPhone,
+                                        purpose = purpose,
+                                        onSuccess = {
+                                            otpStep = 2
+                                            resendCooldown = 60
+                                        },
+                                        onError = { err -> localSmsError = err }
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            enabled = actionState == null,
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                        ) {
+                            if (actionState != null) {
+                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
+                            } else {
+                                Text(
+                                    text = sendBtnText,
+                                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                )
+                            }
+                        }
+
+                        if (viewMode == LoginViewMode.OTP_FORGOT_PASSWORD) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TextButton(onClick = { resetToMode(LoginViewMode.EMAIL_PASSWORD) }) {
+                                Text(
+                                    text = Strings.resetViaEmailLink(lang),
+                                    style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                )
+                            }
+                        }
+                    } else {
+                        // Step 2: Input OTP (+ New Password for Activate / Reset)
+                        Text(
+                            text = if (lang == Language.BN) "$phoneInput নম্বরে কোড পাঠানো হয়েছে" else "Code sent to $phoneInput",
+                            style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant),
+                            modifier = Modifier.align(Alignment.Start)
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        OutlinedTextField(
+                            value = otpCode,
+                            onValueChange = {
+                                if (it.length <= 6) {
+                                    otpCode = it.filter { c -> c.isDigit() }
+                                    localSmsError = null
+                                }
+                            },
+                            label = { Text(if (lang == Language.BN) "৬-ডিজিট কোড" else "6-Digit Code") },
+                            leadingIcon = { Icon(Icons.Default.Sms, contentDescription = null) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            textStyle = TextStyle(
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                        )
+
+                        if (viewMode == LoginViewMode.OTP_ACTIVATE || viewMode == LoginViewMode.OTP_FORGOT_PASSWORD) {
                             Spacer(modifier = Modifier.height(12.dp))
 
+                            val passLabel = if (viewMode == LoginViewMode.OTP_ACTIVATE) Strings.createPasswordLabel(lang) else Strings.newPasswordLabel(lang)
+
                             OutlinedTextField(
-                                value = otpCode,
+                                value = newPasswordInput,
                                 onValueChange = {
-                                    if (it.length <= 6) {
-                                        otpCode = it.filter { c -> c.isDigit() }
-                                        localSmsError = null
+                                    newPasswordInput = it
+                                    localSmsError = null
+                                },
+                                label = { Text(passLabel) },
+                                leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                                trailingIcon = {
+                                    IconButton(onClick = { newPasswordVisible = !newPasswordVisible }) {
+                                        Icon(
+                                            imageVector = if (newPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                            contentDescription = if (newPasswordVisible) Strings.hidePasswordText(lang) else Strings.showPasswordText(lang),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                 },
-                                label = { Text(if (lang == Language.BN) "৬-ডিজিট কোড" else "6-Digit Code") },
-                                leadingIcon = { Icon(Icons.Default.Sms, contentDescription = null) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                textStyle = TextStyle(
-                                    fontSize = 24.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontFeatureSettings = "tnum"
-                                ),
+                                visualTransformation = if (newPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
                             )
+                        }
 
-                            if (viewMode == LoginViewMode.OTP_ACTIVATE || viewMode == LoginViewMode.OTP_FORGOT_PASSWORD) {
-                                Spacer(modifier = Modifier.height(12.dp))
+                        (localSmsError ?: errorState)?.let { err ->
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = err,
+                                color = MaterialTheme.colorScheme.error,
+                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                                modifier = Modifier.align(Alignment.Start)
+                            )
+                        }
 
-                                val passLabel = if (viewMode == LoginViewMode.OTP_ACTIVATE) Strings.createPasswordLabel(lang) else Strings.newPasswordLabel(lang)
+                        Spacer(modifier = Modifier.height(18.dp))
 
-                                OutlinedTextField(
-                                    value = newPasswordInput,
-                                    onValueChange = {
-                                        newPasswordInput = it
-                                        localSmsError = null
-                                    },
-                                    label = { Text(passLabel) },
-                                    leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
-                                    trailingIcon = {
-                                        IconButton(onClick = { newPasswordVisible = !newPasswordVisible }) {
-                                            Icon(
-                                                imageVector = if (newPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                                contentDescription = if (newPasswordVisible) Strings.hidePasswordText(lang) else Strings.showPasswordText(lang),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    },
-                                    visualTransformation = if (newPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                                )
-                            }
+                        val verifyBtnText = when (viewMode) {
+                            LoginViewMode.OTP_ACTIVATE -> Strings.activateAndSignInBtn(lang)
+                            LoginViewMode.OTP_FORGOT_PASSWORD -> Strings.resetAndSignInBtn(lang)
+                            else -> Strings.emergencySignInBtn(lang)
+                        }
 
-                            (localSmsError ?: errorState)?.let { err ->
-                                Spacer(modifier = Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                if (otpCode.length != 6) {
+                                    localSmsError = if (lang == Language.BN) "৬-ডিজিটের কোড দিন।" else "Enter 6-digit code."
+                                } else if ((viewMode == LoginViewMode.OTP_ACTIVATE || viewMode == LoginViewMode.OTP_FORGOT_PASSWORD) && newPasswordInput.length < 8) {
+                                    localSmsError = if (lang == Language.BN) "পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।" else "Password must be at least 8 characters."
+                                } else {
+                                    localSmsError = null
+                                    viewModel.verifySmsOtp(
+                                        phone11 = phoneInput,
+                                        otp6 = otpCode,
+                                        purpose = purpose,
+                                        newPassword = newPasswordInput.takeIf { it.isNotBlank() },
+                                        onSuccess = { onLoginSuccess() },
+                                        onError = { err -> localSmsError = err }
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            enabled = actionState == null,
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                        ) {
+                            if (actionState != null) {
+                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
+                            } else {
                                 Text(
-                                    text = err,
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                                    modifier = Modifier.align(Alignment.Start)
+                                    text = verifyBtnText,
+                                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
                                 )
                             }
+                        }
 
-                            Spacer(modifier = Modifier.height(18.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
-                            val verifyBtnText = when (viewMode) {
-                                LoginViewMode.OTP_ACTIVATE -> Strings.activateAndSignInBtn(lang)
-                                LoginViewMode.OTP_FORGOT_PASSWORD -> Strings.resetAndSignInBtn(lang)
-                                else -> Strings.emergencySignInBtn(lang)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(onClick = { resetToMode(LoginViewMode.PHONE_PASSWORD) }) {
+                                Text(if (lang == Language.BN) "← নম্বর পরিবর্তন" else "← Change Number")
                             }
 
-                            Button(
+                            TextButton(
                                 onClick = {
-                                    if (otpCode.length != 6) {
-                                        localSmsError = if (lang == Language.BN) "৬-ডিজিটের কোড দিন।" else "Enter 6-digit code."
-                                    } else if ((viewMode == LoginViewMode.OTP_ACTIVATE || viewMode == LoginViewMode.OTP_FORGOT_PASSWORD) && newPasswordInput.length < 8) {
-                                        localSmsError = if (lang == Language.BN) "পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।" else "Password must be at least 8 characters."
-                                    } else {
+                                    if (resendCooldown == 0) {
                                         localSmsError = null
-                                        viewModel.verifySmsOtp(
+                                        viewModel.sendSmsOtp(
                                             phone11 = phoneInput,
-                                            otp6 = otpCode,
                                             purpose = purpose,
-                                            newPassword = newPasswordInput.takeIf { it.isNotBlank() },
-                                            onSuccess = { onLoginSuccess() },
+                                            onSuccess = { resendCooldown = 60 },
                                             onError = { err -> localSmsError = err }
                                         )
                                     }
                                 },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 56.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                enabled = actionState == null,
-                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                                enabled = resendCooldown == 0
                             ) {
-                                if (actionState != null) {
-                                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
-                                } else {
-                                    Text(
-                                        text = verifyBtnText,
-                                        style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                TextButton(onClick = { resetToMode(LoginViewMode.PHONE_PASSWORD) }) {
-                                    Text(if (lang == Language.BN) "← নম্বর পরিবর্তন" else "← Change Number")
-                                }
-
-                                TextButton(
-                                    onClick = {
-                                        if (resendCooldown == 0) {
-                                            localSmsError = null
-                                            viewModel.sendSmsOtp(
-                                                phone11 = phoneInput,
-                                                purpose = purpose,
-                                                onSuccess = { resendCooldown = 60 },
-                                                onError = { err -> localSmsError = err }
-                                            )
-                                        }
-                                    },
-                                    enabled = resendCooldown == 0
-                                ) {
-                                    Text(
-                                        text = if (resendCooldown > 0)
-                                            (if (lang == Language.BN) "পুনরায় কোড পাঠান (${resendCooldown}সে)" else "Resend Code (${resendCooldown}s)")
-                                        else
-                                            (if (lang == Language.BN) "পুনরায় কোড পাঠান" else "Resend Code")
-                                    )
-                                }
+                                Text(
+                                    text = if (resendCooldown > 0)
+                                        (if (lang == Language.BN) "পুনরায় কোড পাঠান (${resendCooldown}সে)" else "Resend Code (${resendCooldown}s)")
+                                    else
+                                        (if (lang == Language.BN) "পুনরায় কোড পাঠান" else "Resend Code")
+                                )
                             }
                         }
                     }
@@ -752,12 +833,34 @@ fun LoginScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
-        TextButton(onClick = onNavigateToRegister) {
-            Text(Strings.dontHaveAccount(lang), style = MaterialTheme.typography.labelLarge)
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // CONSOLIDATED INLINE PROMPT BELOW CARD
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = Strings.firstTimeHere(lang),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            TextButton(
+                onClick = { resetToMode(LoginViewMode.OTP_ACTIVATE) },
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text(
+                    text = Strings.activateAccount(lang),
+                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+
+        // CENTRERED BRAND ATTRIBUTION PILL
         IMonoAttribution(lang = lang)
     }
 }
