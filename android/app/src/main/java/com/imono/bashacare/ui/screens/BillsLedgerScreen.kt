@@ -438,8 +438,8 @@ fun BillsLedgerScreen(
                     Surface(
                         onClick = { showUnverifiedOnly = !showUnverifiedOnly },
                         shape = RoundedCornerShape(12.dp),
-                        color = if (showUnverifiedOnly) Color(0xFFFFF3CD) else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, if (showUnverifiedOnly) Color(0xFF856404) else MaterialTheme.colorScheme.outline),
+                        color = if (showUnverifiedOnly) PrimaryBlue else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.5.dp, if (showUnverifiedOnly) PrimaryBlue else MaterialTheme.colorScheme.outline),
                         modifier = Modifier.heightIn(min = 40.dp)
                     ) {
                         Box(
@@ -451,7 +451,7 @@ fun BillsLedgerScreen(
                                 style = TextStyle(
                                     fontSize = 13.sp,
                                     fontWeight = if (showUnverifiedOnly) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (showUnverifiedOnly) Color(0xFF856404) else MaterialTheme.colorScheme.onSurface
+                                    color = if (showUnverifiedOnly) Color.White else MaterialTheme.colorScheme.onSurface
                                 )
                             )
                         }

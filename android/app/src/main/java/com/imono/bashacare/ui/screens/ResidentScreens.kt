@@ -12,11 +12,8 @@ import com.imono.bashacare.ui.components.DisplayPhoto
 import com.imono.bashacare.ui.components.DualGateClosurePanel
 import com.imono.bashacare.ui.components.ReceiptAuditCard
 import com.imono.bashacare.ui.components.HealthSummaryCard
-import com.imono.bashacare.ui.components.SeniorQuickBar
-import com.imono.bashacare.ui.components.VoiceInputButton
 import com.imono.bashacare.ui.components.AppNavigationDrawer
 import com.imono.bashacare.ui.components.AppBottomBar
-import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.material3.DrawerValue
@@ -52,6 +49,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Announcement
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Announcement
@@ -183,7 +181,6 @@ fun ResidentTileHubScreen(
     onNavigateToOperations: () -> Unit = {},
     onNavigateToSettings: () -> Unit
 ) {
-    val context = LocalContext.current
     val lang = AppLanguageState.currentLanguage
     val speechHelper = rememberSpeechHelper(lang)
 
@@ -219,7 +216,7 @@ fun ResidentTileHubScreen(
             val isCommon = ticket.scope == "common" || tkFlat == "COMMON"
             val isMyFlat = assignedFlats.any { it.equals(tkFlat, ignoreCase = true) }
             val moveInDate = flatMoveInDates[tkFlat] ?: fallbackMoveInDate
-            val isMoveInValid = if (isTenant && !isCommon && moveInDate > 0L) ticket.createdAt >= moveInDate else true
+            val isMoveInValid = !(isTenant && !isCommon && moveInDate > 0L && ticket.createdAt < moveInDate)
             (isCommon || isMyFlat) && isMoveInValid
         }
     }
@@ -233,7 +230,7 @@ fun ResidentTileHubScreen(
     }
 
     val otpReadyTicket = remember(myTickets) {
-        myTickets.find { it.status == "awaiting_verification" && !it.completionOtp.isNullOrBlank() }
+        myTickets.find { it.status == "awaiting_verification" && it.completionOtp.isNotBlank() }
     }
 
     val latestTicket = myTickets.maxByOrNull { it.createdAt }
@@ -250,7 +247,7 @@ fun ResidentTileHubScreen(
             var text = "বাসাকেয়ার সারসংক্ষেপ: "
             text += if (billAmount > 0) "আপনার চলতি বকেয়া $formattedBill। " else "আপনার কোনো বকেয়া বিল নেই। "
             if (otpReadyTicket != null) {
-                val digits = otpReadyTicket.completionOtp?.chunked(1)?.joinToString(" ") ?: ""
+                val digits = otpReadyTicket.completionOtp.chunked(1).joinToString(" ")
                 text += "আপনার কাজ সমাপ্তির কোড হলো $digits। "
             } else if (openRepairBadgeCount > 0) {
                 text += "আপনার $openRepairBadgeCount টি মেরামত প্রক্রিয়াধীন আছে। "
@@ -451,7 +448,7 @@ fun ResidentTileHubScreen(
                             // Solid 56.dp CTA Button
                             Button(
                                 onClick = {
-                                    speechHelper.speakOtp("otp_${otpReadyTicket.id}", otpReadyTicket.completionOtp ?: "", targetLang = lang)
+                                    speechHelper.speakOtp("otp_${otpReadyTicket.id}", otpReadyTicket.completionOtp, targetLang = lang)
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1081,7 +1078,7 @@ fun NoticesScreen(
                         val isSpeaking = speechHelper.currentlySpeakingId == speechId
 
                         HealthSummaryCard(
-                            icon = Icons.Default.Announcement,
+                            icon = Icons.AutoMirrored.Filled.Announcement,
                             categoryLabel = notice.title,
                             statusText = if (lang == Language.EN) "Notice" else "নোটিশ",
                             statusContainerColor = StatusOpenContainer,
@@ -1858,45 +1855,21 @@ fun CreateTicketScreen(
     if (showPhotoPicker) {
         PhotoSourceSheet(
             onDismissRequest = { showPhotoPicker = false },
-            onPhotoCaptured = { uri ->
-                // Photo captured
+            onPhotoCaptured = { _ ->
+                val resolvedFlat = if (scope == "common") "COMMON" else selectedFlatId.ifBlank { assignedFlats.firstOrNull().orEmpty() }
+                viewModel.createTicket(
+                    targetFlatId = resolvedFlat,
+                    title = title.ifBlank { "Repair Photo" },
+                    description = description.ifBlank { "Photo attached" },
+                    category = category,
+                    scope = scope,
+                    isInterFlat = isInterFlat,
+                    preferredSlot = preferredSlot
+                ) {
+                    Toast.makeText(context, if (lang == Language.EN) "Photo Added!" else "ছবি যোগ করা হয়েছে!", Toast.LENGTH_SHORT).show()
+                }
             }
         )
-    }
-}
-
-@Composable
-fun CategoryGridCard(
-    title: String,
-    icon: ImageVector,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) Color(0xFFE5F1FF) else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
-        modifier = modifier.height(84.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(28.dp)
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = title,
-                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.onSurface)
-            )
-        }
     }
 }
 
@@ -2441,6 +2414,21 @@ fun RaiseMaintenanceTicketPreview() {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = "1. What needs repair?",
+                    style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                )
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun CompletedTicketReceiptAuditPreview() {
+    com.imono.bashacare.ui.theme.BashaCareTheme {
+        Surface(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Completed Ticket & Receipt Audit",
                     style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 )
             }
