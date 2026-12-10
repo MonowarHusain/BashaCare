@@ -1385,6 +1385,7 @@ export default function TicketDrawer() {
                         <textarea
                           rows={2}
                           required
+                          maxLength={500}
                           value={overrideReason}
                           onChange={(e) => setOverrideReason(e.target.value)}
                           placeholder="Audit reason (min 4 chars), e.g. Owner travelling abroad, verified via phone."

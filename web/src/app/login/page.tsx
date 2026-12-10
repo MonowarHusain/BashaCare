@@ -641,6 +641,7 @@ export default function LoginPage() {
                         type="password"
                         required
                         minLength={6}
+                        maxLength={128}
                         value={phonePassword}
                         onChange={(e) => setPhonePassword(e.target.value)}
                         placeholder={t("passwordPlaceholder")}
@@ -872,6 +873,7 @@ export default function LoginPage() {
                               type="password"
                               required
                               minLength={6}
+                              maxLength={128}
                               value={otpNewPassword}
                               onChange={(e) => setOtpNewPassword(e.target.value)}
                               placeholder={t("passwordPlaceholder")}
@@ -892,6 +894,7 @@ export default function LoginPage() {
                               type="password"
                               required
                               minLength={6}
+                              maxLength={128}
                               value={otpConfirmPassword}
                               onChange={(e) => setOtpConfirmPassword(e.target.value)}
                               placeholder={t("passwordPlaceholder")}
