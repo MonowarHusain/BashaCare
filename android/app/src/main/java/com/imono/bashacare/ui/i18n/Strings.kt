@@ -248,6 +248,91 @@ object Strings {
         Language.BN -> "+ নতুন কাজ / সমস্যা লিপিবদ্ধ করুন"
     }
 
+    fun activateAccountOption(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "New Account / Activate with OTP"
+        Language.BN -> "নতুন একাউন্ট / OTP দিয়ে সক্রিয় করুন"
+    }
+
+    fun forgotPasswordOption(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Forgot Password?"
+        Language.BN -> "পাসওয়ার্ড ভুলে গেছেন?"
+    }
+
+    fun emergencyOtpOption(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Emergency One-Time OTP Login"
+        Language.BN -> "জরুরি এককালীন ওটিপি লগইন"
+    }
+
+    fun useEmailPasswordInstead(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Sign in with Email / Username"
+        Language.BN -> "ইমেইল / ইউজারনেম দিয়ে সাইন ইন"
+    }
+
+    fun usePhonePasswordInstead(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Sign in with Mobile Phone"
+        Language.BN -> "মোবাইল নম্বর দিয়ে সাইন ইন"
+    }
+
+    fun createPasswordLabel(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Create Password"
+        Language.BN -> "নতুন পাসওয়ার্ড দিন"
+    }
+
+    fun newPasswordLabel(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "New Password"
+        Language.BN -> "নতুন পাসওয়ার্ড"
+    }
+
+    fun activateAndSignInBtn(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Activate & Sign In"
+        Language.BN -> "সক্রিয় করুন ও প্রবেশ করুন"
+    }
+
+    fun resetAndSignInBtn(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Reset Password & Sign In"
+        Language.BN -> "পাসওয়ার্ড রিসেট ও প্রবেশ করুন"
+    }
+
+    fun emergencySignInBtn(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Sign In with OTP"
+        Language.BN -> "ওটিপি দিয়ে প্রবেশ করুন"
+    }
+
+    fun sendActivationCodeBtn(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Send Activation Code"
+        Language.BN -> "অ্যাক্টিভেশন কোড পাঠান"
+    }
+
+    fun sendResetCodeBtn(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Send Reset Code"
+        Language.BN -> "রিসেট কোড পাঠান"
+    }
+
+    fun sendEmergencyCodeBtn(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Send Emergency Code"
+        Language.BN -> "জরুরি কোড পাঠান"
+    }
+
+    fun resetViaEmailLink(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Reset via Email Link"
+        Language.BN -> "ইমেইল লিংকের মাধ্যমে রিসেট"
+    }
+
+    fun backToPhoneLogin(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "← Back to Phone Sign In"
+        Language.BN -> "← মোবাইল সাইন ইনে ফিরে যান"
+    }
+
+    fun showPasswordText(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Show"
+        Language.BN -> "দেখুন"
+    }
+
+    fun hidePasswordText(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Hide"
+        Language.BN -> "লুকান"
+    }
+
     fun formatSmsError(code: String, lang: Language = AppLanguageState.currentLanguage): String {
         val clean = code.trim()
         val upper = clean.uppercase()
