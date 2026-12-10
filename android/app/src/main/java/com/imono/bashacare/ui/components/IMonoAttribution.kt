@@ -72,7 +72,7 @@ fun IMonoAttribution(
             Image(
                 painter = painterResource(id = R.drawable.ic_imono_logo),
                 contentDescription = "iMono",
-                modifier = Modifier.height(30.dp),
+                modifier = Modifier.height(34.dp),
                 contentScale = ContentScale.Fit,
                 colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface)
             )
