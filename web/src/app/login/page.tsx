@@ -217,6 +217,7 @@ export default function LoginPage() {
     }
   };
 
+  // Mobile OTP handlers
   const handleSendOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (otpSending || otpVerifying || cooldownSec > 0) return;
@@ -240,21 +241,24 @@ export default function LoginPage() {
         code?: string;
         message?: string;
         cooldownSec?: number;
+        cooldownSeconds?: number;
         retryAfterSec?: number;
+        retryAfterSeconds?: number;
       };
+      const retrySec = data.retryAfterSeconds ?? data.retryAfterSec;
       if (!res.ok) {
-        if (data.code === "COOLDOWN" && data.retryAfterSec) {
-          setCooldownSec(data.retryAfterSec);
+        if (data.code === "COOLDOWN" && retrySec) {
+          setCooldownSec(retrySec);
         }
         setErrorMsg(
-          mapSmsOtpErrorMessage(data.code, lang, data.retryAfterSec, data.message)
+          mapSmsOtpErrorMessage(data.code, lang, retrySec, data.message)
         );
         return;
       }
 
       setOtpSent(true);
       setOtpCode("");
-      setCooldownSec(Number(data.cooldownSec || 60));
+      setCooldownSec(Number(data.cooldownSeconds ?? data.cooldownSec ?? 60));
     } catch (err: unknown) {
       setErrorMsg(
         err instanceof Error
@@ -275,11 +279,11 @@ export default function LoginPage() {
 
     const cleanPhone = normalizeBdMobileInput(otpPhone);
     const cleanOtp = otpCode.replace(/\D/g, "");
-    if (!/^\d{4,8}$/.test(cleanOtp)) {
+    if (!/^\d{6}$/.test(cleanOtp)) {
       setErrorMsg(
         lang === "bn"
-          ? "সঠিক ৪ থেকে ৬ সংখ্যার ওটিপি কোড লিখুন।"
-          : "Enter the numeric OTP code sent to your mobile."
+          ? "সঠিক ৬ সংখ্যার ওটিপি কোড লিখুন।"
+          : "Enter the 6-digit OTP code sent to your mobile."
       );
       return;
     }
@@ -294,12 +298,21 @@ export default function LoginPage() {
       const data = (await res.json().catch(() => ({}))) as {
         code?: string;
         message?: string;
+        attemptsRemaining?: number;
         customToken?: string;
         isProfileComplete?: boolean;
       };
       if (!res.ok || !data.customToken) {
+        const baseMsg = mapSmsOtpErrorMessage(
+          data.code,
+          lang,
+          undefined,
+          data.message
+        );
         setErrorMsg(
-          mapSmsOtpErrorMessage(data.code, lang, undefined, data.message)
+          data.code === "INVALID_OTP" && typeof data.attemptsRemaining === "number"
+            ? `${baseMsg} (${data.attemptsRemaining} ${lang === "bn" ? "বার বাকি" : "attempts remaining"})`
+            : baseMsg
         );
         return;
       }

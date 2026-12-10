@@ -41,8 +41,25 @@ export class ZendSmsError extends Error {
 
 export function isZendSmsConfigured(): boolean {
   return Boolean(
-    process.env.ZENDSMS_API_KEY?.trim() && process.env.ZENDSMS_SENDER_ID?.trim()
+    (process.env.ZEND_SMS_API_KEY || process.env.ZENDSMS_API_KEY)?.trim()
   );
+}
+
+/**
+ * Normalizes flexible BD mobile input (Bangla digits, spaces, dashes, optional +88/88 prefix)
+ * into a strict 11-digit BD mobile number matching ^01[3-9]\d{8}$, or null if invalid.
+ */
+export function normalizeBdPhoneForAuth(raw: string): string | null {
+  const ascii = raw
+    .replace(/[০-৯]/g, (ch) => String(ch.charCodeAt(0) - 0x09e6))
+    .replace(/[\s\-()]/g, "")
+    .trim();
+  const strippedPrefix = ascii.startsWith("+88")
+    ? ascii.slice(3)
+    : ascii.startsWith("8801")
+    ? ascii.slice(2)
+    : ascii;
+  return /^01[3-9]\d{8}$/.test(strippedPrefix) ? strippedPrefix : null;
 }
 
 /**
@@ -125,18 +142,25 @@ export function mapZendSmsError(code: number): ZendSmsMappedError {
 }
 
 function getZendConfig(): { apiUrl: string; apiKey: string; senderId: string } {
-  const apiUrl = (process.env.ZENDSMS_API_URL?.trim() || DEFAULT_ZENDSMS_API_URL).replace(
-    /\/+$/,
-    ""
-  );
-  const apiKey = process.env.ZENDSMS_API_KEY?.trim() || "";
-  const senderId = process.env.ZENDSMS_SENDER_ID?.trim() || "";
-  if (!apiKey || !senderId) {
+  const apiUrl = (
+    process.env.ZEND_SMS_API_URL?.trim() ||
+    process.env.ZENDSMS_API_URL?.trim() ||
+    DEFAULT_ZENDSMS_API_URL
+  ).replace(/\/+$/, "");
+  const apiKey =
+    process.env.ZEND_SMS_API_KEY?.trim() ||
+    process.env.ZENDSMS_API_KEY?.trim() ||
+    "";
+  const senderId =
+    process.env.ZEND_SMS_SENDER_ID?.trim() ||
+    process.env.ZENDSMS_SENDER_ID?.trim() ||
+    "";
+  if (!apiKey) {
     throw new ZendSmsError({
       status: 503,
       appCode: "SMS_NOT_CONFIGURED",
       zendCode: 0,
-      message: "Zend SMS service is not configured.",
+      message: "Zend SMS API key is not configured on server.",
     });
   }
   return { apiUrl, apiKey, senderId };
@@ -284,9 +308,11 @@ export async function sendZendSms(
 
   const payload: Record<string, unknown> = {
     recipient,
-    sender_id: senderId,
     message,
   };
+  if (senderId) {
+    payload.sender_id = senderId;
+  }
   if (clientRef) {
     payload.client_ref = clientRef;
   }
@@ -297,14 +323,14 @@ export async function sendZendSms(
   );
 
   const code = Number(envelope.code || 0);
-  if ((httpStatus !== 200 && httpStatus !== 202) || code !== 1000) {
+  if ((httpStatus !== 200 && httpStatus !== 202) || (code !== 0 && code !== 1000 && !envelope.success)) {
     logCriticalGatewayError(code, envelope.request_id);
     const mapped = mapZendSmsError(code);
     throw new ZendSmsError({
-      status: mapped.status,
-      appCode: mapped.code,
+      status: mapped.status >= 500 && mapped.code !== "SMS_BALANCE_LOW" && mapped.code !== "SMS_GATEWAY_CONFIG_ERROR" ? 502 : mapped.status,
+      appCode: mapped.status === 502 || mapped.code === "SMS_GATEWAY_ERROR" ? "SMS_PROVIDER_ERROR" : mapped.code,
       zendCode: code,
-      message: mapped.message,
+      message: envelope.message || mapped.message,
       requestId: envelope.request_id,
     });
   }

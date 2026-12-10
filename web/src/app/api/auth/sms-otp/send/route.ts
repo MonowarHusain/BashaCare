@@ -1,15 +1,21 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
-import { isValidBdMobile, normalizeBdMobileInput } from "@/lib/phoneValidation";
 import { jsonError } from "@/lib/serverAuth";
-import { isZendSmsConfigured, sendZendOtp, ZendSmsError } from "@/lib/zendSms";
+import {
+  isZendSmsConfigured,
+  normalizeBdPhoneForAuth,
+  sendZendSms,
+  ZendSmsError,
+} from "@/lib/zendSms";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const COOLDOWN_MS = 60_000;
+const OTP_EXPIRY_MS = 5 * 60 * 1000;
 const DAILY_WINDOW_MS = 24 * 60 * 60 * 1000;
-const DAILY_MAX_SENDS = 5;
+const DAILY_MAX_SENDS = 6;
 
 export async function POST(req: NextRequest) {
   try {
@@ -21,59 +27,68 @@ export async function POST(req: NextRequest) {
     }
 
     const rawPhone = typeof body.phone === "string" ? body.phone : "";
-    if (!isValidBdMobile(rawPhone)) {
+    const phone11 = normalizeBdPhoneForAuth(rawPhone);
+    if (!phone11) {
       return jsonError(
         400,
         "INVALID_PHONE",
         "Enter a valid 11-digit Bangladesh mobile number (013-019)."
       );
     }
-    const phone = normalizeBdMobileInput(rawPhone);
 
     if (!isZendSmsConfigured()) {
       return jsonError(
         503,
         "SMS_NOT_CONFIGURED",
-        "Mobile OTP SMS service is not configured yet."
+        "Zend SMS API key is not configured on server."
       );
     }
 
     const adminDb = getAdminDb();
 
-    // Anti-abuse pre-check before spending gateway balance
-    const [usersSnap, invitesSnap] = await Promise.all([
-      adminDb.collection("users").where("phone", "==", phone).limit(1).get(),
-      adminDb.collection("invitations").where("phone", "==", phone).limit(5).get(),
+    // Anti-abuse pre-check across users, memberships, and invitations
+    const [usersSnap, membershipsSnap, invitesSnap] = await Promise.all([
+      adminDb.collection("users").where("phone", "==", phone11).limit(1).get(),
+      adminDb
+        .collection("memberships")
+        .where("phone", "==", phone11)
+        .limit(1)
+        .get()
+        .catch(() => null),
+      adminDb.collection("invitations").where("phone", "==", phone11).limit(5).get(),
     ]);
+
+    const hasMembershipDoc = Boolean(membershipsSnap && !membershipsSnap.empty);
     const hasPendingInvite = invitesSnap.docs.some(
       (docSnap) => docSnap.data().status !== "cancelled"
     );
-    if (usersSnap.empty && !hasPendingInvite) {
+
+    if (usersSnap.empty && !hasMembershipDoc && !hasPendingInvite) {
       return jsonError(
         404,
         "PHONE_NOT_REGISTERED",
-        "No account or building invitation is registered with this mobile number."
+        "No account or building membership is registered with this mobile number."
       );
     }
 
-    const otpDocRef = adminDb.collection("sms_otps").doc(phone);
-    const otpSnap = await otpDocRef.get();
+    const challengeRef = adminDb.collection("sms_otp_challenges").doc(phone11);
+    const challengeSnap = await challengeRef.get();
     const now = Date.now();
-    const existing = otpSnap.exists
-      ? (otpSnap.data() as Record<string, unknown>)
+    const existing = challengeSnap.exists
+      ? (challengeSnap.data() as Record<string, unknown>)
       : null;
 
     const lastSentAt = Number(existing?.lastSentAt || 0);
     if (lastSentAt > 0 && now - lastSentAt < COOLDOWN_MS) {
-      const retryAfterSec = Math.max(
+      const retryAfterSeconds = Math.max(
         1,
         Math.ceil((COOLDOWN_MS - (now - lastSentAt)) / 1000)
       );
       return jsonError(
         429,
         "COOLDOWN",
-        `Please wait ${retryAfterSec} seconds before requesting another OTP.`,
-        { retryAfterSec }
+        `Please wait ${retryAfterSeconds} seconds before requesting another OTP.`,
+        { retryAfterSeconds, retryAfterSec: retryAfterSeconds }
       );
     }
 
@@ -86,25 +101,30 @@ export async function POST(req: NextRequest) {
       return jsonError(
         429,
         "DAILY_LIMIT_REACHED",
-        "Daily OTP limit (5 per 24 hours) reached for this number. Please try again later."
+        "Daily OTP limit (6 per 24 hours) reached for this number. Please try again later."
       );
     }
 
     const nextWindowStartAt = withinDailyWindow ? prevWindowStart : now;
     const nextDailyCount = withinDailyWindow ? prevDailyCount + 1 : 1;
 
-    const sent = await sendZendOtp(phone, {
-      expirySec: 300,
-      brand: "BashaCare",
-    });
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpHash = crypto.createHash("sha256").update(otp).digest("hex");
+    const expiresAt = now + OTP_EXPIRY_MS;
 
-    await otpDocRef.set(
+    await sendZendSms(
+      phone11,
+      `Your BashaCare login code is ${otp}. Valid for 5 minutes.`,
+      `otp-${phone11}-${now}`
+    );
+
+    await challengeRef.set(
       {
-        phone,
-        otpId: sent.otpId,
-        messageId: sent.messageId,
+        phone: phone11,
+        otpHash,
+        expiresAt,
+        attempts: 0,
         lastSentAt: now,
-        expiresAt: now + sent.expiresIn * 1000,
         dailyCount: nextDailyCount,
         windowStartAt: nextWindowStartAt,
       },
@@ -113,12 +133,21 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
+      phone: phone11,
+      expiresInSeconds: 300,
+      cooldownSeconds: 60,
       cooldownSec: 60,
-      expiresInSec: sent.expiresIn,
     });
   } catch (err: unknown) {
     if (err instanceof ZendSmsError) {
-      return jsonError(err.status, err.appCode, err.message);
+      const code =
+        err.status === 502 ||
+        err.appCode === "SMS_GATEWAY_ERROR" ||
+        err.appCode === "SMS_GATEWAY_TIMEOUT"
+          ? "SMS_PROVIDER_ERROR"
+          : err.appCode;
+      const status = code === "SMS_PROVIDER_ERROR" ? 502 : err.status;
+      return jsonError(status, code, err.message);
     }
     console.error("POST /api/auth/sms-otp/send error:", err);
     return jsonError(500, "INTERNAL_ERROR", "Failed to send SMS OTP.");

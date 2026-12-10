@@ -1,17 +1,27 @@
+import crypto from "node:crypto";
+import { FieldValue } from "firebase-admin/firestore";
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
-import { isValidBdMobile, normalizeBdMobileInput } from "@/lib/phoneValidation";
 import { getAssignedFlats } from "@/lib/rbac";
 import { jsonError } from "@/lib/serverAuth";
-import {
-  isZendSmsConfigured,
-  mapZendSmsError,
-  verifyZendOtp,
-  ZendSmsError,
-} from "@/lib/zendSms";
+import { normalizeBdPhoneForAuth } from "@/lib/zendSms";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+
+const MAX_VERIFY_ATTEMPTS = 5;
+
+function timingSafeHexEquals(aHex: string, bHex: string): boolean {
+  if (!aHex || !bHex || aHex.length !== bHex.length) return false;
+  try {
+    return crypto.timingSafeEqual(
+      Buffer.from(aHex, "hex"),
+      Buffer.from(bHex, "hex")
+    );
+  } catch {
+    return false;
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -23,44 +33,39 @@ export async function POST(req: NextRequest) {
     }
 
     const rawPhone = typeof body.phone === "string" ? body.phone : "";
-    if (!isValidBdMobile(rawPhone)) {
+    const phone11 = normalizeBdPhoneForAuth(rawPhone);
+    if (!phone11) {
       return jsonError(
         400,
         "INVALID_PHONE",
         "Enter a valid 11-digit Bangladesh mobile number (013-019)."
       );
     }
-    const phone = normalizeBdMobileInput(rawPhone);
+
     const otp = String(body.otp || "").trim();
-    if (!/^\d{4,8}$/.test(otp)) {
+    if (!/^\d{6}$/.test(otp)) {
       return jsonError(
         400,
         "INVALID_OTP_FORMAT",
-        "Enter a valid numeric OTP code."
-      );
-    }
-
-    if (!isZendSmsConfigured()) {
-      return jsonError(
-        503,
-        "SMS_NOT_CONFIGURED",
-        "Mobile OTP SMS service is not configured yet."
+        "Enter a valid 6-digit OTP code."
       );
     }
 
     const adminDb = getAdminDb();
     const adminAuth = getAdminAuth();
-    const otpDocRef = adminDb.collection("sms_otps").doc(phone);
-    const otpSnap = await otpDocRef.get();
-    const session = otpSnap.exists
-      ? (otpSnap.data() as Record<string, unknown>)
+    const challengeRef = adminDb.collection("sms_otp_challenges").doc(phone11);
+    const challengeSnap = await challengeRef.get();
+    const session = challengeSnap.exists
+      ? (challengeSnap.data() as Record<string, unknown>)
       : null;
 
-    const otpId = typeof session?.otpId === "string" ? session.otpId : "";
+    const storedHash =
+      typeof session?.otpHash === "string" ? session.otpHash : "";
     const expiresAt = Number(session?.expiresAt || 0);
+    const attempts = Number(session?.attempts || 0);
     const now = Date.now();
 
-    if (!otpId || !expiresAt || now > expiresAt) {
+    if (!storedHash || !expiresAt || now > expiresAt) {
       return jsonError(
         400,
         "OTP_EXPIRED",
@@ -68,34 +73,48 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const verifyRes = await verifyZendOtp(otpId, otp);
-    if (!verifyRes.verified) {
-      if (
-        verifyRes.code === 2402 ||
-        verifyRes.code === 2403 ||
-        verifyRes.code === 2405 ||
-        verifyRes.code === 2406
-      ) {
-        await otpDocRef.set({ otpId: "" }, { merge: true });
-      }
-      const mapped = mapZendSmsError(verifyRes.code);
-      return jsonError(mapped.status, mapped.code, mapped.message);
+    if (attempts >= MAX_VERIFY_ATTEMPTS) {
+      return jsonError(
+        429,
+        "OTP_MAX_ATTEMPTS",
+        "Maximum OTP attempts exceeded. Please request a new code."
+      );
     }
 
-    // Consume single-use otpId while preserving rate-limit counters
-    await otpDocRef.set(
+    const candidateHash = crypto.createHash("sha256").update(otp).digest("hex");
+    if (!timingSafeHexEquals(candidateHash, storedHash)) {
+      const nextAttempts = attempts + 1;
+      const attemptsRemaining = Math.max(0, MAX_VERIFY_ATTEMPTS - nextAttempts);
+      await challengeRef.set({ attempts: nextAttempts }, { merge: true });
+      return jsonError(
+        400,
+        "INVALID_OTP",
+        `Incorrect OTP code. ${attemptsRemaining} attempt(s) remaining.`,
+        { attemptsRemaining }
+      );
+    }
+
+    // Consume OTP challenge so the code cannot be reused while preserving 24h counters
+    await challengeRef.set(
       {
-        otpId: "",
+        otpHash: FieldValue.delete(),
+        expiresAt: FieldValue.delete(),
+        attempts: 0,
         verifiedAt: now,
       },
       { merge: true }
     );
 
-    const [usersSnap, pendingInvitesSnap] = await Promise.all([
-      adminDb.collection("users").where("phone", "==", phone).limit(1).get(),
+    const [usersSnap, membershipsSnap, pendingInvitesSnap] = await Promise.all([
+      adminDb.collection("users").where("phone", "==", phone11).limit(1).get(),
+      adminDb
+        .collection("memberships")
+        .where("phone", "==", phone11)
+        .get()
+        .catch(() => null),
       adminDb
         .collection("invitations")
-        .where("phone", "==", phone)
+        .where("phone", "==", phone11)
         .where("status", "==", "pending")
         .get(),
     ]);
@@ -117,7 +136,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const e164Phone = `+88${phone}`;
+    const e164Phone = `+88${phone11}`;
     let uid = "";
 
     if (existingUserDoc) {
@@ -147,11 +166,23 @@ export async function POST(req: NextRequest) {
     }
 
     if (!uid) {
-      const created = await adminAuth.createUser({
-        phoneNumber: e164Phone,
-        displayName: pendingInviteName || phone,
-      });
-      uid = created.uid;
+      const deterministicUid = `phone_${phone11}`;
+      try {
+        const existingDeterministic = await adminAuth.getUser(deterministicUid);
+        uid = existingDeterministic.uid;
+      } catch (err: unknown) {
+        const code =
+          typeof err === "object" && err !== null && "code" in err
+            ? String((err as { code?: unknown }).code)
+            : "";
+        if (code !== "auth/user-not-found") throw err;
+        const created = await adminAuth.createUser({
+          uid: deterministicUid,
+          phoneNumber: e164Phone,
+          displayName: pendingInviteName || phone11,
+        });
+        uid = created.uid;
+      }
     }
 
     const userRef = adminDb.collection("users").doc(uid);
@@ -167,6 +198,34 @@ export async function POST(req: NextRequest) {
     };
     let nextActiveBuildingId =
       typeof userDocData.activeBuildingId === "string" ? userDocData.activeBuildingId : "";
+
+    // Link any top-level memberships documents matching this phone to userId = uid
+    if (membershipsSnap && !membershipsSnap.empty) {
+      for (const memDoc of membershipsSnap.docs) {
+        const memData = memDoc.data();
+        await memDoc.ref.set({ userId: uid, uid, updatedAt: now }, { merge: true });
+        const bId = String(memData.buildingId || "").trim();
+        if (bId) {
+          const flat = String(memData.flatId || memData.flatNumber || "Office").trim();
+          const flats = getAssignedFlats(memData);
+          mergedMemberships[bId] = {
+            buildingId: bId,
+            apartmentCode: String(memData.apartmentCode || ""),
+            buildingName: String(memData.buildingName || bId),
+            role: String(memData.role || "tenant"),
+            flatId: flats[0] || flat || "Office",
+            flatIds: flats.length > 0 ? flats : [flat || "Office"],
+            status: String(memData.status || "approved"),
+            isFoundingOwner: Boolean(memData.isFoundingOwner),
+            joinedAt: Number(memData.joinedAt || now),
+            approvedAt: Number(memData.approvedAt || now),
+          };
+          if (!nextActiveBuildingId) {
+            nextActiveBuildingId = bId;
+          }
+        }
+      }
+    }
 
     for (const invDoc of pendingInvitesSnap.docs) {
       const inv = invDoc.data();
@@ -214,7 +273,7 @@ export async function POST(req: NextRequest) {
     const existingFullName =
       typeof userDocData.fullName === "string" ? userDocData.fullName.trim() : "";
     const resolvedFullName = existingFullName || pendingInviteName || "";
-    const hasRealName = Boolean(resolvedFullName && resolvedFullName !== phone);
+    const hasRealName = Boolean(resolvedFullName && resolvedFullName !== phone11);
     const resolvedAuthMethod =
       userDocData.authMethod === "email" || (!userDocData.authMethod && existingEmail)
         ? "email"
@@ -223,10 +282,11 @@ export async function POST(req: NextRequest) {
     await userRef.set(
       {
         uid,
-        phone,
+        phone: phone11,
         email: resolvedEmail,
-        fullName: resolvedFullName || phone,
+        fullName: resolvedFullName || phone11,
         username: typeof userDocData.username === "string" ? userDocData.username : "",
+        authProvider: "phone_otp",
         authMethod: resolvedAuthMethod,
         emailVerified: true,
         mustChangePassword:
@@ -242,15 +302,14 @@ export async function POST(req: NextRequest) {
       { merge: true }
     );
 
-    const customToken = await adminAuth.createCustomToken(uid);
+    const customToken = await adminAuth.createCustomToken(uid, { phone: phone11 });
     return NextResponse.json({
+      ok: true,
       customToken,
+      uid,
       isProfileComplete: hasRealName,
     });
   } catch (err: unknown) {
-    if (err instanceof ZendSmsError) {
-      return jsonError(err.status, err.appCode, err.message);
-    }
     console.error("POST /api/auth/sms-otp/verify error:", err);
     return jsonError(500, "INTERNAL_ERROR", "Failed to verify SMS OTP.");
   }
