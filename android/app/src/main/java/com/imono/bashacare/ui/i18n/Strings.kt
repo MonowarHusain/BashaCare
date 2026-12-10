@@ -263,6 +263,10 @@ object Strings {
             upper == "SMS_NOT_CONFIGURED" || upper.startsWith("SMS_NOT_CONFIGURED:") -> "SMS_NOT_CONFIGURED"
             upper == "SMS_PROVIDER_ERROR" || upper.startsWith("SMS_PROVIDER_ERROR:") -> "SMS_PROVIDER_ERROR"
             upper == "INVALID_PHONE" || upper.startsWith("INVALID_PHONE:") -> "INVALID_PHONE"
+            upper == "ACCOUNT_NOT_ACTIVATED" || upper.startsWith("ACCOUNT_NOT_ACTIVATED:") -> "ACCOUNT_NOT_ACTIVATED"
+            upper == "INVALID_CREDENTIALS" || upper.startsWith("INVALID_CREDENTIALS:") -> "INVALID_CREDENTIALS"
+            upper == "USER_NOT_FOUND" || upper.startsWith("USER_NOT_FOUND:") -> "USER_NOT_FOUND"
+            upper == "PASSWORD_REQUIRED" || upper.startsWith("PASSWORD_REQUIRED:") -> "PASSWORD_REQUIRED"
             else -> ""
         }
 
@@ -278,6 +282,10 @@ object Strings {
             "SMS_NOT_CONFIGURED" -> if (lang == Language.BN) "এসএমএস গেটওয়ে সাময়িকভাবে অকার্যকর।" else "SMS gateway is temporarily unavailable."
             "SMS_PROVIDER_ERROR" -> if (lang == Language.BN) "এসএমএস পাঠাতে ব্যর্থ হয়েছে। পরে চেষ্টা করুন।" else "Failed to deliver SMS. Please try again later."
             "INVALID_PHONE" -> invalidBdMobile(lang)
+            "ACCOUNT_NOT_ACTIVATED" -> if (lang == Language.BN) "একাউন্ট এখনও সক্রিয় নয়। সক্রিয় করতে নিচের 'নতুন একাউন্ট / OTP দিয়ে সক্রিয় করুন' বেছে নিন।" else "Account is not activated yet. Tap 'New Account / Activate with OTP' below to activate."
+            "INVALID_CREDENTIALS" -> if (lang == Language.BN) "ভুল মোবাইল নম্বর বা পাসওয়ার্ড।" else "Invalid mobile number or password."
+            "USER_NOT_FOUND" -> if (lang == Language.BN) "মোবাইল নম্বরটি নিবন্ধিত নয়।" else "Mobile number is not registered."
+            "PASSWORD_REQUIRED" -> if (lang == Language.BN) "পাসওয়ার্ড প্রদান করুন।" else "Password is required."
             else -> clean
         }
     }

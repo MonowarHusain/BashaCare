@@ -602,8 +602,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun signInWithPhoneAndPassword(
+        phone11: String,
+        password: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            try {
+                _actionState.value = "Signing in..."
+                _errorState.value = null
+                val result = authRepo.signInWithPhoneAndPassword(phone11, password)
+                _actionState.value = null
+                result.fold(
+                    onSuccess = { onSuccess() },
+                    onFailure = { e ->
+                        val rawCode = e.message ?: "INVALID_CREDENTIALS"
+                        val localizedMsg = Strings.formatSmsError(rawCode)
+                        _errorState.value = localizedMsg
+                        onError(localizedMsg)
+                    }
+                )
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _actionState.value = null
+                val localizedMsg = Strings.formatSmsError(e.message ?: "INVALID_CREDENTIALS")
+                _errorState.value = localizedMsg
+                onError(localizedMsg)
+            }
+        }
+    }
+
     fun sendSmsOtp(
         phone11: String,
+        purpose: String = "emergency_login",
         onSuccess: () -> Unit,
         onError: (String) -> Unit = {}
     ) {
@@ -611,7 +643,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 _actionState.value = "Sending SMS OTP..."
                 _errorState.value = null
-                val result = authRepo.sendSmsOtp(phone11)
+                val result = authRepo.sendSmsOtp(phone11, purpose)
                 _actionState.value = null
                 result.fold(
                     onSuccess = { onSuccess() },
@@ -635,6 +667,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun verifySmsOtp(
         phone11: String,
         otp6: String,
+        purpose: String = "emergency_login",
+        newPassword: String? = null,
         onSuccess: () -> Unit,
         onError: (String) -> Unit = {}
     ) {
@@ -642,7 +676,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 _actionState.value = "Verifying Code..."
                 _errorState.value = null
-                val result = authRepo.verifySmsOtp(phone11, otp6)
+                val result = authRepo.verifySmsOtp(phone11, otp6, purpose, newPassword)
                 _actionState.value = null
                 result.fold(
                     onSuccess = { onSuccess() },

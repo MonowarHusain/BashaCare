@@ -243,7 +243,11 @@ class AuthRepository(
             "SMS_INSUFFICIENT_BALANCE",
             "SMS_NOT_CONFIGURED",
             "SMS_PROVIDER_ERROR",
-            "INVALID_PHONE"
+            "INVALID_PHONE",
+            "ACCOUNT_NOT_ACTIVATED",
+            "INVALID_CREDENTIALS",
+            "USER_NOT_FOUND",
+            "PASSWORD_REQUIRED"
         )
     }
 
@@ -265,7 +269,58 @@ class AuthRepository(
         return Exception(message)
     }
 
-    suspend fun sendSmsOtp(phone11: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun signInWithPhoneAndPassword(rawPhone: String, password: String): Result<FirebaseUser> = withContext(Dispatchers.IO) {
+        try {
+            val normalized = PhoneValidation.normalizeInput(rawPhone)
+            if (!PhoneValidation.isValidBdMobile(normalized)) {
+                return@withContext Result.failure(IllegalArgumentException("INVALID_PHONE"))
+            }
+            if (password.isBlank()) {
+                return@withContext Result.failure(IllegalArgumentException("PASSWORD_REQUIRED"))
+            }
+
+            val baseUrl = com.imono.bashacare.BuildConfig.API_BASE_URL.trimEnd('/')
+            val url = URL("$baseUrl/api/auth/phone-login")
+            val conn = url.openConnection() as HttpURLConnection
+            conn.apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 15_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+            }
+
+            val jsonBody = JSONObject().apply {
+                put("phone", normalized)
+                put("phoneNumber", normalized)
+                put("password", password.trim())
+            }
+
+            conn.outputStream.use { os ->
+                os.write(jsonBody.toString().toByteArray(Charsets.UTF_8))
+            }
+
+            val statusCode = conn.responseCode
+            val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
+
+            if (statusCode in 200..299) {
+                val json = JSONObject(text)
+                val customToken = json.getString("customToken")
+                val result = auth.signInWithCustomToken(customToken).await()
+                val user = result.user ?: throw IllegalStateException("Firebase sign in failed")
+                Result.success(user)
+            } else {
+                Result.failure(parseSmsErrorResponse(statusCode, conn, text, "INVALID_CREDENTIALS"))
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Result.failure(e)
+        }
+    }
+
+    suspend fun sendSmsOtp(phone11: String, purpose: String = "emergency_login"): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val normalized = PhoneValidation.normalizeInput(phone11)
             if (!PhoneValidation.isValidBdMobile(normalized)) {
@@ -287,6 +342,7 @@ class AuthRepository(
             val jsonBody = JSONObject().apply {
                 put("phone", normalized)
                 put("phoneNumber", normalized)
+                put("purpose", purpose)
             }
 
             conn.outputStream.use { os ->
@@ -308,7 +364,12 @@ class AuthRepository(
         }
     }
 
-    suspend fun verifySmsOtp(phone11: String, otp6: String): Result<FirebaseUser> = withContext(Dispatchers.IO) {
+    suspend fun verifySmsOtp(
+        phone11: String,
+        otp6: String,
+        purpose: String = "emergency_login",
+        newPassword: String? = null
+    ): Result<FirebaseUser> = withContext(Dispatchers.IO) {
         try {
             val normalized = PhoneValidation.normalizeInput(phone11)
             val cleanOtp = otp6.trim()
@@ -333,6 +394,11 @@ class AuthRepository(
                 put("phoneNumber", normalized)
                 put("otp", cleanOtp)
                 put("code", cleanOtp)
+                put("purpose", purpose)
+                if (!newPassword.isNullOrBlank()) {
+                    put("newPassword", newPassword.trim())
+                    put("password", newPassword.trim())
+                }
             }
 
             conn.outputStream.use { os ->
