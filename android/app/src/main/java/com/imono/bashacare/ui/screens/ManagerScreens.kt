@@ -402,7 +402,7 @@ fun ManagerTileHubScreen(
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(24.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (lang == Language.EN) "+ Report / Log Repair" else "+ নতুন মেরামত এন্ট্রি",
+                        text = Strings.logBuildingIssue(lang),
                         style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     )
                 }

@@ -231,6 +231,21 @@ object Strings {
         Language.BN -> "জরুরি পদক্ষেপ"
     }
 
+    fun needsClosure(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Needs Closure"
+        Language.BN -> "বন্ধ করা প্রয়োজন"
+    }
+
+    fun openAndCloseTicket(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Open & Close Ticket"
+        Language.BN -> "টিকিট খুলুন ও বন্ধ করুন"
+    }
+
+    fun logBuildingIssue(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "+ Log Building / Flat Issue"
+        Language.BN -> "+ নতুন কাজ / সমস্যা লিপিবদ্ধ করুন"
+    }
+
     fun recentMaintenanceTickets(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "Recent Maintenance Tickets"
         Language.BN -> "সাম্প্রতিক মেরামতের টিকিট"
