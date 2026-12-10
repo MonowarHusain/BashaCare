@@ -168,7 +168,8 @@ fun ManagerTileHubScreen(
     onNavigateToBillsLedger: () -> Unit = {},
     onNavigateToBilling: () -> Unit = {},
     onNavigateToOperations: () -> Unit = {},
-    onNavigateToSettings: () -> Unit
+    onNavigateToSettings: () -> Unit = {},
+    onNavigateToTab: ((Int) -> Unit)? = null
 ) {
     val user by viewModel.userDoc.collectAsState()
     val activeBuilding by viewModel.activeBuilding.collectAsState()
@@ -226,12 +227,7 @@ fun ManagerTileHubScreen(
             AppBottomBar(
                 selectedTab = 0,
                 onTabSelected = { tab ->
-                    when (tab) {
-                        0 -> {}
-                        1 -> onNavigateToManagerRepairs()
-                        2 -> onNavigateToBillsLedger()
-                        3 -> onNavigateToSettings()
-                    }
+                    if (tab != 0) onNavigateToTab?.invoke(tab)
                 },
                 pendingCount = openRepairBadgeCount + approvalBadgeCount,
                 isManager = true
@@ -867,7 +863,8 @@ fun ManagerRepairsScreen(
     viewModel: MainViewModel,
     onBackClick: () -> Unit,
     onLogProxyTicketClick: () -> Unit,
-    onCompleteJobClick: (String) -> Unit
+    onCompleteJobClick: (String) -> Unit,
+    onNavigateToTab: ((Int) -> Unit)? = null
 ) {
     val tickets by viewModel.buildingTickets.collectAsState()
     val user by viewModel.userDoc.collectAsState()
@@ -875,6 +872,7 @@ fun ManagerRepairsScreen(
     var estimateTicketTarget by remember { mutableStateOf<Ticket?>(null) }
 
     val lang = AppLanguageState.currentLanguage
+    androidx.activity.compose.BackHandler { onNavigateToTab?.invoke(0) }
     val bId = activeBuilding?.buildingId ?: ""
     val callerIsAdmin = user?.memberships?.get(bId)?.isAdminRole() == true
 
@@ -908,12 +906,7 @@ fun ManagerRepairsScreen(
             AppBottomBar(
                 selectedTab = 1,
                 onTabSelected = { tab ->
-                    when (tab) {
-                        0 -> onBackClick()
-                        1 -> {}
-                        2 -> onBackClick()
-                        3 -> onBackClick()
-                    }
+                    if (tab != 1) onNavigateToTab?.invoke(tab)
                 },
                 pendingCount = openCount + pendingApprovalCount,
                 isManager = true

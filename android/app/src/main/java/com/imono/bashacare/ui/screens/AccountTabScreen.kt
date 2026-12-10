@@ -132,12 +132,14 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(
     viewModel: MainViewModel,
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    onNavigateToTab: ((Int) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val lang = AppLanguageState.currentLanguage
     val speechHelper = rememberSpeechHelper(lang)
+    androidx.activity.compose.BackHandler { onNavigateToTab?.invoke(0) }
 
     val user by viewModel.userDoc.collectAsState()
     val firebaseUser by viewModel.firebaseUser.collectAsState()
@@ -228,12 +230,7 @@ fun SettingsScreen(
             AppBottomBar(
                 selectedTab = 3,
                 onTabSelected = { tab ->
-                    when (tab) {
-                        0 -> onBackClick()
-                        1 -> onBackClick()
-                        2 -> onBackClick()
-                        3 -> {}
-                    }
+                    if (tab != 3) onNavigateToTab?.invoke(tab)
                 }
             )
         },

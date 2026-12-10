@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -140,6 +141,34 @@ fun BashaCareMainApp(
         }
     }
 
+    fun navigateToTab(tabIndex: Int) {
+        val bId = viewModel.resolveActiveBuildingId(userDoc)
+        val m = userDoc?.memberships?.get(bId)
+        val isManager = m?.isPureManagerRole() == true || (m?.isAdminRole() == true && roleViewMode == RoleViewMode.MANAGER)
+
+        val homeRoute = if (isManager) "manager_home" else "resident_home"
+        val repairsRoute = if (isManager) "manager_repairs" else "resident_repairs"
+
+        val targetRoute = when (tabIndex) {
+            0 -> homeRoute
+            1 -> repairsRoute
+            2 -> "bills_ledger"
+            3 -> "settings"
+            else -> homeRoute
+        }
+
+        val currentRoute = navController.currentDestination?.route
+        if (currentRoute != targetRoute) {
+            navController.navigate(targetRoute) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         syncError?.let { errMsg ->
             Surface(
@@ -240,41 +269,45 @@ fun BashaCareMainApp(
                     ResidentTileHubScreen(
                         viewModel = viewModel,
                         onNavigateToCreateTicket = { navController.navigate("create_ticket") },
-                        onNavigateToRepairs = { navController.navigate("resident_repairs") },
+                        onNavigateToRepairs = { navigateToTab(1) },
                         onNavigateToNotices = { navController.navigate("notices") },
-                        onNavigateToBillsLedger = { navController.navigate("bills_ledger") },
+                        onNavigateToBillsLedger = { navigateToTab(2) },
                         onNavigateToBilling = { navController.navigate("service_billing") },
                         onNavigateToOperations = { navController.navigate("operations") },
-                        onNavigateToSettings = { navController.navigate("settings") }
+                        onNavigateToSettings = { navigateToTab(3) },
+                        onNavigateToTab = { tab -> navigateToTab(tab) }
                     )
                 }
                 composable("manager_home") {
                     ManagerTileHubScreen(
                         viewModel = viewModel,
-                        onNavigateToManagerRepairs = { navController.navigate("manager_repairs") },
+                        onNavigateToManagerRepairs = { navigateToTab(1) },
                         onNavigateToMemberRequests = { navController.navigate("member_requests") },
                         onNavigateToNotices = { navController.navigate("notices") },
                         onNavigateToLogProxyJob = { navController.navigate("log_proxy_ticket") },
-                        onNavigateToBillsLedger = { navController.navigate("bills_ledger") },
+                        onNavigateToBillsLedger = { navigateToTab(2) },
                         onNavigateToBilling = { navController.navigate("service_billing") },
                         onNavigateToOperations = { navController.navigate("operations") },
-                        onNavigateToSettings = { navController.navigate("settings") }
+                        onNavigateToSettings = { navigateToTab(3) },
+                        onNavigateToTab = { tab -> navigateToTab(tab) }
                     )
                 }
                 composable("resident_repairs") {
                     ResidentRepairsScreen(
                         viewModel = viewModel,
-                        onBackClick = { navController.popBackStack() },
+                        onBackClick = { navigateToTab(0) },
                         onCreateTicketClick = { navController.navigate("create_ticket") },
-                        onTicketClick = { ticketId -> navController.navigate("ticket_detail/$ticketId") }
+                        onTicketClick = { ticketId -> navController.navigate("ticket_detail/$ticketId") },
+                        onNavigateToTab = { tab -> navigateToTab(tab) }
                     )
                 }
                 composable("manager_repairs") {
                     ManagerRepairsScreen(
                         viewModel = viewModel,
-                        onBackClick = { navController.popBackStack() },
+                        onBackClick = { navigateToTab(0) },
                         onLogProxyTicketClick = { navController.navigate("log_proxy_ticket") },
-                        onCompleteJobClick = { ticketId -> navController.navigate("complete_job/$ticketId") }
+                        onCompleteJobClick = { ticketId -> navController.navigate("complete_job/$ticketId") },
+                        onNavigateToTab = { tab -> navigateToTab(tab) }
                     )
                 }
                 composable("member_requests") {
@@ -292,10 +325,11 @@ fun BashaCareMainApp(
                 composable("bills_ledger") {
                     com.imono.bashacare.ui.screens.BillsLedgerScreen(
                         viewModel = viewModel,
-                        onBackClick = { navController.popBackStack() },
+                        onBackClick = { navigateToTab(0) },
                         onOpenReceipt = { id -> navController.navigate("receipt/$id") },
                         onNavigateToBilling = { navController.navigate("service_billing") },
-                        onNavigateToOperations = { navController.navigate("operations") }
+                        onNavigateToOperations = { navController.navigate("operations") },
+                        onNavigateToTab = { tab -> navigateToTab(tab) }
                     )
                 }
                 composable("service_billing") {
@@ -315,19 +349,8 @@ fun BashaCareMainApp(
                 composable("settings") {
                     SettingsScreen(
                         viewModel = viewModel,
-                        onBackClick = {
-                            val bId = viewModel.resolveActiveBuildingId(userDoc)
-                            val m = userDoc?.memberships?.get(bId)
-                            val targetHome = when {
-                                m == null || m.status.lowercase() != "approved" -> "pending_approval"
-                                m.isPureManagerRole() -> "manager_home"
-                                m.isAdminRole() -> if (m.hasResidentialFlat() && roleViewMode == RoleViewMode.RESIDENT) "resident_home" else "manager_home"
-                                else -> "resident_home"
-                            }
-                            navController.navigate(targetHome) {
-                                popUpTo(0) { inclusive = true }
-                            }
-                        }
+                        onBackClick = { navigateToTab(0) },
+                        onNavigateToTab = { tab -> navigateToTab(tab) }
                     )
                 }
                 composable("create_ticket") {

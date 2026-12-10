@@ -179,7 +179,8 @@ fun ResidentTileHubScreen(
     onNavigateToBillsLedger: () -> Unit = {},
     onNavigateToBilling: () -> Unit = {},
     onNavigateToOperations: () -> Unit = {},
-    onNavigateToSettings: () -> Unit
+    onNavigateToSettings: () -> Unit = {},
+    onNavigateToTab: ((Int) -> Unit)? = null
 ) {
     val lang = AppLanguageState.currentLanguage
     val speechHelper = rememberSpeechHelper(lang)
@@ -364,12 +365,7 @@ fun ResidentTileHubScreen(
                 AppBottomBar(
                     selectedTab = 0,
                     onTabSelected = { tab ->
-                        when (tab) {
-                            0 -> {}
-                            1 -> onNavigateToRepairs()
-                            2 -> onNavigateToBillsLedger()
-                            3 -> onNavigateToSettings()
-                        }
+                        if (tab != 0) onNavigateToTab?.invoke(tab)
                     },
                     pendingCount = openRepairBadgeCount,
                     isManager = false
@@ -769,7 +765,8 @@ fun ResidentRepairsScreen(
     viewModel: MainViewModel,
     onBackClick: () -> Unit,
     onCreateTicketClick: () -> Unit,
-    onTicketClick: (String) -> Unit
+    onTicketClick: (String) -> Unit,
+    onNavigateToTab: ((Int) -> Unit)? = null
 ) {
     val user by viewModel.userDoc.collectAsState()
     val activeBuilding by viewModel.activeBuilding.collectAsState()
@@ -778,6 +775,7 @@ fun ResidentRepairsScreen(
     val tickets by viewModel.buildingTickets.collectAsState()
 
     val lang = AppLanguageState.currentLanguage
+    androidx.activity.compose.BackHandler { onNavigateToTab?.invoke(0) }
     val bId = activeBuilding?.buildingId ?: ""
     val membership = user?.memberships?.get(bId)
     val isAdmin = membership?.isAdminRole() == true
@@ -828,12 +826,7 @@ fun ResidentRepairsScreen(
             AppBottomBar(
                 selectedTab = 1,
                 onTabSelected = { tab ->
-                    when (tab) {
-                        0 -> onBackClick()
-                        1 -> {}
-                        2 -> onBackClick()
-                        3 -> onBackClick()
-                    }
+                    if (tab != 1) onNavigateToTab?.invoke(tab)
                 },
                 pendingCount = activeCount
             )

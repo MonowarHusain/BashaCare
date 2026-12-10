@@ -92,12 +92,14 @@ fun BillsLedgerScreen(
     onBackClick: () -> Unit,
     onOpenReceipt: (String) -> Unit,
     onNavigateToBilling: (() -> Unit)? = null,
-    onNavigateToOperations: (() -> Unit)? = null
+    onNavigateToOperations: (() -> Unit)? = null,
+    onNavigateToTab: ((Int) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val lang = AppLanguageState.currentLanguage
     val isBn = lang == Language.BN
+    androidx.activity.compose.BackHandler { onNavigateToTab?.invoke(0) }
 
     val user by viewModel.userDoc.collectAsState()
     val activeBuilding by viewModel.activeBuilding.collectAsState()
@@ -221,12 +223,7 @@ fun BillsLedgerScreen(
             AppBottomBar(
                 selectedTab = 2,
                 onTabSelected = { tab ->
-                    when (tab) {
-                        0 -> onBackClick()
-                        1 -> onBackClick()
-                        2 -> {}
-                        3 -> onBackClick()
-                    }
+                    if (tab != 2) onNavigateToTab?.invoke(tab)
                 },
                 billsBadgeCount = unverifiedCount
             )
