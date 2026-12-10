@@ -1,5 +1,8 @@
 package com.imono.bashacare.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -31,10 +34,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -312,7 +319,49 @@ fun PendingApprovalScreen(
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(24.dp))
+
+        val firebaseUser = FirebaseAuth.getInstance().currentUser
+        val userContact = userDoc?.phone?.ifBlank { userDoc?.email.orEmpty() }?.ifBlank { firebaseUser?.email.orEmpty() } ?: firebaseUser?.email.orEmpty()
+
+        if (userContact.isNotBlank()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (lang == Language.EN) "Registered Contact" else "নিবন্ধিত যোগাযোগের তথ্য",
+                            style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        )
+                        Text(
+                            text = userContact,
+                            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Registered Contact", userContact))
+                            Toast.makeText(context, if (lang == Language.EN) "Copied contact info!" else "যোগাযোগের তথ্য কপি করা হয়েছে!", Toast.LENGTH_SHORT).show()
+                        },
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(if (lang == Language.EN) "Copy" else "কপি")
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(20.dp))
+        }
 
         Button(
             onClick = {
@@ -372,6 +421,19 @@ fun PendingApprovalScreen(
 
         TextButton(onClick = { viewModel.signOut() }) {
             Text(Strings.signOut(), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+@androidx.compose.ui.tooling.preview.Preview(name = "Light", showBackground = true)
+@androidx.compose.ui.tooling.preview.Preview(name = "Dark", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@Composable
+fun PendingApprovalScreenPreview() {
+    com.imono.bashacare.ui.theme.BashaCareTheme {
+        Surface(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text("Pending Approval Screen Preview", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold))
+            }
         }
     }
 }

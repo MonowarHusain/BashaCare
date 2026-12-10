@@ -354,3 +354,16 @@ fun CompleteProfileScreen(
         }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview(name = "Light", showBackground = true)
+@androidx.compose.ui.tooling.preview.Preview(name = "Dark", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@Composable
+fun CompleteProfileScreenPreview() {
+    com.imono.bashacare.ui.theme.BashaCareTheme {
+        Surface(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text("Complete Profile Screen Preview", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold))
+            }
+        }
+    }
+}
