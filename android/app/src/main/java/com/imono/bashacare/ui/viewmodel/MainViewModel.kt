@@ -1587,6 +1587,161 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val _adminActionInProgress = MutableStateFlow(false)
+    val adminActionInProgress: StateFlow<Boolean> = _adminActionInProgress.asStateFlow()
+
+    private val _adminActionMessage = MutableStateFlow<String?>(null)
+    val adminActionMessage: StateFlow<String?> = _adminActionMessage.asStateFlow()
+
+    fun clearAdminActionMessage() {
+        _adminActionMessage.value = null
+    }
+
+    fun updateTicketWorkflowStatus(ticketId: String, newStatus: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                _adminActionInProgress.value = true
+                ticketRepo.updateTicketFields(ticketId, mapOf("status" to newStatus))
+                _adminActionMessage.value = "Ticket status updated to $newStatus"
+            } catch (e: Exception) {
+                _adminActionMessage.value = "Error updating status: ${e.localizedMessage}"
+            } finally {
+                _adminActionInProgress.value = false
+            }
+        }
+    }
+
+    fun updateTicketRepairCost(ticketId: String, amountTaka: Double) {
+        if (amountTaka < 0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                _adminActionInProgress.value = true
+                ticketRepo.updateTicketFields(ticketId, mapOf("totalCost" to amountTaka, "partsCost" to amountTaka))
+                _adminActionMessage.value = "Repair cost set to ৳${amountTaka.toInt()}"
+            } catch (e: Exception) {
+                _adminActionMessage.value = "Error setting cost: ${e.localizedMessage}"
+            } finally {
+                _adminActionInProgress.value = false
+            }
+        }
+    }
+
+    fun auditTicketReceipt(ticketId: String, verified: Boolean, note: String = "") {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                _adminActionInProgress.value = true
+                val status = if (verified) "verified" else "flagged"
+                val u = userDoc.value
+                val now = System.currentTimeMillis()
+                val updates = mapOf<String, Any?>(
+                    "receiptVerificationStatus" to status,
+                    "receiptVerifiedByUid" to (u?.uid ?: ""),
+                    "receiptVerifiedByName" to (u?.fullName ?: "Admin"),
+                    "receiptVerifiedAt" to now,
+                    "receiptVerificationNote" to note.trim()
+                )
+                ticketRepo.updateTicketFields(ticketId, updates)
+                _adminActionMessage.value = if (verified) "Receipt Verified!" else "Receipt Flagged for Revision"
+            } catch (e: Exception) {
+                _adminActionMessage.value = "Error auditing receipt: ${e.localizedMessage}"
+            } finally {
+                _adminActionInProgress.value = false
+            }
+        }
+    }
+
+    fun toggleFlatMonthlyBillStatus(
+        flatNumber: String,
+        monthKey: String,
+        markPaid: Boolean,
+        paymentChannel: String = "Cash"
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                _adminActionInProgress.value = true
+                val bId = resolveActiveBuildingId(userDoc.value)
+                val u = userDoc.value
+                val b = activeBuilding.value
+                val monthlyCharge = b?.monthlyServiceCharge ?: 1500.0
+
+                accountingRepo.toggleFlatMonthlyBillStatus(
+                    buildingId = bId,
+                    flatNumber = flatNumber,
+                    monthKey = monthKey,
+                    markPaid = markPaid,
+                    paymentChannel = paymentChannel,
+                    monthlyCharge = monthlyCharge,
+                    adminUid = u?.uid ?: "",
+                    adminName = u?.fullName ?: "Admin"
+                )
+                _adminActionMessage.value = if (markPaid) "Flat $flatNumber marked PAID ($paymentChannel)" else "Flat $flatNumber marked DUE"
+            } catch (e: Exception) {
+                _adminActionMessage.value = "Error updating bill status: ${e.localizedMessage}"
+            } finally {
+                _adminActionInProgress.value = false
+            }
+        }
+    }
+
+    fun recordCommonFundExpense(
+        category: String,
+        amountTaka: Double,
+        description: String,
+        monthKey: String
+    ) {
+        if (amountTaka <= 0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                _adminActionInProgress.value = true
+                val bId = resolveActiveBuildingId(userDoc.value)
+                val u = userDoc.value
+                accountingRepo.recordCommonFundExpense(
+                    buildingId = bId,
+                    category = category,
+                    amountTaka = amountTaka,
+                    description = description,
+                    monthKey = monthKey,
+                    createdByUid = u?.uid ?: ""
+                )
+                _adminActionMessage.value = "Recorded ৳${amountTaka.toInt()} expense for $category"
+            } catch (e: Exception) {
+                _adminActionMessage.value = "Error recording expense: ${e.localizedMessage}"
+            } finally {
+                _adminActionInProgress.value = false
+            }
+        }
+    }
+
+    fun saveBuildingSettingsAndNotice(
+        monthlyCharge: Double,
+        dueDay: Int,
+        bkashNumber: String,
+        paymentInstructions: String,
+        activeNotice: String
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                _adminActionInProgress.value = true
+                val bId = resolveActiveBuildingId(userDoc.value)
+                buildingRepo.updateBuildingSettings(
+                    buildingId = bId,
+                    monthlyServiceCharge = monthlyCharge,
+                    paymentDueDay = dueDay,
+                    bkashNumber = bkashNumber,
+                    paymentInstructions = paymentInstructions
+                )
+                if (activeNotice.isNotBlank()) {
+                    buildingRepo.updateBuildingNotice(bId, activeNotice)
+                }
+                _adminActionMessage.value = "Building settings and notice updated!"
+            } catch (e: Exception) {
+                _adminActionMessage.value = "Error saving settings: ${e.localizedMessage}"
+            } finally {
+                _adminActionInProgress.value = false
+            }
+        }
+    }
+
     fun shareBuildingSummaryReport(context: Context) {
         val b = activeBuilding.value
         val bName = b?.name ?: "BashaCare Building"

@@ -691,6 +691,11 @@ class BuildingRepository(
         db.collection("buildings").document(buildingId).update(updates).await()
     }
 
+    suspend fun updateBuildingNotice(buildingId: String, activeNotice: String) {
+        if (buildingId.isBlank()) return
+        db.collection("buildings").document(buildingId).update("activeNotice", activeNotice.trim()).await()
+    }
+
     suspend fun fetchBuildingMemberships(buildingId: String): List<Membership> {
         if (buildingId.isBlank()) return emptyList()
         val snap = db.collection("memberships")

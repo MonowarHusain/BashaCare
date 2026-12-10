@@ -91,7 +91,8 @@ data class Building(
     val monthlyServiceCharge: Double = 1500.0,
     val paymentDueDay: Int = 10,
     val bkashNumber: String = "",
-    val paymentInstructions: String = ""
+    val paymentInstructions: String = "",
+    val activeNotice: String = ""
 )
 
 @Immutable
@@ -148,7 +149,8 @@ data class Ticket(
     val receiptVerificationStatus: String = "none",
     val receiptVerifiedByUid: String = "",
     val receiptVerifiedByName: String = "",
-    val receiptVerifiedAt: Long? = null
+    val receiptVerifiedAt: Long? = null,
+    val receiptVerificationNote: String = ""
 )
 
 @Immutable

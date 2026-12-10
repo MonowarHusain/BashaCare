@@ -165,6 +165,74 @@ class AccountingRepository(
         billRef.update(updateMap).await()
     }
 
+    suspend fun toggleFlatMonthlyBillStatus(
+        buildingId: String,
+        flatNumber: String,
+        monthKey: String,
+        markPaid: Boolean,
+        paymentChannel: String = "Cash",
+        monthlyCharge: Double = 1500.0,
+        adminUid: String = "",
+        adminName: String = ""
+    ) {
+        if (buildingId.isBlank() || flatNumber.isBlank() || monthKey.isBlank()) return
+        val docId = "${buildingId}_${monthKey}_${flatNumber.uppercase()}"
+        val billRef = db.collection("service_bills").document(docId)
+
+        val now = System.currentTimeMillis()
+        if (markPaid) {
+            val updateData = mapOf<String, Any>(
+                "id" to docId,
+                "buildingId" to buildingId,
+                "monthKey" to monthKey,
+                "flatNumber" to flatNumber.uppercase(),
+                "baseCharge" to monthlyCharge,
+                "totalDue" to monthlyCharge,
+                "status" to "paid",
+                "paymentMethod" to paymentChannel,
+                "paidByUid" to adminUid,
+                "paidByName" to adminName,
+                "submittedAt" to now,
+                "verifiedByUid" to adminUid,
+                "verifiedByName" to adminName,
+                "verifiedAt" to now,
+                "receiptNumber" to "REC-$now"
+            )
+            billRef.set(updateData, com.google.firebase.firestore.SetOptions.merge()).await()
+        } else {
+            val updateData = mapOf<String, Any>(
+                "status" to "unpaid",
+                "trxId" to "",
+                "paymentMethod" to ""
+            )
+            billRef.update(updateData).await()
+        }
+    }
+
+    suspend fun recordCommonFundExpense(
+        buildingId: String,
+        category: String,
+        amountTaka: Double,
+        description: String,
+        monthKey: String,
+        createdByUid: String
+    ) {
+        if (buildingId.isBlank() || amountTaka <= 0) return
+        val now = System.currentTimeMillis()
+        val expenseRef = db.collection("building_expenses").document()
+        val expenseData = mapOf<String, Any>(
+            "id" to expenseRef.id,
+            "buildingId" to buildingId,
+            "category" to category,
+            "amount" to amountTaka,
+            "description" to description.trim(),
+            "monthKey" to monthKey,
+            "createdBy" to createdByUid,
+            "createdAt" to now
+        )
+        expenseRef.set(expenseData).await()
+    }
+
     suspend fun generateMonthlyBills(
         buildingId: String,
         monthKey: String,

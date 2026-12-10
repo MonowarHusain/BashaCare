@@ -207,12 +207,12 @@ class TicketRepository(
 
     suspend fun approveEstimate(ticketId: String) {
         val updates = mapOf<String, Any?>("status" to "in_progress")
-        updateTicketWithOfflineFallback(ticketId, updates)
+        updateTicketFields(ticketId, updates)
     }
 
     suspend fun rejectTicket(ticketId: String) {
         val updates = mapOf<String, Any?>("status" to "open")
-        updateTicketWithOfflineFallback(ticketId, updates)
+        updateTicketFields(ticketId, updates)
     }
 
     suspend fun submitEstimateOrEmergency(
@@ -238,7 +238,7 @@ class TicketRepository(
                 updates["status"] = BashaCareConstants.STATUS_IN_PROGRESS
             }
         }
-        updateTicketWithOfflineFallback(ticketId, updates)
+        updateTicketFields(ticketId, updates)
     }
 
     suspend fun completeJob(
@@ -286,7 +286,7 @@ class TicketRepository(
             "completedAt" to completedTime
         )
 
-        updateTicketWithOfflineFallback(ticket.id, updates)
+        updateTicketFields(ticket.id, updates)
     }
 
     suspend fun confirmAndLockBill(ticketId: String) {
@@ -295,10 +295,10 @@ class TicketRepository(
             "isLocked" to true,
             "completedAt" to System.currentTimeMillis()
         )
-        updateTicketWithOfflineFallback(ticketId, updates)
+        updateTicketFields(ticketId, updates)
     }
 
-    private suspend fun updateTicketWithOfflineFallback(
+    suspend fun updateTicketFields(
         ticketId: String,
         updates: Map<String, Any?>
     ) {
