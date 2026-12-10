@@ -208,8 +208,8 @@ fun ManagerTileHubScreen(
         tickets.filter { (it.isLocked || it.status == "completed") && it.paidFrom == "petty_cash" }.sumOf { it.pettyCashCost }
     }
 
-    val latestTicket = tickets.maxByOrNull { it.createdAt }
-    val latestNotice = notices.maxByOrNull { it.createdAt }
+    val latestTicket = remember(tickets) { tickets.maxByOrNull { it.createdAt } }
+    val latestNotice = remember(notices) { notices.maxByOrNull { it.createdAt } }
 
     val awaitingVerificationCount = remember(tickets) {
         tickets.count { it.status == "awaiting_verification" }
