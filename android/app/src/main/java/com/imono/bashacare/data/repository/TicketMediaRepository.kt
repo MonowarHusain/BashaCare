@@ -210,7 +210,10 @@ class TicketMediaRepository(
         buildingId: String,
         ticketId: String,
         otp: String? = null,
-        receiptPhotoUrl: String? = null
+        receiptPhotoUrl: String? = null,
+        mode: String? = null,
+        reason: String? = null,
+        notes: String? = null
     ): Result<CloseGateResponse> = withContext(Dispatchers.IO) {
         try {
             val token = getIdToken()
@@ -231,6 +234,9 @@ class TicketMediaRepository(
                 put("ticketId", ticketId)
                 if (!otp.isNullOrBlank()) put("otp", otp)
                 if (!receiptPhotoUrl.isNullOrBlank()) put("receiptPhotoUrl", receiptPhotoUrl)
+                if (!mode.isNullOrBlank()) put("mode", mode)
+                if (!reason.isNullOrBlank()) put("reason", reason)
+                if (!notes.isNullOrBlank()) put("notes", notes)
             }
 
             conn.outputStream.use { os ->

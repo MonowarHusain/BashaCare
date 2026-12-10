@@ -137,6 +137,7 @@ import com.imono.bashacare.data.repository.ExistingInviteUser
 import com.imono.bashacare.data.repository.InviteResult
 import com.imono.bashacare.ui.components.ContactsBottomSheet
 import com.imono.bashacare.ui.components.EmptyStateCard
+import com.imono.bashacare.ui.components.AdminOverrideCloseDialog
 import com.imono.bashacare.ui.components.EstimateOverrideDialog
 import com.imono.bashacare.ui.components.HomeHeaderCard
 import com.imono.bashacare.ui.components.InviteMemberDialog
@@ -2141,6 +2142,7 @@ fun CompleteJobScreen(
     val membership = userDoc?.memberships?.get(bId)
 
     var showPhotoPicker by remember { mutableStateOf(false) }
+    var showAdminOverrideDialog by remember { mutableStateOf(false) }
     var isReceiptUploadTarget by remember { mutableStateOf(false) }
     var selectedLightboxPhoto by remember { mutableStateOf<DisplayPhoto?>(null) }
 
@@ -2431,6 +2433,39 @@ fun CompleteJobScreen(
                     onPhotoClick = { selectedLightboxPhoto = DisplayPhoto(it, false) }
                 )
                 Spacer(modifier = Modifier.height(16.dp))
+            }
+
+            val callerIsAdmin = membership?.isAdminRole() == true
+            if (callerIsAdmin && !isLocked) {
+                OutlinedButton(
+                    onClick = { showAdminOverrideDialog = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, ColorDanger),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ColorDanger)
+                ) {
+                    Text(
+                        text = if (lang == Language.EN) "Admin Override Close (Resident Unavailable)" else "অ্যাডমিন ওভাররাইড সমাপ্তি (বাসিন্দা অনুপস্থিত)",
+                        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+
+            if (showAdminOverrideDialog) {
+                AdminOverrideCloseDialog(
+                    buildingId = bId,
+                    ticket = ticket,
+                    viewModel = viewModel,
+                    onDismiss = { showAdminOverrideDialog = false },
+                    onSuccess = {
+                        showAdminOverrideDialog = false
+                        Toast.makeText(context, if (lang == Language.EN) "Ticket Closed via Admin Override" else "অ্যাডমিন ওভাররাইডে টিকেট সমাপ্ত করা হয়েছে", Toast.LENGTH_LONG).show()
+                        onBackClick()
+                    }
+                )
             }
 
             errorState?.let { err ->

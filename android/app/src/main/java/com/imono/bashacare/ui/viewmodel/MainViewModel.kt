@@ -1521,6 +1521,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun submitAdminOverrideClose(
+        buildingId: String,
+        ticketId: String,
+        reason: String,
+        notes: String = "",
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val res = ticketMediaRepo.submitCloseGate(
+                    buildingId = buildingId,
+                    ticketId = ticketId,
+                    mode = "admin_override",
+                    reason = reason,
+                    notes = notes
+                )
+                withContext(Dispatchers.Main) {
+                    if (res.isSuccess && res.getOrNull()?.success == true) {
+                        _adminActionMessage.value = "Ticket closed via Admin Override"
+                        onSuccess()
+                    } else {
+                        val err = res.getOrNull()?.message ?: res.exceptionOrNull()?.message ?: "Admin Override failed"
+                        _errorState.value = err
+                        onError(err)
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    _errorState.value = e.localizedMessage ?: "Admin Override failed"
+                    onError(e.localizedMessage ?: "Admin Override failed")
+                }
+            }
+        }
+    }
+
     fun verifyTicketReceipt(
         buildingId: String,
         ticketId: String,

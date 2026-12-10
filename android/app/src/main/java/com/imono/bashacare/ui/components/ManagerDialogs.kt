@@ -448,3 +448,172 @@ fun EstimateOverrideDialog(
         containerColor = MaterialTheme.colorScheme.surface
     )
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AdminOverrideCloseDialog(
+    buildingId: String,
+    ticket: Ticket,
+    viewModel: MainViewModel,
+    onDismiss: () -> Unit,
+    onSuccess: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val lang = AppLanguageState.currentLanguage
+    var selectedReason by remember { mutableStateOf("Resident Unavailable") }
+    var customReason by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+    var isSubmitting by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val quickReasons = if (lang == Language.EN) {
+        listOf("Resident Unavailable", "Resident Left Town", "Emergency Force Closure", "Phone Unreachable", "Custom Reason")
+    } else {
+        listOf("বাসিন্দা অনুপস্থিত", "বাসিন্দা শহরের বাইরে", "জরুরি ফোর্সে বন্ধ", "ফোন বন্ধ", "অন্যান্য কারণ")
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (lang == Language.EN) "Admin Override Close (Resident Unavailable)" else "অ্যাডমিন ওভাররাইড সমাপ্তি (বাসিন্দা অনুপস্থিত)",
+                style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .imePadding()
+            ) {
+                Text(
+                    text = if (lang == Language.EN)
+                        "Close this ticket without resident OTP. Select reason and record administrative notes."
+                    else
+                        "বাসিন্দার ওটিপি ছাড়াই টিকেটটি সমাপ্ত করুন। কারণ নির্বাচন করুন এবং নোট যুক্ত করুন।",
+                    style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = if (lang == Language.EN) "Select Reason:" else "সমাপ্তির কারণ:",
+                    style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    quickReasons.forEach { reason ->
+                        val isSelected = selectedReason == reason
+                        Surface(
+                            onClick = {
+                                selectedReason = reason
+                                errorMsg = null
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isSelected) PrimaryBlue.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            border = BorderStroke(1.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Text(
+                                text = reason,
+                                style = TextStyle(fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.onSurface),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (selectedReason.contains("Custom") || selectedReason.contains("অন্যান্য")) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = customReason,
+                        onValueChange = { customReason = it },
+                        label = { Text(if (lang == Language.EN) "Custom Reason" else "সুনির্দিষ্ট কারণ") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text(if (lang == Language.EN) "Admin Notes / Justification" else "অ্যাডমিন নোট / কারণ ব্যাখ্যা") },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 3
+                )
+
+                errorMsg?.let { err ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(text = err, color = ColorDanger, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold))
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val finalReason = if (selectedReason.contains("Custom") || selectedReason.contains("অন্যান্য")) {
+                        customReason.trim().ifBlank { selectedReason }
+                    } else {
+                        selectedReason
+                    }
+                    if (finalReason.isBlank()) {
+                        errorMsg = if (lang == Language.EN) "Please specify a reason" else "একটি কারণ উল্লেখ করুন"
+                        return@Button
+                    }
+                    isSubmitting = true
+                    viewModel.submitAdminOverrideClose(
+                        buildingId = buildingId,
+                        ticketId = ticket.id,
+                        reason = finalReason,
+                        notes = notes,
+                        onSuccess = {
+                            isSubmitting = false
+                            onSuccess()
+                        },
+                        onError = { err ->
+                            isSubmitting = false
+                            errorMsg = err
+                        }
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp),
+                shape = RoundedCornerShape(10.dp),
+                enabled = !isSubmitting,
+                colors = ButtonDefaults.buttonColors(containerColor = ColorDanger)
+            ) {
+                if (isSubmitting) {
+                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp))
+                } else {
+                    Text(
+                        text = if (lang == Language.EN) "Confirm Admin Override Close" else "অ্যাডমিন ওভাররাইড নিশ্চিত করুন",
+                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            OutlinedButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Text(Strings.cancelButton(), style = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface))
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.surface
+    )
+}
