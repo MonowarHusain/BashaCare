@@ -247,9 +247,10 @@ service cloud.firestore {
       return ('role' in data && data.role != null) ? data.role : data.requestedRole;
     }
 
-    // 1. Usernames Directory (Resolves username -> email for unified login)
+    // 1. Usernames Directory (Direct document lookup for login/registration; list disabled)
     match /usernames/{username} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if false;
       allow create: if isAuthenticated() &&
         !exists(/databases/$(database)/documents/usernames/$(username)) &&
         request.resource.data.uid == request.auth.uid;
@@ -388,6 +389,7 @@ service cloud.firestore {
         )
       ) || (
         resource.data.get('isLocked', false) != true &&
+        !(resource.data.get('status', '') in ['closed', 'completed']) &&
         isApprovedMember(resource.data.buildingId) &&
         request.resource.data.buildingId == resource.data.buildingId &&
         !request.resource.data.diff(resource.data).affectedKeys().hasAny([
@@ -481,8 +483,39 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // 14. Server-Only Zend SMS OTP Sessions & Rate-Limit State
+    // 14. Top-Level Memberships & Invitations
+    match /memberships/{membershipId} {
+      allow read: if isAuthenticated() && (
+        resource.data.get('userId', '') == request.auth.uid ||
+        resource.data.get('uid', '') == request.auth.uid ||
+        isApprovedMember(resource.data.buildingId)
+      );
+      allow create: if isBuildingAdmin(request.resource.data.buildingId);
+      allow update: if isBuildingAdmin(resource.data.buildingId) &&
+        request.resource.data.buildingId == resource.data.buildingId;
+      allow delete: if isBuildingAdmin(resource.data.buildingId);
+    }
+
+    match /invitations/{inviteId} {
+      allow read: if isBuildingManagerOrAdmin(resource.data.buildingId);
+      allow write: if false;
+    }
+
+    // 15. Server-Only Zend SMS OTP Sessions & Rate-Limit State (Admin SDK Only)
     match /sms_otps/{phone} {
+      allow read, write: if false;
+    }
+
+    match /sms_otp_challenges/{phone} {
+      allow read, write: if false;
+    }
+
+    match /sms_otp_rate_limits/{phone} {
+      allow read, write: if false;
+    }
+
+    // Default deny for all other paths
+    match /{document=**} {
       allow read, write: if false;
     }
   }
