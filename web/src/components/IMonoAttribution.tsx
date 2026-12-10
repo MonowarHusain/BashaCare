@@ -22,12 +22,13 @@ export default function IMonoAttribution({
       href="https://imono.pro.bd"
       target="_blank"
       rel="noopener noreferrer"
+      title="Visit iMono (imono.pro.bd)"
       aria-label="Developed by iMono (imono.pro.bd)"
-      className={`inline-flex flex-wrap items-center justify-center gap-1.5 text-[11px] ${
+      className={`relative z-10 pointer-events-auto inline-flex flex-wrap items-center justify-center gap-2 cursor-pointer rounded-lg px-2.5 py-1.5 text-[11px] transition-opacity hover:opacity-80 ${
         onLightSurface
           ? "text-slate-500 hover:text-slate-800"
           : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
-      } transition-colors ${className}`}
+      } ${className}`}
     >
       {prefixText && (
         <>
@@ -42,7 +43,7 @@ export default function IMonoAttribution({
           src="/images/imono-logo.png"
           alt="iMono"
           onError={() => setImgFailed(true)}
-          className={`${compact ? "h-4" : "h-5"} w-auto object-contain ${
+          className={`h-7 w-auto object-contain ${
             onLightSurface ? "" : "dark:invert print:invert-0"
           }`}
         />

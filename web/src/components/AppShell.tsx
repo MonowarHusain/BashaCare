@@ -236,7 +236,7 @@ export default function AppShell({
   };
 
   const sidebarContent = (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col flex-1 min-h-0">
       {/* Brand + Building Switcher */}
       <div className="p-3.5 border-b border-slate-200 dark:border-[#26262c] space-y-3">
         <Link href="/dashboard" className="flex items-center gap-2 px-1">
@@ -370,7 +370,7 @@ export default function AppShell({
       </nav>
 
       {/* Bottom User Card */}
-      <div className="p-3 border-t border-slate-200 dark:border-[#26262c] space-y-2.5">
+      <div className="p-3 pb-9 border-t border-slate-200 dark:border-[#26262c] space-y-2.5">
         <div className="flex items-center gap-2.5 px-1">
           <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-zinc-100 text-white dark:text-slate-900 flex items-center justify-center text-xs font-bold shrink-0">
             {initials || "BC"}
@@ -392,7 +392,7 @@ export default function AppShell({
           <LogOut className="w-3.5 h-3.5" />
           <span>{lang === "bn" ? "লগআউট" : "Sign Out"}</span>
         </button>
-        <div className="pt-1 flex justify-center">
+        <div className="mt-3 pt-1 flex justify-center">
           <IMonoAttribution compact />
         </div>
       </div>
@@ -413,7 +413,7 @@ export default function AppShell({
           onClick={() => setMobileNavOpen(false)}
         >
           <aside
-            className="w-[272px] h-full bg-white dark:bg-[#1C1C1E] border-r border-[#D1D1D6] dark:border-[#2C2C2E]"
+            className="w-[272px] h-full flex flex-col bg-white dark:bg-[#1C1C1E] border-r border-[#D1D1D6] dark:border-[#2C2C2E]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-3 py-2 border-b border-[#D1D1D6] dark:border-[#2C2C2E]">
