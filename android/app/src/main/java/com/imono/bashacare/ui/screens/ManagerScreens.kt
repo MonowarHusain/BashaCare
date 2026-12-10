@@ -2431,3 +2431,18 @@ fun CompleteJobScreen(
         )
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview(showBackground = true)
+@Composable
+fun ManagerDualGateTicketDetailPreview() {
+    com.imono.bashacare.ui.theme.BashaCareTheme {
+        Surface(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Ticket Detail (Manager View)",
+                    style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                )
+            }
+        }
+    }
+}

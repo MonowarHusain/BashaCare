@@ -306,6 +306,81 @@ object Strings {
         Language.BN -> "মেরামতের আবেদন পাঠান"
     }
 
+    fun bothStepsSyncedNotice(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Both steps must be synced before this ticket locks."
+        Language.BN -> "টিকিটটি লক করার আগে উভয় ধাপ সম্পন্ন করতে হবে।"
+    }
+
+    fun step1VendorReceipt(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Step 1 — Vendor Receipt Photo"
+        Language.BN -> "ধাপ ১ — ভেন্ডর ক্যাশ মেমোর ছবি"
+    }
+
+    fun step2ResidentOtp(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Step 2 — Resident Completion Code"
+        Language.BN -> "ধাপ ২ — ফ্ল্যাটের সমাপ্তি কোড"
+    }
+
+    fun uploadTakeReceiptPhoto(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Upload / Take Receipt Photo"
+        Language.BN -> "ক্যাশ মেমোর ছবি আপলোড করুন"
+    }
+
+    fun submitCodeAndCloseTicket(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Submit Code & Close Ticket"
+        Language.BN -> "কোড সাবমিট করে কাজ শেষ করুন"
+    }
+
+    fun offlineReassuranceNotice(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Works offline — will verify and lock automatically when internet returns."
+        Language.BN -> "অফলাইনে কাজ করবে — ইন্টারনেট এলে স্বয়ংক্রিয়ভাবে যাচাই ও লক হবে।"
+    }
+
+    fun invalidOtpInlineBanner(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Offline OTP did not match — please re-enter code from resident"
+        Language.BN -> "অফলাইন কোড মিলেনি — অনুগ্রহ করে আবাসিক সদস্যের কাছ থেকে পুনরায় কোড নিন"
+    }
+
+    fun completedAndLocked(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Completed & Locked"
+        Language.BN -> "সম্পন্ন ও লকড"
+    }
+
+    fun closedByManagerOtpVerified(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Closed by Manager • OTP Verified"
+        Language.BN -> "ম্যানেজার কর্তৃক বন্ধকৃত • ওটিপি যাচাইকৃত"
+    }
+
+    fun vendorCashMemo(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Vendor Cash Memo"
+        Language.BN -> "ভেন্ডর ক্যাশ মেমো"
+    }
+
+    fun unverifiedReceiptBadge(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Unverified Receipt"
+        Language.BN -> "যাচাইহীন রসিদ"
+    }
+
+    fun receiptVerifiedBy(name: String, lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> if (name.isNotBlank()) "Receipt Verified by $name" else "Receipt Verified"
+        Language.BN -> if (name.isNotBlank()) "$name কর্তৃক রসিদ যাচাইকৃত" else "রসিদ যাচাইকৃত"
+    }
+
+    fun tapToZoomReceipt(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Tap to Zoom Receipt"
+        Language.BN -> "জুম করে রসিদ দেখুন"
+    }
+
+    fun confirmReceiptMatchesCost(amount: String, lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Ticket is already closed. Confirm this receipt matches the $amount repair cost."
+        Language.BN -> "টিকিটটি আগেই বন্ধ করা হয়েছে। এই রসিদটি $amount খরচের সাথে মিলছে কিনা তা নিশ্চিত করুন।"
+    }
+
+    fun verifyReceiptButton(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Verify Receipt"
+        Language.BN -> "রসিদ সত্যতা যাচাই করুন"
+    }
+
     fun residentHomeTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "My Repair Requests"
         Language.BN -> "আমার ফ্ল্যাটের সমস্যার তালিকা"
