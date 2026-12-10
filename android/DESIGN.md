@@ -118,3 +118,6 @@ The following screens were fetched from Stitch Project `projects/100797272562481
 | Completed Ticket & Receipt Audit | `node_17467585350651700431` | `projects/100797272562481797/screens/node_17467585350651700431` | 390 x 1104 px |
 | Sign In — Mobile Number Entry | `node_3356113526964893866` | `projects/100797272562481797/screens/node_3356113526964893866` | 390 x 884 px |
 | Sign In — Email Tab | `node_10952777389314878923` | `projects/100797272562481797/screens/node_10952777389314878923` | 390 x 884 px |
+| Admin Navigation Side Drawer | `node_admin_side_drawer` | `projects/100797272562481797/screens/node_admin_side_drawer` | 310 x 884 px |
+| Residents & Flats Directory | `node_residents_directory` | `projects/100797272562481797/screens/node_residents_directory` | 390 x 1200 px |
+| Building & Payment Settings | `node_building_settings` | `projects/100797272562481797/screens/node_building_settings` | 390 x 1100 px |
