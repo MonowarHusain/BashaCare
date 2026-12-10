@@ -10,6 +10,12 @@ import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.rememberCoroutineScope
+import com.imono.bashacare.ui.components.AppNavigationDrawer
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -219,24 +225,47 @@ fun SettingsScreen(
         MistriBookStore.getSavedMistris(context, bId).size
     }
 
-    Scaffold(
-        topBar = {
-            SubScreenTopBar(
-                title = if (lang == Language.EN) "Settings" else "সেটিংস",
-                onBackClick = null
-            )
-        },
-        bottomBar = {
-            AppBottomBar(
-                selectedTab = 3,
-                onTabSelected = { tab ->
-                    if (tab != 3) onNavigateToTab?.invoke(tab)
-                }
-            )
-        },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background
-    ) { innerPadding ->
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val darkTheme by viewModel.darkTheme.collectAsState()
+
+    AppNavigationDrawer(
+        drawerState = drawerState,
+        viewModel = viewModel,
+        user = user,
+        building = activeBuilding,
+        isManager = false,
+        onNavigateToHome = { onNavigateToTab?.invoke(0) },
+        onNavigateToRepairs = { onNavigateToTab?.invoke(1) },
+        onNavigateToBills = { onNavigateToTab?.invoke(2) },
+        onNavigateToNotices = {},
+        onNavigateToMembers = {},
+        onNavigateToOperations = {},
+        onNavigateToContacts = {},
+        onNavigateToQuickGuide = {},
+        onNavigateToSettings = {},
+        onSignOut = { viewModel.signOut() }
+    ) {
+        Scaffold(
+            topBar = {
+                SubScreenTopBar(
+                    title = if (lang == Language.EN) "Settings" else "সেটিংস",
+                    onMenuClick = { scope.launch { drawerState.open() } },
+                    onDarkThemeToggle = { viewModel.setDarkTheme(!darkTheme) },
+                    darkTheme = darkTheme
+                )
+            },
+            bottomBar = {
+                AppBottomBar(
+                    selectedTab = 3,
+                    onTabSelected = { tab ->
+                        if (tab != 3) onNavigateToTab?.invoke(tab)
+                    }
+                )
+            },
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            containerColor = MaterialTheme.colorScheme.background
+        ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -1086,6 +1115,7 @@ fun SettingsScreen(
             containerColor = MaterialTheme.colorScheme.surface
         )
     }
+}
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

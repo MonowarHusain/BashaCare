@@ -3,6 +3,7 @@ package com.imono.bashacare.ui.viewmodel
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
+import com.imono.bashacare.ui.theme.AppThemeState
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkManager
 import com.google.firebase.auth.AuthCredential
@@ -79,6 +80,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         prefs.getBoolean("senior_easy_mode", false)
     )
     val easyModeEnabled: StateFlow<Boolean> = _easyModeEnabled.asStateFlow()
+
+    private val _darkTheme = MutableStateFlow(
+        prefs.getBoolean("dark_theme", AppThemeState.isDarkMode)
+    )
+    val darkTheme: StateFlow<Boolean> = _darkTheme.asStateFlow()
+
+    fun setDarkTheme(dark: Boolean) {
+        _darkTheme.value = dark
+        AppThemeState.setDarkTheme(getApplication(), dark)
+        prefs.edit().putBoolean("dark_theme", dark).apply()
+    }
 
     fun setTextScaleLevel(scale: Float) {
         _textScaleLevel.value = scale

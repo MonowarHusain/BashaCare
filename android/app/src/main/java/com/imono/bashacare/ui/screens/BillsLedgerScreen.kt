@@ -5,6 +5,13 @@ import com.imono.bashacare.ui.components.ReceiptAuditCard
 import com.imono.bashacare.ui.components.PhotoLightboxDialog
 import com.imono.bashacare.ui.components.DisplayPhoto
 import com.imono.bashacare.ui.components.AppBottomBar
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.rememberCoroutineScope
+import com.imono.bashacare.ui.components.AppNavigationDrawer
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -212,24 +219,47 @@ fun BillsLedgerScreen(
         } else null
     }
 
-    Scaffold(
-        topBar = {
-            SubScreenTopBar(
-                title = if (isBn) "বিল ও হিসাব লেজার" else "Bills & Financial Ledger",
-                onBackClick = null
-            )
-        },
-        bottomBar = {
-            AppBottomBar(
-                selectedTab = 2,
-                onTabSelected = { tab ->
-                    if (tab != 2) onNavigateToTab?.invoke(tab)
-                },
-                billsBadgeCount = unverifiedCount
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.background
-    ) { innerPadding ->
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val darkTheme by viewModel.darkTheme.collectAsState()
+
+    AppNavigationDrawer(
+        drawerState = drawerState,
+        viewModel = viewModel,
+        user = user,
+        building = activeBuilding,
+        isManager = isPureManager || isAdmin,
+        onNavigateToHome = { onNavigateToTab?.invoke(0) },
+        onNavigateToRepairs = { onNavigateToTab?.invoke(1) },
+        onNavigateToBills = {},
+        onNavigateToNotices = {},
+        onNavigateToMembers = {},
+        onNavigateToOperations = {},
+        onNavigateToContacts = {},
+        onNavigateToQuickGuide = {},
+        onNavigateToSettings = { onNavigateToTab?.invoke(3) },
+        onSignOut = { viewModel.signOut() }
+    ) {
+        Scaffold(
+            topBar = {
+                SubScreenTopBar(
+                    title = if (isBn) "বিল ও হিসাব লেজার" else "Bills & Financial Ledger",
+                    onMenuClick = { scope.launch { drawerState.open() } },
+                    onDarkThemeToggle = { viewModel.setDarkTheme(!darkTheme) },
+                    darkTheme = darkTheme
+                )
+            },
+            bottomBar = {
+                AppBottomBar(
+                    selectedTab = 2,
+                    onTabSelected = { tab ->
+                        if (tab != 2) onNavigateToTab?.invoke(tab)
+                    },
+                    billsBadgeCount = unverifiedCount
+                )
+            },
+            containerColor = MaterialTheme.colorScheme.background
+        ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -536,6 +566,7 @@ fun BillsLedgerScreen(
             onDismissRequest = { selectedLightboxPhoto = null }
         )
     }
+}
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

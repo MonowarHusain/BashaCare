@@ -17,7 +17,11 @@ import com.imono.bashacare.ui.components.SeniorQuickBar
 import com.imono.bashacare.ui.components.VoiceInputButton
 import com.imono.bashacare.ui.components.AppBottomBar
 import com.imono.bashacare.ui.theme.LocalEasyMode
-import com.imono.bashacare.ui.theme.StatusCompletedContainer
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.rememberCoroutineScope
+import com.imono.bashacare.ui.components.AppNavigationDrawer
+import kotlinx.coroutines.launch
 import com.imono.bashacare.ui.theme.StatusCompletedText
 import com.imono.bashacare.ui.theme.StatusOpenContainer
 import com.imono.bashacare.ui.theme.StatusOpenText
@@ -896,25 +900,50 @@ fun ManagerRepairsScreen(
         tickets.count { it.status == "awaiting_approval" || it.status == "awaiting_verification" }
     }
 
-    Scaffold(
-        topBar = {
-            SubScreenTopBar(
-                title = if (lang == Language.EN) "Repairs" else "মেরামত",
-                onBackClick = null
-            )
-        },
-        bottomBar = {
-            AppBottomBar(
-                selectedTab = 1,
-                onTabSelected = { tab ->
-                    if (tab != 1) onNavigateToTab?.invoke(tab)
-                },
-                pendingCount = openCount + pendingApprovalCount,
-                isManager = true
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.background
-    ) { innerPadding ->
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val darkTheme by viewModel.darkTheme.collectAsState()
+
+    AppNavigationDrawer(
+        drawerState = drawerState,
+        viewModel = viewModel,
+        user = user,
+        building = activeBuilding,
+        isManager = true,
+        openRepairsCount = openCount + pendingApprovalCount,
+        onNavigateToHome = { onNavigateToTab?.invoke(0) },
+        onNavigateToRepairs = {},
+        onNavigateToBills = { onNavigateToTab?.invoke(2) },
+        onNavigateToNotices = {},
+        onNavigateToMembers = {},
+        onNavigateToOperations = {},
+        onNavigateToContacts = {},
+        onNavigateToQuickGuide = {},
+        onNavigateToSettings = { onNavigateToTab?.invoke(3) },
+        onNavigateToCreateTicket = onLogProxyTicketClick,
+        onSignOut = { viewModel.signOut() }
+    ) {
+        Scaffold(
+            topBar = {
+                SubScreenTopBar(
+                    title = if (lang == Language.EN) "Repairs" else "মেরামত",
+                    onMenuClick = { scope.launch { drawerState.open() } },
+                    onDarkThemeToggle = { viewModel.setDarkTheme(!darkTheme) },
+                    darkTheme = darkTheme
+                )
+            },
+            bottomBar = {
+                AppBottomBar(
+                    selectedTab = 1,
+                    onTabSelected = { tab ->
+                        if (tab != 1) onNavigateToTab?.invoke(tab)
+                    },
+                    pendingCount = openCount + pendingApprovalCount,
+                    isManager = true
+                )
+            },
+            containerColor = MaterialTheme.colorScheme.background
+        ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1089,6 +1118,7 @@ fun ManagerRepairsScreen(
             onDismiss = { estimateTicketTarget = null }
         )
     }
+}
 }
 
 @Composable

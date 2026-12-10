@@ -10,24 +10,31 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Engineering
+import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -36,30 +43,38 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import com.imono.bashacare.data.model.Building
 import com.imono.bashacare.data.model.User
 import com.imono.bashacare.ui.i18n.AppLanguageState
 import com.imono.bashacare.ui.i18n.Language
+import com.imono.bashacare.ui.i18n.Strings
+import com.imono.bashacare.ui.theme.ColorDanger
 import com.imono.bashacare.ui.theme.LocalEasyMode
+import com.imono.bashacare.ui.theme.PrimaryBlue
 import com.imono.bashacare.ui.viewmodel.MainViewModel
 import com.imono.bashacare.util.FormatUtils
 import kotlinx.coroutines.launch
-
 @Composable
 fun AppNavigationDrawer(
     drawerState: DrawerState,
@@ -79,14 +94,19 @@ fun AppNavigationDrawer(
     onNavigateToContacts: () -> Unit,
     onNavigateToQuickGuide: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    onNavigateToCreateTicket: (() -> Unit)? = null,
+    onSignOut: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lang = AppLanguageState.currentLanguage
     val isEasy = LocalEasyMode.current
 
     val textScaleLevel by viewModel.textScaleLevel.collectAsState()
     val easyModeEnabled by viewModel.easyModeEnabled.collectAsState()
+
+    var showSignOutDialog by remember { mutableStateOf(false) }
 
     BackHandler(enabled = drawerState.isOpen) {
         scope.launch { drawerState.close() }
@@ -98,7 +118,10 @@ fun AppNavigationDrawer(
         drawerContent = {
             ModalDrawerSheet(
                 drawerContainerColor = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.width(300.dp)
+                modifier = Modifier
+                    .width(310.dp)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
             ) {
                 Column(
                     modifier = Modifier
@@ -112,7 +135,7 @@ fun AppNavigationDrawer(
                             .weight(1f)
                             .verticalScroll(rememberScrollState())
                     ) {
-                        // 1. Building Profile Header
+                        // 1. Building & User Profile Header
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
@@ -156,7 +179,7 @@ fun AppNavigationDrawer(
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
                                         text = user?.fullName ?: "",
-                                        style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                     )
                                 }
                             }
@@ -164,7 +187,6 @@ fun AppNavigationDrawer(
 
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        // 2. Grouped Navigation Rows
                         val closeDrawerAnd = { action: () -> Unit ->
                             scope.launch {
                                 drawerState.close()
@@ -172,15 +194,16 @@ fun AppNavigationDrawer(
                             }
                         }
 
+                        // Primary Navigation Items
                         DrawerNavItem(
                             icon = Icons.Default.Home,
-                            label = if (lang == Language.EN) "Summary" else "হোম",
+                            label = Strings.tabHome(lang),
                             onClick = { closeDrawerAnd(onNavigateToHome) }
                         )
 
                         DrawerNavItem(
                             icon = Icons.Default.Build,
-                            label = if (lang == Language.EN) "Repairs & Sync" else "মেরামত ও সিঙ্ক",
+                            label = if (lang == Language.EN) "Repairs & Tickets" else "মেরামত ও টিকেট",
                             badgeCount = openRepairsCount,
                             onClick = { closeDrawerAnd(onNavigateToRepairs) }
                         )
@@ -193,7 +216,7 @@ fun AppNavigationDrawer(
 
                         DrawerNavItem(
                             icon = Icons.Default.Notifications,
-                            label = if (lang == Language.EN) "Notices" else "নোটিশ",
+                            label = if (lang == Language.EN) "Notices" else "নোটিশ বোর্ড",
                             badgeCount = unreadNoticesCount,
                             onClick = { closeDrawerAnd(onNavigateToNotices) }
                         )
@@ -213,6 +236,25 @@ fun AppNavigationDrawer(
                             )
                         }
 
+                        if (onNavigateToCreateTicket != null) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Button(
+                                onClick = { closeDrawerAnd(onNavigateToCreateTicket) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = Strings.reportProblemButton(lang),
+                                    style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                )
+                            }
+                        }
+
                         HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
                         DrawerNavItem(
@@ -229,30 +271,95 @@ fun AppNavigationDrawer(
 
                         DrawerNavItem(
                             icon = Icons.Default.Settings,
-                            label = if (lang == Language.EN) "Settings" else "সেটিংস",
+                            label = Strings.tabAccountShort(lang),
                             onClick = { closeDrawerAnd(onNavigateToSettings) }
                         )
                     }
 
-                    // 3. Docked Senior Footer Controls
+                    // 3. Docked Senior Footer Controls & Sign Out
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 8.dp)
                     ) {
                         HorizontalDivider(modifier = Modifier.padding(bottom = 12.dp))
+
                         SeniorQuickBar(
                             currentScale = textScaleLevel,
                             onScaleChange = { viewModel.setTextScaleLevel(it) },
                             easyModeEnabled = easyModeEnabled,
                             onEasyModeToggle = { viewModel.setEasyModeEnabled(it) }
                         )
+
+                        if (onSignOut != null) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = { showSignOutDialog = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, ColorDanger),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = ColorDanger)
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = ColorDanger, modifier = Modifier.size(20.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = Strings.signOut(lang),
+                                    style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ColorDanger)
+                                )
+                            }
+                        }
                     }
                 }
             }
         },
         content = content
     )
+
+    if (showSignOutDialog && onSignOut != null) {
+        AlertDialog(
+            onDismissRequest = { showSignOutDialog = false },
+            title = {
+                Text(
+                    text = Strings.signOut(lang),
+                    style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                )
+            },
+            text = {
+                Text(
+                    text = if (lang == Language.EN) "Are you sure you want to sign out?" else "আপনি কি নিশ্চিত যে সাইন আউট করতে চান?",
+                    style = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSignOutDialog = false
+                        scope.launch {
+                            drawerState.close()
+                            onSignOut()
+                        }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ColorDanger)
+                ) {
+                    Text(Strings.signOut(lang), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White))
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { showSignOutDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(if (lang == Language.EN) "Cancel" else "বাতিল", style = TextStyle(fontSize = 15.sp))
+                }
+            },
+            containerColor = MaterialTheme.colorScheme.surface
+        )
+    }
 }
 
 @Composable
@@ -266,23 +373,23 @@ private fun DrawerNavItem(
         icon = {
             if (badgeCount > 0) {
                 BadgedBox(badge = { Badge { Text("$badgeCount") } }) {
-                    Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp))
+                    Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp))
                 }
             } else {
-                Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp))
+                Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp))
             }
         },
         label = {
             Text(
                 text = label,
-                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)
             )
         },
         selected = false,
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp),
+            .heightIn(min = 56.dp),
         colors = NavigationDrawerItemDefaults.colors(
             unselectedContainerColor = Color.Transparent,
             unselectedIconColor = MaterialTheme.colorScheme.primary,

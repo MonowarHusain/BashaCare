@@ -802,24 +802,49 @@ fun ResidentRepairsScreen(
         filteredTickets.sumOf { it.totalCost }
     }
 
-    Scaffold(
-        topBar = {
-            SubScreenTopBar(
-                title = if (lang == Language.EN) "Repairs" else "মেরামত",
-                onBackClick = null
-            )
-        },
-        bottomBar = {
-            AppBottomBar(
-                selectedTab = 1,
-                onTabSelected = { tab ->
-                    if (tab != 1) onNavigateToTab?.invoke(tab)
-                },
-                pendingCount = activeCount
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.background
-    ) { innerPadding ->
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val darkTheme by viewModel.darkTheme.collectAsState()
+
+    AppNavigationDrawer(
+        drawerState = drawerState,
+        viewModel = viewModel,
+        user = user,
+        building = activeBuilding,
+        isManager = false,
+        openRepairsCount = activeCount,
+        onNavigateToHome = { onNavigateToTab?.invoke(0) },
+        onNavigateToRepairs = {},
+        onNavigateToBills = { onNavigateToTab?.invoke(2) },
+        onNavigateToNotices = {},
+        onNavigateToMembers = {},
+        onNavigateToOperations = {},
+        onNavigateToContacts = {},
+        onNavigateToQuickGuide = {},
+        onNavigateToSettings = { onNavigateToTab?.invoke(3) },
+        onNavigateToCreateTicket = onCreateTicketClick,
+        onSignOut = { viewModel.signOut() }
+    ) {
+        Scaffold(
+            topBar = {
+                SubScreenTopBar(
+                    title = if (lang == Language.EN) "Repairs" else "মেরামত",
+                    onMenuClick = { scope.launch { drawerState.open() } },
+                    onDarkThemeToggle = { viewModel.setDarkTheme(!darkTheme) },
+                    darkTheme = darkTheme
+                )
+            },
+            bottomBar = {
+                AppBottomBar(
+                    selectedTab = 1,
+                    onTabSelected = { tab ->
+                        if (tab != 1) onNavigateToTab?.invoke(tab)
+                    },
+                    pendingCount = activeCount
+                )
+            },
+            containerColor = MaterialTheme.colorScheme.background
+        ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -991,6 +1016,7 @@ fun ResidentRepairsScreen(
             }
         }
     }
+}
 }
 
 @Composable

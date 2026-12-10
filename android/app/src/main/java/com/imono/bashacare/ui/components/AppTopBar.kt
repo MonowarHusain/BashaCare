@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -52,8 +54,6 @@ import com.imono.bashacare.ui.i18n.AppLanguageState
 import com.imono.bashacare.ui.i18n.Language
 import com.imono.bashacare.ui.i18n.Strings
 import com.imono.bashacare.ui.theme.AppThemeState
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Menu
 import com.imono.bashacare.ui.viewmodel.RoleViewMode
 
 @Composable
@@ -61,9 +61,11 @@ fun HomeHeaderCard(
     user: User?,
     activeBuilding: Building?,
     roleViewMode: RoleViewMode = RoleViewMode.RESIDENT,
+    darkTheme: Boolean = AppThemeState.isDarkMode,
     onSwitchBuilding: (String) -> Unit = {},
     onMenuClick: (() -> Unit)? = null,
-    onReadSummaryClick: (() -> Unit)? = null
+    onReadSummaryClick: (() -> Unit)? = null,
+    onDarkThemeToggle: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var buildingMenuExpanded by remember { mutableStateOf(false) }
@@ -125,11 +127,11 @@ fun HomeHeaderCard(
                 if (onMenuClick != null) {
                     IconButton(
                         onClick = onMenuClick,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(44.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Menu,
-                            contentDescription = "Menu",
+                            contentDescription = if (AppLanguageState.currentLanguage == Language.EN) "Menu" else "মেনু",
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(24.dp)
                         )
@@ -250,11 +252,17 @@ fun HomeHeaderCard(
                         modifier = Modifier.size(36.dp)
                     ) {
                         IconButton(
-                            onClick = { AppThemeState.setDarkTheme(context, !AppThemeState.isDarkMode) },
+                            onClick = {
+                                if (onDarkThemeToggle != null) {
+                                    onDarkThemeToggle()
+                                } else {
+                                    AppThemeState.setDarkTheme(context, !darkTheme)
+                                }
+                            },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(
-                                imageVector = if (AppThemeState.isDarkMode) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                imageVector = if (darkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
                                 contentDescription = "Toggle Theme",
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(18.dp)
@@ -271,10 +279,15 @@ fun HomeHeaderCard(
 @Composable
 fun SubScreenTopBar(
     title: String,
-    onBackClick: (() -> Unit)? = null
+    onBackClick: (() -> Unit)? = null,
+    onMenuClick: (() -> Unit)? = null,
+    onDarkThemeToggle: (() -> Unit)? = null,
+    darkTheme: Boolean = AppThemeState.isDarkMode
 ) {
+    val context = LocalContext.current
     val lang = AppLanguageState.currentLanguage
     val backButtonLabel = if (lang == Language.EN) "Back" else "ফিরে যান"
+    val menuLabel = if (lang == Language.EN) "Menu" else "মেনু"
 
     Surface(
         modifier = Modifier
@@ -286,50 +299,122 @@ fun SubScreenTopBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                if (onBackClick != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (onBackClick != null) {
+                        OutlinedButton(
+                            onClick = onBackClick,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = backButtonLabel,
+                                style = TextStyle(
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                    } else if (onMenuClick != null) {
+                        IconButton(
+                            onClick = onMenuClick,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = menuLabel,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+
+                    Text(
+                        text = title,
+                        style = TextStyle(
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // Right action items (Language & Dark Mode Toggle)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    // EN / বাং Toggle Chip
                     OutlinedButton(
-                        onClick = onBackClick,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        onClick = { AppLanguageState.toggle() },
+                        modifier = Modifier.height(36.dp),
+                        shape = RoundedCornerShape(18.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = MaterialTheme.colorScheme.surface,
                             contentColor = MaterialTheme.colorScheme.onSurface
-                        ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurface
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                    ) {
                         Text(
-                            text = backButtonLabel,
+                            text = if (AppLanguageState.currentLanguage == Language.EN) "বাংলা" else "EN",
                             style = TextStyle(
-                                fontSize = 15.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(14.dp))
+                    // Sun / Moon Dark Mode Toggle
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        IconButton(
+                            onClick = {
+                                if (onDarkThemeToggle != null) {
+                                    onDarkThemeToggle()
+                                } else {
+                                    AppThemeState.setDarkTheme(context, !darkTheme)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = if (darkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                contentDescription = "Toggle Theme",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
-
-                Text(
-                    text = title,
-                    style = TextStyle(
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
             HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
         }
