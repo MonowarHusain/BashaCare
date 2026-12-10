@@ -32,6 +32,8 @@ import {
   MessageSquare,
 } from "lucide-react";
 
+type OtpPurpose = "activate" | "reset_password" | "emergency_login";
+
 function mapSmsOtpErrorMessage(
   code: string | undefined,
   lang: "en" | "bn",
@@ -44,15 +46,32 @@ function mapSmsOtpErrorMessage(
       return isBn
         ? "এই মোবাইল নম্বরের কোনো অ্যাকাউন্ট বা আমন্ত্রণ পাওয়া যায়নি। আপনার অ্যাডমিনের সাথে যোগাযোগ করুন।"
         : "No account or building invitation is registered with this mobile number.";
+    case "ACCOUNT_NOT_ACTIVATED":
+      return isBn
+        ? "আপনার অ্যাকাউন্ট এখনো অ্যাক্টিভেট করা হয়নি। প্রথমে ওটিপি দিয়ে অ্যাকাউন্ট অ্যাক্টিভেট ও পাসওয়ার্ড সেট করুন।"
+        : "Your account is not activated yet. Activate your account with OTP first to set a password.";
+    case "INVALID_CREDENTIALS":
+      return isBn
+        ? "মোবাইল নম্বর বা পাসওয়ার্ড সঠিক নয়।"
+        : "Incorrect mobile number or password.";
+    case "WEAK_PASSWORD":
+      return isBn
+        ? "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।"
+        : "Password must be at least 6 characters.";
+    case "TOO_MANY_REQUESTS":
+      return isBn
+        ? "অনেকবার ভুল চেষ্টা হয়েছে। কিছুক্ষণ পর চেষ্টা করুন অথবা ওটিপি দিয়ে পাসওয়ার্ড রিসেট করুন।"
+        : "Too many failed attempts. Wait a moment or reset your password via OTP.";
     case "COOLDOWN":
       return isBn
         ? `অনুগ্রহ করে ${retryAfterSec || 60} সেকেন্ড পর আবার ওটিপি পাঠান।`
         : `Please wait ${retryAfterSec || 60} seconds before requesting another OTP.`;
     case "DAILY_LIMIT_REACHED":
       return isBn
-        ? "আজকের সর্বোচ্চ ওটিপি সীমা (৫ বার) শেষ হয়েছে। অনুগ্রহ করে পরে চেষ্টা করুন।"
-        : "Daily OTP limit (5 per 24 hours) reached for this number. Please try again later.";
+        ? "আজকের সর্বোচ্চ ওটিপি সীমা (৬ বার) শেষ হয়েছে। অনুগ্রহ করে পরে চেষ্টা করুন।"
+        : "Daily OTP limit (6 per 24 hours) reached for this number. Please try again later.";
     case "INVALID_OTP":
+    case "INVALID_OTP_FORMAT":
       return isBn
         ? "ভুল ওটিপি কোড দিয়েছেন। অনুগ্রহ করে আবার যাচাই করুন।"
         : "Incorrect OTP code. Please check the SMS and try again.";
@@ -70,13 +89,14 @@ function mapSmsOtpErrorMessage(
         ? "এসএমএস গেটওয়ে ব্যালেন্স শেষ বা কম রয়েছে। বিল্ডিং অ্যাডমিনকে জানান।"
         : "SMS gateway balance is low or exhausted. Please notify your building administrator.";
     case "SMS_NOT_CONFIGURED":
+    case "SENDER_ID_NOT_APPROVED":
       return isBn
         ? "মোবাইল ওটিপি সার্ভিস এখনো চালু করা হয়নি।"
         : "Mobile OTP service is not configured yet.";
     default:
       return (
         fallback ||
-        (isBn ? "মোবাইল ওটিপি প্রক্রিয়া সম্পন্ন করা যায়নি।" : "Could not complete Mobile OTP request.")
+        (isBn ? "মোবাইল ওটিপি প্রক্রিয়া সম্পন্ন করা যায়নি।" : "Could not complete Mobile authentication request.")
       );
   }
 }
@@ -86,7 +106,16 @@ export default function LoginPage() {
   const { reloadUser, refreshProfile } = useAuth();
   const { lang, t } = useI18n();
 
-  const [authTab, setAuthTab] = useState<"email" | "mobile">("email");
+  const [authTab, setAuthTab] = useState<"phone" | "email">("phone");
+  const [phoneFlow, setPhoneFlow] = useState<"login" | "otp">("login");
+  const [otpPurpose, setOtpPurpose] = useState<OtpPurpose>("emergency_login");
+
+  // Phone + Password primary login state
+  const [loginPhone, setLoginPhone] = useState("");
+  const [phonePassword, setPhonePassword] = useState("");
+  const [showActivateShortcut, setShowActivateShortcut] = useState(false);
+
+  // Email + Password secondary login state
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -96,6 +125,8 @@ export default function LoginPage() {
   // Mobile OTP state
   const [otpPhone, setOtpPhone] = useState("");
   const [otpCode, setOtpCode] = useState("");
+  const [otpNewPassword, setOtpNewPassword] = useState("");
+  const [otpConfirmPassword, setOtpConfirmPassword] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [cooldownSec, setCooldownSec] = useState(0);
   const [otpSending, setOtpSending] = useState(false);
@@ -219,6 +250,88 @@ export default function LoginPage() {
     }
   };
 
+  const openOtpFlow = (purpose: OtpPurpose) => {
+    setAuthTab("phone");
+    setPhoneFlow("otp");
+    setOtpPurpose(purpose);
+    if (!otpPhone && loginPhone) {
+      setOtpPhone(loginPhone);
+    }
+    setOtpSent(false);
+    setOtpCode("");
+    setOtpNewPassword("");
+    setOtpConfirmPassword("");
+    setShowActivateShortcut(false);
+    setErrorMsg("");
+  };
+
+  // Handle Primary Phone + Password Login
+  const handlePhoneLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (loading || googleLoading) return;
+    setErrorMsg("");
+    setShowActivateShortcut(false);
+
+    const phoneError = getBdMobileError(loginPhone, lang, true);
+    if (phoneError) {
+      setErrorMsg(phoneError);
+      return;
+    }
+    if (phonePassword.length < 6) {
+      setErrorMsg(mapSmsOtpErrorMessage("WEAK_PASSWORD", lang));
+      return;
+    }
+
+    const cleanPhone = normalizeBdMobileInput(loginPhone);
+    try {
+      setLoading(true);
+      const res = await fetch("/api/auth/phone-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: cleanPhone, password: phonePassword }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        code?: string;
+        error?: string;
+        message?: string;
+        customToken?: string;
+      };
+
+      if (!res.ok || !data.customToken) {
+        if (data.code === "ACCOUNT_NOT_ACTIVATED") {
+          setShowActivateShortcut(true);
+        }
+        setErrorMsg(
+          mapSmsOtpErrorMessage(
+            data.code,
+            lang,
+            undefined,
+            data.error || data.message
+          )
+        );
+        return;
+      }
+
+      await signInWithCustomToken(auth, data.customToken);
+      const p = await refreshProfile();
+      if (p?.mustChangePassword) {
+        router.push("/complete-profile");
+      } else if (
+        p?.activeBuildingId ||
+        (p?.memberships && Object.keys(p.memberships).length > 0)
+      ) {
+        router.push("/dashboard");
+      } else {
+        router.push("/onboarding");
+      }
+    } catch (err: unknown) {
+      console.error("Phone login error:", err);
+      setErrorMsg(getFriendlyAuthError(err, lang));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Mobile OTP handlers
   const handleSendOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -237,11 +350,12 @@ export default function LoginPage() {
       const res = await fetch("/api/auth/sms-otp/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: cleanPhone }),
+        body: JSON.stringify({ phone: cleanPhone, purpose: otpPurpose }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         code?: string;
         message?: string;
+        error?: string;
         cooldownSec?: number;
         cooldownSeconds?: number;
         retryAfterSec?: number;
@@ -253,7 +367,12 @@ export default function LoginPage() {
           setCooldownSec(retrySec);
         }
         setErrorMsg(
-          mapSmsOtpErrorMessage(data.code, lang, retrySec, data.message)
+          mapSmsOtpErrorMessage(
+            data.code,
+            lang,
+            retrySec,
+            data.error || data.message
+          )
         );
         return;
       }
@@ -290,16 +409,39 @@ export default function LoginPage() {
       return;
     }
 
+    const needsNewPassword =
+      otpPurpose === "activate" || otpPurpose === "reset_password";
+    if (needsNewPassword) {
+      if (otpNewPassword.length < 6) {
+        setErrorMsg(mapSmsOtpErrorMessage("WEAK_PASSWORD", lang));
+        return;
+      }
+      if (otpNewPassword !== otpConfirmPassword) {
+        setErrorMsg(
+          lang === "bn"
+            ? "নতুন পাসওয়ার্ড দুটি মিলছে না।"
+            : "Passwords do not match. Please confirm your new password."
+        );
+        return;
+      }
+    }
+
     try {
       setOtpVerifying(true);
       const res = await fetch("/api/auth/sms-otp/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: cleanPhone, otp: cleanOtp }),
+        body: JSON.stringify({
+          phone: cleanPhone,
+          otp: cleanOtp,
+          purpose: otpPurpose,
+          ...(needsNewPassword ? { newPassword: otpNewPassword } : {}),
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         code?: string;
         message?: string;
+        error?: string;
         attemptsRemaining?: number;
         customToken?: string;
         isProfileComplete?: boolean;
@@ -309,7 +451,7 @@ export default function LoginPage() {
           data.code,
           lang,
           undefined,
-          data.message
+          data.error || data.message
         );
         setErrorMsg(
           data.code === "INVALID_OTP" && typeof data.attemptsRemaining === "number"
@@ -391,7 +533,7 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {/* Clean 2-tab Email vs Mobile OTP switcher */}
+          {/* Primary Phone+Password vs Secondary Email+Password switcher */}
           <div
             role="tablist"
             aria-label={lang === "bn" ? "লগইন পদ্ধতি" : "Sign in method"}
@@ -400,9 +542,28 @@ export default function LoginPage() {
             <button
               type="button"
               role="tab"
+              aria-selected={authTab === "phone"}
+              onClick={() => {
+                setAuthTab("phone");
+                setShowActivateShortcut(false);
+                setErrorMsg("");
+              }}
+              className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 ${
+                authTab === "phone"
+                  ? "bg-white dark:bg-[#1C1C21] text-[#007AFF] dark:text-[#0A84FF] shadow-xs border border-black/[0.06] dark:border-white/[0.08]"
+                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+              }`}
+            >
+              <Phone className="w-3.5 h-3.5" />
+              <span>{lang === "bn" ? "মোবাইল লগইন" : "Mobile Login"}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
               aria-selected={authTab === "email"}
               onClick={() => {
                 setAuthTab("email");
+                setShowActivateShortcut(false);
                 setErrorMsg("");
               }}
               className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors ${
@@ -411,170 +572,383 @@ export default function LoginPage() {
                   : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
               }`}
             >
-              {lang === "bn" ? "ইমেইল / পাসওয়ার্ড" : "Email"}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={authTab === "mobile"}
-              onClick={() => {
-                setAuthTab("mobile");
-                setErrorMsg("");
-              }}
-              className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 ${
-                authTab === "mobile"
-                  ? "bg-white dark:bg-[#1C1C21] text-[#007AFF] dark:text-[#0A84FF] shadow-xs border border-black/[0.06] dark:border-white/[0.08]"
-                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
-              }`}
-            >
-              <Phone className="w-3.5 h-3.5" />
-              <span>{lang === "bn" ? "মোবাইল ওটিপি" : "Mobile OTP"}</span>
+              {lang === "bn" ? "ইমেইল ও গুগল" : "Email & Google"}
             </button>
           </div>
 
           {errorMsg && (
-            <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-700 dark:text-red-300 text-xs font-medium leading-relaxed">
-              {errorMsg}
+            <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-700 dark:text-red-300 text-xs font-medium leading-relaxed space-y-2">
+              <div>{errorMsg}</div>
+              {showActivateShortcut && (
+                <button
+                  type="button"
+                  onClick={() => openOtpFlow("activate")}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#007AFF] text-white text-xs font-semibold hover:bg-[#0066D6]"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span>
+                    {lang === "bn"
+                      ? "এখনই ওটিপি দিয়ে অ্যাক্টিভেট করুন"
+                      : "Activate Account with OTP Now"}
+                  </span>
+                </button>
+              )}
             </div>
           )}
 
-          {authTab === "mobile" ? (
-            !otpSent ? (
-              <form onSubmit={handleSendOtp} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                    {lang === "bn"
-                      ? "১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর *"
-                      : "11-Digit BD Mobile Number *"}
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="tel"
-                      inputMode="numeric"
-                      maxLength={11}
-                      required
-                      value={otpPhone}
-                      onChange={(e) => setOtpPhone(normalizeBdMobileInput(e.target.value))}
-                      placeholder="017XXXXXXXX"
-                      className="w-full px-3 py-2.5 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 tabular-nums focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
-                    />
-                    <Phone className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+          {authTab === "phone" ? (
+            phoneFlow === "login" ? (
+              <div className="space-y-4">
+                <form onSubmit={handlePhoneLogin} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                      {lang === "bn"
+                        ? "১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর *"
+                        : "11-Digit BD Mobile Number *"}
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={11}
+                        required
+                        value={loginPhone}
+                        onChange={(e) => setLoginPhone(normalizeBdMobileInput(e.target.value))}
+                        placeholder="017XXXXXXXX"
+                        className="w-full px-3 py-2.5 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 tabular-nums focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                      />
+                      <Phone className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+                    </div>
                   </div>
-                  <p className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                    {lang === "bn"
-                      ? "ইমেইল ছাড়াই নিবন্ধিত মোবাইল নম্বরে ৬ সংখ্যার ওটিপি দিয়ে সাইন ইন করুন।"
-                      : "Sign in with a 6-digit SMS OTP sent to your registered mobile number."}
-                  </p>
-                </div>
 
-                <button
-                  type="submit"
-                  disabled={otpSending}
-                  className="w-full py-2.5 bg-[#007AFF] hover:bg-[#0066D6] text-white font-semibold rounded-lg text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
-                >
-                  {otpSending ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <>
-                      <MessageSquare className="w-4 h-4" />
-                      <span>{lang === "bn" ? "ওটিপি পাঠান" : "Send OTP"}</span>
-                    </>
-                  )}
-                </button>
-                <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.06] text-center">
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                        {t("passwordLabel")} *
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => openOtpFlow("reset_password")}
+                        className="text-xs text-[#007AFF] hover:underline font-medium"
+                      >
+                        {lang === "bn"
+                          ? "পাসওয়ার্ড ভুলে গেছেন?"
+                          : "Forgot Password?"}
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={phonePassword}
+                        onChange={(e) => setPhonePassword(e.target.value)}
+                        placeholder={t("passwordPlaceholder")}
+                        className="w-full px-3 py-2.5 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                      />
+                      <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading || googleLoading}
+                    className="w-full py-2.5 bg-[#007AFF] hover:bg-[#0066D6] text-white font-semibold rounded-lg text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                  >
+                    {loading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <>
+                        <span>{t("navLogin")}</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                {/* Purpose-based OTP Action Links */}
+                <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.06] space-y-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      setShowForgotModal(false);
-                      setResetError("");
-                      setResetSuccess("");
-                      setAuthTab("mobile");
-                      setErrorMsg("");
-                    }}
-                    className="text-xs font-medium text-[#007AFF] hover:underline inline-flex items-center gap-1"
+                    onClick={() => openOtpFlow("activate")}
+                    className="w-full py-2 px-3 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-[#FBFBFD] dark:bg-[#0B0B0D] hover:bg-zinc-100 dark:hover:bg-white/[0.04] text-xs font-semibold text-[#007AFF] flex items-center justify-center gap-1.5 transition-colors"
                   >
-                    <Phone className="w-3 h-3" />
+                    <KeyRound className="w-3.5 h-3.5" />
                     <span>
                       {lang === "bn"
-                        ? "অথবা মোবাইল এসএমএস ওটিপি দিয়ে সাইন ইন করুন"
-                        : "Or sign in directly with Mobile SMS OTP"}
+                        ? "নতুন অ্যাকাউন্ট / ওটিপি দিয়ে অ্যাক্টিভেট করুন"
+                        : "New Account / Activate with OTP"}
                     </span>
                   </button>
-                </div>
-              </form>
-            ) : (
-              <form onSubmit={handleVerifyOtp} className="space-y-4">
-                <div className="p-3 rounded-lg bg-[#007AFF]/8 border border-[#007AFF]/20 flex items-center justify-between gap-2 text-xs">
-                  <div>
-                    <div className="text-zinc-500 dark:text-zinc-400 text-[11px]">
-                      {lang === "bn" ? "ওটিপি পাঠানো হয়েছে:" : "OTP sent to"}
-                    </div>
-                    <div className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
-                      {otpPhone}
-                    </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openOtpFlow("reset_password")}
+                      className="py-2 px-2.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141417] hover:bg-zinc-50 dark:hover:bg-white/[0.04] text-[11px] font-medium text-zinc-700 dark:text-zinc-300 transition-colors text-center"
+                    >
+                      {lang === "bn"
+                        ? "ওটিপি দিয়ে পাসওয়ার্ড রিসেট"
+                        : "Forgot Password? (Reset via OTP)"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openOtpFlow("emergency_login")}
+                      className="py-2 px-2.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141417] hover:bg-zinc-50 dark:hover:bg-white/[0.04] text-[11px] font-medium text-zinc-700 dark:text-zinc-300 transition-colors text-center"
+                    >
+                      {lang === "bn"
+                        ? "জরুরি ওটিপি লগইন"
+                        : "Emergency OTP Login"}
+                    </button>
                   </div>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-100">
+                    {otpPurpose === "activate"
+                      ? lang === "bn"
+                        ? "অ্যাকাউন্ট অ্যাক্টিভেশন"
+                        : "Activate Account with OTP"
+                      : otpPurpose === "reset_password"
+                      ? lang === "bn"
+                        ? "পাসওয়ার্ড রিসেট"
+                        : "Reset Password via OTP"
+                      : lang === "bn"
+                      ? "জরুরি ওটিপি লগইন"
+                      : "Emergency OTP Login"}
+                  </span>
                   <button
                     type="button"
                     onClick={() => {
+                      setPhoneFlow("login");
                       setOtpSent(false);
-                      setOtpCode("");
                       setErrorMsg("");
                     }}
-                    className="text-[#007AFF] font-semibold hover:underline"
+                    className="text-xs font-medium text-[#007AFF] hover:underline"
                   >
-                    {lang === "bn" ? "নম্বর পরিবর্তন" : "Change Number"}
+                    {lang === "bn" ? "← পাসওয়ার্ড লগইন" : "← Password Login"}
                   </button>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                    {lang === "bn" ? "৬ সংখ্যার ওটিপি কোড *" : "6-Digit OTP Code *"}
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    autoComplete="one-time-code"
-                    required
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                    placeholder="••••••"
-                    className="w-full px-3 py-2.5 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-center text-base font-bold tracking-[0.35em] text-zinc-900 dark:text-zinc-100 tabular-nums focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
-                  />
+                {/* Purpose switcher */}
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-zinc-100 dark:bg-white/[0.05] text-[11px] font-medium">
+                  {(
+                    [
+                      {
+                        key: "activate",
+                        en: "Activate",
+                        bn: "অ্যাক্টিভেট",
+                      },
+                      {
+                        key: "reset_password",
+                        en: "Reset Pass",
+                        bn: "রিসেট",
+                      },
+                      {
+                        key: "emergency_login",
+                        en: "Quick OTP",
+                        bn: "জরুরি ওটিপি",
+                      },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => openOtpFlow(item.key)}
+                      className={`py-1.5 px-2 rounded-md transition-colors ${
+                        otpPurpose === item.key
+                          ? "bg-white dark:bg-[#1C1C21] text-[#007AFF] font-semibold shadow-xs"
+                          : "text-zinc-600 dark:text-zinc-400"
+                      }`}
+                    >
+                      {lang === "bn" ? item.bn : item.en}
+                    </button>
+                  ))}
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={otpVerifying}
-                  className="w-full py-2.5 bg-[#007AFF] hover:bg-[#0066D6] text-white font-semibold rounded-lg text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
-                >
-                  {otpVerifying ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <>
-                      <span>{lang === "bn" ? "যাচাই ও সাইন ইন" : "Verify & Sign In"}</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
+                {!otpSent ? (
+                  <form onSubmit={handleSendOtp} className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                        {lang === "bn"
+                          ? "১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর *"
+                          : "11-Digit BD Mobile Number *"}
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="tel"
+                          inputMode="numeric"
+                          maxLength={11}
+                          required
+                          value={otpPhone}
+                          onChange={(e) => setOtpPhone(normalizeBdMobileInput(e.target.value))}
+                          placeholder="017XXXXXXXX"
+                          className="w-full px-3 py-2.5 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 tabular-nums focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                        />
+                        <Phone className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+                      </div>
+                      <p className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {otpPurpose === "activate"
+                          ? lang === "bn"
+                            ? "এসএমএস ওটিপি যাচাই করে আপনার স্থায়ী পাসওয়ার্ড সেট করুন।"
+                            : "Verify your mobile with an SMS OTP and set your login password."
+                          : otpPurpose === "reset_password"
+                          ? lang === "bn"
+                            ? "এসএমএস ওটিপি দিয়ে আপনার নতুন পাসওয়ার্ড সেট করুন।"
+                            : "Receive an SMS OTP to choose a new password."
+                          : lang === "bn"
+                          ? "জরুরি অবস্থায় পাসওয়ার্ড ছাড়াই এককালীন ওটিপি দিয়ে সাইন ইন করুন।"
+                          : "Sign in with a one-time 6-digit SMS code without a password."}
+                      </p>
+                    </div>
 
-                <div className="text-center">
-                  <button
-                    type="button"
-                    disabled={cooldownSec > 0 || otpSending}
-                    onClick={() => handleSendOtp()}
-                    className="text-xs font-medium text-[#007AFF] disabled:text-zinc-400 hover:underline tabular-nums"
-                  >
-                    {cooldownSec > 0
-                      ? lang === "bn"
-                        ? `${cooldownSec} সেকেন্ড পর আবার পাঠান`
-                        : `Resend OTP in ${cooldownSec}s`
-                      : lang === "bn"
-                      ? "আবার ওটিপি পাঠান"
-                      : "Resend OTP"}
-                  </button>
-                </div>
-              </form>
+                    <button
+                      type="submit"
+                      disabled={otpSending}
+                      className="w-full py-2.5 bg-[#007AFF] hover:bg-[#0066D6] text-white font-semibold rounded-lg text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                    >
+                      {otpSending ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <>
+                          <MessageSquare className="w-4 h-4" />
+                          <span>{lang === "bn" ? "ওটিপি পাঠান" : "Send OTP"}</span>
+                        </>
+                      )}
+                    </button>
+                  </form>
+                ) : (
+                  <form onSubmit={handleVerifyOtp} className="space-y-4">
+                    <div className="p-3 rounded-lg bg-[#007AFF]/8 border border-[#007AFF]/20 flex items-center justify-between gap-2 text-xs">
+                      <div>
+                        <div className="text-zinc-500 dark:text-zinc-400 text-[11px]">
+                          {lang === "bn" ? "ওটিপি পাঠানো হয়েছে:" : "OTP sent to"}
+                        </div>
+                        <div className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                          {otpPhone}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOtpSent(false);
+                          setOtpCode("");
+                          setErrorMsg("");
+                        }}
+                        className="text-[#007AFF] font-semibold hover:underline"
+                      >
+                        {lang === "bn" ? "নম্বর পরিবর্তন" : "Change Number"}
+                      </button>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                        {lang === "bn" ? "৬ সংখ্যার ওটিপি কোড *" : "6-Digit OTP Code *"}
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        autoComplete="one-time-code"
+                        required
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        placeholder="••••••"
+                        className="w-full px-3 py-2.5 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-center text-base font-bold tracking-[0.35em] text-zinc-900 dark:text-zinc-100 tabular-nums focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                      />
+                    </div>
+
+                    {(otpPurpose === "activate" || otpPurpose === "reset_password") && (
+                      <>
+                        <div>
+                          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                            {lang === "bn"
+                              ? "নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর) *"
+                              : "New Password (min 6 chars) *"}
+                          </label>
+                          <div className="relative">
+                            <input
+                              type="password"
+                              required
+                              minLength={6}
+                              value={otpNewPassword}
+                              onChange={(e) => setOtpNewPassword(e.target.value)}
+                              placeholder={t("passwordPlaceholder")}
+                              className="w-full px-3 py-2.5 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                            />
+                            <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                            {lang === "bn"
+                              ? "পাসওয়ার্ড নিশ্চিত করুন *"
+                              : "Confirm New Password *"}
+                          </label>
+                          <div className="relative">
+                            <input
+                              type="password"
+                              required
+                              minLength={6}
+                              value={otpConfirmPassword}
+                              onChange={(e) => setOtpConfirmPassword(e.target.value)}
+                              placeholder={t("passwordPlaceholder")}
+                              className="w-full px-3 py-2.5 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                            />
+                            <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={otpVerifying}
+                      className="w-full py-2.5 bg-[#007AFF] hover:bg-[#0066D6] text-white font-semibold rounded-lg text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                    >
+                      {otpVerifying ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <>
+                          <span>
+                            {otpPurpose === "activate"
+                              ? lang === "bn"
+                                ? "অ্যাক্টিভেট ও সাইন ইন"
+                                : "Activate & Sign In"
+                              : otpPurpose === "reset_password"
+                              ? lang === "bn"
+                                ? "পাসওয়ার্ড সেট ও সাইন ইন"
+                                : "Set Password & Sign In"
+                              : lang === "bn"
+                              ? "যাচাই ও সাইন ইন"
+                              : "Verify & Sign In"}
+                          </span>
+                          <ArrowRight className="w-4 h-4" />
+                        </>
+                      )}
+                    </button>
+
+                    <div className="text-center">
+                      <button
+                        type="button"
+                        disabled={cooldownSec > 0 || otpSending}
+                        onClick={() => handleSendOtp()}
+                        className="text-xs font-medium text-[#007AFF] disabled:text-zinc-400 hover:underline tabular-nums"
+                      >
+                        {cooldownSec > 0
+                          ? lang === "bn"
+                            ? `${cooldownSec} সেকেন্ড পর আবার পাঠান`
+                            : `Resend OTP in ${cooldownSec}s`
+                          : lang === "bn"
+                          ? "আবার ওটিপি পাঠান"
+                          : "Resend OTP"}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
             )
           ) : (
             <>
@@ -687,17 +1061,14 @@ export default function LoginPage() {
 
                 <button
                   type="button"
-                  onClick={() => {
-                    setAuthTab("mobile");
-                    setErrorMsg("");
-                  }}
+                  onClick={() => openOtpFlow("emergency_login")}
                   className="w-full py-2 px-3 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-[#FBFBFD] dark:bg-[#0B0B0D] hover:bg-zinc-100 dark:hover:bg-white/[0.04] text-xs font-medium text-[#007AFF] flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <Phone className="w-3.5 h-3.5" />
                   <span>
                     {lang === "bn"
-                      ? "পাসওয়ার্ড ছাড়াই মোবাইল ওটিপি দিয়ে সাইন ইন করুন"
-                      : "1-Tap Switch: Sign in via Mobile SMS OTP"}
+                      ? "মোবাইল ও পাসওয়ার্ড / ওটিপি দিয়ে সাইন ইন করুন"
+                      : "Switch to Mobile Login / SMS OTP"}
                   </span>
                 </button>
               </form>
@@ -801,16 +1172,15 @@ export default function LoginPage() {
                       setShowForgotModal(false);
                       setResetError("");
                       setResetSuccess("");
-                      setAuthTab("mobile");
-                      setErrorMsg("");
+                      openOtpFlow("reset_password");
                     }}
                     className="text-xs font-medium text-[#007AFF] hover:underline inline-flex items-center gap-1"
                   >
                     <Phone className="w-3 h-3" />
                     <span>
                       {lang === "bn"
-                        ? "অথবা মোবাইল এসএমএস ওটিপি দিয়ে সাইন ইন করুন"
-                        : "Or sign in directly with Mobile SMS OTP"}
+                        ? "অথবা মোবাইল এসএমএস ওটিপি দিয়ে পাসওয়ার্ড রিসেট করুন"
+                        : "Or reset password via Mobile SMS OTP"}
                     </span>
                   </button>
                 </div>
