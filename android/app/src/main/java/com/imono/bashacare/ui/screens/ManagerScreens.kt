@@ -2073,7 +2073,7 @@ fun CompleteJobScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(savedMistris) { m ->
+                    items(savedMistris, key = { "${it.name}_${it.phone}" }) { m ->
                         Surface(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
