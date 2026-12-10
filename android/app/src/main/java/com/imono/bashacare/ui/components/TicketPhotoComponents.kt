@@ -74,6 +74,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.imono.bashacare.data.local.PendingMediaJob
 import com.imono.bashacare.data.model.Ticket
 import java.io.File
@@ -268,7 +269,11 @@ fun TicketPhotoStrip(
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                     .clickable { onPhotoClick(photo) }
             ) {
-                val model = if (photo.file != null) photo.file else appendImageKitThumbnail(photo.urlOrPath)
+                val rawModel = if (photo.file != null) photo.file else appendImageKitThumbnail(photo.urlOrPath)
+                val model = ImageRequest.Builder(LocalContext.current)
+                    .data(rawModel)
+                    .crossfade(true)
+                    .build()
                 AsyncImage(
                     model = model,
                     contentDescription = "Photo",
@@ -335,7 +340,11 @@ fun PhotoLightboxDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                val model = photo.file ?: photo.urlOrPath
+                val rawModel = photo.file ?: photo.urlOrPath
+                val model = ImageRequest.Builder(LocalContext.current)
+                    .data(rawModel)
+                    .crossfade(true)
+                    .build()
                 AsyncImage(
                     model = model,
                     contentDescription = "Enlarged Photo",
@@ -611,8 +620,12 @@ fun ReceiptAuditCard(
                     .border(1.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
                     .clickable { onPhotoClick(ticket.receiptPhotoUrl) }
             ) {
+                val receiptModel = ImageRequest.Builder(LocalContext.current)
+                    .data(ticket.receiptPhotoUrl)
+                    .crossfade(true)
+                    .build()
                 AsyncImage(
-                    model = ticket.receiptPhotoUrl,
+                    model = receiptModel,
                     contentDescription = "Receipt Photo",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
