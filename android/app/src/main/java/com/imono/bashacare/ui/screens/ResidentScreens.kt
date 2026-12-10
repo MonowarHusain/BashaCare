@@ -481,7 +481,7 @@ fun ResidentTileHubScreen(
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
                     shape = RoundedCornerShape(16.dp)
                 ) {
@@ -548,7 +548,7 @@ fun ResidentTileHubScreen(
                 // Stitch Screen Component 3: Open Repairs & Primary Action Card
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
                     shape = RoundedCornerShape(16.dp)
                 ) {
@@ -626,7 +626,7 @@ fun ResidentTileHubScreen(
                     if (latestTicket == null) {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
                             shape = RoundedCornerShape(16.dp)
                         ) {
@@ -1469,7 +1469,7 @@ fun CreateTicketScreen(
             // STEP 1: What needs repair?
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
                 shape = RoundedCornerShape(16.dp)
             ) {
@@ -1625,7 +1625,7 @@ fun CreateTicketScreen(
             // STEP 2: Speak Problem (Voice-to-Text)
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
                 shape = RoundedCornerShape(16.dp)
             ) {
@@ -1667,7 +1667,7 @@ fun CreateTicketScreen(
             // STEP 3: Written Note or Photo (Optional)
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
                 shape = RoundedCornerShape(16.dp)
             ) {
@@ -1720,7 +1720,7 @@ fun CreateTicketScreen(
             // STEP 4: How urgent is this?
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
                 shape = RoundedCornerShape(16.dp)
             ) {
