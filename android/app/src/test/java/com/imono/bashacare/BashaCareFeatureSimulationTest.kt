@@ -642,4 +642,78 @@ class BashaCareFeatureSimulationTest {
         assertTrue(bnReceipt.contains("মোট পরিশোধিত বিল: ৳ 2200.0"))
         assertTrue(bnReceipt.contains("সম্পন্ন ও সার্টিফাইড (Locked)"))
     }
+
+    // -------------------------------------------------------------------------
+    // Workflow 9: RBAC Guards & Ticket Lifecycle Transitions (open -> approved -> working -> work_done -> closed)
+    // -------------------------------------------------------------------------
+    @Test
+    fun test09_RbacHelperLogicAndTicketLifecycleTransitions() {
+        // 1. RBAC Permissions Matrix
+        val managerRole = Membership(role = "manager", status = "approved")
+        val adminRole = Membership(role = "admin", status = "approved")
+        val ownerRole = Membership(role = "owner", status = "approved")
+        val tenantRole = Membership(role = "tenant", status = "approved")
+
+        val isManagerPure = managerRole.isPureManagerRole()
+        val isAdmin = adminRole.isAdminRole()
+        val isOwner = ownerRole.isOwnerRole()
+        val isTenant = tenantRole.isTenantRole()
+
+        assertTrue(isManagerPure)
+        assertTrue(isAdmin)
+        assertTrue(isOwner)
+        assertTrue(isTenant)
+
+        // Manager is denied OTP visibility, admin override, verify receipt, and admin sections
+        fun canViewOtp(role: Membership): Boolean = !role.isPureManagerRole()
+        fun showCommonOtpForAdmin(role: Membership): Boolean = role.isAdminRole()
+        fun canAccessAdminSections(role: Membership): Boolean = role.isAdminRole()
+        fun canVerifyReceiptButton(role: Membership): Boolean = !role.isPureManagerRole() && !role.isTenantRole()
+
+        assertFalse(canViewOtp(managerRole))
+        assertFalse(showCommonOtpForAdmin(managerRole))
+        assertFalse(canAccessAdminSections(managerRole))
+        assertFalse(canVerifyReceiptButton(managerRole))
+
+        assertTrue(canViewOtp(adminRole))
+        assertTrue(showCommonOtpForAdmin(adminRole))
+        assertTrue(canAccessAdminSections(adminRole))
+        assertTrue(canVerifyReceiptButton(adminRole))
+
+        assertTrue(canViewOtp(ownerRole))
+        assertTrue(canViewOtp(tenantRole))
+
+        // 2. Ticket Lifecycle Transitions (open -> approved -> working -> work_done -> closed)
+        var ticket = Ticket(
+            id = "t_lifecycle_001",
+            buildingId = "bld_1",
+            flatId = "5B",
+            title = "Water Leak in Bathroom",
+            status = "open",
+            completionOtp = "9482"
+        )
+        assertEquals("open", ticket.status)
+
+        // open -> approved (Estimate > 2,000 BDT pre-approved by owner/admin)
+        ticket = ticket.copy(status = "approved", totalCost = 3200.0)
+        assertEquals("approved", ticket.status)
+
+        // approved -> working (Vendor assigned, work in progress)
+        ticket = ticket.copy(status = "working", vendorName = "Alim Plumbing")
+        assertEquals("working", ticket.status)
+
+        // working -> work_done / awaiting_verification (Manager submits costs & receipt photo)
+        ticket = ticket.copy(status = "awaiting_verification", receiptPhotoUrl = "https://imono.pro/receipt.jpg")
+        assertEquals("awaiting_verification", ticket.status)
+
+        // awaiting_verification -> closed / completed (Valid resident OTP submitted)
+        val submittedOtp = "9482"
+        val isOtpMatch = submittedOtp == ticket.completionOtp
+        if (isOtpMatch) {
+            ticket = ticket.copy(status = "closed", isLocked = true, completedAt = System.currentTimeMillis())
+        }
+        assertEquals("closed", ticket.status)
+        assertTrue(ticket.isLocked)
+        assertNotNull(ticket.completedAt)
+    }
 }

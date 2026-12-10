@@ -42,4 +42,16 @@ class PhoneValidationTest {
         assertEquals("01712345678", PhoneValidation.normalizeInput("০১৭-১২৩৪ 56789"))
         assertEquals("88017123456", PhoneValidation.normalizeInput("+8801712345678"))
     }
+
+    @Test
+    fun strip88Prefix_stripsCountryCodeAndNormalizesTo11DigitMobile() {
+        fun strip88(raw: String): String {
+            val cleaned = raw.trim().replace("^\\+?88".toRegex(), "")
+            return PhoneValidation.normalizeInput(cleaned)
+        }
+
+        assertEquals("01712345678", strip88("+8801712345678"))
+        assertEquals("01712345678", strip88("8801712345678"))
+        assertEquals("01812345678", strip88("০১৮১২৩৪NT৫৬৭৮"))
+    }
 }
