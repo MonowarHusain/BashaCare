@@ -121,3 +121,4 @@ The following screens were fetched from Stitch Project `projects/100797272562481
 | Admin Navigation Side Drawer | `node_admin_side_drawer` | `projects/100797272562481797/screens/node_admin_side_drawer` | 310 x 884 px |
 | Residents & Flats Directory | `node_residents_directory` | `projects/100797272562481797/screens/node_residents_directory` | 390 x 1200 px |
 | Building & Payment Settings | `node_building_settings` | `projects/100797272562481797/screens/node_building_settings` | 390 x 1100 px |
+| Admin Home — Fused Command & Resident Overview | `node_admin_fused_home` | `projects/100797272562481797/screens/node_admin_fused_home` | 390 x 1600 px |
