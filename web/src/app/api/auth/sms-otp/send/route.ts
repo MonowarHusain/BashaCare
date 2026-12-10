@@ -114,7 +114,7 @@ export async function POST(req: NextRequest) {
 
     const sent = await sendZendSms(
       phone11,
-      `Your BashaCare login code is ${otp}. Valid for 5 minutes.`,
+      `Your BashaCare login code is ${otp}. Valid for 5 minutes. - Developed by iMono`,
       `bashacare-otp-${phone11}-${now}`
     );
 
@@ -147,10 +147,21 @@ export async function POST(req: NextRequest) {
       if (err.appCode === "SMS_NOT_CONFIGURED") {
         return jsonError(503, "SMS_NOT_CONFIGURED", err.message);
       }
+      if (err.appCode === "SMS_INSUFFICIENT_BALANCE") {
+        return jsonError(
+          502,
+          "SMS_INSUFFICIENT_BALANCE",
+          "ZendSMS account balance is exhausted."
+        );
+      }
+      if (err.status === 400) {
+        return jsonError(400, err.appCode, err.message);
+      }
       return jsonError(
-        err.status === 400 ? 400 : 502,
-        err.status === 400 ? err.appCode : "SMS_PROVIDER_ERROR",
-        err.message
+        502,
+        "SMS_PROVIDER_ERROR",
+        "Failed to deliver SMS via ZendSMS.",
+        { providerCode: err.zendCode || null }
       );
     }
     console.error("POST /api/auth/sms-otp/send error:", err);

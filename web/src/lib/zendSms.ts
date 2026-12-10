@@ -8,6 +8,7 @@ let cachedSenderId: string | null = null;
 interface ZendSmsEnvelope<T = Record<string, unknown>> {
   success?: boolean;
   code?: number;
+  error_code?: number | string;
   message?: string;
   data?: T;
   request_id?: string;
@@ -268,17 +269,46 @@ export async function resolveZendSenderId(): Promise<string> {
         Accept: "application/json",
       },
     });
+    const primaryEnv =
+      primary.json && typeof primary.json === "object"
+        ? (primary.json as ZendSmsEnvelope)
+        : {};
+    const primaryCode = Number(primaryEnv.error_code ?? primaryEnv.code ?? 0);
     if (primary.httpStatus >= 200 && primary.httpStatus < 300) {
       const resolved = extractActiveSenderId(primary.json);
       if (resolved) {
         cachedSenderId = resolved;
         return resolved;
       }
+    } else {
+      console.error("[ZendSMS Error]", {
+        endpoint: "/api/v1/sender-ids",
+        httpStatus: primary.httpStatus,
+        error_code: primaryEnv.error_code ?? primaryEnv.code ?? null,
+        message: primaryEnv.message ?? null,
+        request_id: primaryEnv.request_id ?? null,
+      });
+      if (primary.httpStatus === 402 || primaryCode === 2201) {
+        throw new ZendSmsError({
+          status: 502,
+          appCode: "SMS_INSUFFICIENT_BALANCE",
+          zendCode: primaryCode || 2201,
+          message: "ZendSMS account balance is exhausted.",
+          requestId: primaryEnv.request_id,
+        });
+      }
     }
   } catch (err) {
-    if (err instanceof ZendSmsError && err.status === 504) {
+    if (
+      err instanceof ZendSmsError &&
+      (err.status === 504 || err.appCode === "SMS_INSUFFICIENT_BALANCE")
+    ) {
       throw err;
     }
+    console.error("[ZendSMS Error]", {
+      endpoint: "/api/v1/sender-ids",
+      error: err instanceof Error ? err.message : "Request failed",
+    });
   }
 
   // 2. Fallback simple endpoint: GET /api/v1/simple/sender-ids?api_key=...
@@ -290,15 +320,46 @@ export async function resolveZendSenderId(): Promise<string> {
         headers: { Accept: "application/json" },
       }
     );
+    const fallbackEnv =
+      fallback.json && typeof fallback.json === "object"
+        ? (fallback.json as ZendSmsEnvelope)
+        : {};
+    const fallbackCode = Number(fallbackEnv.error_code ?? fallbackEnv.code ?? 0);
     if (fallback.httpStatus >= 200 && fallback.httpStatus < 300) {
       const resolved = extractActiveSenderId(fallback.json);
       if (resolved) {
         cachedSenderId = resolved;
         return resolved;
       }
+    } else {
+      console.error("[ZendSMS Error]", {
+        endpoint: "/api/v1/simple/sender-ids",
+        httpStatus: fallback.httpStatus,
+        error_code: fallbackEnv.error_code ?? fallbackEnv.code ?? null,
+        message: fallbackEnv.message ?? null,
+        request_id: fallbackEnv.request_id ?? null,
+      });
+      if (fallback.httpStatus === 402 || fallbackCode === 2201) {
+        throw new ZendSmsError({
+          status: 502,
+          appCode: "SMS_INSUFFICIENT_BALANCE",
+          zendCode: fallbackCode || 2201,
+          message: "ZendSMS account balance is exhausted.",
+          requestId: fallbackEnv.request_id,
+        });
+      }
     }
-  } catch {
-    // Handled cleanly below as SENDER_ID_NOT_APPROVED
+  } catch (err) {
+    if (
+      err instanceof ZendSmsError &&
+      (err.status === 504 || err.appCode === "SMS_INSUFFICIENT_BALANCE")
+    ) {
+      throw err;
+    }
+    console.error("[ZendSMS Error]", {
+      endpoint: "/api/v1/simple/sender-ids",
+      error: err instanceof Error ? err.message : "Request failed",
+    });
   }
 
   throw new ZendSmsError({
@@ -444,7 +505,8 @@ export async function sendZendSms(
     status?: string;
   }>("/api/v1/send-sms", payload);
 
-  const code = Number(envelope.code || 0);
+  const rawErrorCode = envelope.error_code ?? envelope.code ?? null;
+  const code = Number(rawErrorCode || 0);
   const isHttpSuccess = httpStatus === 200 || httpStatus === 202;
   const isBodySuccess =
     envelope.success === true ||
@@ -455,24 +517,27 @@ export async function sendZendSms(
     if (httpStatus === 403 || code === 2103) {
       cachedSenderId = null;
     }
-    logCriticalGatewayError(httpStatus, code, envelope.request_id);
-    const mapped = mapZendSmsError(
-      code ||
-        (httpStatus === 401
-          ? 2001
-          : httpStatus === 402
-          ? 2201
-          : httpStatus === 403
-          ? 2103
-          : httpStatus === 429
-          ? 2202
-          : 0)
-    );
+    console.error("[ZendSMS Error]", {
+      endpoint: "/api/v1/send-sms",
+      httpStatus,
+      error_code: rawErrorCode,
+      message: envelope.message ?? null,
+      request_id: envelope.request_id ?? null,
+    });
+    if (httpStatus === 402 || code === 2201) {
+      throw new ZendSmsError({
+        status: 502,
+        appCode: "SMS_INSUFFICIENT_BALANCE",
+        zendCode: code || 2201,
+        message: "ZendSMS account balance is exhausted.",
+        requestId: envelope.request_id,
+      });
+    }
     throw new ZendSmsError({
       status: 502,
       appCode: "SMS_PROVIDER_ERROR",
       zendCode: code,
-      message: envelope.message || mapped.message,
+      message: "Failed to deliver SMS via ZendSMS.",
       requestId: envelope.request_id,
     });
   }

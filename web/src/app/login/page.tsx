@@ -65,9 +65,10 @@ function mapSmsOtpErrorMessage(
         ? "অনেকবার ভুল চেষ্টা হয়েছে। অনুগ্রহ করে নতুন ওটিপি পাঠান।"
         : "Too many incorrect OTP attempts. Please request a new OTP.";
     case "SMS_BALANCE_LOW":
+    case "SMS_INSUFFICIENT_BALANCE":
       return isBn
-        ? "এসএমএস গেটওয়ে ব্যালেন্স কম রয়েছে। বিল্ডিং অ্যাডমিনকে জানান।"
-        : "SMS gateway balance is low. Please notify your building administrator.";
+        ? "এসএমএস গেটওয়ে ব্যালেন্স শেষ বা কম রয়েছে। বিল্ডিং অ্যাডমিনকে জানান।"
+        : "SMS gateway balance is low or exhausted. Please notify your building administrator.";
     case "SMS_NOT_CONFIGURED":
       return isBn
         ? "মোবাইল ওটিপি সার্ভিস এখনো চালু করা হয়নি।"
