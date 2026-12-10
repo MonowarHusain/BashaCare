@@ -190,7 +190,122 @@ object Strings {
         Language.BN -> "বিল্ডিং পরিবর্তন / নতুন যুক্ত করুন"
     }
 
-    // Resident Home
+    // Resident Home & Stitch Screen Tokens
+    fun statusSaved(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Saved"
+        Language.BN -> "সংরক্ষিত"
+    }
+
+    fun statusPendingSync(count: Int, lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "$count Pending Sync"
+        Language.BN -> "$count সিঙ্ক বাকি"
+    }
+
+    fun listenToCode(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Listen to Code"
+        Language.BN -> "কোড শুনুন"
+    }
+
+    fun stopAudio(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Stop Audio"
+        Language.BN -> "পড়া বন্ধ করুন"
+    }
+
+    fun otpBuildingManagerNotice(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Share this completion code with your Building Manager after repair verification."
+        Language.BN -> "মেরামত পাওয়ার পর এই সমাপ্তি কোডটি ভবন ম্যানেজারের সাথে শেয়ার করুন।"
+    }
+
+    fun viewBillPaymentInfo(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "View Bill & Payment Info"
+        Language.BN -> "বিল ও পেমেন্ট তথ্য দেখুন"
+    }
+
+    fun reportProblemButton(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "+ Report a Problem"
+        Language.BN -> "+ নতুন সমস্যা জানান"
+    }
+
+    fun needsYourAction(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Needs Your Action"
+        Language.BN -> "জরুরি পদক্ষেপ"
+    }
+
+    fun recentMaintenanceTickets(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Recent Maintenance Tickets"
+        Language.BN -> "সাম্প্রতিক মেরামতের টিকিট"
+    }
+
+    fun stepWhatNeedsRepair(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "1. What needs repair?"
+        Language.BN -> "১. কিসের সমস্যা?"
+    }
+
+    fun stepSpeakProblem(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "2. Speak Problem (Voice-to-Text)"
+        Language.BN -> "২. মুখে বলুন (ভয়েস-টু-টেক্সট)"
+    }
+
+    fun stepWrittenNotesPhotos(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "3. Written Note or Photo (Optional)"
+        Language.BN -> "৩. লিখিত নোট বা ছবি (ঐচ্ছিক)"
+    }
+
+    fun stepUrgencyLevel(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "4. How urgent is this?"
+        Language.BN -> "৪. কতটা জরুরি?"
+    }
+
+    fun catPlumbingWater(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Plumbing & Water"
+        Language.BN -> "প্লাম্বিং ও পানি"
+    }
+
+    fun catElectricalAc(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Electrical & AC"
+        Language.BN -> "ইলেকট্রিক্যাল ও এসি"
+    }
+
+    fun catDoorLockIntercom(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Door, Lock & Intercom"
+        Language.BN -> "দরজা, লক ও ইন্টারকম"
+    }
+
+    fun catLiftCommonArea(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Lift & Common Area"
+        Language.BN -> "লিফট ও সাধারণ এলাকা"
+    }
+
+    fun catOtherIssue(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Other Issue"
+        Language.BN -> "অন্যান্য সমস্যা"
+    }
+
+    fun speakProblemPrompt(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Tap microphone & speak problem..."
+        Language.BN -> "মাইক্রোফোনে ট্যাপ করে সমস্যা বলুন..."
+    }
+
+    fun addPhotoOptional(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Add Photo (Optional • Up to 2)"
+        Language.BN -> "ছবি যুক্ত করুন (ঐচ্ছিক • সর্বোচ্চ ২টি)"
+    }
+
+    fun urgencyStandardVisit(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Standard Visit"
+        Language.BN -> "সাধারণ পরিদর্শন"
+    }
+
+    fun urgencyUrgentHelpNeeded(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Urgent Help Needed"
+        Language.BN -> "জরুরি সাহায্য প্রয়োজন"
+    }
+
+    fun sendRepairRequest(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Send Repair Request"
+        Language.BN -> "মেরামতের আবেদন পাঠান"
+    }
+
     fun residentHomeTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "My Repair Requests"
         Language.BN -> "আমার ফ্ল্যাটের সমস্যার তালিকা"

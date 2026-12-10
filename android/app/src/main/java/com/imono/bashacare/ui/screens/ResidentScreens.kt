@@ -16,6 +16,9 @@ import com.imono.bashacare.ui.components.SeniorQuickBar
 import com.imono.bashacare.ui.components.VoiceInputButton
 import com.imono.bashacare.ui.components.AppNavigationDrawer
 import com.imono.bashacare.ui.components.AppBottomBar
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
 import com.imono.bashacare.ui.theme.LocalEasyMode
@@ -193,6 +196,7 @@ fun ResidentTileHubScreen(
     val readNoticeIds by viewModel.readNoticeIds.collectAsState()
     val roleViewMode by viewModel.roleViewMode.collectAsState()
     val serviceBills by viewModel.serviceBills.collectAsState()
+    val pendingSyncCount by viewModel.pendingSyncCount.collectAsState()
 
     var showQuickGuideDialog by remember { mutableStateOf(false) }
     var showContactsSheet by remember { mutableStateOf(false) }
@@ -221,7 +225,7 @@ fun ResidentTileHubScreen(
     }
 
     val openRepairBadgeCount = remember(myTickets) {
-        myTickets.count { it.status == "open" || it.status == "in_progress" }
+        myTickets.count { it.status == "open" || it.status == "in_progress" || it.status == "awaiting_approval" || it.status == "awaiting_verification" }
     }
 
     val unreadNoticeCount = remember(notices, readNoticeIds) {
@@ -295,14 +299,69 @@ fun ResidentTileHubScreen(
     ) {
         Scaffold(
             topBar = {
-                HomeHeaderCard(
-                    user = user,
-                    activeBuilding = activeBuilding,
-                    roleViewMode = roleViewMode,
-                    onSwitchBuilding = { buildingId -> viewModel.setActiveBuilding(buildingId) },
-                    onMenuClick = { scope.launch { drawerState.open() } },
-                    onReadSummaryClick = { speechHelper.speak("home_summary", summaryText, lang) }
-                )
+                Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+                    HomeHeaderCard(
+                        user = user,
+                        activeBuilding = activeBuilding,
+                        roleViewMode = roleViewMode,
+                        onSwitchBuilding = { buildingId -> viewModel.setActiveBuilding(buildingId) },
+                        onMenuClick = { scope.launch { drawerState.open() } },
+                        onReadSummaryClick = { speechHelper.speak("home_summary", summaryText, lang) }
+                    )
+
+                    // Top Bar Extension: Sync Status Pill + EN/বাংলা Language Toggle
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Dynamic Sync Status Pill
+                        val isSynced = pendingSyncCount == 0
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = if (isSynced) Color(0xFFECFDF5) else Color(0xFFFFFBEB),
+                            border = BorderStroke(1.dp, if (isSynced) Color(0xFF047857) else Color(0xFFB45309))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (isSynced) Icons.Default.CheckCircle else Icons.Default.CloudUpload,
+                                    contentDescription = null,
+                                    tint = if (isSynced) Color(0xFF047857) else Color(0xFFB45309),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isSynced) Strings.statusSaved(lang) else Strings.statusPendingSync(pendingSyncCount, lang),
+                                    style = TextStyle(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSynced) Color(0xFF047857) else Color(0xFFB45309)
+                                    )
+                                )
+                            }
+                        }
+
+                        // EN / বাং Toggle Chip
+                        Surface(
+                            onClick = { AppLanguageState.toggle() },
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            Text(
+                                text = if (lang == Language.EN) "EN / বাং" else "বাং / EN",
+                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.5.dp)
+                }
             },
             bottomBar = {
                 AppBottomBar(
@@ -327,164 +386,278 @@ fun ResidentTileHubScreen(
                     .padding(innerPadding)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-            val unverifiedReceiptCount = remember(serviceBills) { serviceBills.count { it.status == "submitted" } }
+                // Stitch Screen Component 1: Needs Your Action OTP Card
+                if (otpReadyTicket != null) {
+                    val formattedOtp = otpReadyTicket.completionOtp?.chunked(1)?.joinToString("   ") ?: ""
+                    val isSpeakingOtp = speechHelper.currentlySpeakingId == "otp_${otpReadyTicket.id}"
 
-            // Apple Health Summary Card 1: Current Bill / Building Dues Card
-            val billStatusText = when {
-                unpaidBill != null -> if (lang == Language.EN) "Due" else "বকেয়া"
-                unverifiedReceiptCount > 0 -> if (lang == Language.EN) "Unverified Receipt" else "রসিদ যাচাই বাকি"
-                else -> if (lang == Language.EN) "Paid" else "পরিশোধিত"
-            }
-            val billStatusContainer = when {
-                unpaidBill != null -> StatusPendingContainer
-                unverifiedReceiptCount > 0 -> StatusOpenContainer
-                else -> StatusCompletedContainer
-            }
-            val billStatusColor = when {
-                unpaidBill != null -> StatusPendingText
-                unverifiedReceiptCount > 0 -> StatusOpenText
-                else -> StatusCompletedText
-            }
-
-            HealthSummaryCard(
-                icon = Icons.Rounded.AccountBalanceWallet,
-                iconTint = Color(0xFF34C759),
-                categoryLabel = if (lang == Language.EN) "Current Bill & Dues" else "চলতি বিল ও বকেয়া",
-                metricText = FormatUtils.formatTaka(unpaidBill?.totalDue ?: 0.0, lang),
-                statusText = billStatusText,
-                statusContainerColor = billStatusContainer,
-                statusTextColor = billStatusColor,
-                onActionClick = onNavigateToBillsLedger
-            )
-
-            // Apple Health Summary Card 2: Active Completion OTP / Pending Action Card
-            if (otpReadyTicket != null) {
-                val formattedOtp = otpReadyTicket.completionOtp?.chunked(1)?.joinToString(" ") ?: ""
-                val isSpeakingOtp = speechHelper.currentlySpeakingId == "otp_${otpReadyTicket.id}"
-                HealthSummaryCard(
-                    icon = Icons.Default.Lock,
-                    iconTint = Color(0xFFFF9500),
-                    categoryLabel = if (lang == Language.EN) "Active Completion OTP" else "কাজ সমাপ্তি কোড",
-                    metricText = formattedOtp,
-                    statusText = if (lang == Language.EN) "Awaiting Code Verification" else "কোড যাচাইয়ের অপেক্ষায়",
-                    statusContainerColor = StatusOpenContainer,
-                    statusTextColor = StatusOpenText
-                ) {
-                    Button(
-                        onClick = {
-                            speechHelper.speakOtp("otp_${otpReadyTicket.id}", otpReadyTicket.completionOtp ?: "", targetLang = lang)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isSpeakingOtp) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                            contentColor = Color.White
-                        )
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF6FF)),
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+                        shape = RoundedCornerShape(16.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = if (isSpeakingOtp) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = null,
+                                    tint = PrimaryBlue,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = Strings.needsYourAction(lang),
+                                    style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                )
+                            }
+
                             Text(
-                                text = if (isSpeakingOtp)
-                                    (if (lang == Language.EN) "Stop Audio" else "কোড বলা বন্ধ করুন")
-                                else
-                                    (if (lang == Language.EN) "Listen to Code" else "কোড শুনুন"),
+                                text = Strings.otpBuildingManagerNotice(lang),
+                                style = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            )
+
+                            // Formatted OTP Digits Box with Tabular Numerals
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.White,
+                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = formattedOtp,
+                                        style = TextStyle(
+                                            fontSize = 32.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            letterSpacing = 0.16.sp,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            fontFeatureSettings = "tnum"
+                                        )
+                                    )
+                                }
+                            }
+
+                            // Solid 56.dp CTA Button
+                            Button(
+                                onClick = {
+                                    speechHelper.speakOtp("otp_${otpReadyTicket.id}", otpReadyTicket.completionOtp ?: "", targetLang = lang)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 56.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isSpeakingOtp) ColorDanger else PrimaryBlue,
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (isSpeakingOtp) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isSpeakingOtp) Strings.stopAudio(lang) else Strings.listenToCode(lang),
+                                        style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Stitch Screen Component 2: Monthly Service Bill Card
+                val billStatusText = when {
+                    unpaidBill != null -> if (lang == Language.EN) "Due" else "বকেয়া"
+                    unverifiedReceiptCount > 0 -> if (lang == Language.EN) "Unverified" else "যাচাইহীন"
+                    else -> if (lang == Language.EN) "Paid" else "পরিশোধিত"
+                }
+                val billStatusBg = when {
+                    unpaidBill != null -> StatusPendingContainer
+                    unverifiedReceiptCount > 0 -> StatusOpenContainer
+                    else -> StatusCompletedContainer
+                }
+                val billStatusColor = when {
+                    unpaidBill != null -> StatusPendingText
+                    unverifiedReceiptCount > 0 -> StatusOpenText
+                    else -> StatusCompletedText
+                }
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = if (lang == Language.EN) "Monthly Service Bill" else "মাসিক সার্ভিস বিল",
+                                    style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                )
+                                Text(
+                                    text = if (lang == Language.EN) "December 2026" else "ডিসেম্বর ২০২৬",
+                                    style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                )
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = billStatusBg
+                            ) {
+                                Text(
+                                    text = billStatusText,
+                                    style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = billStatusColor),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = FormatUtils.formatTaka(unpaidBill?.totalDue ?: 0.0, lang),
+                            style = TextStyle(
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontFeatureSettings = "tnum"
+                            )
+                        )
+
+                        // Outlined 56.dp Button (does not compete visually with solid blue OTP CTA)
+                        OutlinedButton(
+                            onClick = onNavigateToBillsLedger,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.5.dp, PrimaryBlue),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue)
+                        ) {
+                            Text(
+                                text = Strings.viewBillPaymentInfo(lang),
                                 style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             )
                         }
                     }
                 }
-            } else {
-                val repairStatusText = when {
-                    openRepairBadgeCount > 0 || unverifiedReceiptCount > 0 -> if (lang == Language.EN) "Action Needed" else "পদক্ষেপ প্রয়োজন"
-                    else -> if (lang == Language.EN) "All Clear" else "সব ঠিক আছে"
-                }
-                val repairStatusContainer = if (openRepairBadgeCount > 0 || unverifiedReceiptCount > 0) StatusPendingContainer else StatusCompletedContainer
-                val repairStatusColor = if (openRepairBadgeCount > 0 || unverifiedReceiptCount > 0) StatusPendingText else StatusCompletedText
 
-                HealthSummaryCard(
-                    icon = Icons.Rounded.Build,
-                    iconTint = Color(0xFFFF9500),
-                    categoryLabel = if (lang == Language.EN) "Active Repairs" else "চলমান মেরামত",
-                    metricText = if (openRepairBadgeCount == 0) (if (lang == Language.EN) "No Active Repairs" else "কোনো নতুন মেরামত নেই") else "${FormatUtils.toLocaleDigits(openRepairBadgeCount, lang)} ${if (lang == Language.EN) "Active" else "টি সক্রিয়"}",
-                    statusText = repairStatusText,
-                    statusContainerColor = repairStatusContainer,
-                    statusTextColor = repairStatusColor,
-                    onActionClick = onNavigateToRepairs
-                )
-            }
-
-            // Apple Health Summary Card 3: Latest Building Notice Card
-            val isNoticeSpeaking = latestNotice != null && speechHelper.currentlySpeakingId == "notice_${latestNotice.id}"
-            HealthSummaryCard(
-                icon = Icons.Rounded.Notifications,
-                iconTint = Color(0xFF007AFF),
-                categoryLabel = if (lang == Language.EN) "Latest Building Notice" else "সর্বশেষ বিল্ডিং নোটিশ",
-                metricText = latestNotice?.title ?: (if (lang == Language.EN) "No Recent Notices" else "কোনো নতুন নোটিশ নেই"),
-                statusText = if (latestNotice != null) (if (lang == Language.EN) "Notice" else "নোটিশ") else null,
-                statusContainerColor = StatusOpenContainer,
-                statusTextColor = StatusOpenText,
-                onActionClick = onNavigateToNotices
-            )
-
-            // Primary Action Card
-            Button(
-                onClick = onNavigateToCreateTicket,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = Color.White
-                )
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(24.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (lang == Language.EN) "+ Report a Problem" else "+ সমস্যা জানান",
-                        style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // Recent Activity Section
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = if (lang == Language.EN) "Recent Activity" else "সাম্প্রতিক কার্যক্রম",
-                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                )
-
-                if (latestTicket == null && latestNotice == null) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        shape = RoundedCornerShape(12.dp)
+                // Stitch Screen Component 3: Open Repairs & Primary Action Card
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = if (lang == Language.EN) "All caught up — no open repairs" else "সব ঠিক আছে — কোনো উন্মুক্ত কাজ নেই",
-                            style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant),
-                            modifier = Modifier.padding(14.dp)
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = if (lang == Language.EN) "Open Repairs" else "চলমান মেরামত",
+                                    style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                )
+                                Text(
+                                    text = if (openRepairBadgeCount == 0)
+                                        (if (lang == Language.EN) "No active repair requests" else "কোনো সক্রিয় কাজ নেই")
+                                    else
+                                        "${FormatUtils.toLocaleDigits(openRepairBadgeCount, lang)} ${if (lang == Language.EN) "active tickets" else "টি সমস্যা সক্রিয়"}",
+                                    style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                )
+                            }
+
+                            TextButton(onClick = onNavigateToRepairs) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = if (lang == Language.EN) "View All" else "সব দেখুন",
+                                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                                    )
+                                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = PrimaryBlue)
+                                }
+                            }
+                        }
+
+                        // Full-width Solid 56.dp CTA Button
+                        Button(
+                            onClick = onNavigateToCreateTicket,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = PrimaryBlue,
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(24.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = Strings.reportProblemButton(lang),
+                                    style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                )
+                            }
+                        }
                     }
-                } else {
-                    latestTicket?.let { ticket ->
-                        TicketItemCard(ticket = ticket, onClick = onNavigateToRepairs)
+                }
+
+                // Recent Maintenance Section
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = Strings.recentMaintenanceTickets(lang),
+                        style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    )
+
+                    if (latestTicket == null) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Text(
+                                text = if (lang == Language.EN) "No repair history yet" else "এখনো কোনো মেরামতের তথ্য নেই",
+                                style = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant),
+                                modifier = Modifier.padding(18.dp)
+                            )
+                        }
+                    } else {
+                        TicketItemCard(ticket = latestTicket, onClick = onNavigateToRepairs)
                     }
                 }
             }
@@ -502,7 +675,6 @@ fun ResidentTileHubScreen(
     if (showQuickGuideDialog) {
         QuickGuideDialog(onDismiss = { showQuickGuideDialog = false })
     }
-}
 }
 
 @Composable
@@ -1197,20 +1369,19 @@ fun CreateTicketScreen(
     var category by remember { mutableStateOf("Plumbing") }
     var isInterFlat by remember { mutableStateOf(false) }
     var preferredSlot by remember { mutableStateOf("9AM-12PM") }
-    var selectedChipId by remember { mutableStateOf<String?>(null) }
+    var isEmergencyOverride by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(assignedFlats) {
-        if (scope == "flat" && selectedFlatId.isBlank()) {
-            selectedFlatId = assignedFlats.firstOrNull().orEmpty()
-        }
-    }
+    var showPhotoPicker by remember { mutableStateOf(false) }
+
+    val actionState by viewModel.actionState.collectAsState()
+    val errorState by viewModel.errorState.collectAsState()
 
     val slots = listOf(
-        "9AM-12PM" to Strings.slotMorning(),
-        "12PM-5PM" to Strings.slotAfternoon(),
-        "5PM-9PM" to Strings.slotEvening()
+        "9AM-12PM" to Strings.slotMorning(lang),
+        "12PM-5PM" to Strings.slotAfternoon(lang),
+        "5PM-9PM" to Strings.slotEvening(lang)
     )
 
     val speechLauncher = rememberLauncherForActivityResult(
@@ -1231,7 +1402,7 @@ fun CreateTicketScreen(
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (lang == Language.BN) "bn-BD" else "en-US")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, if (lang == Language.BN) "সমস্যা বলুন..." else "Speak problem...")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, Strings.speakProblemPrompt(lang))
         }
         try {
             speechLauncher.launch(intent)
@@ -1239,9 +1410,6 @@ fun CreateTicketScreen(
             Toast.makeText(context, if (lang == Language.BN) "স্পিচ ইনপুট উপলব্ধ নেই" else "Speech recognition not available", Toast.LENGTH_SHORT).show()
         }
     }
-
-    val actionState by viewModel.actionState.collectAsState()
-    val errorState by viewModel.errorState.collectAsState()
 
     LaunchedEffect(errorState) {
         val msg = errorState
@@ -1259,7 +1427,7 @@ fun CreateTicketScreen(
     Scaffold(
         topBar = {
             SubScreenTopBar(
-                title = Strings.createTicketButton(),
+                title = Strings.createTicketButton(lang),
                 onBackClick = onBackClick
             )
         },
@@ -1273,377 +1441,423 @@ fun CreateTicketScreen(
                 .navigationBarsPadding()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                text = if (lang == Language.EN) "1-Tap Common Issues (Dhaka Flats)" else "এক ট্যাকে সাধারণ সমস্যা নির্বাচন করুন",
-                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            FlowRow(
+            // STEP 1: What needs repair?
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+                shape = RoundedCornerShape(16.dp)
             ) {
-                dhakaChips.forEach { chip ->
-                    val chipTitle = if (lang == Language.EN) chip.titleEn else chip.titleBn
-                    val isSelected = selectedChipId == chip.id
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = Strings.stepWhatNeedsRepair(lang),
+                        style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    )
 
-                    Surface(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            val prevChip = dhakaChips.find { it.id == selectedChipId }
-                            val prevTitle = prevChip?.let { if (lang == Language.EN) it.titleEn else it.titleBn }
-                            selectedChipId = chip.id
-                            title = chipTitle
-                            category = chip.category
-                            scope = chip.scope
-                            localError = null
-                            if (chip.scope == "common") {
-                                isInterFlat = false
-                                selectedFlatId = "COMMON"
-                            } else if (selectedFlatId.isBlank() || selectedFlatId == "COMMON") {
-                                selectedFlatId = assignedFlats.firstOrNull().orEmpty()
+                    // 5 Choice Categories
+                    val categoryChoices = listOf(
+                        Triple("Plumbing", Strings.catPlumbingWater(lang), Icons.Default.Build),
+                        Triple("Electrical", Strings.catElectricalAc(lang), Icons.Default.Bolt),
+                        Triple("Civil", Strings.catDoorLockIntercom(lang), Icons.Default.Handyman),
+                        Triple("Lift/Generator", Strings.catLiftCommonArea(lang), Icons.Default.Elevator),
+                        Triple("Other", Strings.catOtherIssue(lang), Icons.Default.Construction)
+                    )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        categoryChoices.forEach { (catKey, catLabel, catIcon) ->
+                            val isSelected = category == catKey
+                            Surface(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    category = catKey
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) Color(0xFFEFF6FF) else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.5.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = catIcon,
+                                        contentDescription = null,
+                                        tint = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Text(
+                                        text = catLabel,
+                                        style = TextStyle(
+                                            fontSize = 16.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    )
+                                }
                             }
-                            if (description.isBlank() || (prevTitle != null && description.trim() == prevTitle)) {
-                                description = chipTitle
-                            }
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isSelected) PrimaryBlue.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = chipTitle,
-                                style = TextStyle(
-                                    fontSize = 14.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.onSurface
-                                )
-                            )
                         }
                     }
-                }
-            }
 
-            Spacer(modifier = Modifier.height(18.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
 
-            Text(text = Strings.scopeLabel(), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface))
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clickable {
-                            scope = "flat"
-                            localError = null
-                            if (selectedFlatId.isBlank() || selectedFlatId == "COMMON") {
-                                selectedFlatId = assignedFlats.firstOrNull().orEmpty()
-                            }
-                        }
-                        .padding(vertical = 8.dp)
-                ) {
-                    RadioButton(
-                        selected = scope == "flat",
-                        onClick = {
-                            scope = "flat"
-                            localError = null
-                            if (selectedFlatId.isBlank() || selectedFlatId == "COMMON") {
-                                selectedFlatId = assignedFlats.firstOrNull().orEmpty()
-                            }
-                        }
+                    // Location Scope
+                    Text(
+                        text = Strings.scopeLabel(lang),
+                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(Strings.scopeInsideFlat(), color = MaterialTheme.colorScheme.onSurface)
-                }
-                Spacer(modifier = Modifier.width(20.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clickable {
-                            scope = "common"
-                            isInterFlat = false
-                            selectedFlatId = "COMMON"
-                            localError = null
-                        }
-                        .padding(vertical = 8.dp)
-                ) {
-                    RadioButton(
-                        selected = scope == "common",
-                        onClick = {
-                            scope = "common"
-                            isInterFlat = false
-                            selectedFlatId = "COMMON"
-                            localError = null
-                        }
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(Strings.scopeCommonArea(), color = MaterialTheme.colorScheme.onSurface)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (scope == "flat" && assignedFlats.size > 1) {
-                Text(
-                    text = if (lang == Language.EN) "Select Flat" else "ফ্ল্যাট নির্বাচন করুন",
-                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    assignedFlats.forEach { flatOpt ->
-                        val isSelected = selectedFlatId.equals(flatOpt, ignoreCase = true)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         Surface(
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                selectedFlatId = flatOpt
+                                scope = "flat"
+                                if (selectedFlatId.isBlank() || selectedFlatId == "COMMON") {
+                                    selectedFlatId = assignedFlats.firstOrNull().orEmpty()
+                                }
                             },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isSelected) PrimaryBlue.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.5.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
-                            modifier = Modifier.heightIn(min = 48.dp)
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (scope == "flat") Color(0xFFEFF6FF) else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, if (scope == "flat") PrimaryBlue else MaterialTheme.colorScheme.outline)
                         ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = if (lang == Language.EN) "Flat $flatOpt" else "ফ্ল্যাট ${FormatUtils.toLocaleDigits(flatOpt, lang)}",
-                                    style = TextStyle(
-                                        fontSize = 14.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.onSurface
-                                    )
+                                    text = Strings.scopeInsideFlat(lang),
+                                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (scope == "flat") PrimaryBlue else MaterialTheme.colorScheme.onSurface)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = {
+                                scope = "common"
+                                selectedFlatId = "COMMON"
+                            },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (scope == "common") Color(0xFFEFF6FF) else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, if (scope == "common") PrimaryBlue else MaterialTheme.colorScheme.outline)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = Strings.scopeCommonArea(lang),
+                                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (scope == "common") PrimaryBlue else MaterialTheme.colorScheme.onSurface)
                                 )
                             }
                         }
                     }
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-            }
 
-            Text(text = Strings.categoryLabel(), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface))
-            Spacer(modifier = Modifier.height(8.dp))
-
-            val categoryOptions = listOf(
-                Triple("Plumbing", Strings.catPlumbing(), Icons.Default.Build),
-                Triple("Electrical", Strings.catElectrical(), Icons.Default.Bolt),
-                Triple("Lift/Generator", Strings.catLiftGenerator(), Icons.Default.Elevator),
-                Triple("Civil", Strings.catCivil(), Icons.Default.Handyman)
-            )
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CategoryGridCard(
-                        title = categoryOptions[0].second,
-                        icon = categoryOptions[0].third,
-                        isSelected = category == categoryOptions[0].first,
-                        onClick = { category = categoryOptions[0].first },
-                        modifier = Modifier.weight(1f)
-                    )
-                    CategoryGridCard(
-                        title = categoryOptions[1].second,
-                        icon = categoryOptions[1].third,
-                        isSelected = category == categoryOptions[1].first,
-                        onClick = { category = categoryOptions[1].first },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CategoryGridCard(
-                        title = categoryOptions[2].second,
-                        icon = categoryOptions[2].third,
-                        isSelected = category == categoryOptions[2].first,
-                        onClick = { category = categoryOptions[2].first },
-                        modifier = Modifier.weight(1f)
-                    )
-                    CategoryGridCard(
-                        title = categoryOptions[3].second,
-                        icon = categoryOptions[3].third,
-                        isSelected = category == categoryOptions[3].first,
-                        onClick = { category = categoryOptions[3].first },
-                        modifier = Modifier.weight(1f)
-                    )
+                    if (scope == "flat" && assignedFlats.size > 1) {
+                        Text(
+                            text = if (lang == Language.EN) "Select Flat" else "ফ্ল্যাট নির্বাচন করুন",
+                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        )
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            assignedFlats.forEach { flatOpt ->
+                                val isSelected = selectedFlatId.equals(flatOpt, ignoreCase = true)
+                                Surface(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        selectedFlatId = flatOpt
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSelected) Color(0xFFEFF6FF) else MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.5.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
+                                    modifier = Modifier.heightIn(min = 44.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (lang == Language.EN) "Flat $flatOpt" else "ফ্ল্যাট ${FormatUtils.toLocaleDigits(flatOpt, lang)}",
+                                            style = TextStyle(
+                                                fontSize = 14.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            // STEP 2: Speak Problem (Voice-to-Text)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = Strings.stepSpeakProblem(lang),
+                        style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    )
 
-            Text(text = Strings.preferredSlot(), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface))
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                slots.forEach { (slotKey, slotLabel) ->
-                    val isSelected = preferredSlot == slotKey
-                    Surface(
-                        onClick = { preferredSlot = slotKey },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isSelected) Color(0xFFE5F1FF) else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
+                    Button(
+                        onClick = { launchSpeechInput() },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 54.dp)
+                            .heightIn(min = 56.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PrimaryBlue,
+                            contentColor = Color.White
+                        )
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
                         ) {
-                            RadioButton(selected = isSelected, onClick = { preferredSlot = slotKey })
+                            Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(24.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = slotLabel,
-                                style = TextStyle(fontSize = 15.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface)
+                                text = Strings.speakProblemPrompt(lang),
+                                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             )
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(
+            // STEP 3: Written Note or Photo (Optional)
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+                shape = RoundedCornerShape(16.dp)
             ) {
-                Text(text = Strings.isInterFlatLeak(), style = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface))
-                Switch(checked = isInterFlat, onCheckedChange = { isInterFlat = it })
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = Strings.stepWrittenNotesPhotos(lang),
+                        style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    )
+
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it; localError = null },
+                        label = { Text(Strings.ticketTitle(lang)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { description = it; localError = null },
+                        label = { Text(Strings.ticketDescription(lang)) },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedButton(
+                        onClick = { showPhotoPicker = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.5.dp, PrimaryBlue),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Add, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = Strings.addPhotoOptional(lang),
+                                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            // STEP 4: How urgent is this?
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = Strings.stepUrgencyLevel(lang),
+                        style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    )
 
-            Text(
-                text = Strings.ticketTitle(),
-                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            OutlinedTextField(
-                value = title,
-                onValueChange = {
-                    title = it
-                    localError = null
-                },
-                label = { Text(Strings.ticketTitle()) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Text(
-                text = Strings.ticketDescription(),
-                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-
-            VoiceInputButton(
-                onTextRecognized = { spoken ->
-                    description = if (description.isBlank()) spoken else "$description\n$spoken"
-                    if (title.isBlank()) {
-                        title = spoken.split(" ").take(6).joinToString(" ")
-                    }
-                },
-                modifier = Modifier.padding(vertical = 4.dp)
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            OutlinedTextField(
-                value = description,
-                onValueChange = {
-                    description = it
-                    localError = null
-                },
-                label = { Text(Strings.ticketDescription()) },
-                minLines = 3,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            (localError ?: errorState)?.let { err ->
-                Text(
-                    text = err,
-                    color = ColorDanger,
-                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            Button(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    val resolvedFlat = if (scope == "common") {
-                        "COMMON"
-                    } else {
-                        selectedFlatId.ifBlank { assignedFlats.firstOrNull().orEmpty() }
-                    }
-                    when {
-                        title.isBlank() || description.isBlank() -> {
-                            localError = if (lang == Language.EN)
-                                "Please enter both a problem title and description."
-                            else
-                                "অনুগ্রহ করে সমস্যার শিরোনাম এবং বিবরণ লিখুন।"
-                        }
-                        scope == "flat" && resolvedFlat.isBlank() -> {
-                            localError = if (lang == Language.EN)
-                                "Please select a flat unit."
-                            else
-                                "অনুগ্রহ করে ফ্ল্যাট নির্বাচন করুন।"
-                        }
-                        else -> {
-                            localError = null
-                            viewModel.createTicket(
-                                targetFlatId = resolvedFlat,
-                                title = title,
-                                description = description,
-                                category = category,
-                                scope = scope,
-                                isInterFlat = isInterFlat,
-                                preferredSlot = preferredSlot
+                    // Urgency Choice Cards
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            onClick = { isEmergencyOverride = false },
+                            modifier = Modifier.weight(1f).heightIn(min = 54.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (!isEmergencyOverride) Color(0xFFEFF6FF) else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.5.dp, if (!isEmergencyOverride) PrimaryBlue else MaterialTheme.colorScheme.outline)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Toast.makeText(context, if (lang == Language.EN) "Ticket Submitted!" else "সমস্যা জমা দেওয়া হয়েছে!", Toast.LENGTH_SHORT).show()
-                                onTicketCreated()
+                                RadioButton(selected = !isEmergencyOverride, onClick = { isEmergencyOverride = false })
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = Strings.urgencyStandardVisit(lang),
+                                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (!isEmergencyOverride) PrimaryBlue else MaterialTheme.colorScheme.onSurface)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = { isEmergencyOverride = true },
+                            modifier = Modifier.weight(1f).heightIn(min = 54.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isEmergencyOverride) Color(0xFFFEF2F2) else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.5.dp, if (isEmergencyOverride) ColorDanger else MaterialTheme.colorScheme.outline)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(selected = isEmergencyOverride, onClick = { isEmergencyOverride = true })
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = Strings.urgencyUrgentHelpNeeded(lang),
+                                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (isEmergencyOverride) ColorDanger else MaterialTheme.colorScheme.onSurface)
+                                )
                             }
                         }
                     }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-                shape = RoundedCornerShape(12.dp),
-                enabled = actionState == null,
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
-            ) {
-                if (actionState != null) {
-                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(28.dp))
-                } else {
+
+                    // Slot Picker
                     Text(
-                        text = Strings.submitTicket(),
-                        style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        text = Strings.preferredSlot(lang),
+                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        slots.forEach { (slotKey, slotLabel) ->
+                            val isSelected = preferredSlot == slotKey
+                            Surface(
+                                onClick = { preferredSlot = slotKey },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSelected) Color(0xFFEFF6FF) else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(selected = isSelected, onClick = { preferredSlot = slotKey })
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = slotLabel,
+                                        style = TextStyle(fontSize = 14.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    (localError ?: errorState)?.let { err ->
+                        Text(
+                            text = err,
+                            color = ColorDanger,
+                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        )
+                    }
+
+                    // Full Width Solid 56.dp Submit CTA
+                    Button(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            val resolvedFlat = if (scope == "common") "COMMON" else selectedFlatId.ifBlank { assignedFlats.firstOrNull().orEmpty() }
+                            when {
+                                title.isBlank() || description.isBlank() -> {
+                                    localError = if (lang == Language.EN)
+                                        "Please enter both a problem title and description."
+                                    else
+                                        "অনুগ্রহ করে সমস্যার শিরোনাম এবং বিবরণ লিখুন।"
+                                }
+                                scope == "flat" && resolvedFlat.isBlank() -> {
+                                    localError = if (lang == Language.EN)
+                                        "Please select a flat unit."
+                                    else
+                                        "অনুগ্রহ করে ফ্ল্যাট নির্বাচন করুন।"
+                                }
+                                else -> {
+                                    localError = null
+                                    viewModel.createTicket(
+                                        targetFlatId = resolvedFlat,
+                                        title = title,
+                                        description = description,
+                                        category = category,
+                                        scope = scope,
+                                        isInterFlat = isInterFlat,
+                                        preferredSlot = preferredSlot
+                                    ) {
+                                        Toast.makeText(context, if (lang == Language.EN) "Ticket Submitted!" else "সমস্যা জমা দেওয়া হয়েছে!", Toast.LENGTH_SHORT).show()
+                                        onTicketCreated()
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        enabled = actionState == null,
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                    ) {
+                        if (actionState != null) {
+                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(28.dp))
+                        } else {
+                            Text(
+                                text = Strings.sendRepairRequest(lang),
+                                style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            )
+                        }
+                    }
                 }
             }
-            Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    if (showPhotoPicker) {
+        PhotoSourceSheet(
+            onDismissRequest = { showPhotoPicker = false },
+            onPhotoCaptured = { uri ->
+                // Photo captured
+            }
+        )
     }
 }
 
@@ -2195,3 +2409,38 @@ fun TicketDetailResidentScreen(
         )
     }
 }
+
+@Preview(showBackground = true)
+@Composable
+fun ResidentHomeDashboardPreview() {
+    com.imono.bashacare.ui.theme.BashaCareTheme {
+        Surface(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "BASHACARE",
+                    style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = PrimaryBlue)
+                )
+                Text(
+                    text = "BashaCare Residential • Flat 4A",
+                    style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                )
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun RaiseMaintenanceTicketPreview() {
+    com.imono.bashacare.ui.theme.BashaCareTheme {
+        Surface(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "1. What needs repair?",
+                    style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                )
+            }
+        }
+    }
+}
+
