@@ -42,6 +42,7 @@ data class VoiceOption(
 /**
  * Lazy on-device TTS controller targeting Google's TTS engine with locale-ranked Bangla/English
  * voice selection, natural speech normalization, sentence chunking, and paused 4-digit OTP playback.
+ * Enforces zero eager IPC binder initialization during application startup.
  */
 class SpeechHelper(
     context: Context,
