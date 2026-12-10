@@ -32,6 +32,9 @@ import com.imono.bashacare.util.rememberSpeechHelper
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -219,15 +222,102 @@ fun ManagerTileHubScreen(
         tickets.count { it.status == "awaiting_verification" }
     }
 
-    Scaffold(
-        topBar = {
-            HomeHeaderCard(
-                user = user,
-                activeBuilding = activeBuilding,
-                roleViewMode = roleViewMode,
-                onSwitchBuilding = { buildingId -> viewModel.setActiveBuilding(buildingId) }
-            )
-        },
+    val unverifiedReceiptCount = remember(serviceBills) { serviceBills.count { it.status == "submitted" } }
+    val summaryText = remember(openRepairBadgeCount, unverifiedReceiptCount, pendingSyncCount, latestNotice, lang) {
+        if (lang == Language.BN) {
+            var text = "ব্যবস্থাপক সারসংক্ষেপ: আপনার $openRepairBadgeCount টি খোলা টিকিট, $unverifiedReceiptCount টি রসিদ যাচাই বাকি, এবং $pendingSyncCount টি অফলাইন সিঙ্ক অপেক্ষমাণ। "
+            if (latestNotice != null) {
+                text += "সর্বশেষ নোটিশ: ${latestNotice.title}।"
+            }
+            text
+        } else {
+            var text = "Manager summary: You have $openRepairBadgeCount open tickets, $unverifiedReceiptCount unverified receipts, and $pendingSyncCount pending offline sync items. "
+            if (latestNotice != null) {
+                text += "Latest notice: ${latestNotice.title}."
+            }
+            text
+        }
+    }
+
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val darkTheme by viewModel.darkTheme.collectAsState()
+
+    AppNavigationDrawer(
+        drawerState = drawerState,
+        viewModel = viewModel,
+        user = user,
+        building = activeBuilding,
+        isManager = true,
+        openRepairsCount = openRepairBadgeCount + approvalBadgeCount,
+        pendingMembersCount = pendingMemberBadgeCount,
+        unreadNoticesCount = unreadNoticeCount,
+        onNavigateToHome = {},
+        onNavigateToRepairs = onNavigateToManagerRepairs,
+        onNavigateToBills = onNavigateToBillsLedger,
+        onNavigateToNotices = onNavigateToNotices,
+        onNavigateToMembers = onNavigateToMemberRequests,
+        onNavigateToOperations = onNavigateToOperations,
+        onNavigateToContacts = { showContactsSheet = true },
+        onNavigateToQuickGuide = { showQuickGuideDialog = true },
+        onNavigateToSettings = onNavigateToSettings,
+        onNavigateToCreateTicket = onNavigateToLogProxyJob,
+        onSignOut = { viewModel.signOut() }
+    ) {
+        Scaffold(
+            topBar = {
+                Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+                    HomeHeaderCard(
+                        user = user,
+                        activeBuilding = activeBuilding,
+                        roleViewMode = roleViewMode,
+                        darkTheme = darkTheme,
+                        onSwitchBuilding = { buildingId -> viewModel.setActiveBuilding(buildingId) },
+                        onMenuClick = { scope.launch { drawerState.open() } },
+                        onReadSummaryClick = { speechHelper.speak("manager_summary", summaryText, lang) },
+                        onDarkThemeToggle = { viewModel.setDarkTheme(!darkTheme) }
+                    )
+
+                    // Top Bar Extension: Dedicated Dynamic Sync Status Pill
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.Start,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Dynamic Sync Status Pill
+                        val isSynced = pendingSyncCount == 0
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = if (isSynced) Color(0xFFECFDF5) else Color(0xFFFFFBEB),
+                            border = BorderStroke(1.dp, if (isSynced) Color(0xFF047857) else Color(0xFFB45309))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (isSynced) Icons.Default.CheckCircle else Icons.Default.CloudUpload,
+                                    contentDescription = null,
+                                    tint = if (isSynced) Color(0xFF047857) else Color(0xFFB45309),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isSynced) Strings.statusSaved(lang) else Strings.statusPendingSync(pendingSyncCount, lang),
+                                    style = TextStyle(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSynced) Color(0xFF047857) else Color(0xFFB45309)
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.5.dp)
+                }
+            },
         bottomBar = {
             AppBottomBar(
                 selectedTab = 0,
@@ -861,6 +951,7 @@ fun ManagerTileHubScreen(
     if (showQuickGuideDialog) {
         QuickGuideDialog(onDismiss = { showQuickGuideDialog = false })
     }
+}
 }
 
 @Composable
