@@ -94,32 +94,32 @@ private val bashacareLightColorScheme = lightColorScheme(
     onErrorContainer = ColorDanger
 )
 
-// Safe Dark Color Scheme
+// Safe Senior OLED-Safe Dark Color Scheme
 private val bashacareDarkColorScheme = darkColorScheme(
-    primary = DarkAccentBlue,
-    onPrimary = Color.Black,
-    primaryContainer = Color(0xFF0369A1),
-    onPrimaryContainer = Color(0xFFF0F9FF),
-    secondary = DarkTextSecondary,
-    onSecondary = Color.Black,
-    secondaryContainer = Color(0xFF334155),
+    primary = DarkAccentBlue,                        // #3B82F6
+    onPrimary = Color.White,
+    primaryContainer = PrimaryContainerDark,        // #1E293B
+    onPrimaryContainer = OnPrimaryContainerDark,    // #F9FAFB
+    secondary = DarkTextSecondary,                  // #D1D5DB
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFF1F232B),
     onSecondaryContainer = DarkTextPrimary,
-    tertiary = DarkColorWarning,
+    tertiary = DarkColorWarning,                    // #FBBF24
     onTertiary = Color.Black,
-    tertiaryContainer = Color(0xFF78350F),
-    onTertiaryContainer = Color(0xFFFEF3C7),
-    background = DarkPageBackground,
-    onBackground = DarkTextPrimary,
-    surface = DarkCardBackground,
-    onSurface = DarkTextPrimary,
-    surfaceVariant = DarkPageBackground,
-    onSurfaceVariant = DarkTextSecondary,
-    outline = DarkHairlineBorder,
-    outlineVariant = DarkHairlineBorder,
-    error = DarkColorDanger,
-    onError = Color.Black,
-    errorContainer = Color(0xFF7F1D1D),
-    onErrorContainer = Color(0xFFFEE2E2)
+    tertiaryContainer = AmberContainerDark,         // #451A03
+    onTertiaryContainer = OnAmberContainerDark,     // #FBBF24
+    background = DarkPageBackground,                // #0B0B0D OLED Canvas
+    onBackground = DarkTextPrimary,                 // #F9FAFB
+    surface = DarkCardBackground,                   // #16181D Card Surface
+    onSurface = DarkTextPrimary,                    // #F9FAFB
+    surfaceVariant = DarkPageBackground,            // #0B0B0D
+    onSurfaceVariant = DarkTextSecondary,           // #D1D5DB
+    outline = DarkHairlineBorder,                   // #2E3440 Border
+    outlineVariant = DarkHairlineBorder,            // #2E3440
+    error = DarkColorDanger,                        // #F87171
+    onError = Color.White,
+    errorContainer = RedContainerDark,              // #450A0A
+    onErrorContainer = OnRedContainerDark           // #F87171
 )
 
 @Composable
@@ -136,13 +136,36 @@ fun BashaCareTheme(
     )
 
     val colorScheme = if (darkTheme) bashacareDarkColorScheme else bashacareLightColorScheme
+    val customColors = if (darkTheme) {
+        BashaCareColors(
+            statusVerifiedContainer = EmeraldContainerDark,
+            statusVerifiedText = DarkColorSuccess,
+            statusPendingContainer = AmberContainerDark,
+            statusPendingText = DarkColorWarning,
+            statusUrgentContainer = RedContainerDark,
+            statusUrgentText = DarkColorDanger,
+            elevatedSurface = Color(0xFF1F232B),
+            border = DarkHairlineBorder
+        )
+    } else {
+        BashaCareColors(
+            statusVerifiedContainer = EmeraldContainerLight,
+            statusVerifiedText = ColorSuccess,
+            statusPendingContainer = AmberContainerLight,
+            statusPendingText = ColorWarning,
+            statusUrgentContainer = RedContainerLight,
+            statusUrgentText = ColorDanger,
+            elevatedSurface = Color(0xFFF1F5F9),
+            border = LightHairlineBorder
+        )
+    }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
         LaunchedEffect(darkTheme) {
             val window = (view.context as? Activity)?.window
             if (window != null) {
-                val statusBarColor = if (darkTheme) 0xFF0F172A.toInt() else 0xFFFBFBFD.toInt()
+                val statusBarColor = if (darkTheme) 0xFF0B0B0D.toInt() else 0xFFFBFBFD.toInt()
                 window.statusBarColor = statusBarColor
                 WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
             }
@@ -151,7 +174,8 @@ fun BashaCareTheme(
 
     CompositionLocalProvider(
         LocalDensity provides customDensity,
-        LocalEasyMode provides easyMode
+        LocalEasyMode provides easyMode,
+        LocalBashaCareColors provides customColors
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
