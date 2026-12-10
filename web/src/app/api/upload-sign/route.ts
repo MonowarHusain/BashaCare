@@ -18,18 +18,22 @@ function sanitizePathSegment(raw: unknown): string {
 export async function POST(request: NextRequest) {
   let body: UploadSignBody;
   try {
-    body = (await request.json()) as UploadSignBody;
+    const parsed: unknown = await request.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return jsonError(400, "INVALID_JSON", "Invalid JSON payload.");
+    }
+    body = parsed as UploadSignBody;
   } catch {
     return jsonError(400, "INVALID_JSON", "Invalid JSON payload.");
   }
 
   const buildingId = sanitizePathSegment(body.buildingId);
   const ticketId = sanitizePathSegment(body.ticketId);
-  if (!buildingId || !ticketId) {
+  if (!buildingId || !ticketId || buildingId.length > 128 || ticketId.length > 128) {
     return jsonError(
       400,
       "MISSING_PARAMETERS",
-      "buildingId and ticketId are required."
+      "Valid buildingId and ticketId are required."
     );
   }
 

@@ -21,7 +21,11 @@ export async function POST(req: NextRequest) {
   try {
     let body: { phone?: string; password?: string } = {};
     try {
-      body = (await req.json()) as { phone?: string; password?: string };
+      const parsed: unknown = await req.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
+      }
+      body = parsed as { phone?: string; password?: string };
     } catch {
       return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
     }
@@ -37,11 +41,11 @@ export async function POST(req: NextRequest) {
     }
 
     const password = typeof body.password === "string" ? body.password : "";
-    if (password.length < 6) {
+    if (password.length < 6 || password.length > 128) {
       return jsonError(
         400,
         "WEAK_PASSWORD",
-        "Password must be at least 6 characters."
+        "Password must be between 6 and 128 characters."
       );
     }
 
@@ -124,18 +128,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const verifyRes = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: userRecord.email,
-          password,
-          returnSecureToken: true,
-        }),
-      }
-    );
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10_000);
+    let verifyRes: Response;
+    try {
+      verifyRes = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: userRecord.email,
+            password,
+            returnSecureToken: true,
+          }),
+          signal: controller.signal,
+        }
+      );
+    } catch {
+      return jsonError(
+        504,
+        "AUTH_GATEWAY_TIMEOUT",
+        "Authentication service timed out. Please try again."
+      );
+    } finally {
+      clearTimeout(timeout);
+    }
 
     if (!verifyRes.ok) {
       const errBody = (await verifyRes.json().catch(() => ({}))) as {

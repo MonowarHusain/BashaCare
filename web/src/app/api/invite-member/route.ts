@@ -196,18 +196,26 @@ export async function POST(req: NextRequest) {
       mergeExisting?: boolean;
     };
     try {
-      body = await req.json();
+      const parsed: unknown = await req.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
+      }
+      body = parsed as typeof body;
     } catch {
       return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
     }
 
-    const buildingId = String(body.buildingId || "").trim();
-    const normalizedEmail = String(body.email || "").trim().toLowerCase();
-    const tempName = String(body.tempName || "").trim();
+    const buildingId = typeof body.buildingId === "string" ? body.buildingId.trim() : "";
+    const normalizedEmail = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const tempName = typeof body.tempName === "string" ? body.tempName.trim() : "";
     const rawPhone = typeof body.phone === "string" ? body.phone.trim() : "";
-    const requestedRoleRaw = String(body.role || "").trim().toLowerCase() as UserRole;
-    const rawFlatInput = String(body.flatId || "").trim();
+    const requestedRoleRaw = (typeof body.role === "string" ? body.role.trim().toLowerCase() : "") as UserRole;
+    const rawFlatInput = typeof body.flatId === "string" ? body.flatId.trim() : "";
     const mergeExisting = body.mergeExisting === true;
+
+    if (tempName.length > 100 || rawFlatInput.length > 24 || normalizedEmail.length > 200) {
+      return jsonError(400, "INPUT_TOO_LONG", "Provided field exceeds maximum length.");
+    }
 
     const guard = await requireBuildingRole(req, buildingId, ["admin", "manager"]);
     if (!guard.ok) return guard.response;
@@ -473,7 +481,7 @@ export async function POST(req: NextRequest) {
           try {
             await sendZendSms(
               normalizedPhone,
-              `BashaCare: Flat ${targetFlatLabel} was added to your account in ${buildingName}. Log in with Mobile OTP at bashacare-web.vercel.app`,
+              `BashaCare: Flat ${targetFlatLabel} was added to your account in ${buildingName}. Open BashaCare and activate with SMS OTP. - Developed by iMono`,
               `invite-${buildingId}-${normalizedPhone}`
             );
             smsSent = true;
@@ -569,7 +577,7 @@ export async function POST(req: NextRequest) {
         try {
           await sendZendSms(
             normalizedPhone,
-            `BashaCare: You were added to ${buildingName} (Flat ${targetFlatLabel}). Log in with Mobile OTP at bashacare-web.vercel.app`,
+            `BashaCare: You were added to ${buildingName} (Flat ${targetFlatLabel}). Open BashaCare and activate with SMS OTP. - Developed by iMono`,
             `invite-${buildingId}-${normalizedPhone}`
           );
           smsSent = true;

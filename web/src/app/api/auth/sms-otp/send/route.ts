@@ -45,7 +45,11 @@ export async function POST(req: NextRequest) {
   try {
     let body: { phone?: string; purpose?: string } = {};
     try {
-      body = (await req.json()) as { phone?: string; purpose?: string };
+      const parsed: unknown = await req.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
+      }
+      body = parsed as { phone?: string; purpose?: string };
     } catch {
       return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
     }
@@ -100,14 +104,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const rateLimitRef = adminDb.collection("sms_otp_rate_limits").doc(phone11);
     const challengeRef = adminDb.collection("sms_otp_challenges").doc(phone11);
-    const challengeSnap = await challengeRef.get();
+    const [rateSnap, challengeSnap] = await Promise.all([
+      rateLimitRef.get(),
+      challengeRef.get(),
+    ]);
     const now = Date.now();
-    const existing = challengeSnap.exists
+    const rateData = rateSnap.exists
+      ? (rateSnap.data() as Record<string, unknown>)
+      : challengeSnap.exists
       ? (challengeSnap.data() as Record<string, unknown>)
       : null;
 
-    const lastSentAt = Number(existing?.lastSentAt || 0);
+    const lastSentAt = Number(rateData?.lastSentAt || 0);
     if (lastSentAt > 0 && now - lastSentAt < COOLDOWN_MS) {
       const retryAfterSeconds = Math.max(
         1,
@@ -121,8 +131,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const prevWindowStart = Number(existing?.windowStartAt || 0);
-    const prevDailyCount = Number(existing?.dailyCount || 0);
+    const prevWindowStart = Number(rateData?.windowStartAt || 0);
+    const prevDailyCount = Number(rateData?.dailyCount || 0);
     const withinDailyWindow =
       prevWindowStart > 0 && now - prevWindowStart < DAILY_WINDOW_MS;
 
@@ -147,20 +157,24 @@ export async function POST(req: NextRequest) {
       `bashacare-otp-${phone11}-${now}`
     );
 
-    await challengeRef.set(
-      {
+    await Promise.all([
+      rateLimitRef.set({
+        phone: phone11,
+        lastSentAt: now,
+        dailyCount: nextDailyCount,
+        windowStartAt: nextWindowStartAt,
+        updatedAt: now,
+      }),
+      challengeRef.set({
         phone: phone11,
         purpose,
         otpHash,
         messageId: sent.messageId ?? null,
         expiresAt,
         attempts: 0,
-        lastSentAt: now,
-        dailyCount: nextDailyCount,
-        windowStartAt: nextWindowStartAt,
-      },
-      { merge: true }
-    );
+        createdAt: now,
+      }),
+    ]);
 
     return NextResponse.json({
       ok: true,

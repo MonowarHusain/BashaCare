@@ -170,19 +170,26 @@ export async function POST(req: NextRequest) {
       payerName?: string;
     };
     try {
-      body = await req.json();
+      const parsed: unknown = await req.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
+      }
+      body = parsed as typeof body;
     } catch {
       return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
     }
 
-    const buildingId = String(body.buildingId || "").trim();
-    const billId = String(body.billId || "").trim();
-    const requestedMethod = String(body.paymentMethod || "").trim() as PaymentMethod;
-    const requestedTrxId = String(body.trxId || "").trim();
-    const requestedPayerName = String(body.payerName || "").trim();
+    const buildingId = typeof body.buildingId === "string" ? body.buildingId.trim() : "";
+    const billId = typeof body.billId === "string" ? body.billId.trim() : "";
+    const requestedMethod = (typeof body.paymentMethod === "string" ? body.paymentMethod.trim() : "") as PaymentMethod;
+    const requestedTrxId = typeof body.trxId === "string" ? body.trxId.trim() : "";
+    const requestedPayerName = typeof body.payerName === "string" ? body.payerName.trim() : "";
 
-    if (!buildingId || !billId) {
-      return jsonError(400, "MISSING_FIELDS", "buildingId and billId are required.");
+    if (!buildingId || !billId || buildingId.length > 128 || billId.length > 128) {
+      return jsonError(400, "MISSING_FIELDS", "Valid buildingId and billId are required.");
+    }
+    if (requestedTrxId.length > 64 || requestedPayerName.length > 100) {
+      return jsonError(400, "INPUT_TOO_LONG", "trxId or payerName exceeds maximum length.");
     }
     if (requestedMethod && !ALLOWED_PAYMENT_METHODS.has(requestedMethod)) {
       return jsonError(400, "INVALID_PAYMENT_METHOD", "Invalid paymentMethod.");

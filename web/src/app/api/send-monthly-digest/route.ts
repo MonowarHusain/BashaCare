@@ -250,16 +250,20 @@ export async function POST(req: NextRequest) {
       dryRun?: boolean;
     };
     try {
-      body = await req.json();
+      const parsed: unknown = await req.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
+      }
+      body = parsed as typeof body;
     } catch {
       return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
     }
 
-    const buildingId = String(body.buildingId || "").trim();
-    const monthKey = String(body.monthKey || "").trim();
+    const buildingId = typeof body.buildingId === "string" ? body.buildingId.trim() : "";
+    const monthKey = typeof body.monthKey === "string" ? body.monthKey.trim() : "";
     const dryRun = body.dryRun === true;
 
-    if (!buildingId || !/^\d{4}-\d{2}$/.test(monthKey)) {
+    if (!buildingId || buildingId.length > 128 || !/^\d{4}-\d{2}$/.test(monthKey)) {
       return jsonError(
         400,
         "INVALID_PARAMS",

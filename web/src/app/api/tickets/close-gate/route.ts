@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { isTicketFinalized } from "@/lib/constants";
 import { getAdminDb } from "@/lib/firebaseAdmin";
@@ -15,12 +16,27 @@ interface CloseGateBody {
   otp?: unknown;
   receiptPhotoUrl?: unknown;
   overrideReason?: unknown;
+  note?: unknown;
+  description?: unknown;
   waiveReceipt?: unknown;
+}
+
+function timingSafeEqualText(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length === 0 || bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
 }
 
 function isAllowedReceiptUrl(url: string): boolean {
   const clean = url.trim();
-  if (!clean) return false;
+  if (!clean || clean.length > 1000) return false;
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== "https:") return false;
+  } catch {
+    return false;
+  }
   const configuredEndpoint = (
     process.env.IMAGEKIT_URL_ENDPOINT ||
     process.env.NEXT_PUBLIC_IMAGEKIT_URL_ENDPOINT ||
@@ -37,19 +53,30 @@ function isAllowedReceiptUrl(url: string): boolean {
 export async function POST(request: NextRequest) {
   let body: CloseGateBody;
   try {
-    body = (await request.json()) as CloseGateBody;
+    const parsed: unknown = await request.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return jsonError(400, "INVALID_JSON", "Invalid JSON payload.");
+    }
+    body = parsed as CloseGateBody;
   } catch {
     return jsonError(400, "INVALID_JSON", "Invalid JSON payload.");
   }
 
-  const buildingId = String(body.buildingId || "").trim();
-  const ticketId = String(body.ticketId || "").trim();
-  if (!buildingId || !ticketId) {
+  const buildingId = typeof body.buildingId === "string" ? body.buildingId.trim() : "";
+  const ticketId = typeof body.ticketId === "string" ? body.ticketId.trim() : "";
+  if (!buildingId || !ticketId || buildingId.length > 128 || ticketId.length > 128) {
     return jsonError(
       400,
       "MISSING_PARAMETERS",
-      "buildingId and ticketId are required."
+      "Valid buildingId and ticketId are required."
     );
+  }
+
+  if (
+    (typeof body.note === "string" && body.note.trim().length > 1000) ||
+    (typeof body.description === "string" && body.description.trim().length > 2000)
+  ) {
+    return jsonError(400, "INPUT_TOO_LONG", "Note or description exceeds maximum allowed length.");
   }
 
   const authResult = await requireBuildingRole(request, buildingId, [
@@ -102,7 +129,7 @@ export async function POST(request: NextRequest) {
   ) {
     return jsonError(
       409,
-      "TICKET_LOCKED",
+      "TICKET_ALREADY_LOCKED",
       "This ticket is already permanently locked."
     );
   }
@@ -143,6 +170,9 @@ export async function POST(request: NextRequest) {
 
   const totalCost = Number(ticket.totalCost) || 0;
   const enteredOtp = typeof body.otp === "string" ? body.otp.trim() : "";
+  if (enteredOtp.length > 16) {
+    return jsonError(400, "INVALID_OTP", "OTP format is invalid.");
+  }
   const existingOtpVerified = ticket.otpVerified === true;
 
   // Mode 1: Non-blocking work_done handoff without locking or requiring OTP
@@ -169,13 +199,17 @@ export async function POST(request: NextRequest) {
     const overrideReason =
       typeof body.overrideReason === "string" ? body.overrideReason.trim() : "";
     if (overrideReason.length < 4) {
-      if (incomingReceiptUrl) {
-        await ticketRef.update(updates);
-      }
       return jsonError(
         400,
         "OVERRIDE_REASON_REQUIRED",
         "Override reason must be at least 4 characters."
+      );
+    }
+    if (overrideReason.length > 500) {
+      return jsonError(
+        400,
+        "OVERRIDE_REASON_TOO_LONG",
+        "Override reason must be 500 characters or fewer."
       );
     }
 
@@ -228,7 +262,7 @@ export async function POST(request: NextRequest) {
     }
 
     const expectedOtp = String(ticket.completionOtp || "").trim();
-    if (!enteredOtp || !expectedOtp || enteredOtp !== expectedOtp) {
+    if (!enteredOtp || !expectedOtp || !timingSafeEqualText(enteredOtp, expectedOtp)) {
       if (incomingReceiptUrl) {
         await ticketRef.update(updates);
       }
@@ -266,7 +300,7 @@ export async function POST(request: NextRequest) {
   let nextOtpVerified = existingOtpVerified;
   if (enteredOtp) {
     const expectedOtp = String(ticket.completionOtp || "").trim();
-    if (!expectedOtp || enteredOtp !== expectedOtp) {
+    if (!expectedOtp || !timingSafeEqualText(enteredOtp, expectedOtp)) {
       if (incomingReceiptUrl) {
         await ticketRef.update(updates);
       }

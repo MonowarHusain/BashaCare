@@ -57,11 +57,14 @@ export async function GET(request: NextRequest) {
     .update(token + expire)
     .digest("hex");
 
-  return NextResponse.json({
-    token,
-    expire,
-    signature,
-    publicKey,
-    urlEndpoint: urlEndpoint.replace(/\/+$/, ""),
-  });
+  return NextResponse.json(
+    {
+      token,
+      expire,
+      signature,
+      publicKey,
+      urlEndpoint: urlEndpoint.replace(/\/+$/, ""),
+    },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }

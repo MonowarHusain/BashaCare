@@ -13,18 +13,22 @@ interface VerifyReceiptBody {
 export async function POST(request: NextRequest) {
   let body: VerifyReceiptBody;
   try {
-    body = (await request.json()) as VerifyReceiptBody;
+    const parsed: unknown = await request.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return jsonError(400, "INVALID_JSON", "Invalid JSON payload.");
+    }
+    body = parsed as VerifyReceiptBody;
   } catch {
     return jsonError(400, "INVALID_JSON", "Invalid JSON payload.");
   }
 
-  const buildingId = String(body.buildingId || "").trim();
-  const ticketId = String(body.ticketId || "").trim();
-  if (!buildingId || !ticketId) {
+  const buildingId = typeof body.buildingId === "string" ? body.buildingId.trim() : "";
+  const ticketId = typeof body.ticketId === "string" ? body.ticketId.trim() : "";
+  if (!buildingId || !ticketId || buildingId.length > 128 || ticketId.length > 128) {
     return jsonError(
       400,
       "MISSING_PARAMETERS",
-      "buildingId and ticketId are required."
+      "Valid buildingId and ticketId are required."
     );
   }
 

@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
 import type { UserRecord } from "firebase-admin/auth";
-import { FieldValue } from "firebase-admin/firestore";
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { getAssignedFlats } from "@/lib/rbac";
@@ -54,7 +53,11 @@ export async function POST(req: NextRequest) {
       newPassword?: string;
     } = {};
     try {
-      body = (await req.json()) as {
+      const parsed: unknown = await req.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return jsonError(400, "INVALID_JSON", "Invalid JSON request body.");
+      }
+      body = parsed as {
         phone?: string;
         otp?: string;
         purpose?: string;
@@ -73,12 +76,12 @@ export async function POST(req: NextRequest) {
       typeof body.newPassword === "string" ? body.newPassword : "";
     if (
       (purpose === "activate" || purpose === "reset_password") &&
-      newPassword.length < 6
+      (newPassword.length < 6 || newPassword.length > 128)
     ) {
       return jsonError(
         400,
         "WEAK_PASSWORD",
-        "Password must be at least 6 characters."
+        "Password must be between 6 and 128 characters."
       );
     }
 
@@ -116,6 +119,9 @@ export async function POST(req: NextRequest) {
     const now = Date.now();
 
     if (!storedHash || !expiresAt || now > expiresAt) {
+      if (challengeSnap.exists) {
+        await challengeRef.delete().catch(() => undefined);
+      }
       return jsonError(
         400,
         "OTP_EXPIRED",
@@ -144,16 +150,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Consume OTP challenge so the code cannot be reused while preserving 24h counters
-    await challengeRef.set(
-      {
-        otpHash: FieldValue.delete(),
-        expiresAt: FieldValue.delete(),
-        attempts: 0,
-        verifiedAt: now,
-      },
-      { merge: true }
-    );
+    // Delete challenge immediately upon successful verification so OTP cannot be replayed
+    await challengeRef.delete();
 
     const [usersSnap, membershipsSnap, pendingInvitesSnap] = await Promise.all([
       adminDb.collection("users").where("phone", "==", phone11).limit(1).get(),

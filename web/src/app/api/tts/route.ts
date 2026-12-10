@@ -228,7 +228,11 @@ export async function POST(request: NextRequest) {
 
   let body: TtsRequestBody;
   try {
-    body = (await request.json()) as TtsRequestBody;
+    const parsed: unknown = await request.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return jsonError(400, "INVALID_JSON", "Invalid JSON payload.");
+    }
+    body = parsed as TtsRequestBody;
   } catch {
     return jsonError(400, "INVALID_JSON", "Invalid JSON payload.");
   }
