@@ -155,8 +155,11 @@ data class Ticket(
     val receiptVerificationNote: String = ""
 ) {
     fun getAllReceiptPhotoUrls(): List<String> {
-        if (receiptPhotoUrls.isNotEmpty()) return receiptPhotoUrls
-        return if (receiptPhotoUrl.isNotBlank()) listOf(receiptPhotoUrl) else emptyList()
+        return (receiptPhotoUrls + listOf(receiptPhotoUrl))
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(2)
     }
 }
 
