@@ -76,10 +76,11 @@ import com.imono.bashacare.util.FormatUtils
 
 data class DisplayPhotoItem(
     val id: String,
-    val model: Any, // Uri or String URL
+    val model: Any, // Uri, File or String URL
     val isQueued: Boolean = false,
     val isUploading: Boolean = false,
-    val isSaved: Boolean = true
+    val isSaved: Boolean = true,
+    val sizeBytes: Long? = null
 )
 
 fun appendImageKitTransform(url: String, transform: String): String {
@@ -376,6 +377,12 @@ fun BashaCarePhotoAddSection(
                                     )
                                 }
 
+                                val sizeKbStr = remember(photo.model, photo.sizeBytes) {
+                                    val model = photo.model
+                                    val bytes = photo.sizeBytes ?: if (model is java.io.File) model.length() else null
+                                    if (bytes != null && bytes > 0) "${bytes / 1024} KB" else null
+                                }
+
                                 // Status Overlay
                                 if (photo.isUploading) {
                                     Box(
@@ -398,9 +405,40 @@ fun BashaCarePhotoAddSection(
                                         shape = RoundedCornerShape(6.dp),
                                         color = ColorWarning.copy(alpha = 0.9f)
                                     ) {
+                                        val label = if (sizeKbStr != null) {
+                                            if (lang == Language.BN) "সিঙ্ক বাকি ($sizeKbStr)" else "Queued ($sizeKbStr)"
+                                        } else {
+                                            if (lang == Language.BN) "সিঙ্ক বাকি" else "Queued"
+                                        }
                                         Text(
-                                            text = if (lang == Language.BN) "সিঙ্ক বাকি" else "Queued",
-                                            style = TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White),
+                                            text = label,
+                                            style = TextStyle(
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontFeatureSettings = "tnum",
+                                                color = Color.White
+                                            ),
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                } else if (sizeKbStr != null) {
+                                    Surface(
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(4.dp),
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = Color.Black.copy(alpha = 0.65f)
+                                    ) {
+                                        Text(
+                                            text = sizeKbStr,
+                                            style = TextStyle(
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontFeatureSettings = "tnum",
+                                                color = Color.White
+                                            ),
                                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                                         )
                                     }
