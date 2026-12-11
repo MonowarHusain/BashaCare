@@ -62,6 +62,7 @@ fun HomeHeaderCard(
     activeBuilding: Building?,
     roleViewMode: RoleViewMode = RoleViewMode.RESIDENT,
     darkTheme: Boolean = AppThemeState.isDarkMode,
+    isLoading: Boolean = false,
     onSwitchBuilding: (String) -> Unit = {},
     onMenuClick: (() -> Unit)? = null,
     onReadSummaryClick: (() -> Unit)? = null,
@@ -271,6 +272,7 @@ fun HomeHeaderCard(
                     }
                 }
             }
+            BashaCareTopProgressBar(isLoading = isLoading)
             HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
         }
     }
@@ -282,7 +284,8 @@ fun SubScreenTopBar(
     onBackClick: (() -> Unit)? = null,
     onMenuClick: (() -> Unit)? = null,
     onDarkThemeToggle: (() -> Unit)? = null,
-    darkTheme: Boolean = AppThemeState.isDarkMode
+    darkTheme: Boolean = AppThemeState.isDarkMode,
+    isLoading: Boolean = false
 ) {
     val context = LocalContext.current
     val lang = AppLanguageState.currentLanguage
@@ -416,6 +419,7 @@ fun SubScreenTopBar(
                     }
                 }
             }
+            BashaCareTopProgressBar(isLoading = isLoading)
             HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
         }
     }

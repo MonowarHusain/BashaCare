@@ -1134,4 +1134,14 @@ object Strings {
         Language.EN -> "Due"
         Language.BN -> "বকেয়া"
     }
+
+    fun loadingLabel(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Loading..."
+        Language.BN -> "লোড হচ্ছে..."
+    }
+
+    fun updatingViewLabel(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Updating view..."
+        Language.BN -> "তথ্য আপডেট হচ্ছে..."
+    }
 }
