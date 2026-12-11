@@ -302,8 +302,8 @@ fun ManagerTileHubScreen(
                         val isSynced = pendingSyncCount == 0
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = if (isSynced) Color(0xFFECFDF5) else Color(0xFFFFFBEB),
-                            border = BorderStroke(1.dp, if (isSynced) Color(0xFF047857) else Color(0xFFB45309))
+                            color = if (isSynced) ColorSuccess.copy(alpha = 0.14f) else ColorWarning.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, if (isSynced) ColorSuccess else ColorWarning)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -312,7 +312,7 @@ fun ManagerTileHubScreen(
                                 Icon(
                                     imageVector = if (isSynced) Icons.Default.CheckCircle else Icons.Default.CloudUpload,
                                     contentDescription = null,
-                                    tint = if (isSynced) Color(0xFF047857) else Color(0xFFB45309),
+                                    tint = if (isSynced) ColorSuccess else ColorWarning,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -321,7 +321,7 @@ fun ManagerTileHubScreen(
                                     style = TextStyle(
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isSynced) Color(0xFF047857) else Color(0xFFB45309)
+                                        color = if (isSynced) ColorSuccess else ColorWarning
                                     )
                                 )
                             }

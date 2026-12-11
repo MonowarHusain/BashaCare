@@ -380,19 +380,19 @@ fun BillsLedgerScreen(
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(if (isBn) "সার্ভিস চার্জ সংগ্রহ (+):" else "Service Charge Collected (+):", style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
-                        Text(FormatUtils.formatTaka(monthServiceCollected, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ColorSuccess))
+                        Text(FormatUtils.formatTaka(monthServiceCollected, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum", color = ColorSuccess))
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(if (isBn) "লকড মেরামত খরচ (−):" else "Locked Repairs (−):", style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
-                        Text(FormatUtils.formatTaka(lockedSpendSum, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold))
+                        Text(FormatUtils.formatTaka(lockedSpendSum, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"))
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(if (isBn) "জেনারেটর ডিজেল (−):" else "Generator Diesel (−):", style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
-                        Text(FormatUtils.formatTaka(monthDieselExpense, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold))
+                        Text(FormatUtils.formatTaka(monthDieselExpense, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"))
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(if (isBn) "স্টাফ বেতন ও খরচ (−):" else "Staff & Overheads (−):", style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
-                        Text(FormatUtils.formatTaka(monthPayrollExpense, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold))
+                        Text(FormatUtils.formatTaka(monthPayrollExpense, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"))
                     }
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
@@ -412,6 +412,7 @@ fun BillsLedgerScreen(
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontFamily = FontFamily.Monospace,
+                                fontFeatureSettings = "tnum",
                                 color = if (monthNetBalance >= 0) PrimaryBlue else MaterialTheme.colorScheme.error
                             )
                         )
@@ -471,7 +472,7 @@ fun BillsLedgerScreen(
                             )
                             Text(
                                 text = FormatUtils.formatTaka(managerPettyCashDueSum, lang),
-                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = ColorWarning)
+                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum", color = ColorWarning)
                             )
                         }
                     }

@@ -332,8 +332,8 @@ fun ResidentTileHubScreen(
                         val isSynced = pendingSyncCount == 0
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = if (isSynced) Color(0xFFECFDF5) else Color(0xFFFFFBEB),
-                            border = BorderStroke(1.dp, if (isSynced) Color(0xFF047857) else Color(0xFFB45309))
+                            color = if (isSynced) ColorSuccess.copy(alpha = 0.14f) else ColorWarning.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, if (isSynced) ColorSuccess else ColorWarning)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -342,7 +342,7 @@ fun ResidentTileHubScreen(
                                 Icon(
                                     imageVector = if (isSynced) Icons.Default.CheckCircle else Icons.Default.CloudUpload,
                                     contentDescription = null,
-                                    tint = if (isSynced) Color(0xFF047857) else Color(0xFFB45309),
+                                    tint = if (isSynced) ColorSuccess else ColorWarning,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -351,7 +351,7 @@ fun ResidentTileHubScreen(
                                     style = TextStyle(
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isSynced) Color(0xFF047857) else Color(0xFFB45309)
+                                        color = if (isSynced) ColorSuccess else ColorWarning
                                     )
                                 )
                             }
@@ -387,8 +387,8 @@ fun ResidentTileHubScreen(
 
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF6FF)),
-                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+                        colors = CardDefaults.cardColors(containerColor = PrimaryBlue.copy(alpha = 0.12f)),
+                        border = BorderStroke(1.5.dp, PrimaryBlue.copy(alpha = 0.35f)),
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Column(
@@ -1542,7 +1542,7 @@ fun CreateTicketScreen(
                                     category = catKey
                                 },
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (isSelected) Color(0xFFEFF6FF) else MaterialTheme.colorScheme.surface,
+                                color = if (isSelected) PrimaryBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.5.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1592,7 +1592,7 @@ fun CreateTicketScreen(
                             },
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             shape = RoundedCornerShape(10.dp),
-                            color = if (scope == "flat") Color(0xFFEFF6FF) else MaterialTheme.colorScheme.surface,
+                            color = if (scope == "flat") PrimaryBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
                             border = BorderStroke(1.dp, if (scope == "flat") PrimaryBlue else MaterialTheme.colorScheme.outline)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1610,7 +1610,7 @@ fun CreateTicketScreen(
                             },
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             shape = RoundedCornerShape(10.dp),
-                            color = if (scope == "common") Color(0xFFEFF6FF) else MaterialTheme.colorScheme.surface,
+                            color = if (scope == "common") PrimaryBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
                             border = BorderStroke(1.dp, if (scope == "common") PrimaryBlue else MaterialTheme.colorScheme.outline)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1640,7 +1640,7 @@ fun CreateTicketScreen(
                                         selectedFlatId = flatOpt
                                     },
                                     shape = RoundedCornerShape(10.dp),
-                                    color = if (isSelected) Color(0xFFEFF6FF) else MaterialTheme.colorScheme.surface,
+                                    color = if (isSelected) PrimaryBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
                                     border = BorderStroke(1.5.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
                                     modifier = Modifier.heightIn(min = 44.dp)
                                 ) {
@@ -1806,7 +1806,7 @@ fun CreateTicketScreen(
                             onClick = { isEmergencyOverride = false },
                             modifier = Modifier.weight(1f).heightIn(min = 54.dp),
                             shape = RoundedCornerShape(12.dp),
-                            color = if (!isEmergencyOverride) Color(0xFFEFF6FF) else MaterialTheme.colorScheme.surface,
+                            color = if (!isEmergencyOverride) PrimaryBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
                             border = BorderStroke(1.5.dp, if (!isEmergencyOverride) PrimaryBlue else MaterialTheme.colorScheme.outline)
                         ) {
                             Row(
@@ -1826,7 +1826,7 @@ fun CreateTicketScreen(
                             onClick = { isEmergencyOverride = true },
                             modifier = Modifier.weight(1f).heightIn(min = 54.dp),
                             shape = RoundedCornerShape(12.dp),
-                            color = if (isEmergencyOverride) Color(0xFFFEF2F2) else MaterialTheme.colorScheme.surface,
+                            color = if (isEmergencyOverride) ColorDanger.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
                             border = BorderStroke(1.5.dp, if (isEmergencyOverride) ColorDanger else MaterialTheme.colorScheme.outline)
                         ) {
                             Row(
@@ -1854,7 +1854,7 @@ fun CreateTicketScreen(
                             Surface(
                                 onClick = { preferredSlot = slotKey },
                                 shape = RoundedCornerShape(10.dp),
-                                color = if (isSelected) Color(0xFFEFF6FF) else MaterialTheme.colorScheme.surface,
+                                color = if (isSelected) PrimaryBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             ) {

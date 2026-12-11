@@ -247,8 +247,8 @@ fun AdminFusedHomeScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFECFDF5),
-                    border = BorderStroke(1.5.dp, Color(0xFF047857))
+                    color = ColorSuccess.copy(alpha = 0.14f),
+                    border = BorderStroke(1.5.dp, ColorSuccess)
                 ) {
                     Row(
                         modifier = Modifier
@@ -259,11 +259,11 @@ fun AdminFusedHomeScreen(
                     ) {
                         Text(
                             text = adminActionMessage ?: "",
-                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF047857)),
+                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ColorSuccess),
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = { viewModel.clearAdminActionMessage() }) {
-                            Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = Color(0xFF047857))
+                            Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = ColorSuccess)
                         }
                     }
                 }
@@ -358,7 +358,7 @@ fun AdminFusedHomeScreen(
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
                                 Text(if (isBn) "যাচাইহীন রসিদ" else "Unverified", style = TextStyle(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
-                                Text(FormatUtils.toLocaleDigits(unverifiedReceiptsCount, lang), style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = ColorWarning))
+                                Text(FormatUtils.toLocaleDigits(unverifiedReceiptsCount, lang), style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum", color = ColorWarning))
                             }
                         }
                     }
@@ -374,12 +374,12 @@ fun AdminFusedHomeScreen(
                     ) {
                         Column {
                             Text(if (isBn) "চলতি মাসে সংগৃহীত (+)" else "Collected This Month (+)", style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
-                            Text(FormatUtils.formatTaka(monthlyCollected, lang), style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = ColorSuccess))
+                            Text(FormatUtils.formatTaka(monthlyCollected, lang), style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum", color = ColorSuccess))
                         }
 
                         Column(horizontalAlignment = Alignment.End) {
                             Text(if (isBn) "নিট ক্যাশ ব্যালেন্স" else "Net Cash Balance", style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
-                            Text(FormatUtils.formatTaka(netBalance, lang), style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace, color = if (netBalance >= 0) PrimaryBlue else MaterialTheme.colorScheme.error))
+                            Text(FormatUtils.formatTaka(netBalance, lang), style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum", color = if (netBalance >= 0) PrimaryBlue else MaterialTheme.colorScheme.error))
                         }
                     }
 

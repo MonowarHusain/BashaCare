@@ -303,14 +303,14 @@ fun TicketPhotoStrip(
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .padding(2.dp),
-                        color = Color(0xFFFFF3CD),
+                        color = ColorWarning.copy(alpha = 0.18f),
                         shape = RoundedCornerShape(4.dp)
                     ) {
                         Text(
                             text = "Pending Sync",
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 9.sp,
-                            color = Color(0xFF856404),
+                            color = ColorWarning,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             modifier = Modifier.padding(vertical = 1.dp)
@@ -373,13 +373,13 @@ fun PhotoLightboxDialog(
                 if (photo.isPendingSync) {
                     Spacer(modifier = Modifier.height(16.dp))
                     Surface(
-                        color = Color(0xFFFFF3CD),
+                        color = ColorWarning.copy(alpha = 0.18f),
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Text(
                             text = "Offline Copy (Pending Sync)",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFF856404),
+                            color = ColorWarning,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                         )
                     }
@@ -715,7 +715,7 @@ fun ReceiptAuditCard(
                             .fillMaxWidth()
                             .heightIn(min = 56.dp),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF047857), contentColor = Color.White)
+                        colors = ButtonDefaults.buttonColors(containerColor = ColorSuccess, contentColor = Color.White)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

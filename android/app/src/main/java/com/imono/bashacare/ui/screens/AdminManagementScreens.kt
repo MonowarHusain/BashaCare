@@ -76,6 +76,7 @@ import com.imono.bashacare.ui.components.SubScreenTopBar
 import com.imono.bashacare.ui.i18n.AppLanguageState
 import com.imono.bashacare.ui.i18n.Language
 import com.imono.bashacare.ui.theme.ColorDanger
+import com.imono.bashacare.ui.theme.ColorSuccess
 import com.imono.bashacare.ui.theme.LocalBashaCareColors
 import com.imono.bashacare.ui.theme.PrimaryBlue
 import com.imono.bashacare.ui.viewmodel.MainViewModel
@@ -422,12 +423,12 @@ fun BuildingSettingsScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFECFDF5),
-                    border = BorderStroke(1.dp, Color(0xFF047857))
+                    color = ColorSuccess.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, ColorSuccess)
                 ) {
                     Text(
                         text = if (isBn) "ভবন সেটিংস সফলভাবে সংরক্ষিত হয়েছে!" else "Building settings saved successfully!",
-                        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF047857)),
+                        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ColorSuccess),
                         modifier = Modifier.padding(14.dp)
                     )
                 }
