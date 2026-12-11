@@ -36,6 +36,7 @@ class PendingMediaQueueTest {
             val dummyFile1 = File(queueDir, "photo1.webp").apply { createNewFile() }
             val dummyFile2 = File(queueDir, "photo2.webp").apply { createNewFile() }
             val dummyFile3 = File(queueDir, "photo3.webp").apply { createNewFile() }
+            val dummyFile4 = File(queueDir, "photo4.webp").apply { createNewFile() }
 
             val job1 = queue.enqueueIssuePhoto("b1", "t1", dummyFile1, existingRemoteCount = 0)
             assertNotNull(job1)
@@ -45,16 +46,38 @@ class PendingMediaQueueTest {
             assertNotNull(job2)
 
             val job3 = queue.enqueueIssuePhoto("b1", "t1", dummyFile3, existingRemoteCount = 0)
-            assertNull(job3)
+            assertNotNull(job3)
+
+            val job4 = queue.enqueueIssuePhoto("b1", "t1", dummyFile4, existingRemoteCount = 0)
+            assertNull(job4)
 
             val testDir2 = File(System.getProperty("java.io.tmpdir"), "pending_uploads2_${UUID.randomUUID()}")
             testDir2.mkdirs()
             val queue2 = PendingMediaQueue.createForTesting(testDir2)
-            val j1 = queue2.enqueueIssuePhoto("b1", "t2", dummyFile1, existingRemoteCount = 1)
+            val j1 = queue2.enqueueIssuePhoto("b1", "t2", dummyFile1, existingRemoteCount = 2)
             assertNotNull(j1)
-            val j2 = queue2.enqueueIssuePhoto("b1", "t2", dummyFile2, existingRemoteCount = 1)
+            val j2 = queue2.enqueueIssuePhoto("b1", "t2", dummyFile2, existingRemoteCount = 2)
             assertNull(j2)
             testDir2.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testEnqueueProofPhoto_andMaxLimit() {
+        runBlocking {
+            val dummyFile1 = File(queueDir, "proof1.webp").apply { createNewFile() }
+            val dummyFile2 = File(queueDir, "proof2.webp").apply { createNewFile() }
+            val dummyFile3 = File(queueDir, "proof3.webp").apply { createNewFile() }
+
+            val p1 = queue.enqueueProofPhoto("b1", "t1", dummyFile1, existingRemoteCount = 0)
+            assertNotNull(p1)
+            assertEquals("PROOF_PHOTO", p1?.kind)
+
+            val p2 = queue.enqueueProofPhoto("b1", "t1", dummyFile2, existingRemoteCount = 0)
+            assertNotNull(p2)
+
+            val p3 = queue.enqueueProofPhoto("b1", "t1", dummyFile3, existingRemoteCount = 0)
+            assertNull(p3)
         }
     }
 

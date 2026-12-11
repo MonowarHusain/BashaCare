@@ -15,6 +15,7 @@ import com.imono.bashacare.ui.components.HealthSummaryCard
 import com.imono.bashacare.ui.components.AppNavigationDrawer
 import com.imono.bashacare.ui.components.AppBottomBar
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
@@ -22,6 +23,7 @@ import com.imono.bashacare.ui.theme.LocalEasyMode
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.activity.result.PickVisualMediaRequest
 import com.imono.bashacare.ui.components.BashaCarePhotoAddSection
+import com.imono.bashacare.ui.components.BashaCarePhotoSection
 import com.imono.bashacare.ui.components.DisplayPhotoItem
 import com.imono.bashacare.util.MediaPickerHelper
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -1416,14 +1418,14 @@ fun CreateTicketScreen(
     var localError by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var selectedPhotoUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
-    var cameraTempUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedPhotoUris by rememberSaveable { mutableStateOf<List<Uri>>(emptyList()) }
+    var cameraTempUri by rememberSaveable { mutableStateOf<Uri?>(null) }
 
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
         if (success && cameraTempUri != null) {
-            if (selectedPhotoUris.size < 2) {
+            if (selectedPhotoUris.size < 3) {
                 selectedPhotoUris = selectedPhotoUris + cameraTempUri!!
             }
         }
@@ -1432,7 +1434,7 @@ fun CreateTicketScreen(
     val pickMediaLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null && selectedPhotoUris.size < 2) {
+        if (uri != null && selectedPhotoUris.size < 3) {
             selectedPhotoUris = selectedPhotoUris + uri
         }
     }
@@ -1747,9 +1749,11 @@ fun CreateTicketScreen(
                         }
                     }
 
-                    BashaCarePhotoAddSection(
+                    BashaCarePhotoSection(
                         photos = draftPhotos,
-                        maxPhotos = 2,
+                        maxPhotos = 3,
+                        title = Strings.issuePhotosTitle(lang),
+                        subtitle = Strings.issuePhotosHelper(lang),
                         onTakePhotoClick = {
                             val uri = MediaPickerHelper.createTempCameraUri(context)
                             if (uri != null) {
@@ -1946,11 +1950,12 @@ fun TicketDetailResidentScreen(
     val haptic = LocalHapticFeedback.current
     val lang = AppLanguageState.currentLanguage
 
-    var detailCameraTempUri by remember { mutableStateOf<Uri?>(null) }
+    var detailCameraTempUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     val detailTakePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
-        if (success && detailCameraTempUri != null) {
+        val capturedUri = detailCameraTempUri
+        if (success && capturedUri != null) {
             val tId = ticketId
             val bId = viewModel.resolveActiveBuildingId(viewModel.userDoc.value)
             val t = viewModel.buildingTickets.value.find { it.id == tId }
@@ -1958,9 +1963,10 @@ fun TicketDetailResidentScreen(
                 viewModel.enqueueTicketPhoto(
                     buildingId = bId,
                     ticketId = t.id,
-                    sourceUri = detailCameraTempUri!!,
-                    isReceipt = false,
-                    existingRemoteCount = t.issuePhotoUrls.size
+                    sourceUri = capturedUri,
+                    kind = "ISSUE_PHOTO",
+                    existingRemoteCount = t.issuePhotoUrls.size,
+                    onError = { err -> Toast.makeText(context, err, Toast.LENGTH_SHORT).show() }
                 )
             }
         }
@@ -1977,8 +1983,9 @@ fun TicketDetailResidentScreen(
                     buildingId = bId,
                     ticketId = t.id,
                     sourceUri = uri,
-                    isReceipt = false,
-                    existingRemoteCount = t.issuePhotoUrls.size
+                    kind = "ISSUE_PHOTO",
+                    existingRemoteCount = t.issuePhotoUrls.size,
+                    onError = { err -> Toast.makeText(context, err, Toast.LENGTH_SHORT).show() }
                 )
             }
         }
@@ -2148,7 +2155,7 @@ fun TicketDetailResidentScreen(
                         isSaved = true
                     )
                 }
-                val pendings = pendingIssueJobs.mapIndexed { idx, job ->
+                val pendings = pendingIssueJobs.mapIndexed { _, job ->
                     DisplayPhotoItem(
                         id = "job_${job.id}",
                         model = java.io.File(job.localFilePath ?: ""),
@@ -2160,11 +2167,13 @@ fun TicketDetailResidentScreen(
                 remotes + pendings
             }
 
-            BashaCarePhotoAddSection(
+            BashaCarePhotoSection(
                 photos = displayIssuePhotos,
-                maxPhotos = 2,
-                title = if (lang == Language.EN) "Issue Photos" else "সমস্যার ছবি",
-                canRemove = false,
+                maxPhotos = 3,
+                title = Strings.issuePhotosTitle(lang),
+                subtitle = Strings.issuePhotosHelper(lang),
+                isLocked = ticket.isLocked,
+                canRemove = !ticket.isLocked,
                 onTakePhotoClick = {
                     val uri = MediaPickerHelper.createTempCameraUri(context)
                     if (uri != null) {
@@ -2185,6 +2194,56 @@ fun TicketDetailResidentScreen(
             )
 
             Spacer(modifier = Modifier.height(16.dp))
+
+            val pendingProofJobs = remember(ticketJobs) { ticketJobs.filter { it.kind == "PROOF_PHOTO" } }
+            val displayProofPhotos = remember(ticket.proofPhotoUrls, pendingProofJobs) {
+                val remotes = ticket.proofPhotoUrls.mapIndexed { idx, url ->
+                    DisplayPhotoItem(id = "proof_$idx", model = url, isSaved = true)
+                }
+                val pendings = pendingProofJobs.mapIndexed { _, job ->
+                    DisplayPhotoItem(id = "proof_job_${job.id}", model = java.io.File(job.localFilePath ?: ""), isQueued = true, isSaved = false)
+                }
+                remotes + pendings
+            }
+
+            if (displayProofPhotos.isNotEmpty()) {
+                BashaCarePhotoSection(
+                    photos = displayProofPhotos,
+                    maxPhotos = 2,
+                    title = Strings.proofOfWorkTitle(lang),
+                    subtitle = Strings.proofOfWorkHelper(lang),
+                    isLocked = true,
+                    onTakePhotoClick = {},
+                    onChooseGalleryClick = {}
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+
+            val pendingReceiptJobs = remember(ticketJobs) { ticketJobs.filter { it.kind == "RECEIPT_PHOTO" } }
+            val allReceiptUrls = remember(ticket) { ticket.getAllReceiptPhotoUrls() }
+            val displayReceiptPhotos = remember(allReceiptUrls, pendingReceiptJobs) {
+                val remotes = allReceiptUrls.mapIndexed { idx, url ->
+                    DisplayPhotoItem(id = "receipt_$idx", model = url, isSaved = true)
+                }
+                val pendings = pendingReceiptJobs.mapIndexed { _, job ->
+                    DisplayPhotoItem(id = "receipt_job_${job.id}", model = java.io.File(job.localFilePath ?: ""), isQueued = true, isSaved = false)
+                }
+                remotes + pendings
+            }
+
+            if (displayReceiptPhotos.isNotEmpty()) {
+                BashaCarePhotoSection(
+                    photos = displayReceiptPhotos,
+                    maxPhotos = 2,
+                    title = Strings.receiptPhotosTitle(lang),
+                    subtitle = Strings.receiptPhotosHelper(lang),
+                    isRequired = ticket.totalCost > 0,
+                    isLocked = true,
+                    onTakePhotoClick = {},
+                    onChooseGalleryClick = {}
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
 
             // Dual-Gate Closure Panel
             if (ticket.status == "awaiting_verification") {
@@ -2436,8 +2495,13 @@ fun TicketDetailResidentScreen(
                     buildingId = bId,
                     ticketId = ticket.id,
                     sourceUri = uri,
-                    isReceipt = isReceiptUploadTarget,
-                    existingRemoteCount = ticket.issuePhotoUrls.size
+                    kind = if (isReceiptUploadTarget) "RECEIPT_PHOTO" else "ISSUE_PHOTO",
+                    existingRemoteCount = if (isReceiptUploadTarget) {
+                        ticket.getAllReceiptPhotoUrls().size
+                    } else {
+                        ticket.issuePhotoUrls.size
+                    },
+                    onError = { err -> Toast.makeText(context, err, Toast.LENGTH_SHORT).show() }
                 )
             }
         )

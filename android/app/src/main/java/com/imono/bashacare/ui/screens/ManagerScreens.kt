@@ -20,6 +20,10 @@ import com.imono.bashacare.ui.theme.LocalEasyMode
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.imono.bashacare.ui.components.BashaCarePhotoSection
+import com.imono.bashacare.ui.components.DisplayPhotoItem
+import com.imono.bashacare.util.rememberBashaCareMediaLaunchers
 import com.imono.bashacare.ui.components.AppNavigationDrawer
 import kotlinx.coroutines.launch
 import com.imono.bashacare.ui.theme.StatusCompletedText
@@ -2153,29 +2157,61 @@ fun CompleteJobScreen(
     var isReceiptUploadTarget by remember { mutableStateOf(false) }
     var selectedLightboxPhoto by remember { mutableStateOf<DisplayPhoto?>(null) }
 
-    var receiptCameraTempUri by remember { mutableStateOf<Uri?>(null) }
-    val receiptTakePictureLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicture()
-    ) { success ->
-        if (success && receiptCameraTempUri != null && ticket != null) {
-            viewModel.enqueueOrSubmitCloseGate(
-                buildingId = bId,
-                ticketId = ticket.id,
-                receiptUri = receiptCameraTempUri!!
-            )
-        }
-    }
-    val receiptPickMediaLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null && ticket != null) {
-            viewModel.enqueueOrSubmitCloseGate(
-                buildingId = bId,
-                ticketId = ticket.id,
-                receiptUri = uri
-            )
-        }
-    }
+    val ticketJobs = remember(pendingJobs, ticket?.id) { pendingJobs.filter { it.ticketId == ticket?.id } }
+
+    val issueLaunchers = rememberBashaCareMediaLaunchers(
+        maxRemainingSlots = (3 - ((ticket?.issuePhotoUrls?.size ?: 0) + ticketJobs.count { it.kind == "ISSUE_PHOTO" })).coerceAtLeast(0),
+        onImagesSelected = { uris ->
+            if (ticket != null) {
+                uris.forEachIndexed { idx, uri ->
+                    viewModel.enqueueTicketPhoto(
+                        buildingId = bId,
+                        ticketId = ticket.id,
+                        sourceUri = uri,
+                        kind = "ISSUE_PHOTO",
+                        existingRemoteCount = ticket.issuePhotoUrls.size + idx
+                    )
+                }
+            }
+        },
+        onError = { err -> Toast.makeText(context, err, Toast.LENGTH_SHORT).show() }
+    )
+
+    val proofLaunchers = rememberBashaCareMediaLaunchers(
+        maxRemainingSlots = (2 - ((ticket?.proofPhotoUrls?.size ?: 0) + ticketJobs.count { it.kind == "PROOF_PHOTO" })).coerceAtLeast(0),
+        onImagesSelected = { uris ->
+            if (ticket != null) {
+                uris.forEachIndexed { idx, uri ->
+                    viewModel.enqueueTicketPhoto(
+                        buildingId = bId,
+                        ticketId = ticket.id,
+                        sourceUri = uri,
+                        kind = "PROOF_PHOTO",
+                        existingRemoteCount = ticket.proofPhotoUrls.size + idx
+                    )
+                }
+            }
+        },
+        onError = { err -> Toast.makeText(context, err, Toast.LENGTH_SHORT).show() }
+    )
+
+    val receiptLaunchers = rememberBashaCareMediaLaunchers(
+        maxRemainingSlots = (2 - ((ticket?.getAllReceiptPhotoUrls()?.size ?: 0) + ticketJobs.count { it.kind == "RECEIPT_PHOTO" })).coerceAtLeast(0),
+        onImagesSelected = { uris ->
+            if (ticket != null) {
+                uris.forEachIndexed { idx, uri ->
+                    viewModel.enqueueTicketPhoto(
+                        buildingId = bId,
+                        ticketId = ticket.id,
+                        sourceUri = uri,
+                        kind = "RECEIPT_PHOTO",
+                        existingRemoteCount = ticket.getAllReceiptPhotoUrls().size + idx
+                    )
+                }
+            }
+        },
+        onError = { err -> Toast.makeText(context, err, Toast.LENGTH_SHORT).show() }
+    )
 
     if (ticket == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -2590,8 +2626,13 @@ fun CompleteJobScreen(
                     buildingId = bId,
                     ticketId = ticket.id,
                     sourceUri = uri,
-                    isReceipt = isReceiptUploadTarget,
-                    existingRemoteCount = ticket.issuePhotoUrls.size
+                    kind = if (isReceiptUploadTarget) "RECEIPT_PHOTO" else "ISSUE_PHOTO",
+                    existingRemoteCount = if (isReceiptUploadTarget) {
+                        ticket.getAllReceiptPhotoUrls().size
+                    } else {
+                        ticket.issuePhotoUrls.size
+                    },
+                    onError = { err -> Toast.makeText(context, err, Toast.LENGTH_SHORT).show() }
                 )
             }
         )
