@@ -1144,4 +1144,44 @@ object Strings {
         Language.EN -> "Updating view..."
         Language.BN -> "তথ্য আপডেট হচ্ছে..."
     }
+
+    fun addPhotosTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Add Photos (Optional)"
+        Language.BN -> "ছবি যোগ করুন (ঐচ্ছিক)"
+    }
+
+    fun takePhoto(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Take Photo"
+        Language.BN -> "ছবি তুলুন"
+    }
+
+    fun chooseFromGallery(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Choose Gallery"
+        Language.BN -> "গ্যালারি থেকে নিন"
+    }
+
+    fun photoLimitReached(max: Int = 2, lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Maximum $max photos attached"
+        Language.BN -> "সর্বোচ্চ ${FormatUtils.toLocaleDigits(max.toString(), lang)}টি ছবি যুক্ত হয়েছে"
+    }
+
+    fun removePhoto(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Remove"
+        Language.BN -> "মুছুন"
+    }
+
+    fun uploadReceiptPhoto(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Add Receipt Photo"
+        Language.BN -> "রসিদের ছবি দিন"
+    }
+
+    fun tapToZoom(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Tap photo to zoom"
+        Language.BN -> "বড় করে দেখতে ছবিতে চাপ দিন"
+    }
+
+    fun cameraUnavailable(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Camera unavailable on this device"
+        Language.BN -> "এই ডিভাইসে ক্যামেরা পাওয়া যায়নি"
+    }
 }
