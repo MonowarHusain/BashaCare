@@ -76,4 +76,16 @@ class BashaCareImageCompressorTest {
         val pixelRatio = fallbackPixels.toDouble() / originalPixels.toDouble()
         assertTrue("Expected pixel ratio ~0.64 (36% reduction), was $pixelRatio", pixelRatio in 0.63..0.65)
     }
+
+    @Test
+    fun ticketReceiptPhotos_mergesLegacySingleUrlAndMultiUrlsSafely() {
+        val legacyOnlyTicket = com.imono.bashacare.data.model.Ticket(receiptPhotoUrl = "https://ik.imagekit.io/legacy.jpg")
+        assertEquals(listOf("https://ik.imagekit.io/legacy.jpg"), legacyOnlyTicket.getAllReceiptPhotoUrls())
+
+        val multiUrlTicket = com.imono.bashacare.data.model.Ticket(
+            receiptPhotoUrls = listOf("https://ik.imagekit.io/slip1.jpg", "https://ik.imagekit.io/slip2.jpg"),
+            receiptPhotoUrl = "https://ik.imagekit.io/slip1.jpg"
+        )
+        assertEquals(listOf("https://ik.imagekit.io/slip1.jpg", "https://ik.imagekit.io/slip2.jpg"), multiUrlTicket.getAllReceiptPhotoUrls())
+    }
 }
