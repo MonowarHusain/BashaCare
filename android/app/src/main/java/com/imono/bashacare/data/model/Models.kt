@@ -142,6 +142,8 @@ data class Ticket(
     val createdAt: Long = System.currentTimeMillis(),
     val completedAt: Long? = null,
     val issuePhotoUrls: List<String> = emptyList(),
+    val proofPhotoUrls: List<String> = emptyList(),
+    val receiptPhotoUrls: List<String> = emptyList(),
     val receiptPhotoUrl: String = "",
     val receiptUploadedAt: Long? = null,
     val otpVerified: Boolean = false,
@@ -151,7 +153,12 @@ data class Ticket(
     val receiptVerifiedByName: String = "",
     val receiptVerifiedAt: Long? = null,
     val receiptVerificationNote: String = ""
-)
+) {
+    fun getAllReceiptPhotoUrls(): List<String> {
+        if (receiptPhotoUrls.isNotEmpty()) return receiptPhotoUrls
+        return if (receiptPhotoUrl.isNotBlank()) listOf(receiptPhotoUrl) else emptyList()
+    }
+}
 
 @Immutable
 data class Notice(
@@ -323,6 +330,14 @@ fun DocumentSnapshot.toTicketSafe(): Ticket? {
             "FLAT", "flat" -> "flat"
             else -> "flat"
         }
+        val rawIssuePhotos = (get("issuePhotoUrls") as? List<*>)?.mapNotNull { it as? String }
+            ?: (get("photoUrls") as? List<*>)?.mapNotNull { it as? String }
+            ?: emptyList()
+        val rawProofPhotos = (get("proofPhotoUrls") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+        val rawReceiptPhotos = (get("receiptPhotoUrls") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+        val legacyReceipt = getString("receiptPhotoUrl") ?: ""
+        val mergedReceipts = rawReceiptPhotos.ifEmpty { if (legacyReceipt.isNotBlank()) listOf(legacyReceipt) else emptyList() }
+
         Ticket(
             id = id,
             buildingId = getString("buildingId") ?: "",
@@ -350,7 +365,11 @@ fun DocumentSnapshot.toTicketSafe(): Ticket? {
             completionOtp = getString("completionOtp") ?: "",
             createdBy = getString("createdBy") ?: "",
             createdAt = getEpochMillis("createdAt"),
-            completedAt = getEpochMillisOrNull("completedAt")
+            completedAt = getEpochMillisOrNull("completedAt"),
+            issuePhotoUrls = rawIssuePhotos,
+            proofPhotoUrls = rawProofPhotos,
+            receiptPhotoUrls = mergedReceipts,
+            receiptPhotoUrl = mergedReceipts.firstOrNull() ?: legacyReceipt
         )
     } catch (e: Exception) {
         toObject(Ticket::class.java)

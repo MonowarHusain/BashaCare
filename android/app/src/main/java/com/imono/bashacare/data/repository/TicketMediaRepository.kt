@@ -206,6 +206,20 @@ class TicketMediaRepository(
         }
     }
 
+    suspend fun appendProofPhotoUrl(
+        ticketId: String,
+        url: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val docRef = db.collection("tickets").document(ticketId)
+            docRef.update("proofPhotoUrls", FieldValue.arrayUnion(url)).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Result.failure(e)
+        }
+    }
+
     suspend fun submitCloseGate(
         buildingId: String,
         ticketId: String,

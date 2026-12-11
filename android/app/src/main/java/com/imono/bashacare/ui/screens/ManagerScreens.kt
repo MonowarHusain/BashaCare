@@ -2466,24 +2466,88 @@ fun CompleteJobScreen(
                 Spacer(modifier = Modifier.height(20.dp))
             }
 
+            // Section 1: Issue Photos (Max 3)
+            val pendingIssueJobs = remember(ticketJobs) { ticketJobs.filter { it.kind == "ISSUE_PHOTO" } }
+            val displayIssuePhotos = remember(ticket.issuePhotoUrls, pendingIssueJobs) {
+                val remotes = ticket.issuePhotoUrls.mapIndexed { idx, url ->
+                    DisplayPhotoItem(id = "issue_$idx", model = url, isSaved = true)
+                }
+                val pendings = pendingIssueJobs.mapIndexed { _, job ->
+                    DisplayPhotoItem(id = "issue_job_${job.id}", model = java.io.File(job.localFilePath ?: ""), isQueued = true, isSaved = false)
+                }
+                remotes + pendings
+            }
+
+            BashaCarePhotoSection(
+                photos = displayIssuePhotos,
+                maxPhotos = 3,
+                title = Strings.issuePhotosTitle(lang),
+                subtitle = Strings.issuePhotosHelper(lang),
+                isLocked = isLocked,
+                canRemove = !isLocked,
+                onTakePhotoClick = { issueLaunchers.launchCamera() },
+                onChooseGalleryClick = { issueLaunchers.launchGallery() }
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Section 2: Proof of Work Photos (Max 2)
+            val pendingProofJobs = remember(ticketJobs) { ticketJobs.filter { it.kind == "PROOF_PHOTO" } }
+            val displayProofPhotos = remember(ticket.proofPhotoUrls, pendingProofJobs) {
+                val remotes = ticket.proofPhotoUrls.mapIndexed { idx, url ->
+                    DisplayPhotoItem(id = "proof_$idx", model = url, isSaved = true)
+                }
+                val pendings = pendingProofJobs.mapIndexed { _, job ->
+                    DisplayPhotoItem(id = "proof_job_${job.id}", model = java.io.File(job.localFilePath ?: ""), isQueued = true, isSaved = false)
+                }
+                remotes + pendings
+            }
+
+            BashaCarePhotoSection(
+                photos = displayProofPhotos,
+                maxPhotos = 2,
+                title = Strings.proofOfWorkTitle(lang),
+                subtitle = Strings.proofOfWorkHelper(lang),
+                isLocked = isLocked,
+                canRemove = !isLocked,
+                onTakePhotoClick = { proofLaunchers.launchCamera() },
+                onChooseGalleryClick = { proofLaunchers.launchGallery() }
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Section 3: Vendor Receipt Photos (Max 2)
+            val pendingReceiptJobs = remember(ticketJobs) { ticketJobs.filter { it.kind == "RECEIPT_PHOTO" } }
+            val allReceiptUrls = remember(ticket) { ticket.getAllReceiptPhotoUrls() }
+            val displayReceiptPhotos = remember(allReceiptUrls, pendingReceiptJobs) {
+                val remotes = allReceiptUrls.mapIndexed { idx, url ->
+                    DisplayPhotoItem(id = "receipt_$idx", model = url, isSaved = true)
+                }
+                val pendings = pendingReceiptJobs.mapIndexed { _, job ->
+                    DisplayPhotoItem(id = "receipt_job_${job.id}", model = java.io.File(job.localFilePath ?: ""), isQueued = true, isSaved = false)
+                }
+                remotes + pendings
+            }
+
+            BashaCarePhotoSection(
+                photos = displayReceiptPhotos,
+                maxPhotos = 2,
+                title = Strings.receiptPhotosTitle(lang),
+                subtitle = Strings.receiptPhotosHelper(lang),
+                isRequired = calculatedTotal > 0,
+                isLocked = isLocked,
+                canRemove = !isLocked,
+                onTakePhotoClick = { receiptLaunchers.launchCamera() },
+                onChooseGalleryClick = { receiptLaunchers.launchGallery() }
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
             DualGateClosurePanel(
                 ticket = ticket,
                 pendingJobs = pendingJobs,
                 otpErrors = otpErrors,
-                onAddReceiptClick = {
-                    val uri = MediaPickerHelper.createTempCameraUri(context)
-                    if (uri != null) {
-                        receiptCameraTempUri = uri
-                        MediaPickerHelper.safeLaunchCamera(receiptTakePictureLauncher, uri) {
-                            MediaPickerHelper.safeLaunchPhotoPicker(
-                                receiptPickMediaLauncher,
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            ) { err ->
-                                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    }
-                },
+                onAddReceiptClick = { receiptLaunchers.launchCamera() },
                 onSubmitOtp = { otp ->
                     viewModel.enqueueOrSubmitCloseGate(
                         buildingId = bId,

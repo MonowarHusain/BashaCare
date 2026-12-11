@@ -1481,7 +1481,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         buildingId: String,
         ticketId: String,
         sourceUri: Uri,
-        isReceipt: Boolean,
+        kind: String = "ISSUE_PHOTO",
         existingRemoteCount: Int = 0,
         onSuccess: () -> Unit = {},
         onError: (String) -> Unit = {}
@@ -1489,19 +1489,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val context = getApplication<Application>()
-                val profile = if (isReceipt) CompressionProfile.RECEIPT_PHOTO else CompressionProfile.ISSUE_PHOTO
+                val profile = if (kind == "RECEIPT_PHOTO") CompressionProfile.RECEIPT_PHOTO else CompressionProfile.ISSUE_PHOTO
                 val compressedFile = BashaCareImageCompressor.compress(context, sourceUri, profile).file
-                if (isReceipt) {
-                    pendingMediaQueue.enqueueReceiptPhoto(buildingId, ticketId, compressedFile)
-                } else {
-                    val job = pendingMediaQueue.enqueueIssuePhoto(buildingId, ticketId, compressedFile, existingRemoteCount)
-                    if (job == null) {
-                        compressedFile.delete()
-                        withContext(Dispatchers.Main) {
-                            onError("Maximum 2 issue photos allowed per ticket.")
-                        }
-                        return@launch
+                val job = when (kind) {
+                    "RECEIPT_PHOTO" -> pendingMediaQueue.enqueueReceiptPhoto(buildingId, ticketId, compressedFile)
+                    "PROOF_PHOTO" -> pendingMediaQueue.enqueueProofPhoto(buildingId, ticketId, compressedFile, existingRemoteCount)
+                    else -> pendingMediaQueue.enqueueIssuePhoto(buildingId, ticketId, compressedFile, existingRemoteCount)
+                }
+                if (job == null) {
+                    compressedFile.delete()
+                    withContext(Dispatchers.Main) {
+                        val maxCount = if (kind == "ISSUE_PHOTO") 3 else 2
+                        onError("Maximum $maxCount photos allowed for this section.")
                     }
+                    return@launch
                 }
                 MediaClosureSyncWorker.enqueue(context)
                 withContext(Dispatchers.Main) {

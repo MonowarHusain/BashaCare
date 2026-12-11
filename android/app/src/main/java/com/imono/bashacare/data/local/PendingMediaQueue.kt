@@ -198,13 +198,36 @@ class PendingMediaQueue internal constructor(private val baseDir: File) {
     ): PendingMediaJob? = mutex.withLock {
         val currentJobs = _jobs.value
         val queuedIssueCount = currentJobs.count { it.ticketId == ticketId && it.kind == "ISSUE_PHOTO" }
-        if (existingRemoteCount + queuedIssueCount >= 2) {
+        if (existingRemoteCount + queuedIssueCount >= 3) {
             return null
         }
         val job = PendingMediaJob(
             buildingId = buildingId,
             ticketId = ticketId,
             kind = "ISSUE_PHOTO",
+            localFilePath = localFile.absolutePath,
+            createdAt = System.currentTimeMillis()
+        )
+        val newList = currentJobs + job
+        persistLocked(newList)
+        return job
+    }
+
+    suspend fun enqueueProofPhoto(
+        buildingId: String,
+        ticketId: String,
+        localFile: File,
+        existingRemoteCount: Int = 0
+    ): PendingMediaJob? = mutex.withLock {
+        val currentJobs = _jobs.value
+        val queuedProofCount = currentJobs.count { it.ticketId == ticketId && it.kind == "PROOF_PHOTO" }
+        if (existingRemoteCount + queuedProofCount >= 2) {
+            return null
+        }
+        val job = PendingMediaJob(
+            buildingId = buildingId,
+            ticketId = ticketId,
+            kind = "PROOF_PHOTO",
             localFilePath = localFile.absolutePath,
             createdAt = System.currentTimeMillis()
         )

@@ -65,6 +65,39 @@ class MediaClosureSyncWorker(
                     pendingQueue.removeJob(job.id, deleteLocalFile = true)
                 }
 
+                "PROOF_PHOTO" -> {
+                    val localPath = job.localFilePath
+                    if (localPath.isNullOrBlank() || !File(localPath).exists()) {
+                        pendingQueue.removeJob(job.id, deleteLocalFile = false)
+                        continue
+                    }
+
+                    val sigRes = repo.requestUploadSignature(job.buildingId, job.ticketId)
+                    if (sigRes.isFailure) {
+                        pendingQueue.markFailed(job.id, sigRes.exceptionOrNull()?.message ?: "Upload sign failed")
+                        hasFailure = true
+                        continue
+                    }
+                    val sig = sigRes.getOrNull()!!
+
+                    val uploadRes = repo.uploadWebPToImageKit(File(localPath), sig)
+                    if (uploadRes.isFailure) {
+                        pendingQueue.markFailed(job.id, uploadRes.exceptionOrNull()?.message ?: "ImageKit upload failed")
+                        hasFailure = true
+                        continue
+                    }
+                    val imageUrl = uploadRes.getOrNull()!!
+
+                    val appendRes = repo.appendProofPhotoUrl(job.ticketId, imageUrl)
+                    if (appendRes.isFailure) {
+                        pendingQueue.markFailed(job.id, appendRes.exceptionOrNull()?.message ?: "Firestore append failed")
+                        hasFailure = true
+                        continue
+                    }
+
+                    pendingQueue.removeJob(job.id, deleteLocalFile = true)
+                }
+
                 "RECEIPT_PHOTO" -> {
                     val localPath = job.localFilePath
                     if (localPath.isNullOrBlank() || !File(localPath).exists()) {
