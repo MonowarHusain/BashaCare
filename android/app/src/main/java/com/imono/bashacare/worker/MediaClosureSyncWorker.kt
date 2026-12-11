@@ -124,7 +124,10 @@ class MediaClosureSyncWorker(
                     val gateRes = repo.submitCloseGate(job.buildingId, job.ticketId, receiptPhotoUrl = receiptUrl)
                     if (gateRes.isSuccess) {
                         val closeGateResp = gateRes.getOrNull()!!
-                        if (closeGateResp.success) {
+                        if (closeGateResp.success ||
+                            closeGateResp.statusCode == 409 ||
+                            closeGateResp.errorCode.contains("TICKET_ALREADY_LOCKED", ignoreCase = true)
+                        ) {
                             pendingQueue.removeJob(job.id, deleteLocalFile = true)
                         } else {
                             pendingQueue.markFailed(job.id, closeGateResp.errorCode.ifBlank { closeGateResp.message })
@@ -149,7 +152,15 @@ class MediaClosureSyncWorker(
                         if (closeGateResp.success) {
                             repo.setOtpError(job.ticketId, null)
                             pendingQueue.removeJob(job.id, deleteLocalFile = false)
-                        } else if (closeGateResp.statusCode == 400 || closeGateResp.errorCode.contains("INVALID_OTP", ignoreCase = true) || closeGateResp.message.contains("INVALID_OTP", ignoreCase = true)) {
+                        } else if (closeGateResp.statusCode == 409 ||
+                            closeGateResp.errorCode.contains("TICKET_ALREADY_LOCKED", ignoreCase = true)
+                        ) {
+                            repo.setOtpError(job.ticketId, null)
+                            pendingQueue.removeJob(job.id, deleteLocalFile = false)
+                        } else if (closeGateResp.statusCode == 400 ||
+                            closeGateResp.errorCode.contains("INVALID_OTP", ignoreCase = true) ||
+                            closeGateResp.message.contains("INVALID_OTP", ignoreCase = true)
+                        ) {
                             repo.setOtpError(job.ticketId, "Queued OTP was incorrect — please re-enter from resident")
                             pendingQueue.removeJob(job.id, deleteLocalFile = false)
                         } else {

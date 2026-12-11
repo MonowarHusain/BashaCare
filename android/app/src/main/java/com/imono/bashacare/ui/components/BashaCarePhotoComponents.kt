@@ -466,7 +466,7 @@ fun BashaCarePhotoSection(
                                             strokeWidth = 2.5.dp
                                         )
                                     }
-                                } else if (photo.isFailed && onRetryPhotoClick != null) {
+                                } else if (!isLocked && photo.isFailed && onRetryPhotoClick != null) {
                                     Surface(
                                         modifier = Modifier
                                             .align(Alignment.TopStart)
@@ -535,7 +535,7 @@ fun BashaCarePhotoSection(
                                 }
                             }
 
-                            if (!isLocked && canRemove && onRemovePhotoClick != null) {
+                            if (!isLocked && canRemove && !photo.isSaved && onRemovePhotoClick != null) {
                                 Spacer(modifier = Modifier.height(4.dp))
                                 OutlinedButton(
                                     onClick = {

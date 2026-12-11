@@ -50,6 +50,8 @@ import com.imono.bashacare.ui.i18n.AppLanguageState
 import com.imono.bashacare.ui.i18n.Language
 import com.imono.bashacare.ui.i18n.Strings
 import com.imono.bashacare.ui.theme.ColorDanger
+import com.imono.bashacare.ui.theme.ColorSuccess
+import com.imono.bashacare.ui.theme.ColorWarning
 import com.imono.bashacare.ui.theme.PrimaryBlue
 import com.imono.bashacare.util.FormatUtils
 import androidx.compose.runtime.Composable
@@ -393,13 +395,19 @@ fun DualGateClosurePanel(
     pendingJobs: List<PendingMediaJob>,
     otpErrors: Map<String, String>,
     onAddReceiptClick: () -> Unit,
-    onSubmitOtp: (String) -> Unit
+    onSubmitOtp: (String) -> Unit,
+    onTakeReceiptPhotoClick: (() -> Unit)? = null,
+    onChooseReceiptGalleryClick: (() -> Unit)? = null,
+    onRemoveReceiptJob: ((PendingMediaJob) -> Unit)? = null,
+    onRetryReceiptJob: ((PendingMediaJob) -> Unit)? = null
 ) {
     val lang = AppLanguageState.currentLanguage
     val haptic = LocalHapticFeedback.current
     val ticketJobs = remember(pendingJobs, ticket.id) { pendingJobs.filter { it.ticketId == ticket.id } }
     val hasQueuedOtp = remember(ticketJobs) { ticketJobs.any { it.kind == "OFFLINE_OTP" } }
-    val hasQueuedReceipt = remember(ticketJobs) { ticketJobs.any { it.kind == "RECEIPT_PHOTO" } }
+    val pendingReceiptJobs = remember(ticketJobs) { ticketJobs.filter { it.kind == "RECEIPT_PHOTO" } }
+    val hasQueuedReceipt = pendingReceiptJobs.isNotEmpty()
+    val allReceiptUrls = remember(ticket) { ticket.getAllReceiptPhotoUrls() }
     val otpError = otpErrors[ticket.id]
 
     var otpInput by remember { mutableStateOf("") }
@@ -428,7 +436,7 @@ fun DualGateClosurePanel(
             // Inline Red Banner for Invalid OTP
             if (!otpError.isNullOrBlank()) {
                 Surface(
-                    color = Color(0xFFFEF2F2),
+                    color = ColorDanger.copy(alpha = 0.12f),
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, ColorDanger),
                     modifier = Modifier.fillMaxWidth()
@@ -453,10 +461,10 @@ fun DualGateClosurePanel(
                 )
 
                 val (gate1Text, gate1Bg, gate1Fg) = when {
-                    ticket.totalCost == 0.0 -> Triple("✓ Exempt (৳0)", Color(0xFFECFDF5), Color(0xFF047857))
-                    ticket.receiptPhotoUrl.isNotBlank() -> Triple("✓ Uploaded", Color(0xFFECFDF5), Color(0xFF047857))
-                    hasQueuedReceipt -> Triple("☁ Pending Sync", Color(0xFFFFFBEB), Color(0xFFB45309))
-                    else -> Triple("Required", Color(0xFFFEF2F2), Color(0xFFB91C1C))
+                    ticket.totalCost == 0.0 -> Triple("✓ Exempt (৳0)", ColorSuccess.copy(alpha = 0.14f), ColorSuccess)
+                    allReceiptUrls.isNotEmpty() -> Triple("✓ Uploaded (${allReceiptUrls.size}/2)", ColorSuccess.copy(alpha = 0.14f), ColorSuccess)
+                    hasQueuedReceipt -> Triple("☁ Pending Sync (${pendingReceiptJobs.size})", ColorWarning.copy(alpha = 0.14f), ColorWarning)
+                    else -> Triple("Required", ColorDanger.copy(alpha = 0.14f), ColorDanger)
                 }
 
                 Surface(color = gate1Bg, shape = RoundedCornerShape(12.dp)) {
@@ -468,27 +476,45 @@ fun DualGateClosurePanel(
                 }
             }
 
-            val receiptDisplayPhotos = remember(ticket.receiptPhotoUrl, hasQueuedReceipt, ticketJobs) {
-                val list = mutableListOf<DisplayPhotoItem>()
-                if (ticket.receiptPhotoUrl.isNotBlank()) {
-                    list.add(DisplayPhotoItem(id = "receipt_remote", model = ticket.receiptPhotoUrl, isSaved = true))
-                } else if (hasQueuedReceipt) {
-                    val job = ticketJobs.firstOrNull { it.kind == "RECEIPT_PHOTO" }
-                    if (job != null && !job.localFilePath.isNullOrBlank()) {
-                        list.add(DisplayPhotoItem(id = "receipt_queued", model = java.io.File(job.localFilePath), isQueued = true, isSaved = false))
-                    }
+            val receiptDisplayPhotos = remember(allReceiptUrls, pendingReceiptJobs) {
+                val remotes = allReceiptUrls.mapIndexed { idx, url ->
+                    DisplayPhotoItem(id = "receipt_$idx", model = url, isSaved = true)
                 }
-                list
+                val pendings = pendingReceiptJobs.mapNotNull { job ->
+                    val path = job.localFilePath ?: return@mapNotNull null
+                    DisplayPhotoItem(
+                        id = "receipt_job_${job.id}",
+                        model = java.io.File(path),
+                        isQueued = true,
+                        isFailed = !job.lastError.isNullOrBlank(),
+                        isSaved = false
+                    )
+                }
+                remotes + pendings
             }
 
-            if (ticket.totalCost > 0 || ticket.receiptPhotoUrl.isNotBlank() || hasQueuedReceipt) {
-                BashaCarePhotoAddSection(
+            if (ticket.totalCost > 0 || allReceiptUrls.isNotEmpty() || hasQueuedReceipt) {
+                BashaCarePhotoSection(
                     photos = receiptDisplayPhotos,
-                    maxPhotos = 1,
+                    maxPhotos = 2,
                     title = Strings.uploadReceiptPhoto(lang),
-                    canRemove = !ticket.isLocked && ticket.receiptPhotoUrl.isBlank(),
-                    onTakePhotoClick = onAddReceiptClick,
-                    onChooseGalleryClick = onAddReceiptClick
+                    isRequired = ticket.totalCost > 0,
+                    isLocked = ticket.isLocked,
+                    canRemove = !ticket.isLocked,
+                    onTakePhotoClick = onTakeReceiptPhotoClick ?: onAddReceiptClick,
+                    onChooseGalleryClick = onChooseReceiptGalleryClick ?: onAddReceiptClick,
+                    onRemovePhotoClick = onRemoveReceiptJob?.let { cb ->
+                        { item ->
+                            val jobId = item.id.removePrefix("receipt_job_")
+                            pendingReceiptJobs.firstOrNull { it.id == jobId }?.let(cb)
+                        }
+                    },
+                    onRetryPhotoClick = onRetryReceiptJob?.let { cb ->
+                        { item ->
+                            val jobId = item.id.removePrefix("receipt_job_")
+                            pendingReceiptJobs.firstOrNull { it.id == jobId }?.let(cb)
+                        }
+                    }
                 )
             }
 
@@ -506,9 +532,9 @@ fun DualGateClosurePanel(
                 )
 
                 val (gate2Text, gate2Bg, gate2Fg) = when {
-                    ticket.otpVerified || ticket.isLocked || ticket.status == "completed" -> Triple("✓ Verified", Color(0xFFECFDF5), Color(0xFF047857))
-                    hasQueuedOtp -> Triple("☁ Pending Sync", Color(0xFFFFFBEB), Color(0xFFB45309))
-                    else -> Triple("Required", Color(0xFFFEF2F2), Color(0xFFB91C1C))
+                    ticket.otpVerified || ticket.isLocked || ticket.status == "completed" -> Triple("✓ Verified", ColorSuccess.copy(alpha = 0.14f), ColorSuccess)
+                    hasQueuedOtp -> Triple("☁ Pending Sync", ColorWarning.copy(alpha = 0.14f), ColorWarning)
+                    else -> Triple("Required", ColorDanger.copy(alpha = 0.14f), ColorDanger)
                 }
 
                 Surface(color = gate2Bg, shape = RoundedCornerShape(12.dp)) {
@@ -585,7 +611,8 @@ fun ReceiptAuditCard(
     onPhotoClick: (String) -> Unit,
     onFlagClick: (() -> Unit)? = null
 ) {
-    if (ticket.receiptPhotoUrl.isBlank()) return
+    val receiptUrls = remember(ticket) { ticket.getAllReceiptPhotoUrls() }
+    if (receiptUrls.isEmpty()) return
 
     val lang = AppLanguageState.currentLanguage
     val haptic = LocalHapticFeedback.current
@@ -617,8 +644,8 @@ fun ReceiptAuditCard(
                 } else {
                     Strings.unverifiedReceiptBadge(lang)
                 }
-                val badgeBg = if (isVerified) Color(0xFFECFDF5) else Color(0xFFFFFBEB)
-                val badgeFg = if (isVerified) Color(0xFF047857) else Color(0xFFB45309)
+                val badgeBg = if (isVerified) ColorSuccess.copy(alpha = 0.14f) else ColorWarning.copy(alpha = 0.14f)
+                val badgeFg = if (isVerified) ColorSuccess else ColorWarning
 
                 Surface(color = badgeBg, shape = RoundedCornerShape(20.dp)) {
                     Text(
@@ -629,38 +656,45 @@ fun ReceiptAuditCard(
                 }
             }
 
-            // Large Crisp Receipt Photo Card with Tap to Zoom Pill
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(200.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
-                    .clickable { onPhotoClick(ticket.receiptPhotoUrl) }
+            // Crisp Receipt Photo Card(s) with Tap to Zoom Pill
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                val receiptModel = ImageRequest.Builder(LocalContext.current)
-                    .data(ticket.receiptPhotoUrl)
-                    .crossfade(true)
-                    .build()
-                AsyncImage(
-                    model = receiptModel,
-                    contentDescription = "Receipt Photo",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+                receiptUrls.forEachIndexed { idx, receiptUrl ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(if (receiptUrls.size > 1) 170.dp else 200.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                            .clickable { onPhotoClick(receiptUrl) }
+                    ) {
+                        val receiptModel = ImageRequest.Builder(LocalContext.current)
+                            .data(appendImageKitTransform(receiptUrl, "w-320,q-55,f-webp"))
+                            .crossfade(true)
+                            .build()
+                        AsyncImage(
+                            model = receiptModel,
+                            contentDescription = "Receipt Photo ${idx + 1}",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
 
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(10.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color.Black.copy(alpha = 0.7f)
-                ) {
-                    Text(
-                        text = Strings.tapToZoomReceipt(lang),
-                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(10.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color.Black.copy(alpha = 0.7f)
+                        ) {
+                            Text(
+                                text = Strings.tapToZoomReceipt(lang),
+                                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                 }
             }
 

@@ -74,40 +74,45 @@ class TicketMediaRepository(
                 ?: return@withContext Result.failure(IllegalStateException("User not authenticated"))
 
             val url = URL("${BashaCareConstants.BASE_API_URL}/api/upload-sign")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 15_000
-                readTimeout = 25_000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("Authorization", "Bearer $token")
-            }
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15_000
+                    readTimeout = 25_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
 
-            val jsonBody = JSONObject().apply {
-                put("buildingId", buildingId)
-                put("ticketId", ticketId)
-            }
+                val jsonBody = JSONObject().apply {
+                    put("buildingId", buildingId)
+                    put("ticketId", ticketId)
+                }
 
-            conn.outputStream.use { os ->
-                os.write(jsonBody.toString().toByteArray(Charsets.UTF_8))
-            }
+                conn.outputStream.use { os ->
+                    os.write(jsonBody.toString().toByteArray(Charsets.UTF_8))
+                }
 
-            val statusCode = conn.responseCode
-            val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
+                val statusCode = conn.responseCode
+                val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
+                val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
 
-            if (statusCode in 200..299) {
-                val json = JSONObject(text)
-                val sig = UploadSignature(
-                    token = json.getString("token"),
-                    expire = json.optLong("expire", System.currentTimeMillis() / 1000 + 1800),
-                    signature = json.getString("signature"),
-                    publicKey = json.getString("publicKey"),
-                    folder = json.optString("folder", "/tickets")
-                )
-                Result.success(sig)
-            } else {
-                Result.failure(Exception("Failed to get signature ($statusCode): $text"))
+                if (statusCode in 200..299) {
+                    val json = JSONObject(text)
+                    val sig = UploadSignature(
+                        token = json.getString("token"),
+                        expire = json.optLong("expire", System.currentTimeMillis() / 1000 + 1800),
+                        signature = json.getString("signature"),
+                        publicKey = json.getString("publicKey"),
+                        folder = json.optString("folder", "/tickets")
+                    )
+                    Result.success(sig)
+                } else {
+                    Result.failure(Exception("Failed to get signature ($statusCode): $text"))
+                }
+            } finally {
+                conn?.disconnect()
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -126,65 +131,70 @@ class TicketMediaRepository(
             val twoHyphens = "--"
 
             val url = URL("https://upload.imagekit.io/api/v1/files/upload")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 30_000
-                readTimeout = 45_000
-                doOutput = true
-                doInput = true
-                useCaches = false
-                setRequestProperty("Connection", "Keep-Alive")
-                setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-            }
-
-            DataOutputStream(conn.outputStream).use { dos ->
-                fun addFormField(name: String, value: String) {
-                    dos.writeBytes(twoHyphens + boundary + lineEnd)
-                    dos.writeBytes("Content-Disposition: form-data; name=\"$name\"$lineEnd")
-                    dos.writeBytes("Content-Type: text/plain; charset=UTF-8$lineEnd")
-                    dos.writeBytes(lineEnd)
-                    dos.write(value.toByteArray(Charsets.UTF_8))
-                    dos.writeBytes(lineEnd)
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 30_000
+                    readTimeout = 45_000
+                    doOutput = true
+                    doInput = true
+                    useCaches = false
+                    setRequestProperty("Connection", "Keep-Alive")
+                    setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
                 }
 
-                addFormField("publicKey", sig.publicKey)
-                addFormField("token", sig.token)
-                addFormField("expire", sig.expire.toString())
-                addFormField("signature", sig.signature)
-                addFormField("folder", sig.folder)
-                addFormField("fileName", fileName)
-
-                dos.writeBytes(twoHyphens + boundary + lineEnd)
-                dos.writeBytes("Content-Disposition: form-data; name=\"file\"; filename=\"$fileName\"$lineEnd")
-                dos.writeBytes("Content-Type: image/webp$lineEnd")
-                dos.writeBytes(lineEnd)
-
-                file.inputStream().use { input ->
-                    val buffer = ByteArray(4096)
-                    var bytesRead: Int
-                    while (input.read(buffer).also { bytesRead = it } != -1) {
-                        dos.write(buffer, 0, bytesRead)
+                DataOutputStream(conn.outputStream).use { dos ->
+                    fun addFormField(name: String, value: String) {
+                        dos.writeBytes(twoHyphens + boundary + lineEnd)
+                        dos.writeBytes("Content-Disposition: form-data; name=\"$name\"$lineEnd")
+                        dos.writeBytes("Content-Type: text/plain; charset=UTF-8$lineEnd")
+                        dos.writeBytes(lineEnd)
+                        dos.write(value.toByteArray(Charsets.UTF_8))
+                        dos.writeBytes(lineEnd)
                     }
+
+                    addFormField("publicKey", sig.publicKey)
+                    addFormField("token", sig.token)
+                    addFormField("expire", sig.expire.toString())
+                    addFormField("signature", sig.signature)
+                    addFormField("folder", sig.folder)
+                    addFormField("fileName", fileName)
+
+                    dos.writeBytes(twoHyphens + boundary + lineEnd)
+                    dos.writeBytes("Content-Disposition: form-data; name=\"file\"; filename=\"$fileName\"$lineEnd")
+                    dos.writeBytes("Content-Type: image/webp$lineEnd")
+                    dos.writeBytes(lineEnd)
+
+                    file.inputStream().use { input ->
+                        val buffer = ByteArray(4096)
+                        var bytesRead: Int
+                        while (input.read(buffer).also { bytesRead = it } != -1) {
+                            dos.write(buffer, 0, bytesRead)
+                        }
+                    }
+                    dos.writeBytes(lineEnd)
+                    dos.writeBytes(twoHyphens + boundary + twoHyphens + lineEnd)
+                    dos.flush()
                 }
-                dos.writeBytes(lineEnd)
-                dos.writeBytes(twoHyphens + boundary + twoHyphens + lineEnd)
-                dos.flush()
-            }
 
-            val statusCode = conn.responseCode
-            val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
+                val statusCode = conn.responseCode
+                val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
+                val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
 
-            if (statusCode in 200..299) {
-                val json = JSONObject(text)
-                val imageUrl = json.optString("url")
-                if (imageUrl.isNotBlank()) {
-                    Result.success(imageUrl)
+                if (statusCode in 200..299) {
+                    val json = JSONObject(text)
+                    val imageUrl = json.optString("url")
+                    if (imageUrl.isNotBlank()) {
+                        Result.success(imageUrl)
+                    } else {
+                        Result.failure(Exception("ImageKit response missing url"))
+                    }
                 } else {
-                    Result.failure(Exception("ImageKit response missing url"))
+                    Result.failure(Exception("ImageKit upload error ($statusCode): $text"))
                 }
-            } else {
-                Result.failure(Exception("ImageKit upload error ($statusCode): $text"))
+            } finally {
+                conn?.disconnect()
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -234,51 +244,63 @@ class TicketMediaRepository(
                 ?: return@withContext Result.failure(IllegalStateException("User not authenticated"))
 
             val url = URL("${BashaCareConstants.BASE_API_URL}/api/tickets/close-gate")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 15_000
-                readTimeout = 25_000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("Authorization", "Bearer $token")
-            }
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15_000
+                    readTimeout = 25_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
 
-            val jsonBody = JSONObject().apply {
-                put("buildingId", buildingId)
-                put("ticketId", ticketId)
-                if (!otp.isNullOrBlank()) put("otp", otp)
-                if (!receiptPhotoUrl.isNullOrBlank()) put("receiptPhotoUrl", receiptPhotoUrl)
-                if (!mode.isNullOrBlank()) put("mode", mode)
-                if (!reason.isNullOrBlank()) put("reason", reason)
-                if (!notes.isNullOrBlank()) put("notes", notes)
-            }
+                val jsonBody = JSONObject().apply {
+                    put("buildingId", buildingId)
+                    put("ticketId", ticketId)
+                    if (!otp.isNullOrBlank()) put("otp", otp)
+                    if (!receiptPhotoUrl.isNullOrBlank()) put("receiptPhotoUrl", receiptPhotoUrl)
+                    if (!mode.isNullOrBlank()) put("mode", mode)
+                    if (!reason.isNullOrBlank()) {
+                        put("overrideReason", reason)
+                        put("reason", reason)
+                    }
+                    if (!notes.isNullOrBlank()) {
+                        put("note", notes)
+                        put("notes", notes)
+                    }
+                }
 
-            conn.outputStream.use { os ->
-                os.write(jsonBody.toString().toByteArray(Charsets.UTF_8))
-            }
+                conn.outputStream.use { os ->
+                    os.write(jsonBody.toString().toByteArray(Charsets.UTF_8))
+                }
 
-            val statusCode = conn.responseCode
-            val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
+                val statusCode = conn.responseCode
+                val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
+                val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
 
-            val json = if (text.isNotBlank()) try { JSONObject(text) } catch (_: Exception) { JSONObject() } else JSONObject()
-            val isLocked = json.optBoolean("isLocked", false)
-            val msg = json.optString("message", "")
-            val err = json.optString("error", "")
+                val json = if (text.isNotBlank()) try { JSONObject(text) } catch (_: Exception) { JSONObject() } else JSONObject()
+                val isLocked = json.optBoolean("isLocked", false)
+                val err = json.optString("error", "")
+                val msg = json.optString("message", "").ifBlank { err }
+                val code = json.optString("code", "").ifBlank { err }
 
-            val response = CloseGateResponse(
-                statusCode = statusCode,
-                success = statusCode in 200..299,
-                isLocked = isLocked,
-                message = msg,
-                errorCode = err
-            )
+                val response = CloseGateResponse(
+                    statusCode = statusCode,
+                    success = statusCode in 200..299,
+                    isLocked = isLocked,
+                    message = msg,
+                    errorCode = code
+                )
 
-            if (statusCode in 200..299) {
-                setOtpError(ticketId, null)
-                Result.success(response)
-            } else {
-                Result.success(response)
+                if (statusCode in 200..299) {
+                    setOtpError(ticketId, null)
+                    Result.success(response)
+                } else {
+                    Result.success(response)
+                }
+            } finally {
+                conn?.disconnect()
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -295,34 +317,39 @@ class TicketMediaRepository(
                 ?: return@withContext Result.failure(IllegalStateException("User not authenticated"))
 
             val url = URL("${BashaCareConstants.BASE_API_URL}/api/tickets/verify-receipt")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 15_000
-                readTimeout = 25_000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("Authorization", "Bearer $token")
-            }
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15_000
+                    readTimeout = 25_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
 
-            val jsonBody = JSONObject().apply {
-                put("buildingId", buildingId)
-                put("ticketId", ticketId)
-            }
+                val jsonBody = JSONObject().apply {
+                    put("buildingId", buildingId)
+                    put("ticketId", ticketId)
+                }
 
-            conn.outputStream.use { os ->
-                os.write(jsonBody.toString().toByteArray(Charsets.UTF_8))
-            }
+                conn.outputStream.use { os ->
+                    os.write(jsonBody.toString().toByteArray(Charsets.UTF_8))
+                }
 
-            val statusCode = conn.responseCode
-            val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
+                val statusCode = conn.responseCode
+                val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
+                val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
 
-            if (statusCode in 200..299) {
-                Result.success(Unit)
-            } else {
-                val json = if (text.isNotBlank()) try { JSONObject(text) } catch (_: Exception) { JSONObject() } else JSONObject()
-                val err = json.optString("error", "Verification failed ($statusCode)")
-                Result.failure(Exception(err))
+                if (statusCode in 200..299) {
+                    Result.success(Unit)
+                } else {
+                    val json = if (text.isNotBlank()) try { JSONObject(text) } catch (_: Exception) { JSONObject() } else JSONObject()
+                    val err = json.optString("error", "Verification failed ($statusCode)")
+                    Result.failure(Exception(err))
+                }
+            } finally {
+                conn?.disconnect()
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e

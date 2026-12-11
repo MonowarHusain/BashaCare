@@ -2160,6 +2160,7 @@ fun TicketDetailResidentScreen(
                         id = "job_${job.id}",
                         model = java.io.File(job.localFilePath ?: ""),
                         isQueued = true,
+                        isFailed = !job.lastError.isNullOrBlank(),
                         isUploading = false,
                         isSaved = false
                     )
@@ -2189,6 +2190,16 @@ fun TicketDetailResidentScreen(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                     ) { err ->
                         Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onRemovePhotoClick = { item ->
+                    if (!ticket.isLocked && item.id.startsWith("job_")) {
+                        viewModel.removePendingMediaJob(item.id.removePrefix("job_"))
+                    }
+                },
+                onRetryPhotoClick = { item ->
+                    if (!ticket.isLocked && item.id.startsWith("job_")) {
+                        viewModel.retryPendingMediaJob(item.id.removePrefix("job_"))
                     }
                 }
             )
@@ -2261,13 +2272,15 @@ fun TicketDetailResidentScreen(
                             ticketId = ticket.id,
                             otp = otp
                         )
-                    }
+                    },
+                    onRemoveReceiptJob = { job -> viewModel.removePendingMediaJob(job.id) },
+                    onRetryReceiptJob = { job -> viewModel.retryPendingMediaJob(job.id) }
                 )
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
             // Receipt Audit Card
-            if (ticket.receiptPhotoUrl.isNotBlank()) {
+            if (allReceiptUrls.isNotEmpty()) {
                 ReceiptAuditCard(
                     ticket = ticket,
                     userRole = membership?.role ?: "tenant",

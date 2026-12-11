@@ -1492,7 +1492,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val profile = if (kind == "RECEIPT_PHOTO") CompressionProfile.RECEIPT_PHOTO else CompressionProfile.ISSUE_PHOTO
                 val compressedFile = BashaCareImageCompressor.compress(context, sourceUri, profile).file
                 val job = when (kind) {
-                    "RECEIPT_PHOTO" -> pendingMediaQueue.enqueueReceiptPhoto(buildingId, ticketId, compressedFile)
+                    "RECEIPT_PHOTO" -> pendingMediaQueue.enqueueReceiptPhoto(buildingId, ticketId, compressedFile, existingRemoteCount)
                     "PROOF_PHOTO" -> pendingMediaQueue.enqueueProofPhoto(buildingId, ticketId, compressedFile, existingRemoteCount)
                     else -> pendingMediaQueue.enqueueIssuePhoto(buildingId, ticketId, compressedFile, existingRemoteCount)
                 }
@@ -1516,6 +1516,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun retryPendingMediaJob(jobId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            pendingMediaQueue.retryJob(jobId)
+            MediaClosureSyncWorker.enqueue(getApplication())
+        }
+    }
+
+    fun removePendingMediaJob(jobId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            pendingMediaQueue.removeJob(jobId, deleteLocalFile = true)
+        }
+    }
+
     fun enqueueOrSubmitCloseGate(
         buildingId: String,
         ticketId: String,
@@ -1529,8 +1542,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val context = getApplication<Application>()
                 var queuedAnything = false
                 if (receiptUri != null) {
+                    val existingReceipts = buildingTickets.value
+                        .firstOrNull { it.id == ticketId }
+                        ?.getAllReceiptPhotoUrls()
+                        ?.size ?: 0
                     val compressedFile = BashaCareImageCompressor.compress(context, receiptUri, CompressionProfile.RECEIPT_PHOTO).file
-                    pendingMediaQueue.enqueueReceiptPhoto(buildingId, ticketId, compressedFile)
+                    val queuedJob = pendingMediaQueue.enqueueReceiptPhoto(
+                        buildingId = buildingId,
+                        ticketId = ticketId,
+                        localFile = compressedFile,
+                        existingRemoteCount = existingReceipts
+                    )
+                    if (queuedJob == null) {
+                        compressedFile.delete()
+                        withContext(Dispatchers.Main) {
+                            onError("Maximum 2 receipt photos allowed for this ticket.")
+                        }
+                        return@launch
+                    }
                     queuedAnything = true
                 }
                 if (!otp.isNullOrBlank()) {

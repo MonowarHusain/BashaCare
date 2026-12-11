@@ -74,7 +74,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddTask
-import androidx.compose.material.icons.filled.Announcement
+import androidx.compose.material.icons.automirrored.filled.Announcement
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
@@ -799,7 +799,7 @@ fun ManagerTileHubScreen(
                 BentoHubTile(
                     label = if (lang == Language.EN) "Notices" else "নোটিশ",
                     subtitle = if (lang == Language.EN) "Announcements" else "ঘোষণা ও বার্তা দিন",
-                    icon = Icons.Default.Announcement,
+                    icon = Icons.AutoMirrored.Filled.Announcement,
                     accentColor = ColorSuccess,
                     badgeCount = unreadNoticeCount,
                     onClick = onNavigateToNotices,
@@ -928,7 +928,7 @@ fun ManagerTileHubScreen(
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Announcement, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.AutoMirrored.Filled.Announcement, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(20.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = notice.title,
@@ -2473,7 +2473,13 @@ fun CompleteJobScreen(
                     DisplayPhotoItem(id = "issue_$idx", model = url, isSaved = true)
                 }
                 val pendings = pendingIssueJobs.mapIndexed { _, job ->
-                    DisplayPhotoItem(id = "issue_job_${job.id}", model = java.io.File(job.localFilePath ?: ""), isQueued = true, isSaved = false)
+                    DisplayPhotoItem(
+                        id = "issue_job_${job.id}",
+                        model = java.io.File(job.localFilePath ?: ""),
+                        isQueued = true,
+                        isFailed = !job.lastError.isNullOrBlank(),
+                        isSaved = false
+                    )
                 }
                 remotes + pendings
             }
@@ -2486,7 +2492,17 @@ fun CompleteJobScreen(
                 isLocked = isLocked,
                 canRemove = !isLocked,
                 onTakePhotoClick = { issueLaunchers.launchCamera() },
-                onChooseGalleryClick = { issueLaunchers.launchGallery() }
+                onChooseGalleryClick = { issueLaunchers.launchGallery() },
+                onRemovePhotoClick = { item ->
+                    if (!isLocked && item.id.startsWith("issue_job_")) {
+                        viewModel.removePendingMediaJob(item.id.removePrefix("issue_job_"))
+                    }
+                },
+                onRetryPhotoClick = { item ->
+                    if (!isLocked && item.id.startsWith("issue_job_")) {
+                        viewModel.retryPendingMediaJob(item.id.removePrefix("issue_job_"))
+                    }
+                }
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -2498,7 +2514,13 @@ fun CompleteJobScreen(
                     DisplayPhotoItem(id = "proof_$idx", model = url, isSaved = true)
                 }
                 val pendings = pendingProofJobs.mapIndexed { _, job ->
-                    DisplayPhotoItem(id = "proof_job_${job.id}", model = java.io.File(job.localFilePath ?: ""), isQueued = true, isSaved = false)
+                    DisplayPhotoItem(
+                        id = "proof_job_${job.id}",
+                        model = java.io.File(job.localFilePath ?: ""),
+                        isQueued = true,
+                        isFailed = !job.lastError.isNullOrBlank(),
+                        isSaved = false
+                    )
                 }
                 remotes + pendings
             }
@@ -2511,7 +2533,17 @@ fun CompleteJobScreen(
                 isLocked = isLocked,
                 canRemove = !isLocked,
                 onTakePhotoClick = { proofLaunchers.launchCamera() },
-                onChooseGalleryClick = { proofLaunchers.launchGallery() }
+                onChooseGalleryClick = { proofLaunchers.launchGallery() },
+                onRemovePhotoClick = { item ->
+                    if (!isLocked && item.id.startsWith("proof_job_")) {
+                        viewModel.removePendingMediaJob(item.id.removePrefix("proof_job_"))
+                    }
+                },
+                onRetryPhotoClick = { item ->
+                    if (!isLocked && item.id.startsWith("proof_job_")) {
+                        viewModel.retryPendingMediaJob(item.id.removePrefix("proof_job_"))
+                    }
+                }
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -2524,7 +2556,13 @@ fun CompleteJobScreen(
                     DisplayPhotoItem(id = "receipt_$idx", model = url, isSaved = true)
                 }
                 val pendings = pendingReceiptJobs.mapIndexed { _, job ->
-                    DisplayPhotoItem(id = "receipt_job_${job.id}", model = java.io.File(job.localFilePath ?: ""), isQueued = true, isSaved = false)
+                    DisplayPhotoItem(
+                        id = "receipt_job_${job.id}",
+                        model = java.io.File(job.localFilePath ?: ""),
+                        isQueued = true,
+                        isFailed = !job.lastError.isNullOrBlank(),
+                        isSaved = false
+                    )
                 }
                 remotes + pendings
             }
@@ -2538,7 +2576,17 @@ fun CompleteJobScreen(
                 isLocked = isLocked,
                 canRemove = !isLocked,
                 onTakePhotoClick = { receiptLaunchers.launchCamera() },
-                onChooseGalleryClick = { receiptLaunchers.launchGallery() }
+                onChooseGalleryClick = { receiptLaunchers.launchGallery() },
+                onRemovePhotoClick = { item ->
+                    if (!isLocked && item.id.startsWith("receipt_job_")) {
+                        viewModel.removePendingMediaJob(item.id.removePrefix("receipt_job_"))
+                    }
+                },
+                onRetryPhotoClick = { item ->
+                    if (!isLocked && item.id.startsWith("receipt_job_")) {
+                        viewModel.retryPendingMediaJob(item.id.removePrefix("receipt_job_"))
+                    }
+                }
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -2554,12 +2602,16 @@ fun CompleteJobScreen(
                         ticketId = ticket.id,
                         otp = otp
                     )
-                }
+                },
+                onTakeReceiptPhotoClick = { receiptLaunchers.launchCamera() },
+                onChooseReceiptGalleryClick = { receiptLaunchers.launchGallery() },
+                onRemoveReceiptJob = { job -> viewModel.removePendingMediaJob(job.id) },
+                onRetryReceiptJob = { job -> viewModel.retryPendingMediaJob(job.id) }
             )
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            if (ticket.receiptPhotoUrl.isNotBlank()) {
+            if (allReceiptUrls.isNotEmpty()) {
                 ReceiptAuditCard(
                     ticket = ticket,
                     userRole = membership?.role ?: "manager",

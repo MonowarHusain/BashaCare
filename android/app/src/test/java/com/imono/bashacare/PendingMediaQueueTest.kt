@@ -82,6 +82,28 @@ class PendingMediaQueueTest {
     }
 
     @Test
+    fun testEnqueueReceiptPhoto_andMaxLimit() {
+        runBlocking {
+            val dummyFile1 = File(queueDir, "receipt1.webp").apply { createNewFile() }
+            val dummyFile2 = File(queueDir, "receipt2.webp").apply { createNewFile() }
+            val dummyFile3 = File(queueDir, "receipt3.webp").apply { createNewFile() }
+
+            val r1 = queue.enqueueReceiptPhoto("b1", "t1", dummyFile1, existingRemoteCount = 0)
+            assertNotNull(r1)
+            assertEquals("RECEIPT_PHOTO", r1?.kind)
+
+            val r2 = queue.enqueueReceiptPhoto("b1", "t1", dummyFile2, existingRemoteCount = 0)
+            assertNotNull(r2)
+
+            val r3 = queue.enqueueReceiptPhoto("b1", "t1", dummyFile3, existingRemoteCount = 0)
+            assertNull(r3)
+
+            val r4 = queue.enqueueReceiptPhoto("b1", "t2", dummyFile1, existingRemoteCount = 2)
+            assertNull(r4)
+        }
+    }
+
+    @Test
     fun testDeduplicateOfflineOtp() {
         runBlocking {
             queue.enqueueOfflineOtp("b1", "t1", "1234")
@@ -101,12 +123,13 @@ class PendingMediaQueueTest {
         runBlocking {
             val dummyFile = File(queueDir, "receipt.webp").apply { createNewFile() }
             val job = queue.enqueueReceiptPhoto("b1", "t1", dummyFile)
+            assertNotNull(job)
             queue.enqueueOfflineOtp("b1", "t1", "9999")
 
             val reloadedQueue = PendingMediaQueue.createForTesting(queueDir)
             val reloadedJobs = reloadedQueue.jobs.value
             assertEquals(2, reloadedJobs.size)
-            assertTrue(reloadedJobs.any { it.id == job.id && it.kind == "RECEIPT_PHOTO" })
+            assertTrue(reloadedJobs.any { it.id == job?.id && it.kind == "RECEIPT_PHOTO" })
             assertTrue(reloadedJobs.any { it.kind == "OFFLINE_OTP" && it.otp == "9999" })
         }
     }
@@ -118,9 +141,10 @@ class PendingMediaQueueTest {
             assertTrue(dummyFile.exists())
 
             val job = queue.enqueueReceiptPhoto("b1", "t1", dummyFile)
+            assertNotNull(job)
             assertEquals(1, queue.jobs.value.size)
 
-            queue.removeJob(job.id, deleteLocalFile = true)
+            queue.removeJob(job!!.id, deleteLocalFile = true)
             assertEquals(0, queue.jobs.value.size)
             assertFalse(dummyFile.exists())
         }

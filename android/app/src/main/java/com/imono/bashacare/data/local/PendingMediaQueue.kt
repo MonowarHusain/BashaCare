@@ -239,10 +239,14 @@ class PendingMediaQueue internal constructor(private val baseDir: File) {
     suspend fun enqueueReceiptPhoto(
         buildingId: String,
         ticketId: String,
-        localFile: File
-    ): PendingMediaJob = mutex.withLock {
+        localFile: File,
+        existingRemoteCount: Int = 0
+    ): PendingMediaJob? = mutex.withLock {
         val currentJobs = _jobs.value
-        val filtered = currentJobs.filterNot { it.ticketId == ticketId && it.kind == "RECEIPT_PHOTO" }
+        val queuedReceiptCount = currentJobs.count { it.ticketId == ticketId && it.kind == "RECEIPT_PHOTO" }
+        if (existingRemoteCount + queuedReceiptCount >= 2) {
+            return null
+        }
         val job = PendingMediaJob(
             buildingId = buildingId,
             ticketId = ticketId,
@@ -250,9 +254,21 @@ class PendingMediaQueue internal constructor(private val baseDir: File) {
             localFilePath = localFile.absolutePath,
             createdAt = System.currentTimeMillis()
         )
-        val newList = filtered + job
+        val newList = currentJobs + job
         persistLocked(newList)
         return job
+    }
+
+    suspend fun retryJob(jobId: String) = mutex.withLock {
+        val currentJobs = _jobs.value
+        val newList = currentJobs.map { job ->
+            if (job.id == jobId) {
+                job.copy(lastError = null)
+            } else {
+                job
+            }
+        }
+        persistLocked(newList)
     }
 
     suspend fun enqueueOfflineOtp(
