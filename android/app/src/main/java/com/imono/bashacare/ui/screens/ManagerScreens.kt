@@ -268,11 +268,16 @@ fun ManagerTileHubScreen(
         Scaffold(
             topBar = {
                 Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+                    val isNavigating by viewModel.isNavigating.collectAsState()
+                    val actionState by viewModel.actionState.collectAsState()
+                    val isLoading = isNavigating || actionState != null
+
                     HomeHeaderCard(
                         user = user,
                         activeBuilding = activeBuilding,
                         roleViewMode = roleViewMode,
                         darkTheme = darkTheme,
+                        isLoading = isLoading,
                         onSwitchBuilding = { buildingId -> viewModel.setActiveBuilding(buildingId) },
                         onMenuClick = { scope.launch { drawerState.open() } },
                         onReadSummaryClick = { speechHelper.speak("manager_summary", summaryText, lang) },

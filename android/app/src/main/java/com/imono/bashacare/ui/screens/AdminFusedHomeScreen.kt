@@ -135,6 +135,9 @@ fun AdminFusedHomeScreen(
     val pendingSyncCount by viewModel.pendingSyncCount.collectAsState()
     val roleViewMode by viewModel.roleViewMode.collectAsState()
     val darkTheme by viewModel.darkTheme.collectAsState()
+    val isNavigating by viewModel.isNavigating.collectAsState()
+    val actionState by viewModel.actionState.collectAsState()
+    val isLoading = isNavigating || actionState != null
 
     val bId = activeBuilding?.buildingId ?: ""
     val membership = user?.memberships?.get(bId)
@@ -207,6 +210,7 @@ fun AdminFusedHomeScreen(
                         activeBuilding = activeBuilding,
                         roleViewMode = roleViewMode,
                         darkTheme = darkTheme,
+                        isLoading = isLoading,
                         onSwitchBuilding = { buildingId -> viewModel.setActiveBuilding(buildingId) },
                         onMenuClick = { scope.launch { drawerState.open() } },
                         onDarkThemeToggle = { viewModel.setDarkTheme(!darkTheme) }

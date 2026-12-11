@@ -58,7 +58,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -188,7 +190,9 @@ fun AppNavigationDrawer(
 
                         Spacer(modifier = Modifier.height(16.dp))
 
+                        val haptic = LocalHapticFeedback.current
                         val closeDrawerAnd = { action: () -> Unit ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             scope.launch {
                                 drawerState.close()
                                 action()

@@ -115,6 +115,9 @@ fun BillsLedgerScreen(
     val serviceBills by viewModel.serviceBills.collectAsState()
     val buildingExpenses by viewModel.buildingExpenses.collectAsState()
     val digestLogs by viewModel.digestLogs.collectAsState()
+    val isNavigating by viewModel.isNavigating.collectAsState()
+    val actionState by viewModel.actionState.collectAsState()
+    val isLoading = isNavigating || actionState != null
 
     val bId = activeBuilding?.buildingId ?: ""
     val membership = user?.memberships?.get(bId)
@@ -248,7 +251,8 @@ fun BillsLedgerScreen(
                     title = if (isBn) "বিল ও হিসাব লেজার" else "Bills & Financial Ledger",
                     onMenuClick = { scope.launch { drawerState.open() } },
                     onDarkThemeToggle = { viewModel.setDarkTheme(!darkTheme) },
-                    darkTheme = darkTheme
+                    darkTheme = darkTheme,
+                    isLoading = isLoading
                 )
             },
             bottomBar = {

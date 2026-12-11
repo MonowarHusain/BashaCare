@@ -38,6 +38,7 @@ import com.imono.bashacare.util.BashaCareConstants
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -392,6 +393,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _errorState = MutableStateFlow<String?>(null)
     val errorState: StateFlow<String?> = _errorState.asStateFlow()
+
+    private val _isNavigating = MutableStateFlow(false)
+    val isNavigating: StateFlow<Boolean> = _isNavigating.asStateFlow()
+
+    fun navigateWithFeedback(action: () -> Unit) {
+        viewModelScope.launch {
+            _isNavigating.value = true
+            action()
+            delay(260L)
+            _isNavigating.value = false
+        }
+    }
 
     init {
         // Collect tickets for local alerts safely AFTER StateFlow properties are instantiated

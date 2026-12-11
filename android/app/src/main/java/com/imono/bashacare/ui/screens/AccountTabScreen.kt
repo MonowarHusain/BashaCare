@@ -156,6 +156,9 @@ fun SettingsScreen(
     val pendingMediaJobs by viewModel.pendingMediaJobs.collectAsState()
     val textScaleLevel by viewModel.textScaleLevel.collectAsState()
     val easyModeEnabled by viewModel.easyModeEnabled.collectAsState()
+    val isNavigating by viewModel.isNavigating.collectAsState()
+    val actionState by viewModel.actionState.collectAsState()
+    val isLoading = isNavigating || actionState != null
 
     val bId = viewModel.resolveActiveBuildingId(user)
     val membership = user?.memberships?.get(bId)
@@ -252,7 +255,8 @@ fun SettingsScreen(
                     title = if (lang == Language.EN) "Settings" else "সেটিংস",
                     onMenuClick = { scope.launch { drawerState.open() } },
                     onDarkThemeToggle = { viewModel.setDarkTheme(!darkTheme) },
-                    darkTheme = darkTheme
+                    darkTheme = darkTheme,
+                    isLoading = isLoading
                 )
             },
             bottomBar = {

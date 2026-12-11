@@ -157,14 +157,16 @@ fun BashaCareMainApp(
             else -> homeRoute
         }
 
-        val currentRoute = navController.currentDestination?.route
-        if (currentRoute != targetRoute) {
-            navController.navigate(targetRoute) {
-                popUpTo(navController.graph.findStartDestination().id) {
-                    saveState = true
+        viewModel.navigateWithFeedback {
+            val currentRoute = navController.currentDestination?.route
+            if (currentRoute != targetRoute) {
+                navController.navigate(targetRoute) {
+                    popUpTo(navController.graph.findStartDestination().id) {
+                        saveState = true
+                    }
+                    launchSingleTop = true
+                    restoreState = true
                 }
-                launchSingleTop = true
-                restoreState = true
             }
         }
     }

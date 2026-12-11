@@ -23,6 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +50,7 @@ fun AppBottomBar(
 ) {
     val lang = overrideLang ?: AppLanguageState.currentLanguage
     val isEasy = LocalEasyMode.current
+    val haptic = LocalHapticFeedback.current
     val minItemHeight = if (isEasy) 68.dp else 64.dp
     val labelFontSize = if (isEasy) 14.sp else 13.sp
 
@@ -72,7 +75,10 @@ fun AppBottomBar(
                 // Tab 0: Home / হোম
                 NavigationBarItem(
                     selected = selectedTab == 0,
-                    onClick = { onTabSelected(0) },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onTabSelected(0)
+                    },
                     alwaysShowLabel = true,
                     modifier = Modifier.defaultMinSize(minHeight = minItemHeight),
                     icon = {
@@ -106,7 +112,10 @@ fun AppBottomBar(
                 // Tab 1: Tickets / টিকেট
                 NavigationBarItem(
                     selected = selectedTab == 1,
-                    onClick = { onTabSelected(1) },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onTabSelected(1)
+                    },
                     alwaysShowLabel = true,
                     modifier = Modifier.defaultMinSize(minHeight = minItemHeight),
                     icon = {
@@ -162,7 +171,10 @@ fun AppBottomBar(
                 // Tab 2: Bills / বিল
                 NavigationBarItem(
                     selected = selectedTab == 2,
-                    onClick = { onTabSelected(2) },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onTabSelected(2)
+                    },
                     alwaysShowLabel = true,
                     modifier = Modifier.defaultMinSize(minHeight = minItemHeight),
                     icon = {
@@ -218,7 +230,10 @@ fun AppBottomBar(
                 // Tab 3: Account / অ্যাকাউন্ট
                 NavigationBarItem(
                     selected = selectedTab == 3,
-                    onClick = { onTabSelected(3) },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onTabSelected(3)
+                    },
                     alwaysShowLabel = true,
                     modifier = Modifier.defaultMinSize(minHeight = minItemHeight),
                     icon = {

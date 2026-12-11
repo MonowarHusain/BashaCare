@@ -130,7 +130,8 @@ fun ResidentsDirectoryScreen(
         topBar = {
             SubScreenTopBar(
                 title = if (isBn) "সদস্য ও ফ্ল্যাট ডিরেক্টরি" else "Residents & Flats Directory",
-                onBackClick = onBack
+                onBackClick = onBack,
+                isLoading = isSubmitting
             )
         },
         containerColor = MaterialTheme.colorScheme.background
@@ -403,7 +404,8 @@ fun BuildingSettingsScreen(
         topBar = {
             SubScreenTopBar(
                 title = if (isBn) "ভবন ও পেমেন্ট সেটিংস" else "Building & Payment Settings",
-                onBackClick = onBack
+                onBackClick = onBack,
+                isLoading = isSaving
             )
         },
         containerColor = MaterialTheme.colorScheme.background
