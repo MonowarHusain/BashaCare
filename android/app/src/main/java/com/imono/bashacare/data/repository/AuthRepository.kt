@@ -247,7 +247,13 @@ class AuthRepository(
             "ACCOUNT_NOT_ACTIVATED",
             "INVALID_CREDENTIALS",
             "USER_NOT_FOUND",
-            "PASSWORD_REQUIRED"
+            "PASSWORD_REQUIRED",
+            "WEAK_PASSWORD",
+            "TOO_MANY_REQUESTS",
+            "SENDER_ID_NOT_APPROVED",
+            "SMS_BALANCE_LOW",
+            "RATE_LIMITED",
+            "AUTH_GATEWAY_TIMEOUT"
         )
     }
 
@@ -282,37 +288,41 @@ class AuthRepository(
             val baseUrl = com.imono.bashacare.BuildConfig.API_BASE_URL.trimEnd('/')
             val url = URL("$baseUrl/api/auth/phone-login")
             val conn = url.openConnection() as HttpURLConnection
-            conn.apply {
-                requestMethod = "POST"
-                connectTimeout = 15_000
-                readTimeout = 15_000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("Accept", "application/json")
-            }
+            try {
+                conn.apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15_000
+                    readTimeout = 15_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
+                }
 
-            val jsonBody = JSONObject().apply {
-                put("phone", normalized)
-                put("phoneNumber", normalized)
-                put("password", password.trim())
-            }
+                val jsonBody = JSONObject().apply {
+                    put("phone", normalized)
+                    put("phoneNumber", normalized)
+                    put("password", password.trim())
+                }
 
-            conn.outputStream.use { os ->
-                os.write(jsonBody.toString().toByteArray(Charsets.UTF_8))
-            }
+                conn.outputStream.use { os ->
+                    os.write(jsonBody.toString().toByteArray(Charsets.UTF_8))
+                }
 
-            val statusCode = conn.responseCode
-            val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
+                val statusCode = conn.responseCode
+                val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
+                val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
 
-            if (statusCode in 200..299) {
-                val json = JSONObject(text)
-                val customToken = json.getString("customToken")
-                val result = auth.signInWithCustomToken(customToken).await()
-                val user = result.user ?: throw IllegalStateException("Firebase sign in failed")
-                Result.success(user)
-            } else {
-                Result.failure(parseSmsErrorResponse(statusCode, conn, text, "INVALID_CREDENTIALS"))
+                if (statusCode in 200..299) {
+                    val json = JSONObject(text)
+                    val customToken = json.getString("customToken")
+                    val result = auth.signInWithCustomToken(customToken).await()
+                    val user = result.user ?: throw IllegalStateException("Firebase sign in failed")
+                    Result.success(user)
+                } else {
+                    Result.failure(parseSmsErrorResponse(statusCode, conn, text, "INVALID_CREDENTIALS"))
+                }
+            } finally {
+                conn.disconnect()
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -330,33 +340,37 @@ class AuthRepository(
             val baseUrl = com.imono.bashacare.BuildConfig.API_BASE_URL.trimEnd('/')
             val url = URL("$baseUrl/api/auth/sms-otp/send")
             val conn = url.openConnection() as HttpURLConnection
-            conn.apply {
-                requestMethod = "POST"
-                connectTimeout = 15_000
-                readTimeout = 15_000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("Accept", "application/json")
-            }
+            try {
+                conn.apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15_000
+                    readTimeout = 15_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
+                }
 
-            val jsonBody = JSONObject().apply {
-                put("phone", normalized)
-                put("phoneNumber", normalized)
-                put("purpose", purpose)
-            }
+                val jsonBody = JSONObject().apply {
+                    put("phone", normalized)
+                    put("phoneNumber", normalized)
+                    put("purpose", purpose)
+                }
 
-            conn.outputStream.use { os ->
-                os.write(jsonBody.toString().toByteArray(Charsets.UTF_8))
-            }
+                conn.outputStream.use { os ->
+                    os.write(jsonBody.toString().toByteArray(Charsets.UTF_8))
+                }
 
-            val statusCode = conn.responseCode
-            val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
+                val statusCode = conn.responseCode
+                val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
+                val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
 
-            if (statusCode in 200..299) {
-                Result.success(Unit)
-            } else {
-                Result.failure(parseSmsErrorResponse(statusCode, conn, text, "SMS_PROVIDER_ERROR"))
+                if (statusCode in 200..299) {
+                    Result.success(Unit)
+                } else {
+                    Result.failure(parseSmsErrorResponse(statusCode, conn, text, "SMS_PROVIDER_ERROR"))
+                }
+            } finally {
+                conn.disconnect()
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -380,59 +394,63 @@ class AuthRepository(
             val baseUrl = com.imono.bashacare.BuildConfig.API_BASE_URL.trimEnd('/')
             val url = URL("$baseUrl/api/auth/sms-otp/verify")
             val conn = url.openConnection() as HttpURLConnection
-            conn.apply {
-                requestMethod = "POST"
-                connectTimeout = 15_000
-                readTimeout = 15_000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("Accept", "application/json")
-            }
-
-            val jsonBody = JSONObject().apply {
-                put("phone", normalized)
-                put("phoneNumber", normalized)
-                put("otp", cleanOtp)
-                put("code", cleanOtp)
-                put("purpose", purpose)
-                if (!newPassword.isNullOrBlank()) {
-                    put("newPassword", newPassword.trim())
-                    put("password", newPassword.trim())
-                }
-            }
-
-            conn.outputStream.use { os ->
-                os.write(jsonBody.toString().toByteArray(Charsets.UTF_8))
-            }
-
-            val statusCode = conn.responseCode
-            val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
-
-            if (statusCode in 200..299) {
-                val json = JSONObject(text)
-                val customToken = json.getString("customToken")
-                val result = auth.signInWithCustomToken(customToken).await()
-                val user = result.user ?: throw IllegalStateException("Firebase sign in failed")
-
-                val userRef = db.collection("users").document(user.uid)
-                val docSnap = userRef.get().await()
-                if (!docSnap.exists()) {
-                    val newUser = User(
-                        uid = user.uid,
-                        fullName = "",
-                        username = "",
-                        email = "",
-                        phone = normalized,
-                        activeBuildingId = "",
-                        memberships = emptyMap()
-                    )
-                    userRef.set(newUser).await()
+            try {
+                conn.apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15_000
+                    readTimeout = 15_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
                 }
 
-                Result.success(user)
-            } else {
-                Result.failure(parseSmsErrorResponse(statusCode, conn, text, "INVALID_OTP"))
+                val jsonBody = JSONObject().apply {
+                    put("phone", normalized)
+                    put("phoneNumber", normalized)
+                    put("otp", cleanOtp)
+                    put("code", cleanOtp)
+                    put("purpose", purpose)
+                    if (!newPassword.isNullOrBlank()) {
+                        put("newPassword", newPassword.trim())
+                        put("password", newPassword.trim())
+                    }
+                }
+
+                conn.outputStream.use { os ->
+                    os.write(jsonBody.toString().toByteArray(Charsets.UTF_8))
+                }
+
+                val statusCode = conn.responseCode
+                val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
+                val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
+
+                if (statusCode in 200..299) {
+                    val json = JSONObject(text)
+                    val customToken = json.getString("customToken")
+                    val result = auth.signInWithCustomToken(customToken).await()
+                    val user = result.user ?: throw IllegalStateException("Firebase sign in failed")
+
+                    val userRef = db.collection("users").document(user.uid)
+                    val docSnap = userRef.get().await()
+                    if (!docSnap.exists()) {
+                        val newUser = User(
+                            uid = user.uid,
+                            fullName = "",
+                            username = "",
+                            email = "",
+                            phone = normalized,
+                            activeBuildingId = "",
+                            memberships = emptyMap()
+                        )
+                        userRef.set(newUser).await()
+                    }
+
+                    Result.success(user)
+                } else {
+                    Result.failure(parseSmsErrorResponse(statusCode, conn, text, "INVALID_OTP"))
+                }
+            } finally {
+                conn.disconnect()
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e

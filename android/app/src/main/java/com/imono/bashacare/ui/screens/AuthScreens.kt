@@ -1,10 +1,18 @@
 package com.imono.bashacare.ui.screens
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import com.google.android.gms.auth.api.phone.SmsRetriever
+import com.google.android.gms.common.api.CommonStatusCodes
+import com.google.android.gms.common.api.Status
 import com.imono.bashacare.util.PhoneValidation
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -54,6 +62,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -61,6 +70,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,10 +118,10 @@ fun LoginScreen(
     val scope = rememberCoroutineScope()
     val lang = AppLanguageState.currentLanguage
 
-    var viewMode by remember { mutableStateOf(LoginViewMode.PHONE_PASSWORD) }
+    var viewMode by rememberSaveable { mutableStateOf(LoginViewMode.PHONE_PASSWORD) }
 
     // Phone + Password State
-    var phoneInput by remember { mutableStateOf("") }
+    var phoneInput by rememberSaveable { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
 
@@ -124,7 +134,7 @@ fun LoginScreen(
     var otpCode by remember { mutableStateOf("") }
     var newPasswordInput by remember { mutableStateOf("") }
     var newPasswordVisible by remember { mutableStateOf(false) }
-    var otpStep by remember { mutableIntStateOf(1) } // 1 = Input Phone, 2 = Verify Code
+    var otpStep by rememberSaveable { mutableIntStateOf(1) } // 1 = Input Phone, 2 = Verify Code
     var resendCooldown by remember { mutableIntStateOf(0) }
     var localSmsError by remember { mutableStateOf<String?>(null) }
 
@@ -167,13 +177,58 @@ fun LoginScreen(
         }
     }
 
-    // Start SMS User Consent Listener when entering Step 2 in any OTP mode
-    LaunchedEffect(otpStep, viewMode) {
-        if (otpStep == 2 && viewMode in listOf(LoginViewMode.OTP_ACTIVATE, LoginViewMode.OTP_FORGOT_PASSWORD, LoginViewMode.OTP_EMERGENCY)) {
+    // Start SMS User Consent Listener + BroadcastReceiver when entering Step 2 in any OTP mode
+    DisposableEffect(otpStep, viewMode) {
+        val isOtpStep2 = otpStep == 2 && viewMode in listOf(
+            LoginViewMode.OTP_ACTIVATE,
+            LoginViewMode.OTP_FORGOT_PASSWORD,
+            LoginViewMode.OTP_EMERGENCY
+        )
+        if (!isOtpStep2) {
+            onDispose { }
+        } else {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    if (intent?.action != SmsRetriever.SMS_RETRIEVED_ACTION) return
+                    val extras = intent.extras ?: return
+                    val smsStatus = IntentCompat.getParcelableExtra(
+                        Intent().apply { putExtras(extras) },
+                        SmsRetriever.EXTRA_STATUS,
+                        Status::class.java
+                    ) ?: return
+                    if (smsStatus.statusCode == CommonStatusCodes.SUCCESS) {
+                        val consentIntent = IntentCompat.getParcelableExtra(
+                            intent,
+                            SmsRetriever.EXTRA_CONSENT_INTENT,
+                            Intent::class.java
+                        ) ?: return
+                        try {
+                            smsConsentLauncher.launch(consentIntent)
+                        } catch (_: Exception) {
+                            // Safe catch if consent activity cannot be launched
+                        }
+                    }
+                }
+            }
+
             try {
+                ContextCompat.registerReceiver(
+                    context,
+                    receiver,
+                    IntentFilter(SmsRetriever.SMS_RETRIEVED_ACTION),
+                    SmsRetriever.SEND_PERMISSION,
+                    null,
+                    ContextCompat.RECEIVER_EXPORTED
+                )
                 SmsRetriever.getClient(context).startSmsUserConsent(null)
             } catch (_: Exception) {
                 // Safe catch for devices without Play Services
+            }
+
+            onDispose {
+                try {
+                    context.unregisterReceiver(receiver)
+                } catch (_: Exception) {}
             }
         }
     }
@@ -762,14 +817,15 @@ fun LoginScreen(
 
                         Button(
                             onClick = {
+                                val cleanPhone = PhoneValidation.normalizeInput(phoneInput)
                                 if (otpCode.length != 6) {
                                     localSmsError = if (lang == Language.BN) "৬-ডিজিটের কোড দিন।" else "Enter 6-digit code."
-                                } else if ((viewMode == LoginViewMode.OTP_ACTIVATE || viewMode == LoginViewMode.OTP_FORGOT_PASSWORD) && newPasswordInput.length < 8) {
-                                    localSmsError = if (lang == Language.BN) "পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।" else "Password must be at least 8 characters."
+                                } else if ((viewMode == LoginViewMode.OTP_ACTIVATE || viewMode == LoginViewMode.OTP_FORGOT_PASSWORD) && newPasswordInput.length < 6) {
+                                    localSmsError = Strings.formatSmsError("WEAK_PASSWORD", lang)
                                 } else {
                                     localSmsError = null
                                     viewModel.verifySmsOtp(
-                                        phone11 = phoneInput,
+                                        phone11 = cleanPhone,
                                         otp6 = otpCode,
                                         purpose = purpose,
                                         newPassword = newPasswordInput.takeIf { it.isNotBlank() },
@@ -808,17 +864,18 @@ fun LoginScreen(
 
                             TextButton(
                                 onClick = {
-                                    if (resendCooldown == 0) {
+                                    if (resendCooldown == 0 && actionState == null) {
                                         localSmsError = null
+                                        val cleanPhone = PhoneValidation.normalizeInput(phoneInput)
                                         viewModel.sendSmsOtp(
-                                            phone11 = phoneInput,
+                                            phone11 = cleanPhone,
                                             purpose = purpose,
                                             onSuccess = { resendCooldown = 60 },
                                             onError = { err -> localSmsError = err }
                                         )
                                     }
                                 },
-                                enabled = resendCooldown == 0
+                                enabled = resendCooldown == 0 && actionState == null
                             ) {
                                 Text(
                                     text = if (resendCooldown > 0)

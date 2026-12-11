@@ -397,6 +397,11 @@ object Strings {
             upper == "INVALID_CREDENTIALS" || upper.startsWith("INVALID_CREDENTIALS:") -> "INVALID_CREDENTIALS"
             upper == "USER_NOT_FOUND" || upper.startsWith("USER_NOT_FOUND:") -> "USER_NOT_FOUND"
             upper == "PASSWORD_REQUIRED" || upper.startsWith("PASSWORD_REQUIRED:") -> "PASSWORD_REQUIRED"
+            upper == "WEAK_PASSWORD" || upper.startsWith("WEAK_PASSWORD:") -> "WEAK_PASSWORD"
+            upper == "TOO_MANY_REQUESTS" || upper.startsWith("TOO_MANY_REQUESTS:") || upper == "RATE_LIMITED" || upper.startsWith("RATE_LIMITED:") -> "RATE_LIMITED"
+            upper == "SENDER_ID_NOT_APPROVED" || upper.startsWith("SENDER_ID_NOT_APPROVED:") -> "SMS_NOT_CONFIGURED"
+            upper == "SMS_BALANCE_LOW" || upper.startsWith("SMS_BALANCE_LOW:") -> "SMS_INSUFFICIENT_BALANCE"
+            upper == "AUTH_GATEWAY_TIMEOUT" || upper.startsWith("AUTH_GATEWAY_TIMEOUT:") -> "AUTH_GATEWAY_TIMEOUT"
             else -> ""
         }
 
@@ -416,6 +421,9 @@ object Strings {
             "INVALID_CREDENTIALS" -> if (lang == Language.BN) "ভুল মোবাইল নম্বর বা পাসওয়ার্ড।" else "Invalid mobile number or password."
             "USER_NOT_FOUND" -> if (lang == Language.BN) "মোবাইল নম্বরটি নিবন্ধিত নয়।" else "Mobile number is not registered."
             "PASSWORD_REQUIRED" -> if (lang == Language.BN) "পাসওয়ার্ড প্রদান করুন।" else "Password is required."
+            "WEAK_PASSWORD" -> if (lang == Language.BN) "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।" else "Password must be at least 6 characters."
+            "RATE_LIMITED" -> if (lang == Language.BN) "অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।" else "Too many requests. Please wait a moment and try again."
+            "AUTH_GATEWAY_TIMEOUT" -> if (lang == Language.BN) "সার্ভারের সাথে সংযোগে সময় বেশি লাগছে। আবার চেষ্টা করুন।" else "Authentication server timed out. Please try again."
             else -> clean
         }
     }
