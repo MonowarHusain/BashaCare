@@ -1418,24 +1418,29 @@ fun CreateTicketScreen(
     var localError by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var selectedPhotoUris by rememberSaveable { mutableStateOf<List<Uri>>(emptyList()) }
-    var cameraTempUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var selectedPhotoUriStrings by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var cameraTempUriString by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val selectedPhotoUris = remember(selectedPhotoUriStrings) {
+        selectedPhotoUriStrings.map { Uri.parse(it) }
+    }
 
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
-        if (success && cameraTempUri != null) {
-            if (selectedPhotoUris.size < 3) {
-                selectedPhotoUris = selectedPhotoUris + cameraTempUri!!
+        if (success && cameraTempUriString != null) {
+            if (selectedPhotoUriStrings.size < 3) {
+                selectedPhotoUriStrings = selectedPhotoUriStrings + cameraTempUriString!!
             }
         }
+        cameraTempUriString = null
     }
 
     val pickMediaLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null && selectedPhotoUris.size < 3) {
-            selectedPhotoUris = selectedPhotoUris + uri
+        if (uri != null && selectedPhotoUriStrings.size < 3) {
+            selectedPhotoUriStrings = selectedPhotoUriStrings + uri.toString()
         }
     }
 
@@ -1757,7 +1762,7 @@ fun CreateTicketScreen(
                         onTakePhotoClick = {
                             val uri = MediaPickerHelper.createTempCameraUri(context)
                             if (uri != null) {
-                                cameraTempUri = uri
+                                cameraTempUriString = uri.toString()
                                 MediaPickerHelper.safeLaunchCamera(takePictureLauncher, uri) { err ->
                                     Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
                                 }
@@ -1774,7 +1779,7 @@ fun CreateTicketScreen(
                         onRemovePhotoClick = { item ->
                             val uriToRemove = item.model as? Uri
                             if (uriToRemove != null) {
-                                selectedPhotoUris = selectedPhotoUris.filter { it != uriToRemove }
+                                selectedPhotoUriStrings = selectedPhotoUriStrings.filter { it != uriToRemove.toString() }
                             }
                         }
                     )
@@ -1950,12 +1955,12 @@ fun TicketDetailResidentScreen(
     val haptic = LocalHapticFeedback.current
     val lang = AppLanguageState.currentLanguage
 
-    var detailCameraTempUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var detailCameraTempUriString by rememberSaveable { mutableStateOf<String?>(null) }
     val detailTakePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
-        val capturedUri = detailCameraTempUri
-        if (success && capturedUri != null) {
+        val capturedUriString = detailCameraTempUriString
+        if (success && capturedUriString != null) {
             val tId = ticketId
             val bId = viewModel.resolveActiveBuildingId(viewModel.userDoc.value)
             val t = viewModel.buildingTickets.value.find { it.id == tId }
@@ -1963,13 +1968,14 @@ fun TicketDetailResidentScreen(
                 viewModel.enqueueTicketPhoto(
                     buildingId = bId,
                     ticketId = t.id,
-                    sourceUri = capturedUri,
+                    sourceUri = Uri.parse(capturedUriString),
                     kind = "ISSUE_PHOTO",
                     existingRemoteCount = t.issuePhotoUrls.size,
                     onError = { err -> Toast.makeText(context, err, Toast.LENGTH_SHORT).show() }
                 )
             }
         }
+        detailCameraTempUriString = null
     }
     val detailPickMediaLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -2178,7 +2184,7 @@ fun TicketDetailResidentScreen(
                 onTakePhotoClick = {
                     val uri = MediaPickerHelper.createTempCameraUri(context)
                     if (uri != null) {
-                        detailCameraTempUri = uri
+                        detailCameraTempUriString = uri.toString()
                         MediaPickerHelper.safeLaunchCamera(detailTakePictureLauncher, uri) { err ->
                             Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
                         }

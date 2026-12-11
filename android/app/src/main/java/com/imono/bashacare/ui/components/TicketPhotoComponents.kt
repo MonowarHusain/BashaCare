@@ -96,14 +96,15 @@ fun PhotoSourceSheet(
     onPhotoCaptured: (Uri) -> Unit
 ) {
     val context = LocalContext.current
-    var tempCameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var tempCameraUriString by rememberSaveable { mutableStateOf<String?>(null) }
 
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
-        if (success && tempCameraUri != null) {
-            onPhotoCaptured(tempCameraUri!!)
+        if (success && tempCameraUriString != null) {
+            onPhotoCaptured(Uri.parse(tempCameraUriString))
         }
+        tempCameraUriString = null
         onDismissRequest()
     }
 
@@ -118,7 +119,7 @@ fun PhotoSourceSheet(
                 "${context.packageName}.fileprovider",
                 photoFile
             )
-            tempCameraUri = uri
+            tempCameraUriString = uri.toString()
             try {
                 takePictureLauncher.launch(uri)
             } catch (_: Exception) {
@@ -168,7 +169,7 @@ fun PhotoSourceSheet(
                             "${context.packageName}.fileprovider",
                             photoFile
                         )
-                        tempCameraUri = uri
+                        tempCameraUriString = uri.toString()
                         cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                     } catch (_: Exception) {
                         Toast.makeText(context, "Could not launch camera", Toast.LENGTH_SHORT).show()
