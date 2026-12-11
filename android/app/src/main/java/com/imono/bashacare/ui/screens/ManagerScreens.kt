@@ -36,6 +36,8 @@ import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.activity.result.PickVisualMediaRequest
+import com.imono.bashacare.util.MediaPickerHelper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -2151,6 +2153,30 @@ fun CompleteJobScreen(
     var isReceiptUploadTarget by remember { mutableStateOf(false) }
     var selectedLightboxPhoto by remember { mutableStateOf<DisplayPhoto?>(null) }
 
+    var receiptCameraTempUri by remember { mutableStateOf<Uri?>(null) }
+    val receiptTakePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        if (success && receiptCameraTempUri != null && ticket != null) {
+            viewModel.enqueueOrSubmitCloseGate(
+                buildingId = bId,
+                ticketId = ticket.id,
+                receiptUri = receiptCameraTempUri!!
+            )
+        }
+    }
+    val receiptPickMediaLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null && ticket != null) {
+            viewModel.enqueueOrSubmitCloseGate(
+                buildingId = bId,
+                ticketId = ticket.id,
+                receiptUri = uri
+            )
+        }
+    }
+
     if (ticket == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
@@ -2409,8 +2435,16 @@ fun CompleteJobScreen(
                 pendingJobs = pendingJobs,
                 otpErrors = otpErrors,
                 onAddReceiptClick = {
-                    isReceiptUploadTarget = true
-                    showPhotoPicker = true
+                    val uri = MediaPickerHelper.createTempCameraUri(context)
+                    receiptCameraTempUri = uri
+                    MediaPickerHelper.safeLaunchCamera(receiptTakePictureLauncher, uri) {
+                        MediaPickerHelper.safeLaunchPhotoPicker(
+                            receiptPickMediaLauncher,
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        ) { err ->
+                            Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 },
                 onSubmitOtp = { otp ->
                     viewModel.enqueueOrSubmitCloseGate(

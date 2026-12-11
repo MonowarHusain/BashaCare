@@ -20,6 +20,10 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
 import com.imono.bashacare.ui.theme.LocalEasyMode
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.activity.result.PickVisualMediaRequest
+import com.imono.bashacare.ui.components.BashaCarePhotoAddSection
+import com.imono.bashacare.ui.components.DisplayPhotoItem
+import com.imono.bashacare.util.MediaPickerHelper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -1412,7 +1416,26 @@ fun CreateTicketScreen(
     var localError by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var showPhotoPicker by remember { mutableStateOf(false) }
+    var selectedPhotoUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var cameraTempUri by remember { mutableStateOf<Uri?>(null) }
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        if (success && cameraTempUri != null) {
+            if (selectedPhotoUris.size < 2) {
+                selectedPhotoUris = selectedPhotoUris + cameraTempUri!!
+            }
+        }
+    }
+
+    val pickMediaLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null && selectedPhotoUris.size < 2) {
+            selectedPhotoUris = selectedPhotoUris + uri
+        }
+    }
 
     val actionState by viewModel.actionState.collectAsState()
     val errorState by viewModel.errorState.collectAsState()
@@ -1713,24 +1736,42 @@ fun CreateTicketScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    OutlinedButton(
-                        onClick = { showPhotoPicker = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.5.dp, PrimaryBlue),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Add, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = Strings.addPhotoOptional(lang),
-                                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    val draftPhotos = remember(selectedPhotoUris) {
+                        selectedPhotoUris.mapIndexed { idx, uri ->
+                            DisplayPhotoItem(
+                                id = "draft_$idx",
+                                model = uri,
+                                isQueued = true,
+                                isSaved = false
                             )
                         }
                     }
+
+                    BashaCarePhotoAddSection(
+                        photos = draftPhotos,
+                        maxPhotos = 2,
+                        onTakePhotoClick = {
+                            val uri = MediaPickerHelper.createTempCameraUri(context)
+                            cameraTempUri = uri
+                            MediaPickerHelper.safeLaunchCamera(takePictureLauncher, uri) { err ->
+                                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onChooseGalleryClick = {
+                            MediaPickerHelper.safeLaunchPhotoPicker(
+                                pickMediaLauncher,
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            ) { err ->
+                                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onRemovePhotoClick = { item ->
+                            val uriToRemove = item.model as? Uri
+                            if (uriToRemove != null) {
+                                selectedPhotoUris = selectedPhotoUris.filter { it != uriToRemove }
+                            }
+                        }
+                    )
                 }
             }
 
@@ -1861,7 +1902,8 @@ fun CreateTicketScreen(
                                         category = category,
                                         scope = scope,
                                         isInterFlat = isInterFlat,
-                                        preferredSlot = preferredSlot
+                                        preferredSlot = preferredSlot,
+                                        photoUris = selectedPhotoUris
                                     ) {
                                         Toast.makeText(context, if (lang == Language.EN) "Ticket Submitted!" else "সমস্যা জমা দেওয়া হয়েছে!", Toast.LENGTH_SHORT).show()
                                         onTicketCreated()
@@ -1889,26 +1931,6 @@ fun CreateTicketScreen(
             }
         }
     }
-
-    if (showPhotoPicker) {
-        PhotoSourceSheet(
-            onDismissRequest = { showPhotoPicker = false },
-            onPhotoCaptured = { _ ->
-                val resolvedFlat = if (scope == "common") "COMMON" else selectedFlatId.ifBlank { assignedFlats.firstOrNull().orEmpty() }
-                viewModel.createTicket(
-                    targetFlatId = resolvedFlat,
-                    title = title.ifBlank { "Repair Photo" },
-                    description = description.ifBlank { "Photo attached" },
-                    category = category,
-                    scope = scope,
-                    isInterFlat = isInterFlat,
-                    preferredSlot = preferredSlot
-                ) {
-                    Toast.makeText(context, if (lang == Language.EN) "Photo Added!" else "ছবি যোগ করা হয়েছে!", Toast.LENGTH_SHORT).show()
-                }
-            }
-        )
-    }
 }
 
 @Composable
@@ -1921,6 +1943,44 @@ fun TicketDetailResidentScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val lang = AppLanguageState.currentLanguage
+
+    var detailCameraTempUri by remember { mutableStateOf<Uri?>(null) }
+    val detailTakePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        if (success && detailCameraTempUri != null) {
+            val tId = ticketId
+            val bId = viewModel.resolveActiveBuildingId(viewModel.userDoc.value)
+            val t = viewModel.buildingTickets.value.find { it.id == tId }
+            if (t != null) {
+                viewModel.enqueueTicketPhoto(
+                    buildingId = bId,
+                    ticketId = t.id,
+                    sourceUri = detailCameraTempUri!!,
+                    isReceipt = false,
+                    existingRemoteCount = t.issuePhotoUrls.size
+                )
+            }
+        }
+    }
+    val detailPickMediaLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val tId = ticketId
+            val bId = viewModel.resolveActiveBuildingId(viewModel.userDoc.value)
+            val t = viewModel.buildingTickets.value.find { it.id == tId }
+            if (t != null) {
+                viewModel.enqueueTicketPhoto(
+                    buildingId = bId,
+                    ticketId = t.id,
+                    sourceUri = uri,
+                    isReceipt = false,
+                    existingRemoteCount = t.issuePhotoUrls.size
+                )
+            }
+        }
+    }
     val tickets by viewModel.buildingTickets.collectAsState()
     val ticket = remember(tickets, ticketId) { tickets.find { it.id == ticketId } }
     val user by viewModel.userDoc.collectAsState()
@@ -2077,39 +2137,48 @@ fun TicketDetailResidentScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Issue Photos Section
-            val totalIssuePhotos = ticket.issuePhotoUrls.size + pendingIssueJobs.size
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (lang == Language.EN) "Issue Photos ($totalIssuePhotos/2)" else "সমস্যার ছবি ($totalIssuePhotos/২)",
-                        style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            val displayIssuePhotos = remember(ticket.issuePhotoUrls, pendingIssueJobs) {
+                val remotes = ticket.issuePhotoUrls.mapIndexed { idx, url ->
+                    DisplayPhotoItem(
+                        id = "remote_$idx",
+                        model = url,
+                        isQueued = false,
+                        isSaved = true
                     )
-                    if (!ticket.isLocked && totalIssuePhotos < 2) {
-                        OutlinedButton(
-                            onClick = {
-                                isReceiptUploadTarget = false
-                                showPhotoPicker = true
-                            },
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(if (lang == Language.EN) "+ Add Photo" else "+ ছবি যোগ করুন")
-                        }
+                }
+                val pendings = pendingIssueJobs.mapIndexed { idx, job ->
+                    DisplayPhotoItem(
+                        id = "job_${job.id}",
+                        model = java.io.File(job.localFilePath ?: ""),
+                        isQueued = true,
+                        isUploading = false,
+                        isSaved = false
+                    )
+                }
+                remotes + pendings
+            }
+
+            BashaCarePhotoAddSection(
+                photos = displayIssuePhotos,
+                maxPhotos = 2,
+                title = if (lang == Language.EN) "Issue Photos" else "সমস্যার ছবি",
+                canRemove = false,
+                onTakePhotoClick = {
+                    val uri = MediaPickerHelper.createTempCameraUri(context)
+                    detailCameraTempUri = uri
+                    MediaPickerHelper.safeLaunchCamera(detailTakePictureLauncher, uri) { err ->
+                        Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onChooseGalleryClick = {
+                    MediaPickerHelper.safeLaunchPhotoPicker(
+                        detailPickMediaLauncher,
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    ) { err ->
+                        Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
                     }
                 }
-
-                TicketPhotoStrip(
-                    remoteUrls = ticket.issuePhotoUrls,
-                    pendingJobs = pendingIssueJobs,
-                    onPhotoClick = { selectedLightboxPhoto = it }
-                )
-            }
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 

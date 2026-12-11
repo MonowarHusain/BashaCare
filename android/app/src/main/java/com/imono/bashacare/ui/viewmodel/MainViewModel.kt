@@ -966,6 +966,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         scope: String,
         isInterFlat: Boolean,
         preferredSlot: String,
+        photoUris: List<Uri> = emptyList(),
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch {
@@ -1003,7 +1004,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             try {
                 _actionState.value = "Creating Ticket..."
-                ticketRepo.createTicket(
+                val createdTicket = ticketRepo.createTicket(
                     buildingId = bId,
                     flatId = flatId,
                     titleInput = title,
@@ -1014,6 +1015,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     preferredSlot = preferredSlot,
                     createdByUid = uid
                 )
+                if (photoUris.isNotEmpty()) {
+                    val context = getApplication<Application>()
+                    withContext(Dispatchers.IO) {
+                        photoUris.take(2).forEachIndexed { idx, uri ->
+                            try {
+                                val compressed = ImageCompressor.compressToPendingWebP(context, uri)
+                                pendingMediaQueue.enqueueIssuePhoto(bId, createdTicket.id, compressed, existingRemoteCount = idx)
+                            } catch (_: Exception) {}
+                        }
+                        MediaClosureSyncWorker.enqueue(context)
+                    }
+                }
                 onSuccess()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e

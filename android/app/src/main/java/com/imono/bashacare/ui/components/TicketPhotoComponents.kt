@@ -467,25 +467,28 @@ fun DualGateClosurePanel(
                 }
             }
 
-            if (ticket.totalCost > 0 && ticket.receiptPhotoUrl.isBlank() && !hasQueuedReceipt && !ticket.isLocked) {
-                OutlinedButton(
-                    onClick = onAddReceiptClick,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.5.dp, PrimaryBlue),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Receipt, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = Strings.uploadTakeReceiptPhoto(lang),
-                            style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        )
+            val receiptDisplayPhotos = remember(ticket.receiptPhotoUrl, hasQueuedReceipt, ticketJobs) {
+                val list = mutableListOf<DisplayPhotoItem>()
+                if (ticket.receiptPhotoUrl.isNotBlank()) {
+                    list.add(DisplayPhotoItem(id = "receipt_remote", model = ticket.receiptPhotoUrl, isSaved = true))
+                } else if (hasQueuedReceipt) {
+                    val job = ticketJobs.firstOrNull { it.kind == "RECEIPT_PHOTO" }
+                    if (job != null && !job.localFilePath.isNullOrBlank()) {
+                        list.add(DisplayPhotoItem(id = "receipt_queued", model = java.io.File(job.localFilePath), isQueued = true, isSaved = false))
                     }
                 }
+                list
+            }
+
+            if (ticket.totalCost > 0 || ticket.receiptPhotoUrl.isNotBlank() || hasQueuedReceipt) {
+                BashaCarePhotoAddSection(
+                    photos = receiptDisplayPhotos,
+                    maxPhotos = 1,
+                    title = Strings.uploadReceiptPhoto(lang),
+                    canRemove = !ticket.isLocked && ticket.receiptPhotoUrl.isBlank(),
+                    onTakePhotoClick = onAddReceiptClick,
+                    onChooseGalleryClick = onAddReceiptClick
+                )
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
