@@ -45,8 +45,11 @@ export interface TicketRecord {
   auditedBy?: string;
   isLocked: boolean;
   completionOtp?: string;
+  photoUrls?: string[];
   issuePhotoUrls?: string[];
+  proofPhotoUrls?: string[];
   receiptPhotoUrl?: string;
+  receiptPhotoUrls?: string[];
   receiptUploadedAt?: number;
   otpVerified?: boolean;
   otpVerifiedAt?: number;
@@ -172,16 +175,58 @@ export function mapFirestoreTicket(
         : "FLAT",
     isLocked: Boolean(data.isLocked),
     completionOtp: data.completionOtp as string | undefined,
-    issuePhotoUrls: Array.isArray(data.issuePhotoUrls)
-      ? data.issuePhotoUrls
-          .map((u) => String(u || "").trim())
-          .filter((u) => u.length > 0)
-          .slice(0, 2)
+    photoUrls: (() => {
+      const merged = [
+        ...(Array.isArray(data.photoUrls) ? data.photoUrls : []),
+        ...(Array.isArray(data.issuePhotoUrls) ? data.issuePhotoUrls : []),
+      ]
+        .map((u) => String(u || "").trim())
+        .filter((u) => u.length > 0);
+      return Array.from(new Set(merged)).slice(0, 3);
+    })(),
+    issuePhotoUrls: (() => {
+      const merged = [
+        ...(Array.isArray(data.photoUrls) ? data.photoUrls : []),
+        ...(Array.isArray(data.issuePhotoUrls) ? data.issuePhotoUrls : []),
+      ]
+        .map((u) => String(u || "").trim())
+        .filter((u) => u.length > 0);
+      return Array.from(new Set(merged)).slice(0, 3);
+    })(),
+    proofPhotoUrls: Array.isArray(data.proofPhotoUrls)
+      ? Array.from(
+          new Set(
+            data.proofPhotoUrls
+              .map((u) => String(u || "").trim())
+              .filter((u) => u.length > 0)
+          )
+        ).slice(0, 2)
       : [],
-    receiptPhotoUrl:
-      typeof data.receiptPhotoUrl === "string" && data.receiptPhotoUrl.trim()
-        ? data.receiptPhotoUrl.trim()
-        : undefined,
+    receiptPhotoUrls: (() => {
+      const list = Array.isArray(data.receiptPhotoUrls)
+        ? data.receiptPhotoUrls
+            .map((u) => String(u || "").trim())
+            .filter((u) => u.length > 0)
+        : [];
+      const single =
+        typeof data.receiptPhotoUrl === "string" && data.receiptPhotoUrl.trim()
+          ? data.receiptPhotoUrl.trim()
+          : "";
+      const combined = list.length > 0 ? list : single ? [single] : [];
+      return Array.from(new Set(combined)).slice(0, 2);
+    })(),
+    receiptPhotoUrl: (() => {
+      const list = Array.isArray(data.receiptPhotoUrls)
+        ? data.receiptPhotoUrls
+            .map((u) => String(u || "").trim())
+            .filter((u) => u.length > 0)
+        : [];
+      const single =
+        typeof data.receiptPhotoUrl === "string" && data.receiptPhotoUrl.trim()
+          ? data.receiptPhotoUrl.trim()
+          : "";
+      return list[0] || single || undefined;
+    })(),
     receiptUploadedAt:
       data.receiptUploadedAt != null
         ? toMillis(data.receiptUploadedAt) || undefined

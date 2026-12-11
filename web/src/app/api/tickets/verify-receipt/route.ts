@@ -72,10 +72,16 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  const receiptList = Array.isArray(ticket.receiptPhotoUrls)
+    ? ticket.receiptPhotoUrls
+        .map((u) => String(u || "").trim())
+        .filter(Boolean)
+    : [];
   const receiptPhotoUrl =
-    typeof ticket.receiptPhotoUrl === "string"
+    receiptList[0] ||
+    (typeof ticket.receiptPhotoUrl === "string"
       ? ticket.receiptPhotoUrl.trim()
-      : "";
+      : "");
   if (!receiptPhotoUrl) {
     return jsonError(
       400,

@@ -11,11 +11,17 @@ export const PETTY_CASH_CAP_BDT = 500;
 /** Default discount percentage applied to Base Service Charge when a flat is marked Vacant. */
 export const DEFAULT_VACANT_DISCOUNT_PCT = 40;
 
-/** Maximum issue photos allowed per ticket (uploadable by owner, tenant, manager, or admin). */
-export const MAX_ISSUE_PHOTOS_PER_TICKET = 2;
+/** Maximum issue ("Before") photos allowed per ticket (uploadable by owner, tenant, manager, or admin). */
+export const MAX_ISSUE_PHOTOS_PER_TICKET = 3;
 
-/** Maximum total photos allowed per ticket (up to 2 issue photos + 1 mandatory/exempt vendor receipt). */
-export const MAX_TOTAL_PHOTOS_PER_TICKET = 3;
+/** Maximum proof-of-work ("After") photos allowed per ticket (uploadable by manager or admin). */
+export const MAX_PROOF_PHOTOS_PER_TICKET = 2;
+
+/** Maximum vendor receipt / cash memo photos allowed per ticket. */
+export const MAX_RECEIPT_PHOTOS_PER_TICKET = 2;
+
+/** Maximum total photos allowed per ticket (3 issue + 2 proof + 2 receipts). */
+export const MAX_TOTAL_PHOTOS_PER_TICKET = 7;
 
 export type ReceiptVerificationStatus = "unverified" | "verified" | "none";
 

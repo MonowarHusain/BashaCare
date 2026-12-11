@@ -14,10 +14,16 @@ import { StatusBadge as SharedStatusBadge } from "@/components/Badges";
 import {
   APPROVAL_THRESHOLD_BDT,
   MAX_ISSUE_PHOTOS_PER_TICKET,
+  MAX_PROOF_PHOTOS_PER_TICKET,
+  MAX_RECEIPT_PHOTOS_PER_TICKET,
   PETTY_CASH_CAP_BDT,
   isTicketFinalized,
 } from "@/lib/constants";
 import { isPettyCashWithinCap, requiresOwnerApproval } from "@/lib/domainMath";
+import {
+  getImageKitThumbUrl,
+  getImageKitZoomUrl,
+} from "@/lib/imageCompression";
 import { uploadTicketPhoto } from "@/lib/imageUpload";
 import { getRoleFlags } from "@/lib/rbac";
 import { formatShortDate, formatSpacedOtp, formatTaka } from "@/lib/formatters";
@@ -40,6 +46,7 @@ import {
   Receipt,
   ShieldCheck,
   Square,
+  Trash2,
   User,
   Volume2,
   Wrench,
@@ -137,6 +144,7 @@ export default function TicketDrawer() {
   const speech = useWebSpeech(lang);
 
   const issueFileInputRef = useRef<HTMLInputElement | null>(null);
+  const proofFileInputRef = useRef<HTMLInputElement | null>(null);
   const receiptFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const { isAdmin, isManager, isOwner, isTenant, isManagerOrAdmin } = getRoleFlags(
@@ -170,7 +178,10 @@ export default function TicketDrawer() {
   const [overrideReason, setOverrideReason] = useState("");
   const [waiveReceipt, setWaiveReceipt] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [uploadingPhotoKind, setUploadingPhotoKind] = useState<"issue" | "receipt" | null>(null);
+  const [uploadingPhotoKind, setUploadingPhotoKind] = useState<
+    "issue" | "proof" | "receipt" | null
+  >(null);
+  const [photoSizeMap, setPhotoSizeMap] = useState<Record<string, number>>({});
   const [verifyingReceipt, setVerifyingReceipt] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -246,21 +257,48 @@ export default function TicketDrawer() {
     ticket.totalCost ||
     ticket.partsCost + (ticket.laborCost ?? ticket.mozuriCost) + ticket.pettyCashCost;
 
-  const issuePhotos = (ticket.issuePhotoUrls || []).slice(0, MAX_ISSUE_PHOTOS_PER_TICKET);
+  const issuePhotos = (
+    ticket.photoUrls?.length
+      ? ticket.photoUrls
+      : ticket.issuePhotoUrls || []
+  ).slice(0, MAX_ISSUE_PHOTOS_PER_TICKET);
+  const proofPhotos = (ticket.proofPhotoUrls || []).slice(
+    0,
+    MAX_PROOF_PHOTOS_PER_TICKET
+  );
+  const receiptPhotos = (
+    ticket.receiptPhotoUrls?.length
+      ? ticket.receiptPhotoUrls
+      : ticket.receiptPhotoUrl
+      ? [ticket.receiptPhotoUrl]
+      : []
+  ).slice(0, MAX_RECEIPT_PHOTOS_PER_TICKET);
+
   const effectiveBuildingId = ticket.buildingId || activeBuildingId || "";
-  const canUploadIssuePhoto =
+  const canManageIssuePhoto =
     !isFinalized &&
-    issuePhotos.length < MAX_ISSUE_PHOTOS_PER_TICKET &&
     Boolean(effectiveBuildingId) &&
     (isManagerOrAdmin || ticket.createdBy === user?.uid || isCommon || isMyFlat);
+  const canUploadIssuePhoto =
+    canManageIssuePhoto && issuePhotos.length < MAX_ISSUE_PHOTOS_PER_TICKET;
+
+  const canManageProofPhoto =
+    !isFinalized && isManagerOrAdmin && Boolean(effectiveBuildingId);
+  const canUploadProofPhoto =
+    canManageProofPhoto && proofPhotos.length < MAX_PROOF_PHOTOS_PER_TICKET;
+
+  const canManageReceiptPhoto =
+    !isFinalized && isManagerOrAdmin && Boolean(effectiveBuildingId);
+  const canUploadReceiptPhoto =
+    canManageReceiptPhoto && receiptPhotos.length < MAX_RECEIPT_PHOTOS_PER_TICKET;
 
   const canVerifyReceipt =
     !isManager &&
-    Boolean(ticket.receiptPhotoUrl) &&
+    receiptPhotos.length > 0 &&
     ticket.receiptVerificationStatus !== "verified" &&
     (isAdmin || ((isOwner || isTenant) && (isMyFlat || isCommon)));
 
-  const hasReceiptGateSatisfied = Boolean(ticket.receiptPhotoUrl) || totalCost <= 0;
+  const hasReceiptGateSatisfied = receiptPhotos.length > 0 || totalCost <= 0;
   const isOtpGateSatisfied = Boolean(ticket.otpVerified || isFinalized);
 
   const estPartsNum = Math.max(0, Number(parts) || 0);
@@ -371,7 +409,7 @@ export default function TicketDrawer() {
   const handleUploadIssuePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || !canUploadIssuePhoto || !effectiveBuildingId) return;
+    if (!file || ticket.isLocked || !canUploadIssuePhoto || !effectiveBuildingId) return;
 
     try {
       setUploadingPhotoKind("issue");
@@ -382,9 +420,11 @@ export default function TicketDrawer() {
         file,
         kind: "issue",
       });
+      setPhotoSizeMap((prev) => ({ ...prev, [url]: sizeKb }));
       const updatedUrls = [...issuePhotos, url].slice(0, MAX_ISSUE_PHOTOS_PER_TICKET);
       await updateDoc(doc(db, "tickets", ticket.id), {
         issuePhotoUrls: updatedUrls,
+        photoUrls: updatedUrls,
         updatedAt: Date.now(),
       });
       toast.success(
@@ -399,10 +439,31 @@ export default function TicketDrawer() {
     }
   };
 
+  const handleDeleteIssuePhoto = async (urlToRemove: string) => {
+    if (ticket.isLocked || !canManageIssuePhoto) return;
+    try {
+      setUploadingPhotoKind("issue");
+      setFormError(null);
+      const updatedUrls = issuePhotos.filter((u) => u !== urlToRemove);
+      await updateDoc(doc(db, "tickets", ticket.id), {
+        issuePhotoUrls: updatedUrls,
+        photoUrls: updatedUrls,
+        updatedAt: Date.now(),
+      });
+      toast.success(lang === "bn" ? "ছবি মুছে ফেলা হয়েছে।" : "Issue photo removed.");
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : "Failed to remove issue photo.");
+    } finally {
+      setUploadingPhotoKind(null);
+    }
+  };
+
   const callCloseGateApi = async (payload: {
     mode?: "mark_work_done" | "verify_otp" | "admin_override";
     otp?: string;
     receiptPhotoUrl?: string;
+    receiptPhotoUrls?: string[];
+    proofPhotoUrls?: string[];
     overrideReason?: string;
     waiveReceipt?: boolean;
   }) => {
@@ -427,6 +488,8 @@ export default function TicketDrawer() {
       message?: string;
       isLocked?: boolean;
       otpVerified?: boolean;
+      proofPhotoUrls?: string[];
+      receiptPhotoUrls?: string[];
       receiptPhotoUrl?: string | null;
     };
     if (!res.ok) {
@@ -435,10 +498,68 @@ export default function TicketDrawer() {
     return data;
   };
 
+  const handleUploadProofPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || ticket.isLocked || !canUploadProofPhoto || !effectiveBuildingId) return;
+
+    try {
+      setUploadingPhotoKind("proof");
+      setFormError(null);
+      const { url, sizeKb } = await uploadTicketPhoto({
+        buildingId: effectiveBuildingId,
+        ticketId: ticket.id,
+        file,
+        kind: "proof",
+      });
+      setPhotoSizeMap((prev) => ({ ...prev, [url]: sizeKb }));
+      const updatedProofs = [...proofPhotos, url].slice(
+        0,
+        MAX_PROOF_PHOTOS_PER_TICKET
+      );
+      await callCloseGateApi({ proofPhotoUrls: updatedProofs });
+      toast.success(
+        lang === "bn"
+          ? `কাজের পরের ছবি যুক্ত হয়েছে (${sizeKb} KB)`
+          : `Proof of work uploaded (${sizeKb} KB WebP).`
+      );
+    } catch (err: unknown) {
+      setFormError(
+        err instanceof Error ? err.message : "Failed to upload proof of work photo."
+      );
+    } finally {
+      setUploadingPhotoKind(null);
+    }
+  };
+
+  const handleDeleteProofPhoto = async (urlToRemove: string) => {
+    if (ticket.isLocked || !canManageProofPhoto) return;
+    try {
+      setUploadingPhotoKind("proof");
+      setFormError(null);
+      const updatedProofs = proofPhotos.filter((u) => u !== urlToRemove);
+      await callCloseGateApi({ proofPhotoUrls: updatedProofs });
+      toast.success(
+        lang === "bn" ? "প্রমাণ ছবি মুছে ফেলা হয়েছে।" : "Proof photo removed."
+      );
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : "Failed to remove proof photo.");
+    } finally {
+      setUploadingPhotoKind(null);
+    }
+  };
+
   const handleUploadReceiptPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || ticket.isLocked || !isManagerOrAdmin || !effectiveBuildingId) return;
+    if (
+      !file ||
+      ticket.isLocked ||
+      !canUploadReceiptPhoto ||
+      !effectiveBuildingId
+    ) {
+      return;
+    }
 
     try {
       setUploadingPhotoKind("receipt");
@@ -449,7 +570,12 @@ export default function TicketDrawer() {
         file,
         kind: "receipt",
       });
-      const result = await callCloseGateApi({ receiptPhotoUrl: url });
+      setPhotoSizeMap((prev) => ({ ...prev, [url]: sizeKb }));
+      const updatedReceipts = [...receiptPhotos, url].slice(
+        0,
+        MAX_RECEIPT_PHOTOS_PER_TICKET
+      );
+      const result = await callCloseGateApi({ receiptPhotoUrls: updatedReceipts });
       toast.success(
         result.isLocked
           ? lang === "bn"
@@ -466,6 +592,21 @@ export default function TicketDrawer() {
     }
   };
 
+  const handleDeleteReceiptPhoto = async (urlToRemove: string) => {
+    if (ticket.isLocked || !canManageReceiptPhoto) return;
+    try {
+      setUploadingPhotoKind("receipt");
+      setFormError(null);
+      const updatedReceipts = receiptPhotos.filter((u) => u !== urlToRemove);
+      await callCloseGateApi({ receiptPhotoUrls: updatedReceipts });
+      toast.success(lang === "bn" ? "রসিদ মুছে ফেলা হয়েছে।" : "Receipt photo removed.");
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : "Failed to remove receipt photo.");
+    } finally {
+      setUploadingPhotoKind(null);
+    }
+  };
+
   const handleMarkWorkDone = async () => {
     if (isFinalized || !isManagerOrAdmin || !effectiveBuildingId) return;
     try {
@@ -473,7 +614,7 @@ export default function TicketDrawer() {
       setFormError(null);
       await callCloseGateApi({
         mode: "mark_work_done",
-        ...(ticket.receiptPhotoUrl ? { receiptPhotoUrl: ticket.receiptPhotoUrl } : {}),
+        ...(receiptPhotos.length > 0 ? { receiptPhotoUrls: receiptPhotos } : {}),
       });
       toast.success(
         lang === "bn"
@@ -494,7 +635,7 @@ export default function TicketDrawer() {
       setFormError(t("pettyCashLimitError"));
       return;
     }
-    if (totalCost > 0 && !ticket.receiptPhotoUrl) {
+    if (totalCost > 0 && receiptPhotos.length === 0) {
       setFormError(
         lang === "bn"
           ? "মোট খরচ ৳০-এর বেশি হলে আগে ভেন্ডর রসিদের ছবি আপলোড করুন।"
@@ -537,7 +678,7 @@ export default function TicketDrawer() {
       );
       return;
     }
-    if (totalCost > 0 && !ticket.receiptPhotoUrl && !waiveReceipt) {
+    if (totalCost > 0 && receiptPhotos.length === 0 && !waiveReceipt) {
       setFormError(
         lang === "bn"
           ? "রসিদ আপলোড করুন অথবা কারণ উল্লেখ করে রসিদ মওকুফ নির্বাচন করুন।"
@@ -831,16 +972,21 @@ export default function TicketDrawer() {
               </div>
             </div>
 
-            {/* Issue Photos (Optional, Max 2) */}
-            {(issuePhotos.length > 0 || canUploadIssuePhoto) && (
+            {/* Bucket 1: Issue ("Before") Photos (Optional, Max 3) */}
+            {(issuePhotos.length > 0 || canManageIssuePhoto) && (
               <div className="rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                    {lang === "bn"
-                      ? `সমস্যার ছবি (${issuePhotos.length}/${MAX_ISSUE_PHOTOS_PER_TICKET})`
-                      : `Issue Photos (${issuePhotos.length}/${MAX_ISSUE_PHOTOS_PER_TICKET})`}
-                  </span>
-                  {canUploadIssuePhoto && (
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                      {lang === "bn"
+                        ? `সমস্যার ছবি — আগে (${issuePhotos.length}/${MAX_ISSUE_PHOTOS_PER_TICKET})`
+                        : `Issue ("Before") Photos (${issuePhotos.length}/${MAX_ISSUE_PHOTOS_PER_TICKET})`}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-[10px] font-medium text-slate-500 dark:text-zinc-400">
+                      {lang === "bn" ? "ঐচ্ছিক" : "Optional"}
+                    </span>
+                  </div>
+                  {canManageIssuePhoto && (
                     <>
                       <input
                         ref={issueFileInputRef}
@@ -852,7 +998,11 @@ export default function TicketDrawer() {
                       />
                       <button
                         type="button"
-                        disabled={uploadingPhotoKind !== null}
+                        disabled={
+                          ticket.isLocked ||
+                          !canUploadIssuePhoto ||
+                          uploadingPhotoKind !== null
+                        }
                         onClick={() => issueFileInputRef.current?.click()}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-black/[0.1] dark:border-white/[0.1] bg-[#FBFBFD] dark:bg-[#19191d] hover:border-[#007AFF] text-[11px] font-semibold text-slate-700 dark:text-zinc-200 disabled:opacity-50"
                       >
@@ -864,9 +1014,9 @@ export default function TicketDrawer() {
                         <span>
                           {uploadingPhotoKind === "issue"
                             ? lang === "bn"
-                              ? "আপলোড হচ্ছে..."
+                              ? "কম্প্রেস হচ্ছে..."
                               : "Compressing..."
-                            : `+ Add Photo (${issuePhotos.length}/${MAX_ISSUE_PHOTOS_PER_TICKET})`}
+                            : `+ Add (${issuePhotos.length}/${MAX_ISSUE_PHOTOS_PER_TICKET})`}
                         </span>
                       </button>
                     </>
@@ -874,68 +1024,269 @@ export default function TicketDrawer() {
                 </div>
 
                 {issuePhotos.length > 0 ? (
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-3 gap-2">
                     {issuePhotos.map((photoUrl, idx) => (
-                      <button
+                      <div
                         key={`${photoUrl}_${idx}`}
-                        type="button"
-                        onClick={() => setLightboxUrl(photoUrl)}
-                        className="group relative aspect-video rounded-lg overflow-hidden border border-black/[0.08] dark:border-white/[0.08] bg-slate-100 dark:bg-[#19191d] hover:border-[#007AFF] transition-colors"
+                        className="group relative aspect-video rounded-lg overflow-hidden border border-black/[0.08] dark:border-white/[0.08] bg-slate-100 dark:bg-[#19191d]"
                       >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={photoUrl}
-                          alt={`Issue photo ${idx + 1}`}
-                          className="w-full h-full object-cover"
-                        />
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => setLightboxUrl(getImageKitZoomUrl(photoUrl))}
+                          className="w-full h-full block focus:outline-none"
+                          title="Click to zoom"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={getImageKitThumbUrl(photoUrl)}
+                            alt={`Issue photo ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                        <span className="pointer-events-none absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/65 text-[9px] font-mono text-white tabular-nums">
+                          {photoSizeMap[photoUrl] ? `${photoSizeMap[photoUrl]} KB` : "WebP"}
+                        </span>
+                        {canManageIssuePhoto && (
+                          <button
+                            type="button"
+                            disabled={ticket.isLocked || uploadingPhotoKind !== null}
+                            onClick={() => handleDeleteIssuePhoto(photoUrl)}
+                            aria-label={`Remove issue photo ${idx + 1}`}
+                            className="absolute top-1 right-1 p-1 rounded-md bg-black/65 hover:bg-red-600 text-white disabled:opacity-40"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
                     ))}
                   </div>
                 ) : (
                   <p className="text-[11px] text-slate-500 dark:text-zinc-400">
                     {lang === "bn"
-                      ? "ঐচ্ছিক: সমস্যার সর্বোচ্চ ২টি ছবি (WebP) যুক্ত করুন।"
-                      : "Optional: attach up to 2 compressed photos of the issue."}
+                      ? "ঐচ্ছিক: সমস্যার সর্বোচ্চ ৩টি ছবি (WebP) যুক্ত করুন।"
+                      : "Optional: attach up to 3 compressed issue photos."}
                   </p>
                 )}
               </div>
             )}
 
-            {/* Vendor Receipt Preview & Non-Manager Audit */}
-            {ticket.receiptPhotoUrl && (
+            {/* Bucket 2: Proof of Work ("After") Photos (Optional for Manager/Admin, Max 2) */}
+            {(proofPhotos.length > 0 || canManageProofPhoto) && (
               <div className="rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
-                    <Receipt className="w-3.5 h-3.5 text-[#007AFF]" />
-                    <span>{lang === "bn" ? "ভেন্ডর রসিদ / মেমো" : "Vendor Receipt / Memo"}</span>
-                  </span>
-                  {ticket.receiptVerificationStatus === "verified" ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">
-                      <CheckCircle2 className="w-3 h-3" />
-                      <span>
-                        Receipt Verified by {ticket.receiptVerifiedByName || "Member"}
-                      </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                      {lang === "bn"
+                        ? `কাজের প্রমাণ — পরে (${proofPhotos.length}/${MAX_PROOF_PHOTOS_PER_TICKET})`
+                        : `Proof of Work ("After") (${proofPhotos.length}/${MAX_PROOF_PHOTOS_PER_TICKET})`}
                     </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-semibold">
-                      <Clock className="w-3 h-3" />
-                      <span>Receipt Unverified</span>
+                    <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-[10px] font-medium text-slate-500 dark:text-zinc-400">
+                      {lang === "bn" ? "ম্যানেজার/অ্যাডমিন" : "Optional"}
                     </span>
+                  </div>
+                  {canManageProofPhoto && (
+                    <>
+                      <input
+                        ref={proofFileInputRef}
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={handleUploadProofPhoto}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={
+                          ticket.isLocked ||
+                          !canUploadProofPhoto ||
+                          uploadingPhotoKind !== null
+                        }
+                        onClick={() => proofFileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-black/[0.1] dark:border-white/[0.1] bg-[#FBFBFD] dark:bg-[#19191d] hover:border-[#007AFF] text-[11px] font-semibold text-slate-700 dark:text-zinc-200 disabled:opacity-50"
+                      >
+                        {uploadingPhotoKind === "proof" ? (
+                          <Loader2 className="w-3 h-3 animate-spin text-[#007AFF]" />
+                        ) : (
+                          <Camera className="w-3 h-3 text-[#007AFF]" />
+                        )}
+                        <span>
+                          {uploadingPhotoKind === "proof"
+                            ? lang === "bn"
+                              ? "আপলোড হচ্ছে..."
+                              : "Compressing..."
+                            : `+ Add After (${proofPhotos.length}/${MAX_PROOF_PHOTOS_PER_TICKET})`}
+                        </span>
+                      </button>
+                    </>
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setLightboxUrl(ticket.receiptPhotoUrl || null)}
-                  className="w-full max-h-48 rounded-lg overflow-hidden border border-black/[0.08] dark:border-white/[0.08] bg-slate-100 dark:bg-[#19191d] hover:border-[#007AFF] transition-colors"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={ticket.receiptPhotoUrl}
-                    alt="Vendor payment receipt"
-                    className="w-full max-h-48 object-contain"
-                  />
-                </button>
+                {proofPhotos.length > 0 ? (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {proofPhotos.map((photoUrl, idx) => (
+                      <div
+                        key={`${photoUrl}_${idx}`}
+                        className="group relative aspect-video rounded-lg overflow-hidden border border-black/[0.08] dark:border-white/[0.08] bg-slate-100 dark:bg-[#19191d]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setLightboxUrl(getImageKitZoomUrl(photoUrl))}
+                          className="w-full h-full block focus:outline-none"
+                          title="Click to zoom"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={getImageKitThumbUrl(photoUrl)}
+                            alt={`Proof of work photo ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                        <span className="pointer-events-none absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/65 text-[9px] font-mono text-white tabular-nums">
+                          {photoSizeMap[photoUrl] ? `${photoSizeMap[photoUrl]} KB` : "WebP"}
+                        </span>
+                        {canManageProofPhoto && (
+                          <button
+                            type="button"
+                            disabled={ticket.isLocked || uploadingPhotoKind !== null}
+                            onClick={() => handleDeleteProofPhoto(photoUrl)}
+                            aria-label={`Remove proof photo ${idx + 1}`}
+                            className="absolute top-1 right-1 p-1 rounded-md bg-black/65 hover:bg-red-600 text-white disabled:opacity-40"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    {lang === "bn"
+                      ? "ঐচ্ছিক: মেরামত শেষের পর কাজের সর্বোচ্চ ২টি ছবি (WebP) যুক্ত করুন।"
+                      : "Optional: attach up to 2 completed repair proof photos."}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Bucket 3: Vendor Receipt / Cash Memo (Up to 2, Required if totalCost > 0) */}
+            {(receiptPhotos.length > 0 || canManageReceiptPhoto || totalCost > 0) && (
+              <div className="rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
+                      <Receipt className="w-3.5 h-3.5 text-[#007AFF]" />
+                      <span>
+                        {lang === "bn"
+                          ? `ভেন্ডর রসিদ / মেমো (${receiptPhotos.length}/${MAX_RECEIPT_PHOTOS_PER_TICKET})`
+                          : `Vendor Receipt / Cash Memo (${receiptPhotos.length}/${MAX_RECEIPT_PHOTOS_PER_TICKET})`}
+                      </span>
+                    </span>
+                    {totalCost > 0 && receiptPhotos.length === 0 && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-semibold">
+                        Required (&gt; ৳0)
+                      </span>
+                    )}
+                    {receiptPhotos.length > 0 &&
+                      (ticket.receiptVerificationStatus === "verified" ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>
+                            Verified by {ticket.receiptVerifiedByName || "Member"}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-semibold">
+                          <Clock className="w-3 h-3" />
+                          <span>Receipt Unverified</span>
+                        </span>
+                      ))}
+                  </div>
+                  {canManageReceiptPhoto && (
+                    <>
+                      <input
+                        ref={receiptFileInputRef}
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={handleUploadReceiptPhoto}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={
+                          ticket.isLocked ||
+                          !canUploadReceiptPhoto ||
+                          uploadingPhotoKind !== null ||
+                          busy
+                        }
+                        onClick={() => receiptFileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-black/[0.1] dark:border-white/[0.1] bg-[#FBFBFD] dark:bg-[#19191d] hover:border-[#007AFF] text-[11px] font-semibold text-slate-700 dark:text-zinc-200 disabled:opacity-50"
+                      >
+                        {uploadingPhotoKind === "receipt" ? (
+                          <Loader2 className="w-3 h-3 animate-spin text-[#007AFF]" />
+                        ) : (
+                          <Camera className="w-3 h-3 text-[#007AFF]" />
+                        )}
+                        <span>
+                          {uploadingPhotoKind === "receipt"
+                            ? lang === "bn"
+                              ? "কম্প্রেস হচ্ছে..."
+                              : "Compressing..."
+                            : `+ Add Receipt (${receiptPhotos.length}/${MAX_RECEIPT_PHOTOS_PER_TICKET})`}
+                        </span>
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {receiptPhotos.length > 0 ? (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {receiptPhotos.map((photoUrl, idx) => (
+                      <div
+                        key={`${photoUrl}_${idx}`}
+                        className="group relative aspect-video rounded-lg overflow-hidden border border-black/[0.08] dark:border-white/[0.08] bg-slate-100 dark:bg-[#19191d]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setLightboxUrl(getImageKitZoomUrl(photoUrl))}
+                          className="w-full h-full block focus:outline-none"
+                          title="Click to zoom"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={getImageKitThumbUrl(photoUrl)}
+                            alt={`Vendor receipt ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                        <span className="pointer-events-none absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/65 text-[9px] font-mono text-white tabular-nums">
+                          {photoSizeMap[photoUrl] ? `${photoSizeMap[photoUrl]} KB` : "WebP"}
+                        </span>
+                        {canManageReceiptPhoto && (
+                          <button
+                            type="button"
+                            disabled={ticket.isLocked || uploadingPhotoKind !== null}
+                            onClick={() => handleDeleteReceiptPhoto(photoUrl)}
+                            aria-label={`Remove receipt ${idx + 1}`}
+                            className="absolute top-1 right-1 p-1 rounded-md bg-black/65 hover:bg-red-600 text-white disabled:opacity-40"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    {totalCost > 0
+                      ? lang === "bn"
+                        ? "খরচ ৳০-এর বেশি হলে কমপক্ষে ১টি ভেন্ডর রসিদ/মেমো যুক্ত করা বাধ্যতামূলক।"
+                        : "Required when total cost exceeds ৳0: upload 1–2 compressed receipts."
+                      : lang === "bn"
+                      ? "ঐচ্ছিক: প্রয়োজনে সর্বোচ্চ ২টি রসিদ যুক্ত করুন।"
+                      : "Optional when total cost is ৳0."}
+                  </p>
+                )}
 
                 {canVerifyReceipt && (
                   <button
@@ -1278,8 +1629,8 @@ export default function TicketDrawer() {
                               : "text-amber-600 dark:text-amber-400"
                           }`}
                         >
-                          {ticket.receiptPhotoUrl
-                            ? "✓ Uploaded"
+                          {receiptPhotos.length > 0
+                            ? `✓ Uploaded (${receiptPhotos.length}/${MAX_RECEIPT_PHOTOS_PER_TICKET})`
                             : totalCost <= 0
                             ? "Exempt (৳0)"
                             : "⏳ Required"}
@@ -1288,19 +1639,11 @@ export default function TicketDrawer() {
                     </div>
 
                     {/* Gate 2 Independent Upload (for totalCost > 0) */}
-                    {totalCost > 0 && (
+                    {totalCost > 0 && canUploadReceiptPhoto && (
                       <div className="space-y-1.5">
-                        <input
-                          ref={receiptFileInputRef}
-                          type="file"
-                          accept="image/*"
-                          capture="environment"
-                          onChange={handleUploadReceiptPhoto}
-                          className="hidden"
-                        />
                         <button
                           type="button"
-                          disabled={uploadingPhotoKind !== null || busy}
+                          disabled={ticket.isLocked || uploadingPhotoKind !== null || busy}
                           onClick={() => receiptFileInputRef.current?.click()}
                           className="w-full py-2 px-3 rounded-lg border border-[#007AFF]/40 bg-white dark:bg-[#141417] hover:bg-[#007AFF]/5 text-[#007AFF] text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
                         >
@@ -1314,8 +1657,8 @@ export default function TicketDrawer() {
                               ? lang === "bn"
                                 ? "রসিদ আপলোড হচ্ছে..."
                                 : "Uploading compressed receipt..."
-                              : ticket.receiptPhotoUrl
-                              ? "Replace Vendor Receipt Photo"
+                              : receiptPhotos.length > 0
+                              ? `Add Another Receipt (${receiptPhotos.length}/${MAX_RECEIPT_PHOTOS_PER_TICKET})`
                               : "Upload Vendor Receipt Photo (Mandatory > ৳0)"}
                           </span>
                         </button>
@@ -1344,7 +1687,7 @@ export default function TicketDrawer() {
                             busy ||
                             uploadingPhotoKind !== null ||
                             otpInput.trim().length < 4 ||
-                            (totalCost > 0 && !ticket.receiptPhotoUrl)
+                            (totalCost > 0 && receiptPhotos.length === 0)
                           }
                           className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
                         >
@@ -1391,7 +1734,7 @@ export default function TicketDrawer() {
                           placeholder="Audit reason (min 4 chars), e.g. Owner travelling abroad, verified via phone."
                           className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] bg-[#FBFBFD] dark:bg-[#0B0B0D] text-xs text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-amber-500 focus:outline-none"
                         />
-                        {totalCost > 0 && !ticket.receiptPhotoUrl && (
+                        {totalCost > 0 && receiptPhotos.length === 0 && (
                           <label className="flex items-center gap-2 text-[11px] font-medium text-amber-900 dark:text-amber-200">
                             <input
                               type="checkbox"
@@ -1418,7 +1761,7 @@ export default function TicketDrawer() {
             )}
 
             {/* 4. Locked Immutable Audit Banner + Large-Print Receipt & WhatsApp Share */}
-            {(isFinalized || Boolean(ticket.receiptPhotoUrl)) && (
+            {(isFinalized || receiptPhotos.length > 0) && (
               <div
                 className={`p-4 rounded-2xl border space-y-3 print-only-card ${
                   isFinalized

@@ -230,9 +230,9 @@ service cloud.firestore {
       return isApprovedMember(oldData.buildingId) &&
         oldData.get('isLocked', false) != true &&
         newData.get('isLocked', false) != true &&
-        newData.diff(oldData).affectedKeys().hasOnly(['issuePhotoUrls', 'updatedAt']) &&
-        newData.get('issuePhotoUrls', []) is list &&
-        newData.get('issuePhotoUrls', []).size() <= 2 &&
+        newData.diff(oldData).affectedKeys().hasOnly(['issuePhotoUrls', 'photoUrls', 'updatedAt']) &&
+        (!('issuePhotoUrls' in newData) || (newData.issuePhotoUrls is list && newData.issuePhotoUrls.size() <= 3)) &&
+        (!('photoUrls' in newData) || (newData.photoUrls is list && newData.photoUrls.size() <= 3)) &&
         (
           isBuildingManagerOrAdmin(oldData.buildingId) ||
           oldData.get('createdBy', '') == request.auth.uid ||
@@ -364,12 +364,27 @@ service cloud.firestore {
         request.resource.data.get('isLocked', false) != true &&
         request.resource.data.get('otpVerified', false) != true &&
         request.resource.data.get('receiptPhotoUrl', '') == '' &&
+        (
+          !('receiptPhotoUrls' in request.resource.data) ||
+          request.resource.data.receiptPhotoUrls == null ||
+          (request.resource.data.receiptPhotoUrls is list && request.resource.data.receiptPhotoUrls.size() == 0)
+        ) &&
+        (
+          !('proofPhotoUrls' in request.resource.data) ||
+          request.resource.data.proofPhotoUrls == null ||
+          (request.resource.data.proofPhotoUrls is list && request.resource.data.proofPhotoUrls.size() <= 2)
+        ) &&
         request.resource.data.get('receiptVerificationStatus', 'none') in ['none', ''] &&
         (!('completionOtp' in request.resource.data) || request.resource.data.completionOtp is string) &&
         (
+          !('photoUrls' in request.resource.data) ||
+          request.resource.data.photoUrls == null ||
+          (request.resource.data.photoUrls is list && request.resource.data.photoUrls.size() <= 3)
+        ) &&
+        (
           !('issuePhotoUrls' in request.resource.data) ||
           request.resource.data.issuePhotoUrls == null ||
-          (request.resource.data.issuePhotoUrls is list && request.resource.data.issuePhotoUrls.size() <= 2)
+          (request.resource.data.issuePhotoUrls is list && request.resource.data.issuePhotoUrls.size() <= 3)
         ) &&
         (
           request.resource.data.get('pettyCashCost', 0) == null ||
@@ -392,6 +407,22 @@ service cloud.firestore {
         !(resource.data.get('status', '') in ['closed', 'completed']) &&
         isApprovedMember(resource.data.buildingId) &&
         request.resource.data.buildingId == resource.data.buildingId &&
+        (
+          !('photoUrls' in request.resource.data) ||
+          (request.resource.data.photoUrls is list && request.resource.data.photoUrls.size() <= 3)
+        ) &&
+        (
+          !('issuePhotoUrls' in request.resource.data) ||
+          (request.resource.data.issuePhotoUrls is list && request.resource.data.issuePhotoUrls.size() <= 3)
+        ) &&
+        (
+          !('proofPhotoUrls' in request.resource.data) ||
+          (request.resource.data.proofPhotoUrls is list && request.resource.data.proofPhotoUrls.size() <= 2)
+        ) &&
+        (
+          !('receiptPhotoUrls' in request.resource.data) ||
+          (request.resource.data.receiptPhotoUrls is list && request.resource.data.receiptPhotoUrls.size() <= 2)
+        ) &&
         !request.resource.data.diff(resource.data).affectedKeys().hasAny([
           'receiptVerificationStatus', 'receiptVerifiedByUid', 'receiptVerifiedByName', 'receiptVerifiedAt'
         ]) &&

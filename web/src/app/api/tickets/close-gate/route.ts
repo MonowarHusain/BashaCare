@@ -1,6 +1,10 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { isTicketFinalized } from "@/lib/constants";
+import {
+  isTicketFinalized,
+  MAX_PROOF_PHOTOS_PER_TICKET,
+  MAX_RECEIPT_PHOTOS_PER_TICKET,
+} from "@/lib/constants";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { jsonError, requireBuildingRole } from "@/lib/serverAuth";
 
@@ -15,6 +19,8 @@ interface CloseGateBody {
   mode?: unknown;
   otp?: unknown;
   receiptPhotoUrl?: unknown;
+  receiptPhotoUrls?: unknown;
+  proofPhotoUrls?: unknown;
   overrideReason?: unknown;
   note?: unknown;
   description?: unknown;
@@ -28,7 +34,7 @@ function timingSafeEqualText(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-function isAllowedReceiptUrl(url: string): boolean {
+function isAllowedImageKitUrl(url: string): boolean {
   const clean = url.trim();
   if (!clean || clean.length > 1000) return false;
   try {
@@ -50,6 +56,49 @@ function isAllowedReceiptUrl(url: string): boolean {
   return clean.startsWith("https://ik.imagekit.io/");
 }
 
+function normalizeImageKitArray(
+  raw: unknown,
+  maxItems: number
+): { ok: true; urls: string[] } | { ok: false; error: string } {
+  if (!Array.isArray(raw)) {
+    return { ok: false, error: "Photo URLs must be provided as an array." };
+  }
+  const unique: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const clean = item.trim();
+    if (!clean) continue;
+    if (!isAllowedImageKitUrl(clean)) {
+      return {
+        ok: false,
+        error: "All photo URLs must be valid HTTPS ImageKit URLs.",
+      };
+    }
+    if (!unique.includes(clean)) {
+      unique.push(clean);
+    }
+  }
+  if (unique.length > maxItems) {
+    return {
+      ok: false,
+      error: `At most ${maxItems} photos are allowed in this section.`,
+    };
+  }
+  return { ok: true, urls: unique };
+}
+
+function readExistingStringList(raw: unknown, max: number): string[] {
+  if (!Array.isArray(raw)) return [];
+  const unique: string[] = [];
+  for (const item of raw) {
+    const s = typeof item === "string" ? item.trim() : "";
+    if (s && !unique.includes(s)) {
+      unique.push(s);
+    }
+  }
+  return unique.slice(0, max);
+}
+
 export async function POST(request: NextRequest) {
   let body: CloseGateBody;
   try {
@@ -62,9 +111,16 @@ export async function POST(request: NextRequest) {
     return jsonError(400, "INVALID_JSON", "Invalid JSON payload.");
   }
 
-  const buildingId = typeof body.buildingId === "string" ? body.buildingId.trim() : "";
-  const ticketId = typeof body.ticketId === "string" ? body.ticketId.trim() : "";
-  if (!buildingId || !ticketId || buildingId.length > 128 || ticketId.length > 128) {
+  const buildingId =
+    typeof body.buildingId === "string" ? body.buildingId.trim() : "";
+  const ticketId =
+    typeof body.ticketId === "string" ? body.ticketId.trim() : "";
+  if (
+    !buildingId ||
+    !ticketId ||
+    buildingId.length > 128 ||
+    ticketId.length > 128
+  ) {
     return jsonError(
       400,
       "MISSING_PARAMETERS",
@@ -76,7 +132,11 @@ export async function POST(request: NextRequest) {
     (typeof body.note === "string" && body.note.trim().length > 1000) ||
     (typeof body.description === "string" && body.description.trim().length > 2000)
   ) {
-    return jsonError(400, "INPUT_TOO_LONG", "Note or description exceeds maximum allowed length.");
+    return jsonError(
+      400,
+      "INPUT_TOO_LONG",
+      "Note or description exceeds maximum allowed length."
+    );
   }
 
   const authResult = await requireBuildingRole(request, buildingId, [
@@ -88,7 +148,9 @@ export async function POST(request: NextRequest) {
   }
 
   const rawMode =
-    typeof body.mode === "string" ? (body.mode.trim() as CloseGateMode | "") : "";
+    typeof body.mode === "string"
+      ? (body.mode.trim() as CloseGateMode | "")
+      : "";
   if (
     rawMode !== "" &&
     rawMode !== "mark_work_done" &&
@@ -134,38 +196,109 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const incomingReceiptUrl =
-    typeof body.receiptPhotoUrl === "string" ? body.receiptPhotoUrl.trim() : "";
-  if (incomingReceiptUrl && !isAllowedReceiptUrl(incomingReceiptUrl)) {
-    return jsonError(
-      400,
-      "INVALID_RECEIPT_URL",
-      "Receipt photo URL must be a valid ImageKit URL."
+  // Resolve existing receipts (supporting both receiptPhotoUrls[] and legacy receiptPhotoUrl)
+  const existingReceiptList = readExistingStringList(
+    ticket.receiptPhotoUrls,
+    MAX_RECEIPT_PHOTOS_PER_TICKET
+  );
+  const existingSingleReceipt =
+    typeof ticket.receiptPhotoUrl === "string"
+      ? ticket.receiptPhotoUrl.trim()
+      : "";
+  const existingReceiptUrls =
+    existingReceiptList.length > 0
+      ? existingReceiptList
+      : existingSingleReceipt
+      ? [existingSingleReceipt]
+      : [];
+
+  const existingProofUrls = readExistingStringList(
+    ticket.proofPhotoUrls,
+    MAX_PROOF_PHOTOS_PER_TICKET
+  );
+
+  // Validate incoming proofPhotoUrls if supplied
+  let nextProofUrls = existingProofUrls;
+  let proofUrlsUpdated = false;
+  if (body.proofPhotoUrls !== undefined) {
+    const normalizedProof = normalizeImageKitArray(
+      body.proofPhotoUrls,
+      MAX_PROOF_PHOTOS_PER_TICKET
     );
+    if (!normalizedProof.ok) {
+      return jsonError(400, "INVALID_PROOF_URLS", normalizedProof.error);
+    }
+    nextProofUrls = normalizedProof.urls;
+    proofUrlsUpdated = true;
   }
+
+  // Validate incoming receiptPhotoUrls[] or legacy receiptPhotoUrl
+  let nextReceiptUrls = existingReceiptUrls;
+  let receiptsChanged = false;
+  let newReceiptAdded = false;
+
+  if (body.receiptPhotoUrls !== undefined) {
+    const normalizedReceipts = normalizeImageKitArray(
+      body.receiptPhotoUrls,
+      MAX_RECEIPT_PHOTOS_PER_TICKET
+    );
+    if (!normalizedReceipts.ok) {
+      return jsonError(400, "INVALID_RECEIPT_URL", normalizedReceipts.error);
+    }
+    nextReceiptUrls = normalizedReceipts.urls;
+    receiptsChanged = true;
+    newReceiptAdded = nextReceiptUrls.some(
+      (u) => !existingReceiptUrls.includes(u)
+    );
+  } else if (typeof body.receiptPhotoUrl === "string" && body.receiptPhotoUrl.trim()) {
+    const incomingReceiptUrl = body.receiptPhotoUrl.trim();
+    if (!isAllowedImageKitUrl(incomingReceiptUrl)) {
+      return jsonError(
+        400,
+        "INVALID_RECEIPT_URL",
+        "Receipt photo URL must be a valid ImageKit URL."
+      );
+    }
+    const merged = existingReceiptUrls.includes(incomingReceiptUrl)
+      ? existingReceiptUrls
+      : [...existingReceiptUrls, incomingReceiptUrl].slice(
+          0,
+          MAX_RECEIPT_PHOTOS_PER_TICKET
+        );
+    nextReceiptUrls = merged;
+    receiptsChanged = true;
+    newReceiptAdded = !existingReceiptUrls.includes(incomingReceiptUrl);
+  }
+
+  const primaryReceiptUrl = nextReceiptUrls[0] ?? null;
 
   const now = Date.now();
   const updates: Record<string, unknown> = { updatedAt: now };
 
-  const existingReceiptUrl =
-    typeof ticket.receiptPhotoUrl === "string"
-      ? ticket.receiptPhotoUrl.trim()
-      : "";
-  const nextReceiptUrl = incomingReceiptUrl || existingReceiptUrl;
+  if (proofUrlsUpdated) {
+    updates.proofPhotoUrls = nextProofUrls;
+  }
+
   let nextReceiptVerificationStatus: "unverified" | "verified" | "none" =
     ticket.receiptVerificationStatus === "verified" ||
     ticket.receiptVerificationStatus === "unverified" ||
     ticket.receiptVerificationStatus === "none"
       ? ticket.receiptVerificationStatus
-      : nextReceiptUrl
+      : nextReceiptUrls.length > 0
       ? "unverified"
       : "none";
 
-  if (incomingReceiptUrl) {
-    updates.receiptPhotoUrl = incomingReceiptUrl;
-    updates.receiptUploadedAt = now;
-    updates.receiptVerificationStatus = "unverified";
-    nextReceiptVerificationStatus = "unverified";
+  if (receiptsChanged) {
+    updates.receiptPhotoUrls = nextReceiptUrls;
+    updates.receiptPhotoUrl = primaryReceiptUrl;
+    if (nextReceiptUrls.length === 0) {
+      updates.receiptVerificationStatus = "none";
+      nextReceiptVerificationStatus = "none";
+    } else if (newReceiptAdded) {
+      updates.receiptUploadedAt = now;
+      updates.receiptVerificationStatus = "unverified";
+      nextReceiptVerificationStatus = "unverified";
+    }
   }
 
   const totalCost = Number(ticket.totalCost) || 0;
@@ -187,7 +320,9 @@ export async function POST(request: NextRequest) {
       status: "work_done",
       isLocked: false,
       otpVerified: existingOtpVerified,
-      receiptPhotoUrl: nextReceiptUrl || null,
+      proofPhotoUrls: nextProofUrls,
+      receiptPhotoUrls: nextReceiptUrls,
+      receiptPhotoUrl: primaryReceiptUrl,
       receiptVerificationStatus: nextReceiptVerificationStatus,
       workDoneAt: now,
       workDoneBy: authResult.caller.uid,
@@ -214,11 +349,11 @@ export async function POST(request: NextRequest) {
     }
 
     const waiveReceipt = body.waiveReceipt === true;
-    if (totalCost > 0 && !nextReceiptUrl && !waiveReceipt) {
+    if (totalCost > 0 && nextReceiptUrls.length === 0 && !waiveReceipt) {
       return jsonError(
         400,
         "RECEIPT_REQUIRED",
-        "Vendor receipt photo is required when total cost exceeds ৳0 unless waived."
+        "At least 1 vendor receipt photo is required when total cost exceeds ৳0 unless waived."
       );
     }
 
@@ -230,7 +365,7 @@ export async function POST(request: NextRequest) {
     updates.closedAt = now;
     updates.closedBy = authResult.caller.uid;
     updates.completedAt = now;
-    if (!nextReceiptUrl) {
+    if (nextReceiptUrls.length === 0) {
       nextReceiptVerificationStatus = "none";
       updates.receiptVerificationStatus = "none";
     }
@@ -246,24 +381,26 @@ export async function POST(request: NextRequest) {
       closedAt: now,
       closedBy: authResult.caller.uid,
       otpVerified: existingOtpVerified,
-      receiptPhotoUrl: nextReceiptUrl || null,
+      proofPhotoUrls: nextProofUrls,
+      receiptPhotoUrls: nextReceiptUrls,
+      receiptPhotoUrl: primaryReceiptUrl,
       receiptVerificationStatus: nextReceiptVerificationStatus,
     });
   }
 
   // Mode 2: Standard in-app 4-digit OTP verification closure
   if (rawMode === "verify_otp") {
-    if (totalCost > 0 && !nextReceiptUrl) {
+    if (totalCost > 0 && nextReceiptUrls.length === 0) {
       return jsonError(
         400,
         "RECEIPT_REQUIRED",
-        "Vendor receipt photo is required before closing when total cost exceeds ৳0."
+        "At least 1 vendor receipt photo is required before closing when total cost exceeds ৳0."
       );
     }
 
     const expectedOtp = String(ticket.completionOtp || "").trim();
     if (!enteredOtp || !expectedOtp || !timingSafeEqualText(enteredOtp, expectedOtp)) {
-      if (incomingReceiptUrl) {
+      if (receiptsChanged || proofUrlsUpdated) {
         await ticketRef.update(updates);
       }
       return jsonError(400, "INVALID_OTP", "Incorrect 4-digit OTP.");
@@ -277,7 +414,7 @@ export async function POST(request: NextRequest) {
     updates.closedAt = now;
     updates.closedBy = authResult.caller.uid;
     updates.completedAt = now;
-    if (totalCost <= 0 && !nextReceiptUrl) {
+    if (totalCost <= 0 && nextReceiptUrls.length === 0) {
       nextReceiptVerificationStatus = "none";
       updates.receiptVerificationStatus = "none";
     }
@@ -291,17 +428,19 @@ export async function POST(request: NextRequest) {
       closedAt: now,
       closedBy: authResult.caller.uid,
       otpVerified: true,
-      receiptPhotoUrl: nextReceiptUrl || null,
+      proofPhotoUrls: nextProofUrls,
+      receiptPhotoUrls: nextReceiptUrls,
+      receiptPhotoUrl: primaryReceiptUrl,
       receiptVerificationStatus: nextReceiptVerificationStatus,
     });
   }
 
-  // Receipt-only or legacy dual-gate call when `mode` is omitted
+  // Photo-only or legacy dual-gate call when `mode` is omitted
   let nextOtpVerified = existingOtpVerified;
   if (enteredOtp) {
     const expectedOtp = String(ticket.completionOtp || "").trim();
     if (!expectedOtp || !timingSafeEqualText(enteredOtp, expectedOtp)) {
-      if (incomingReceiptUrl) {
+      if (receiptsChanged || proofUrlsUpdated) {
         await ticketRef.update(updates);
       }
       return jsonError(400, "INVALID_OTP", "Incorrect 4-digit OTP.");
@@ -311,7 +450,7 @@ export async function POST(request: NextRequest) {
     updates.otpVerifiedAt = now;
   }
 
-  const hasReceiptGate = Boolean(nextReceiptUrl) || totalCost <= 0;
+  const hasReceiptGate = nextReceiptUrls.length > 0 || totalCost <= 0;
   const shouldLock = nextOtpVerified && hasReceiptGate;
 
   let nextStatus = String(ticket.status || "awaiting_verification");
@@ -326,7 +465,7 @@ export async function POST(request: NextRequest) {
     updates.closedAt = now;
     updates.closedBy = authResult.caller.uid;
     updates.completedAt = now;
-    if (totalCost <= 0 && !nextReceiptUrl) {
+    if (totalCost <= 0 && nextReceiptUrls.length === 0) {
       nextReceiptVerificationStatus = "none";
       updates.receiptVerificationStatus = "none";
     }
@@ -340,7 +479,9 @@ export async function POST(request: NextRequest) {
     status: nextStatus,
     isLocked: nextLocked,
     otpVerified: nextOtpVerified,
-    receiptPhotoUrl: nextReceiptUrl || null,
+    proofPhotoUrls: nextProofUrls,
+    receiptPhotoUrls: nextReceiptUrls,
+    receiptPhotoUrl: primaryReceiptUrl,
     receiptVerificationStatus: nextReceiptVerificationStatus,
   });
 }
