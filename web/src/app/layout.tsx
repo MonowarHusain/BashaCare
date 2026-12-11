@@ -7,6 +7,7 @@ import { I18nProvider } from "@/context/I18nContext";
 import { ToastProvider } from "@/components/ToastProvider";
 import { AuthProvider } from "@/context/AuthContext";
 import { WorkspaceDataProvider } from "@/context/WorkspaceDataContext";
+import { NavigationLoadingProvider } from "@/components/ui/TopNavigationLoader";
 
 const geistSans = localFont({
   src: "./fonts/GeistVF.woff",
@@ -40,7 +41,9 @@ export default function RootLayout({
             <I18nProvider>
               <ToastProvider>
                 <AuthProvider>
-                  <WorkspaceDataProvider>{children}</WorkspaceDataProvider>
+                  <NavigationLoadingProvider>
+                    <WorkspaceDataProvider>{children}</WorkspaceDataProvider>
+                  </NavigationLoadingProvider>
                 </AuthProvider>
               </ToastProvider>
             </I18nProvider>

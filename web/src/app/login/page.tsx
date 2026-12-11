@@ -19,6 +19,7 @@ import { getBdMobileError, normalizeBdMobileInput } from "@/lib/phoneValidation"
 import Navbar from "@/components/Navbar";
 import GoogleOnboardingModal from "@/components/GoogleOnboardingModal";
 import IMonoAttribution from "@/components/IMonoAttribution";
+import { useNavigationLoading, useTabTransition } from "@/components/ui/TopNavigationLoader";
 import {
   LogIn,
   User,
@@ -105,6 +106,8 @@ export default function LoginPage() {
   const router = useRouter();
   const { reloadUser, refreshProfile } = useAuth();
   const { lang, t } = useI18n();
+  const { triggerRouteLoading } = useNavigationLoading();
+  const { isTransitioning: tabSwitching, runWithTransition } = useTabTransition(220);
 
   const [authTab, setAuthTab] = useState<"phone" | "email">("phone");
   const [phoneFlow, setPhoneFlow] = useState<"login" | "otp">("login");
@@ -314,6 +317,7 @@ export default function LoginPage() {
 
       await signInWithCustomToken(auth, data.customToken);
       const p = await refreshProfile();
+      triggerRouteLoading();
       if (p?.mustChangePassword) {
         router.push("/complete-profile");
       } else if (
@@ -543,11 +547,13 @@ export default function LoginPage() {
               type="button"
               role="tab"
               aria-selected={authTab === "phone"}
-              onClick={() => {
-                setAuthTab("phone");
-                setShowActivateShortcut(false);
-                setErrorMsg("");
-              }}
+              onClick={() =>
+                runWithTransition(() => {
+                  setAuthTab("phone");
+                  setShowActivateShortcut(false);
+                  setErrorMsg("");
+                })
+              }
               className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 ${
                 authTab === "phone"
                   ? "bg-white dark:bg-[#1C1C21] text-[#007AFF] dark:text-[#0A84FF] shadow-xs border border-black/[0.06] dark:border-white/[0.08]"
@@ -561,11 +567,13 @@ export default function LoginPage() {
               type="button"
               role="tab"
               aria-selected={authTab === "email"}
-              onClick={() => {
-                setAuthTab("email");
-                setShowActivateShortcut(false);
-                setErrorMsg("");
-              }}
+              onClick={() =>
+                runWithTransition(() => {
+                  setAuthTab("email");
+                  setShowActivateShortcut(false);
+                  setErrorMsg("");
+                })
+              }
               className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors ${
                 authTab === "email"
                   ? "bg-white dark:bg-[#1C1C21] text-zinc-900 dark:text-zinc-50 shadow-xs border border-black/[0.06] dark:border-white/[0.08]"
@@ -575,6 +583,8 @@ export default function LoginPage() {
               {lang === "bn" ? "ইমেইল ও গুগল" : "Email & Google"}
             </button>
           </div>
+
+          <div className={`transition-opacity duration-200 ${tabSwitching ? "opacity-65" : "opacity-100"}`}>
 
           {errorMsg && (
             <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-700 dark:text-red-300 text-xs font-medium leading-relaxed space-y-2">
@@ -1083,6 +1093,7 @@ export default function LoginPage() {
             <Link href="/register" className="font-semibold text-[#007AFF] hover:underline">
               {t("registerHere")}
             </Link>
+          </div>
           </div>
 
           <div className="mt-6 pt-4 border-t border-black/[0.06] dark:border-white/[0.06] flex items-center justify-center gap-1.5 text-[11px] text-zinc-400">

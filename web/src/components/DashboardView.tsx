@@ -7,6 +7,7 @@ import { useAuth, getAssignedFlats } from "@/context/AuthContext";
 import { usePreferences } from "@/context/PreferencesContext";
 import { useWorkspaceData } from "@/context/WorkspaceDataContext";
 import { useToast } from "@/components/ToastProvider";
+import { useNavigationLoading } from "@/components/ui/TopNavigationLoader";
 import { getRoleFlags } from "@/lib/rbac";
 import { formatNumber, formatShortDate, formatSpacedOtp, formatTaka } from "@/lib/formatters";
 import AppleHealthSummary from "@/components/AppleHealthSummary";
@@ -51,6 +52,7 @@ export default function DashboardView() {
     openCreateTicketModal,
   } = useWorkspaceData();
   const { toast } = useToast();
+  const { triggerRouteLoading } = useNavigationLoading();
 
   const { isAdmin, isManager, isOwner, isTenant, isManagerOrAdmin } = getRoleFlags(
     activeMembership?.role || profile?.role,
@@ -438,7 +440,10 @@ export default function DashboardView() {
       >
         <button
           type="button"
-          onClick={() => router.push("/tickets?status=open")}
+          onClick={() => {
+            triggerRouteLoading();
+            router.push("/tickets?status=open");
+          }}
           className="text-left p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] hover:border-slate-300 dark:hover:border-zinc-600 transition-colors"
         >
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">
@@ -455,7 +460,10 @@ export default function DashboardView() {
 
         <button
           type="button"
-          onClick={() => router.push("/tickets?status=awaiting_approval")}
+          onClick={() => {
+            triggerRouteLoading();
+            router.push("/tickets?status=awaiting_approval");
+          }}
           className="text-left p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] hover:border-slate-300 dark:hover:border-zinc-600 transition-colors"
         >
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">
@@ -480,7 +488,10 @@ export default function DashboardView() {
         {!isTenant && (
           <button
             type="button"
-            onClick={() => router.push("/ledger")}
+            onClick={() => {
+              triggerRouteLoading();
+              router.push("/ledger");
+            }}
             className="text-left p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] hover:border-slate-300 dark:hover:border-zinc-600 transition-colors"
           >
             <div className="flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">
@@ -499,7 +510,10 @@ export default function DashboardView() {
         {isManagerOrAdmin ? (
           <button
             type="button"
-            onClick={() => router.push("/ledger")}
+            onClick={() => {
+              triggerRouteLoading();
+              router.push("/ledger");
+            }}
             className="text-left p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] hover:border-slate-300 dark:hover:border-zinc-600 transition-colors"
           >
             <div className="flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">
@@ -516,7 +530,10 @@ export default function DashboardView() {
         ) : (
           <button
             type="button"
-            onClick={() => router.push("/notices")}
+            onClick={() => {
+              triggerRouteLoading();
+              router.push("/notices");
+            }}
             className="text-left p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] hover:border-slate-300 dark:hover:border-zinc-600 transition-colors"
           >
             <div className="flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">

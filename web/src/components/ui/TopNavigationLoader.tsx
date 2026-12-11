@@ -28,6 +28,35 @@ export function useNavigationLoading() {
   return useContext(NavigationLoadingContext);
 }
 
+/**
+ * Provides a brief 220ms visual transition flag when switching tabs or filter pills
+ * so client-side view changes feel responsive without blocking input.
+ */
+export function useTabTransition(delayMs = 220) {
+  const [isTransitioning, setIsTransitioning] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const runWithTransition = useCallback(
+    (applyChange: () => void) => {
+      applyChange();
+      setIsTransitioning(true);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => {
+        setIsTransitioning(false);
+      }, delayMs);
+    },
+    [delayMs]
+  );
+
+  return { isTransitioning, runWithTransition };
+}
+
 function RouteChangeObserver({ onSettled }: { onSettled: () => void }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();

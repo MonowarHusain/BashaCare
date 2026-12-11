@@ -18,6 +18,8 @@ import IMonoAttribution from "@/components/IMonoAttribution";
 import AdjustmentNoteModal from "@/components/ledger/AdjustmentNoteModal";
 import CommitteeCashflowCard from "@/components/ledger/CommitteeCashflowCard";
 import NrbDigestModal from "@/components/ledger/NrbDigestModal";
+import { TableLedgerSkeleton } from "@/components/ui/BashaCareSkeleton";
+import { useTabTransition } from "@/components/ui/TopNavigationLoader";
 import {
   exportLedgerToExcel,
   exportLedgerToPdf,
@@ -80,6 +82,7 @@ function LedgerPageContent() {
     activeMembership?.role || profile?.role,
     activeMembership?.isFoundingOwner
   );
+  const { isTransitioning, runWithTransition } = useTabTransition(220);
 
   const assignedFlats = useMemo(
     () =>
@@ -586,7 +589,7 @@ function LedgerPageContent() {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setAdminTab(tab.id)}
+                  onClick={() => runWithTransition(() => setAdminTab(tab.id))}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     adminTab === tab.id
                       ? "bg-[#007AFF] text-white"
@@ -604,7 +607,7 @@ function LedgerPageContent() {
               <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417]">
                 <button
                   type="button"
-                  onClick={() => setOwnerTab("my_flats")}
+                  onClick={() => runWithTransition(() => setOwnerTab("my_flats"))}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     ownerTab === "my_flats"
                       ? "bg-[#007AFF] text-white"
@@ -617,7 +620,7 @@ function LedgerPageContent() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setOwnerTab("common")}
+                  onClick={() => runWithTransition(() => setOwnerTab("common"))}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     ownerTab === "common"
                       ? "bg-[#007AFF] text-white"
@@ -632,7 +635,7 @@ function LedgerPageContent() {
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setSelectedOwnerFlat("ALL")}
+                    onClick={() => runWithTransition(() => setSelectedOwnerFlat("ALL"))}
                     className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${
                       selectedOwnerFlat === "ALL"
                         ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
@@ -645,7 +648,7 @@ function LedgerPageContent() {
                     <button
                       key={f}
                       type="button"
-                      onClick={() => setSelectedOwnerFlat(f)}
+                      onClick={() => runWithTransition(() => setSelectedOwnerFlat(f))}
                       className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono font-semibold ${
                         selectedOwnerFlat === f
                           ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
@@ -664,7 +667,7 @@ function LedgerPageContent() {
             <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417]">
               <button
                 type="button"
-                onClick={() => setManagerShowAdjustments(false)}
+                onClick={() => runWithTransition(() => setManagerShowAdjustments(false))}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
                   !managerShowAdjustments
                     ? "bg-[#007AFF] text-white"
@@ -675,7 +678,7 @@ function LedgerPageContent() {
               </button>
               <button
                 type="button"
-                onClick={() => setManagerShowAdjustments(true)}
+                onClick={() => runWithTransition(() => setManagerShowAdjustments(true))}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
                   managerShowAdjustments
                     ? "bg-[#007AFF] text-white"
@@ -685,6 +688,12 @@ function LedgerPageContent() {
                 Adjustments ({adjustments.length})
               </button>
             </div>
+          )}
+          {isTransitioning && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#007AFF]">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>{lang === "bn" ? "আপডেট হচ্ছে..." : "Updating view..."}</span>
+            </span>
           )}
         </div>
 
@@ -754,7 +763,9 @@ function LedgerPageContent() {
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setUnverifiedReceiptsOnly((prev) => !prev)}
+                  onClick={() =>
+                    runWithTransition(() => setUnverifiedReceiptsOnly((prev) => !prev))
+                  }
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
                     unverifiedReceiptsOnly
                       ? "border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300"
@@ -770,7 +781,7 @@ function LedgerPageContent() {
                 <div className="inline-flex items-center gap-1 p-1 rounded-lg border border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#19191d]">
                   <button
                     type="button"
-                    onClick={() => setLockedOnly(true)}
+                    onClick={() => runWithTransition(() => setLockedOnly(true))}
                     className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
                       lockedOnly
                         ? "bg-white dark:bg-[#141417] text-slate-900 dark:text-zinc-100 shadow-sm"
@@ -781,7 +792,7 @@ function LedgerPageContent() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setLockedOnly(false)}
+                    onClick={() => runWithTransition(() => setLockedOnly(false))}
                     className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
                       !lockedOnly
                         ? "bg-white dark:bg-[#141417] text-slate-900 dark:text-zinc-100 shadow-sm"
@@ -798,7 +809,7 @@ function LedgerPageContent() {
             <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
               <button
                 type="button"
-                onClick={() => setMonthFilter("ALL")}
+                onClick={() => runWithTransition(() => setMonthFilter("ALL"))}
                 className={`px-2.5 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap ${
                   monthFilter === "ALL"
                     ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
@@ -811,7 +822,7 @@ function LedgerPageContent() {
                 <button
                   key={month}
                   type="button"
-                  onClick={() => setMonthFilter(month)}
+                  onClick={() => runWithTransition(() => setMonthFilter(month))}
                   className={`px-2.5 py-1 rounded-lg border text-xs font-mono font-semibold whitespace-nowrap ${
                     monthFilter === month
                       ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
@@ -827,7 +838,11 @@ function LedgerPageContent() {
 
         {/* Ledger Table or Inset-Grouped Easy Cards */}
         {!showingAdjustmentsTable ? (
-          <div className="rounded-2xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] overflow-hidden print-only-card">
+          <div
+            className={`rounded-2xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] overflow-hidden print-only-card transition-opacity duration-200 ${
+              isTransitioning ? "opacity-65" : "opacity-100"
+            }`}
+          >
             {dataLoading ? (
               <div className="p-6 space-y-2.5 animate-pulse">
                 {[1, 2, 3, 4].map((i) => (
@@ -1131,13 +1146,7 @@ function LedgerPageContent() {
 
 export default function LedgerPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
-          <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
-        </div>
-      }
-    >
+    <Suspense fallback={<TableLedgerSkeleton />}>
       <LedgerPageContent />
     </Suspense>
   );

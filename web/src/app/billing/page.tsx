@@ -23,6 +23,8 @@ import GenerateBillsDrawer, {
 import { openPrintableBillReceipt } from "@/components/billing/printBillReceipt";
 import SubmitTrxDrawer from "@/components/billing/SubmitTrxDrawer";
 import RecordCashModal from "@/components/billing/RecordCashModal";
+import { TableLedgerSkeleton } from "@/components/ui/BashaCareSkeleton";
+import { useTabTransition } from "@/components/ui/TopNavigationLoader";
 import {
   Banknote,
   CreditCard,
@@ -43,6 +45,7 @@ function BillingPageContent() {
     useAuth();
   const { lang } = usePreferences();
   const { toast } = useToast();
+  const { isTransitioning, runWithTransition } = useTabTransition(220);
 
   const { isManagerOrAdmin } = getRoleFlags(
     activeMembership?.role || profile?.role,
@@ -475,7 +478,7 @@ function BillingPageContent() {
               <button
                 key={f.key}
                 type="button"
-                onClick={() => setStatusFilter(f.key)}
+                onClick={() => runWithTransition(() => setStatusFilter(f.key))}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap transition-colors ${
                   statusFilter === f.key
                     ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF]"
@@ -486,11 +489,17 @@ function BillingPageContent() {
               </button>
             ))}
 
+            {isTransitioning && (
+              <span className="inline-flex items-center gap-1 px-2 text-[11px] font-medium text-[#007AFF] shrink-0">
+                <Loader2 className="w-3 h-3 animate-spin" />
+              </span>
+            )}
+
             {!isManagerOrAdmin && assignedFlats.length > 1 && (
               <div className="flex items-center gap-1 ml-2 pl-2 border-l border-black/[0.08] dark:border-white/[0.08]">
                 <button
                   type="button"
-                  onClick={() => setSelectedFlatFilter("all")}
+                  onClick={() => runWithTransition(() => setSelectedFlatFilter("all"))}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-medium ${
                     selectedFlatFilter === "all"
                       ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900"
@@ -503,7 +512,7 @@ function BillingPageContent() {
                   <button
                     key={fl}
                     type="button"
-                    onClick={() => setSelectedFlatFilter(fl)}
+                    onClick={() => runWithTransition(() => setSelectedFlatFilter(fl))}
                     className={`px-2.5 py-1 rounded-md text-[11px] font-medium ${
                       selectedFlatFilter === fl
                         ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900"
@@ -530,11 +539,25 @@ function BillingPageContent() {
         </div>
 
         {/* Service Bills Matrix Table */}
-        <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] overflow-hidden">
+        <div
+          className={`rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] overflow-hidden transition-opacity duration-200 ${
+            isTransitioning ? "opacity-65" : "opacity-100"
+          }`}
+        >
           {loadingBills ? (
-            <div className="p-10 text-center text-xs text-zinc-500">
-              <Loader2 className="w-5 h-5 animate-spin mx-auto text-[#007AFF] mb-2" />
-              <span>Loading monthly service bills...</span>
+            <div className="p-5 space-y-3 animate-pulse">
+              <div className="flex items-center justify-between pb-2 border-b border-black/[0.06] dark:border-white/[0.06]">
+                <span className="text-xs font-medium text-zinc-500">
+                  Loading monthly service bills...
+                </span>
+                <Loader2 className="w-4 h-4 animate-spin text-[#007AFF]" />
+              </div>
+              {[1, 2, 3, 4].map((row) => (
+                <div
+                  key={row}
+                  className="h-12 rounded-xl bg-slate-100 dark:bg-slate-800/60"
+                />
+              ))}
             </div>
           ) : filteredBills.length === 0 ? (
             <div className="p-10 text-center space-y-2">
@@ -745,13 +768,7 @@ function BillingPageContent() {
 
 export default function BillingPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
-          <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
-        </div>
-      }
-    >
+    <Suspense fallback={<TableLedgerSkeleton />}>
       <BillingPageContent />
     </Suspense>
   );

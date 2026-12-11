@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { usePreferences } from "@/context/PreferencesContext";
 import { useWorkspaceData } from "@/context/WorkspaceDataContext";
+import { useNavigationLoading } from "@/components/ui/TopNavigationLoader";
 import { getRoleFlags } from "@/lib/rbac";
 import { formatTaka } from "@/lib/formatters";
 import {
@@ -48,6 +49,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const { activeMembership, profile } = useAuth();
   const { theme, lang, toggleTheme, toggleLang } = usePreferences();
   const { visibleTickets, openTicketDrawer, openCreateTicketModal } = useWorkspaceData();
+  const { triggerRouteLoading } = useNavigationLoading();
 
   const [queryText, setQueryText] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -77,6 +79,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
         subtitle: "Executive overview & priority actions",
         icon: <LayoutDashboard className="w-4 h-4" />,
         onSelect: () => {
+          triggerRouteLoading();
           router.push("/dashboard");
           onClose();
         },
@@ -88,6 +91,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
         subtitle: "Search, filter, and manage repair jobs",
         icon: <Wrench className="w-4 h-4" />,
         onSelect: () => {
+          triggerRouteLoading();
           router.push("/tickets");
           onClose();
         },
@@ -99,6 +103,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
         subtitle: "Monthly bills, bKash/Nagad TrxID & receipts",
         icon: <CreditCard className="w-4 h-4" />,
         onSelect: () => {
+          triggerRouteLoading();
           router.push("/billing");
           onClose();
         },
@@ -112,6 +117,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
           : "Generator diesel log, payroll & preventive schedules",
         icon: <Fuel className="w-4 h-4" />,
         onSelect: () => {
+          triggerRouteLoading();
           router.push("/operations");
           onClose();
         },
@@ -123,6 +129,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
         subtitle: "Building announcements and alerts",
         icon: <Megaphone className="w-4 h-4" />,
         onSelect: () => {
+          triggerRouteLoading();
           router.push("/notices");
           onClose();
         },
@@ -136,6 +143,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
               subtitle: "Owners, tenants, and move-in dates",
               icon: <Building className="w-4 h-4" />,
               onSelect: () => {
+                triggerRouteLoading();
                 router.push("/flats");
                 onClose();
               },
@@ -147,6 +155,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
               subtitle: "Immutable maintenance ledger & exports",
               icon: <ReceiptText className="w-4 h-4" />,
               onSelect: () => {
+                triggerRouteLoading();
                 router.push("/ledger");
                 onClose();
               },
@@ -162,6 +171,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
               subtitle: "Join approvals, invites & flat merging",
               icon: <Users className="w-4 h-4" />,
               onSelect: () => {
+                triggerRouteLoading();
                 router.push("/members");
                 onClose();
               },
@@ -175,6 +185,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
         subtitle: "Profile, building, display & security",
         icon: <Settings className="w-4 h-4" />,
         onSelect: () => {
+          triggerRouteLoading();
           router.push("/settings");
           onClose();
         },
@@ -203,6 +214,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
               icon: <CreditCard className="w-4 h-4 text-[#007AFF]" />,
               onSelect: () => {
                 onClose();
+                triggerRouteLoading();
                 router.push("/billing?generate=1");
               },
             },
@@ -214,6 +226,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
               icon: <Fuel className="w-4 h-4 text-[#007AFF]" />,
               onSelect: () => {
                 onClose();
+                triggerRouteLoading();
                 router.push("/operations?log=diesel");
               },
             },
@@ -225,6 +238,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
               icon: <UserPlus className="w-4 h-4 text-[#007AFF]" />,
               onSelect: () => {
                 onClose();
+                triggerRouteLoading();
                 router.push("/members?invite=1");
               },
             },
@@ -240,6 +254,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
               icon: <Mail className="w-4 h-4 text-[#007AFF]" />,
               onSelect: () => {
                 onClose();
+                triggerRouteLoading();
                 router.push("/ledger?digest=1");
               },
             },
@@ -321,6 +336,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
     isManagerOrAdmin,
     visibleTickets,
     router,
+    triggerRouteLoading,
     onClose,
     openTicketDrawer,
     openCreateTicketModal,
