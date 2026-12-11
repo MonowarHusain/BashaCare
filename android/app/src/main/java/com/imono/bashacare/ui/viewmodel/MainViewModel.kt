@@ -31,6 +31,8 @@ import com.imono.bashacare.data.repository.TicketRepository
 import com.imono.bashacare.data.repository.TicketMediaRepository
 import com.imono.bashacare.data.local.PendingMediaJob
 import com.imono.bashacare.data.local.PendingMediaQueue
+import com.imono.bashacare.util.BashaCareImageCompressor
+import com.imono.bashacare.util.CompressionProfile
 import com.imono.bashacare.util.ImageCompressor
 import com.imono.bashacare.worker.MediaClosureSyncWorker
 import android.net.Uri
@@ -1020,7 +1022,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     withContext(Dispatchers.IO) {
                         photoUris.take(2).forEachIndexed { idx, uri ->
                             try {
-                                val compressed = ImageCompressor.compressToPendingWebP(context, uri)
+                                val compressed = BashaCareImageCompressor.compress(context, uri, CompressionProfile.ISSUE_PHOTO).file
                                 pendingMediaQueue.enqueueIssuePhoto(bId, createdTicket.id, compressed, existingRemoteCount = idx)
                             } catch (_: Exception) {}
                         }
@@ -1487,7 +1489,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val context = getApplication<Application>()
-                val compressedFile = ImageCompressor.compressToPendingWebP(context, sourceUri)
+                val profile = if (isReceipt) CompressionProfile.RECEIPT_PHOTO else CompressionProfile.ISSUE_PHOTO
+                val compressedFile = BashaCareImageCompressor.compress(context, sourceUri, profile).file
                 if (isReceipt) {
                     pendingMediaQueue.enqueueReceiptPhoto(buildingId, ticketId, compressedFile)
                 } else {
@@ -1525,7 +1528,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val context = getApplication<Application>()
                 var queuedAnything = false
                 if (receiptUri != null) {
-                    val compressedFile = ImageCompressor.compressToPendingWebP(context, receiptUri)
+                    val compressedFile = BashaCareImageCompressor.compress(context, receiptUri, CompressionProfile.RECEIPT_PHOTO).file
                     pendingMediaQueue.enqueueReceiptPhoto(buildingId, ticketId, compressedFile)
                     queuedAnything = true
                 }

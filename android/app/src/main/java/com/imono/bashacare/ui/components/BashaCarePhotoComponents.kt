@@ -111,7 +111,7 @@ fun BashaCarePhotoZoomDialog(
     val highResModel = remember(photoModel) {
         if (photoModel is String) {
             ImageRequest.Builder(context)
-                .data(appendImageKitTransform(photoModel, "w-1280,q-85"))
+                .data(appendImageKitTransform(photoModel, "w-1080,q-72,f-webp"))
                 .crossfade(true)
                 .build()
         } else {
@@ -337,7 +337,7 @@ fun BashaCarePhotoAddSection(
                     items(photos, key = { it.id }) { photo ->
                         val imageModel = remember(photo.model) {
                             if (photo.model is String) {
-                                appendImageKitTransform(photo.model, "w-400,q-75")
+                                appendImageKitTransform(photo.model, "w-320,q-55,f-webp")
                             } else {
                                 photo.model
                             }
