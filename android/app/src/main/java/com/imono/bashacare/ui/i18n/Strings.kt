@@ -1184,4 +1184,54 @@ object Strings {
         Language.EN -> "Camera unavailable on this device"
         Language.BN -> "এই ডিভাইসে ক্যামেরা পাওয়া যায়নি"
     }
+
+    fun issuePhotosTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Issue Photos (Optional)"
+        Language.BN -> "সমস্যার ছবি (ঐচ্ছিক)"
+    }
+
+    fun issuePhotosHelper(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Up to 3 photos • Auto-compressed for fast upload"
+        Language.BN -> "সর্বোচ্চ ৩টি ছবি • দ্রুত আপলোডের জন্য অটো-সংকুচিত"
+    }
+
+    fun proofOfWorkTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Proof of Work (Optional)"
+        Language.BN -> "কাজ শেষের প্রমাণ (ঐচ্ছিক)"
+    }
+
+    fun proofOfWorkHelper(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Up to 2 photos showing completed repair"
+        Language.BN -> "কাজ শেষের ২টি পর্যন্ত ছবি"
+    }
+
+    fun receiptPhotosTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Vendor Receipt / Cash Memo"
+        Language.BN -> "ভাউচার / ক্যাশ মেমোর ছবি"
+    }
+
+    fun receiptPhotosRequired(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Required when cost > ৳0"
+        Language.BN -> "খরচ থাকলে বাধ্যতামূলক"
+    }
+
+    fun receiptPhotosHelper(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Up to 2 slips"
+        Language.BN -> "সর্বোচ্চ ২টি রসিদ"
+    }
+
+    fun retryPhoto(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Retry"
+        Language.BN -> "পুনরায় চেষ্টা"
+    }
+
+    fun savedStatus(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Saved"
+        Language.BN -> "সংরক্ষিত"
+    }
+
+    fun ticketLockedPhotosNote(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Ticket locked — photos cannot be deleted"
+        Language.BN -> "টিকিট লক করা — ছবি মোছা সম্ভব নয়"
+    }
 }

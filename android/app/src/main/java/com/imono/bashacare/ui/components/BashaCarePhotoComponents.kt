@@ -26,14 +26,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -69,10 +70,10 @@ import com.imono.bashacare.ui.i18n.Language
 import com.imono.bashacare.ui.i18n.Strings
 import com.imono.bashacare.ui.theme.BashaCareTheme
 import com.imono.bashacare.ui.theme.ColorDanger
-import com.imono.bashacare.ui.theme.ColorSuccess
 import com.imono.bashacare.ui.theme.ColorWarning
 import com.imono.bashacare.ui.theme.PrimaryBlue
 import com.imono.bashacare.util.FormatUtils
+import java.io.File
 
 data class DisplayPhotoItem(
     val id: String,
@@ -80,6 +81,7 @@ data class DisplayPhotoItem(
     val isQueued: Boolean = false,
     val isUploading: Boolean = false,
     val isSaved: Boolean = true,
+    val isFailed: Boolean = false,
     val sizeBytes: Long? = null
 )
 
@@ -92,6 +94,7 @@ fun appendImageKitTransform(url: String, transform: String): String {
 @Composable
 fun BashaCarePhotoZoomDialog(
     photoModel: Any,
+    caption: String? = null,
     onDismiss: () -> Unit
 ) {
     val lang = AppLanguageState.currentLanguage
@@ -173,33 +176,55 @@ fun BashaCarePhotoZoomDialog(
                 }
             }
 
-            // Bottom Helper Pill
-            Surface(
+            // Bottom Helper Pill & Caption
+            Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 24.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = Color.Black.copy(alpha = 0.7f)
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = Strings.tapToZoom(lang),
-                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White),
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                )
+                if (!caption.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color.Black.copy(alpha = 0.8f)
+                    ) {
+                        Text(
+                            text = caption,
+                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.Black.copy(alpha = 0.7f)
+                ) {
+                    Text(
+                        text = Strings.tapToZoom(lang),
+                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-fun BashaCarePhotoAddSection(
+fun BashaCarePhotoSection(
     photos: List<DisplayPhotoItem>,
     onTakePhotoClick: () -> Unit,
     onChooseGalleryClick: () -> Unit,
     onRemovePhotoClick: ((DisplayPhotoItem) -> Unit)? = null,
+    onRetryPhotoClick: ((DisplayPhotoItem) -> Unit)? = null,
     modifier: Modifier = Modifier,
     title: String? = null,
-    maxPhotos: Int = 2,
+    subtitle: String? = null,
+    isRequired: Boolean = false,
+    maxPhotos: Int = 3,
+    isLocked: Boolean = false,
     canRemove: Boolean = true,
     isUploading: Boolean = false
 ) {
@@ -208,11 +233,20 @@ fun BashaCarePhotoAddSection(
     val sectionTitle = title ?: Strings.addPhotosTitle(lang)
     val isMaxReached = photos.size >= maxPhotos
 
-    var selectedZoomPhoto by remember { mutableStateOf<Any?>(null) }
+    var selectedZoomPhoto by remember { mutableStateOf<DisplayPhotoItem?>(null) }
 
-    selectedZoomPhoto?.let { photo ->
+    selectedZoomPhoto?.let { photoItem ->
+        val photoIndex = photos.indexOf(photoItem)
+        val caption = if (photos.size > 1 && photoIndex >= 0) {
+            if (lang == Language.BN)
+                "ছবি ${FormatUtils.toLocaleDigits((photoIndex + 1).toString(), lang)} / ${FormatUtils.toLocaleDigits(photos.size.toString(), lang)}"
+            else
+                "Photo ${photoIndex + 1} of ${photos.size}"
+        } else null
+
         BashaCarePhotoZoomDialog(
-            photoModel = photo,
+            photoModel = photoItem.model,
+            caption = caption,
             onDismiss = { selectedZoomPhoto = null }
         )
     }
@@ -236,14 +270,33 @@ fun BashaCarePhotoAddSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = sectionTitle,
-                    style = TextStyle(
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = sectionTitle,
+                        style = TextStyle(
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     )
-                )
+
+                    if (isRequired) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = ColorDanger.copy(alpha = 0.12f)
+                        ) {
+                            Text(
+                                text = Strings.receiptPhotosRequired(lang),
+                                style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ColorDanger),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -264,69 +317,85 @@ fun BashaCarePhotoAddSection(
                 }
             }
 
-            // Side-by-side 56.dp Action Buttons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onTakePhotoClick()
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 56.dp),
-                    enabled = !isMaxReached && !isUploading,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, if (!isMaxReached && !isUploading) PrimaryBlue else MaterialTheme.colorScheme.outlineVariant),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = Strings.takePhoto(lang),
-                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        )
-                    }
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onChooseGalleryClick()
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 56.dp),
-                    enabled = !isMaxReached && !isUploading,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, if (!isMaxReached && !isUploading) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = Strings.chooseFromGallery(lang),
-                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        )
-                    }
-                }
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                )
             }
 
-            if (isMaxReached) {
-                Text(
-                    text = Strings.photoLimitReached(maxPhotos, lang),
-                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                )
+            // Action Buttons (Hidden when locked)
+            if (!isLocked) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onTakePhotoClick()
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 56.dp),
+                        enabled = !isMaxReached && !isUploading,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, if (!isMaxReached && !isUploading) PrimaryBlue else MaterialTheme.colorScheme.outlineVariant),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = Strings.takePhoto(lang),
+                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onChooseGalleryClick()
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 56.dp),
+                        enabled = !isMaxReached && !isUploading,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, if (!isMaxReached && !isUploading) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = Strings.chooseFromGallery(lang),
+                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    }
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = "Locked",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = Strings.ticketLockedPhotosNote(lang),
+                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    )
+                }
             }
 
             // Thumbnail Strip
@@ -344,13 +413,19 @@ fun BashaCarePhotoAddSection(
                             }
                         }
 
+                        val sizeKbStr = remember(photo.model, photo.sizeBytes) {
+                            val model = photo.model
+                            val bytes = photo.sizeBytes ?: if (model is File) model.length() else null
+                            if (bytes != null && bytes > 0) "${bytes / 1024} KB" else null
+                        }
+
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(
                                 modifier = Modifier
-                                    .size(96.dp)
+                                    .size(104.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .border(1.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
-                                    .clickable { selectedZoomPhoto = photo.model }
+                                    .clickable { selectedZoomPhoto = photo }
                             ) {
                                 AsyncImage(
                                     model = imageModel,
@@ -359,7 +434,7 @@ fun BashaCarePhotoAddSection(
                                     modifier = Modifier.fillMaxSize()
                                 )
 
-                                // Tap to Zoom Pill
+                                // Bottom-Right Zoom Pill
                                 Surface(
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
@@ -377,13 +452,7 @@ fun BashaCarePhotoAddSection(
                                     )
                                 }
 
-                                val sizeKbStr = remember(photo.model, photo.sizeBytes) {
-                                    val model = photo.model
-                                    val bytes = photo.sizeBytes ?: if (model is java.io.File) model.length() else null
-                                    if (bytes != null && bytes > 0) "${bytes / 1024} KB" else null
-                                }
-
-                                // Status Overlay
+                                // Status / Size Overlay
                                 if (photo.isUploading) {
                                     Box(
                                         modifier = Modifier
@@ -392,10 +461,31 @@ fun BashaCarePhotoAddSection(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         CircularProgressIndicator(
-                                            modifier = Modifier.size(22.dp),
+                                            modifier = Modifier.size(24.dp),
                                             color = Color.White,
                                             strokeWidth = 2.5.dp
                                         )
+                                    }
+                                } else if (photo.isFailed && onRetryPhotoClick != null) {
+                                    Surface(
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(4.dp)
+                                            .clickable { onRetryPhotoClick(photo) },
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = ColorDanger.copy(alpha = 0.9f)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(Icons.Default.Refresh, contentDescription = "Retry", tint = Color.White, modifier = Modifier.size(10.dp))
+                                            Spacer(modifier = Modifier.width(2.dp))
+                                            Text(
+                                                text = Strings.retryPhoto(lang),
+                                                style = TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                            )
+                                        }
                                     }
                                 } else if (photo.isQueued) {
                                     Surface(
@@ -445,7 +535,7 @@ fun BashaCarePhotoAddSection(
                                 }
                             }
 
-                            if (canRemove && onRemovePhotoClick != null) {
+                            if (!isLocked && canRemove && onRemovePhotoClick != null) {
                                 Spacer(modifier = Modifier.height(4.dp))
                                 OutlinedButton(
                                     onClick = {
@@ -473,15 +563,43 @@ fun BashaCarePhotoAddSection(
     }
 }
 
-@Preview(name = "Photo Add Section Empty Light", showBackground = true)
-@Preview(name = "Photo Add Section Empty Dark", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+// Backward compatibility alias for BashaCarePhotoAddSection
 @Composable
-fun BashaCarePhotoAddSectionEmptyPreview() {
+fun BashaCarePhotoAddSection(
+    photos: List<DisplayPhotoItem>,
+    onTakePhotoClick: () -> Unit,
+    onChooseGalleryClick: () -> Unit,
+    onRemovePhotoClick: ((DisplayPhotoItem) -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    maxPhotos: Int = 2,
+    canRemove: Boolean = true,
+    isUploading: Boolean = false
+) {
+    BashaCarePhotoSection(
+        photos = photos,
+        onTakePhotoClick = onTakePhotoClick,
+        onChooseGalleryClick = onChooseGalleryClick,
+        onRemovePhotoClick = onRemovePhotoClick,
+        modifier = modifier,
+        title = title,
+        maxPhotos = maxPhotos,
+        canRemove = canRemove,
+        isUploading = isUploading
+    )
+}
+
+@Preview(name = "Photo Section Empty Light", showBackground = true)
+@Preview(name = "Photo Section Empty Dark", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@Composable
+fun BashaCarePhotoSectionEmptyPreview() {
     BashaCareTheme {
         Surface {
             Box(modifier = Modifier.padding(16.dp)) {
-                BashaCarePhotoAddSection(
+                BashaCarePhotoSection(
                     photos = emptyList(),
+                    title = "Issue Photos (Optional)",
+                    subtitle = "Up to 3 photos • Auto-compressed for fast upload",
                     onTakePhotoClick = {},
                     onChooseGalleryClick = {}
                 )
@@ -490,19 +608,42 @@ fun BashaCarePhotoAddSectionEmptyPreview() {
     }
 }
 
-@Preview(name = "Photo Add Section 1 Queued Light", showBackground = true)
+@Preview(name = "Photo Section Receipt Required Light", showBackground = true)
 @Composable
-fun BashaCarePhotoAddSectionQueuedPreview() {
+fun BashaCarePhotoSectionReceiptPreview() {
     BashaCareTheme {
         Surface {
             Box(modifier = Modifier.padding(16.dp)) {
-                BashaCarePhotoAddSection(
+                BashaCarePhotoSection(
                     photos = listOf(
-                        DisplayPhotoItem("1", "https://ik.imagekit.io/demo/tr:w-400,q-75/sample.jpg", isQueued = true)
+                        DisplayPhotoItem("1", "https://ik.imagekit.io/demo/tr:w-400,q-75/sample.jpg", isQueued = true, sizeBytes = 85 * 1024)
                     ),
+                    title = "Vendor Receipt / Cash Memo",
+                    isRequired = true,
+                    maxPhotos = 2,
                     onTakePhotoClick = {},
                     onChooseGalleryClick = {},
                     onRemovePhotoClick = {}
+                )
+            }
+        }
+    }
+}
+
+@Preview(name = "Photo Section Locked Dark", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@Composable
+fun BashaCarePhotoSectionLockedPreview() {
+    BashaCareTheme {
+        Surface {
+            Box(modifier = Modifier.padding(16.dp)) {
+                BashaCarePhotoSection(
+                    photos = listOf(
+                        DisplayPhotoItem("1", "https://ik.imagekit.io/demo/sample.jpg", isSaved = true)
+                    ),
+                    title = "Proof of Work",
+                    isLocked = true,
+                    onTakePhotoClick = {},
+                    onChooseGalleryClick = {}
                 )
             }
         }
