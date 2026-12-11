@@ -117,6 +117,8 @@ fun AdminFusedHomeScreen(
     onNavigateToBillsLedger: () -> Unit,
     onNavigateToRepairs: () -> Unit,
     onNavigateToTicketDetail: (String) -> Unit,
+    onNavigateToNotices: (() -> Unit)? = null,
+    onNavigateToOperations: (() -> Unit)? = null,
     onNavigateToTab: ((Int) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -145,6 +147,8 @@ fun AdminFusedHomeScreen(
     val flatDisplay = if (assignedFlats.isNotEmpty()) assignedFlats.joinToString(", ") else membership?.flatId.orEmpty()
 
     var showBillInfoSheet by remember { mutableStateOf(false) }
+    var showContactsSheet by remember { mutableStateOf(false) }
+    var showQuickGuideDialog by remember { mutableStateOf(false) }
 
     // Derived KPIs
     val openRepairsCount = remember(tickets) { tickets.count { it.status == "open" || it.status == "in_progress" } }
@@ -187,17 +191,17 @@ fun AdminFusedHomeScreen(
         viewModel = viewModel,
         user = user,
         building = activeBuilding,
-        isManager = false, // Full Admin view
+        isManager = true,
         openRepairsCount = openRepairsCount,
         unreadNoticesCount = notices.count { it.id !in readNoticeIds },
         onNavigateToHome = {},
         onNavigateToRepairs = onNavigateToRepairs,
         onNavigateToBills = onNavigateToBillsLedger,
-        onNavigateToNotices = {},
+        onNavigateToNotices = { onNavigateToNotices?.invoke() },
         onNavigateToMembers = onNavigateToResidentsDirectory,
-        onNavigateToOperations = {},
-        onNavigateToContacts = {},
-        onNavigateToQuickGuide = {},
+        onNavigateToOperations = { onNavigateToOperations?.invoke() },
+        onNavigateToContacts = { showContactsSheet = true },
+        onNavigateToQuickGuide = { showQuickGuideDialog = true },
         onNavigateToSettings = { onNavigateToTab?.invoke(3) },
         onNavigateToCreateTicket = onNavigateToCreateTicket,
         onSignOut = { viewModel.signOut() }
@@ -577,6 +581,18 @@ fun AdminFusedHomeScreen(
             flatId = flatDisplay,
             onDismiss = { showBillInfoSheet = false }
         )
+    }
+
+    if (showContactsSheet && bId.isNotEmpty()) {
+        com.imono.bashacare.ui.components.ContactsBottomSheet(
+            building = activeBuilding,
+            isManagerOrAdmin = true,
+            onDismiss = { showContactsSheet = false }
+        )
+    }
+
+    if (showQuickGuideDialog) {
+        com.imono.bashacare.ui.components.QuickGuideDialog(onDismiss = { showQuickGuideDialog = false })
     }
 }
 

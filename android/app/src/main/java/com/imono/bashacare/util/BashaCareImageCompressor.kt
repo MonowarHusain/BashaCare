@@ -7,7 +7,6 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
-import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -53,8 +52,6 @@ data class CompressedImageResult(
 )
 
 object BashaCareImageCompressor {
-
-    private const val TAG = "BashaCareCompressor"
 
     suspend fun compress(
         context: Context,
@@ -200,10 +197,6 @@ object BashaCareImageCompressor {
             if (!workingBitmap.isRecycled) {
                 workingBitmap.recycle()
             }
-
-            val origKb = if (originalSizeBytes > 0) originalSizeBytes / 1024 else 0
-            val compKb = resultBytes.size / 1024
-            Log.d(TAG, "[ImageCompressor] ${profile.name}: ${origKb} KB -> ${compKb} KB (${finalWidth}x${finalHeight})")
 
             return@withContext CompressedImageResult(
                 file = targetOutputFile,

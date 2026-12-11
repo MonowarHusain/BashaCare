@@ -1644,6 +1644,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val activeAdminSubScreen: StateFlow<AdminSubScreen> = _activeAdminSubScreen.asStateFlow()
 
     fun navigateToAdminSubScreen(screen: AdminSubScreen) {
+        if (screen != AdminSubScreen.None && activeRole.value != BashaCareConstants.ROLE_ADMIN) {
+            _activeAdminSubScreen.value = AdminSubScreen.None
+            return
+        }
         _activeAdminSubScreen.value = screen
     }
 
@@ -1659,6 +1663,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadBuildingMemberships() {
         viewModelScope.launch(Dispatchers.IO) {
+            if (activeRole.value !in setOf(BashaCareConstants.ROLE_ADMIN, BashaCareConstants.ROLE_MANAGER)) {
+                _buildingMembers.value = emptyList()
+                return@launch
+            }
             val bId = resolveActiveBuildingId(userDoc.value)
             val members = buildingRepo.fetchBuildingMemberships(bId)
             _buildingMembers.value = members

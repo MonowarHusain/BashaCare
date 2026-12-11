@@ -46,7 +46,7 @@ object ShareHelper {
         shareText(context, message, if (lang == Language.BN) "বিল শেয়ার করুন" else "Share Bill Summary")
     }
 
-    fun shareTicketRecord(context: Context, ticket: Ticket, lang: Language) {
+    fun shareTicketRecord(context: Context, ticket: Ticket, lang: Language, includeOtp: Boolean = false) {
         val costStr = FormatUtils.formatTaka(ticket.totalCost, lang)
         val statusText = when (ticket.status) {
             "completed" -> if (lang == Language.BN) "সম্পন্ন" else "Completed"
@@ -64,7 +64,7 @@ object ShareHelper {
             ক্যাটাগরি: ${ticket.category}
             খরচ: $costStr
             স্ট্যাটাস: $statusText
-            ${if (!ticket.completionOtp.isNullOrBlank()) "ওটিপি: ${ticket.completionOtp}" else ""}
+            ${if (includeOtp && !ticket.completionOtp.isNullOrBlank()) "ওটিপি: ${ticket.completionOtp}" else ""}
 
             বাসাকেয়ার অ্যাপের মাধ্যমে শেয়ার করা হয়েছে।
             """.trimIndent()
@@ -77,7 +77,7 @@ object ShareHelper {
             Category: ${ticket.category}
             Cost: $costStr
             Status: $statusText
-            ${if (!ticket.completionOtp.isNullOrBlank()) "OTP: ${ticket.completionOtp}" else ""}
+            ${if (includeOtp && !ticket.completionOtp.isNullOrBlank()) "OTP: ${ticket.completionOtp}" else ""}
 
             Shared via BashaCare App.
             """.trimIndent()

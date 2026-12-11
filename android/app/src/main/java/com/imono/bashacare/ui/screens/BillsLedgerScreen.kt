@@ -101,6 +101,8 @@ fun BillsLedgerScreen(
     onOpenReceipt: (String) -> Unit,
     onNavigateToBilling: (() -> Unit)? = null,
     onNavigateToOperations: (() -> Unit)? = null,
+    onNavigateToNotices: (() -> Unit)? = null,
+    onNavigateToMembers: (() -> Unit)? = null,
     onNavigateToTab: ((Int) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -124,6 +126,7 @@ fun BillsLedgerScreen(
     val isAdmin = membership?.isAdminRole() == true
     val isPureManager = membership?.isPureManagerRole() == true
     val isOwner = membership?.isOwnerRole() == true
+    val canViewFinancialLedger = isAdmin || isPureManager || isOwner
     val assignedFlats = remember(membership) { getAssignedFlats(membership) }
     val flatsLabel = remember(assignedFlats, membership) {
         if (assignedFlats.isNotEmpty()) assignedFlats.joinToString(", ") else membership?.flatId?.trim().orEmpty()
@@ -178,7 +181,7 @@ fun BillsLedgerScreen(
     var selectedLightboxPhoto by remember { mutableStateOf<DisplayPhoto?>(null) }
 
     val unverifiedCount = remember(relevantTickets) {
-        relevantTickets.count { it.receiptPhotoUrl.isNotBlank() && it.receiptVerificationStatus != "verified" }
+        relevantTickets.count { it.getAllReceiptPhotoUrls().isNotEmpty() && it.receiptVerificationStatus != "verified" }
     }
 
     val filteredTickets = remember(relevantTickets, selectedMonthFilter) {
@@ -188,7 +191,7 @@ fun BillsLedgerScreen(
 
     val displayTickets = remember(filteredTickets, showUnverifiedOnly) {
         if (showUnverifiedOnly) {
-            filteredTickets.filter { it.receiptPhotoUrl.isNotBlank() && it.receiptVerificationStatus != "verified" }
+            filteredTickets.filter { it.getAllReceiptPhotoUrls().isNotEmpty() && it.receiptVerificationStatus != "verified" }
         } else {
             filteredTickets
         }
@@ -228,6 +231,9 @@ fun BillsLedgerScreen(
     val scope = rememberCoroutineScope()
     val darkTheme by viewModel.darkTheme.collectAsState()
 
+    var showQuickGuideDialog by remember { mutableStateOf(false) }
+    var showContactsSheet by remember { mutableStateOf(false) }
+
     AppNavigationDrawer(
         drawerState = drawerState,
         viewModel = viewModel,
@@ -237,11 +243,11 @@ fun BillsLedgerScreen(
         onNavigateToHome = { onNavigateToTab?.invoke(0) },
         onNavigateToRepairs = { onNavigateToTab?.invoke(1) },
         onNavigateToBills = {},
-        onNavigateToNotices = {},
-        onNavigateToMembers = {},
-        onNavigateToOperations = {},
-        onNavigateToContacts = {},
-        onNavigateToQuickGuide = {},
+        onNavigateToNotices = { onNavigateToNotices?.invoke() },
+        onNavigateToMembers = { onNavigateToMembers?.invoke() },
+        onNavigateToOperations = { onNavigateToOperations?.invoke() },
+        onNavigateToContacts = { showContactsSheet = true },
+        onNavigateToQuickGuide = { showQuickGuideDialog = true },
         onNavigateToSettings = { onNavigateToTab?.invoke(3) },
         onSignOut = { viewModel.signOut() }
     ) {
@@ -301,6 +307,62 @@ fun BillsLedgerScreen(
                 Spacer(modifier = Modifier.height(14.dp))
             }
 
+            if (!canViewFinancialLedger) {
+                // Strict Tenant Isolation: tenants see only their flat's Service Billing / Payment info, never committee financials or repair ledger.
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.5.dp, PrimaryBlue),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = if (isBn) "আমার মাসিক সার্ভিস চার্জ" else "My Monthly Service Charges",
+                            style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        )
+                        Text(
+                            text = if (isBn)
+                                "আপনার ফ্ল্যাটের মাসিক সার্ভিস বিল দেখুন, TrxID জমা দিন এবং পেমেন্ট তথ্য পান।"
+                            else
+                                "View your flat's monthly service charge bills, submit bKash/Nagad TrxID, and check payment details.",
+                            style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        )
+                        if (onNavigateToBilling != null) {
+                            Button(
+                                onClick = onNavigateToBilling,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                            ) {
+                                Text(
+                                    text = if (isBn) "আমার সার্ভিস বিল দেখুন" else "Open My Service Bills",
+                                    style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                )
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { showBillPaymentInfoSheet = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.5.dp, PrimaryBlue)
+                        ) {
+                            Icon(Icons.Default.Payment, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isBn) "পেমেন্ট নির্দেশিকা ও বিবরণ" else "How to Pay / Payment Info",
+                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                            )
+                        }
+                    }
+                }
+            } else {
             // Committee Cashflow Statement Summary Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -544,10 +606,12 @@ fun BillsLedgerScreen(
                     ) { ticket ->
                         val userRole = membership?.role ?: "tenant"
                         val bId = activeBuilding?.buildingId ?: ""
+                        val canShareOtp = isAdmin || (isOwner && assignedFlats.any { ticket.flatId.trim().equals(it, ignoreCase = true) })
                         LedgerBillCard(
                             ticket = ticket,
                             userRole = userRole,
                             lang = lang,
+                            includeOtpOnShare = canShareOtp,
                             onOpenReceipt = { onOpenReceipt(ticket.id) },
                             onPrintPdf = {
                                 ReceiptPdfHelper.printOrSavePdf(
@@ -569,6 +633,7 @@ fun BillsLedgerScreen(
                         )
                     }
                 }
+            }
             }
         }
     }
@@ -600,6 +665,18 @@ fun BillsLedgerScreen(
             flatId = flatsLabel,
             onDismiss = { showBillPaymentInfoSheet = false }
         )
+    }
+
+    if (showContactsSheet && bId.isNotEmpty()) {
+        com.imono.bashacare.ui.components.ContactsBottomSheet(
+            building = activeBuilding,
+            isManagerOrAdmin = isPureManager || isAdmin,
+            onDismiss = { showContactsSheet = false }
+        )
+    }
+
+    if (showQuickGuideDialog) {
+        com.imono.bashacare.ui.components.QuickGuideDialog(onDismiss = { showQuickGuideDialog = false })
     }
 }
 }
@@ -763,6 +840,7 @@ fun LedgerBillCard(
     ticket: Ticket,
     userRole: String,
     lang: Language,
+    includeOtpOnShare: Boolean = false,
     onOpenReceipt: () -> Unit,
     onPrintPdf: () -> Unit,
     onVerifyClick: () -> Unit,
@@ -846,7 +924,7 @@ fun LedgerBillCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
-                        onClick = { ShareHelper.shareTicketRecord(context, ticket, lang) },
+                        onClick = { ShareHelper.shareTicketRecord(context, ticket, lang, includeOtp = includeOtpOnShare) },
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp),
@@ -904,7 +982,7 @@ fun LedgerBillCard(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(
-                            onClick = { ShareHelper.shareTicketRecord(context, ticket, lang) },
+                            onClick = { ShareHelper.shareTicketRecord(context, ticket, lang, includeOtp = includeOtpOnShare) },
                             modifier = Modifier.heightIn(min = 40.dp),
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
@@ -940,7 +1018,7 @@ fun LedgerBillCard(
                 }
             }
 
-            if (ticket.receiptPhotoUrl.isNotBlank()) {
+            if (ticket.getAllReceiptPhotoUrls().isNotEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 ReceiptAuditCard(
                     ticket = ticket,

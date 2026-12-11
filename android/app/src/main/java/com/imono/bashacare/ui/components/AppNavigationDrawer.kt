@@ -26,7 +26,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
@@ -132,6 +132,10 @@ fun AppNavigationDrawer(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
+                    val bId = viewModel.resolveActiveBuildingId(user)
+                    val membership = user?.memberships?.get(bId)
+                    val isAdmin = membership?.isAdminRole() == true
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -163,7 +167,11 @@ fun AppNavigationDrawer(
                                         color = MaterialTheme.colorScheme.primary
                                     ) {
                                         Text(
-                                            text = if (isManager) (if (lang == Language.EN) "Manager" else "ম্যানেজার") else (if (lang == Language.EN) "Resident" else "বাসিন্দা"),
+                                            text = when {
+                                                isAdmin -> if (lang == Language.EN) "Admin" else "অ্যাডমিন"
+                                                isManager -> if (lang == Language.EN) "Manager" else "ম্যানেজার"
+                                                else -> if (lang == Language.EN) "Resident" else "বাসিন্দা"
+                                            },
                                             style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary),
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
@@ -226,7 +234,7 @@ fun AppNavigationDrawer(
                             onClick = { closeDrawerAnd(onNavigateToNotices) }
                         )
 
-                        if (isManager) {
+                        if (isManager || isAdmin) {
                             DrawerNavItem(
                                 icon = Icons.Default.Groups,
                                 label = if (lang == Language.EN) "Members & Approvals" else "সদস্য ও অনুমোদন",
@@ -240,10 +248,6 @@ fun AppNavigationDrawer(
                                 onClick = { closeDrawerAnd(onNavigateToOperations) }
                             )
                         }
-
-                        val bId = viewModel.resolveActiveBuildingId(user)
-                        val membership = user?.memberships?.get(bId)
-                        val isAdmin = membership?.isAdminRole() == true
 
                         if (isAdmin) {
                             HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
@@ -312,7 +316,7 @@ fun AppNavigationDrawer(
                         )
 
                         DrawerNavItem(
-                            icon = Icons.Default.HelpOutline,
+                            icon = Icons.AutoMirrored.Filled.HelpOutline,
                             label = if (lang == Language.EN) "Quick Guide" else "ব্যবহারবিধি",
                             onClick = { closeDrawerAnd(onNavigateToQuickGuide) }
                         )

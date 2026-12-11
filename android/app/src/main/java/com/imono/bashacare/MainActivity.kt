@@ -301,6 +301,8 @@ fun BashaCareMainApp(
                             onNavigateToBillsLedger = { navigateToTab(2) },
                             onNavigateToRepairs = { navigateToTab(1) },
                             onNavigateToTicketDetail = { ticketId -> navController.navigate("ticket_detail/$ticketId") },
+                            onNavigateToNotices = { navController.navigate("notices") },
+                            onNavigateToOperations = { navController.navigate("operations") },
                             onNavigateToTab = { tab -> navigateToTab(tab) }
                         )
                     } else if (effectiveRole == "manager") {
@@ -349,6 +351,8 @@ fun BashaCareMainApp(
                             onNavigateToBillsLedger = { navigateToTab(2) },
                             onNavigateToRepairs = { navigateToTab(1) },
                             onNavigateToTicketDetail = { ticketId -> navController.navigate("ticket_detail/$ticketId") },
+                            onNavigateToNotices = { navController.navigate("notices") },
+                            onNavigateToOperations = { navController.navigate("operations") },
                             onNavigateToTab = { tab -> navigateToTab(tab) }
                         )
                     } else {
@@ -403,6 +407,8 @@ fun BashaCareMainApp(
                         onOpenReceipt = { id -> navController.navigate("receipt/$id") },
                         onNavigateToBilling = { navController.navigate("service_billing") },
                         onNavigateToOperations = { navController.navigate("operations") },
+                        onNavigateToNotices = { navController.navigate("notices") },
+                        onNavigateToMembers = { navController.navigate("member_requests") },
                         onNavigateToTab = { tab -> navigateToTab(tab) }
                     )
                 }
@@ -424,6 +430,9 @@ fun BashaCareMainApp(
                     SettingsScreen(
                         viewModel = viewModel,
                         onBackClick = { navigateToTab(0) },
+                        onNavigateToNotices = { navController.navigate("notices") },
+                        onNavigateToMembers = { navController.navigate("member_requests") },
+                        onNavigateToOperations = { navController.navigate("operations") },
                         onNavigateToTab = { tab -> navigateToTab(tab) }
                     )
                 }

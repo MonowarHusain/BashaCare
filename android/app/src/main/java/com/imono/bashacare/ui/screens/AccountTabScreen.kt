@@ -53,7 +53,7 @@ import androidx.compose.material.icons.filled.DataObject
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FormatSize
-import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
@@ -139,6 +139,9 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     viewModel: MainViewModel,
     onBackClick: () -> Unit,
+    onNavigateToNotices: (() -> Unit)? = null,
+    onNavigateToMembers: (() -> Unit)? = null,
+    onNavigateToOperations: (() -> Unit)? = null,
     onNavigateToTab: ((Int) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -199,6 +202,7 @@ fun SettingsScreen(
     var showQuickGuideDialog by remember { mutableStateOf(false) }
     var showSignOutDialog by remember { mutableStateOf(false) }
     var showVoicePickerSheet by remember { mutableStateOf(false) }
+    var showContactsSheet by remember { mutableStateOf(false) }
 
     var isLoadingDemoData by remember { mutableStateOf(false) }
 
@@ -237,15 +241,15 @@ fun SettingsScreen(
         viewModel = viewModel,
         user = user,
         building = activeBuilding,
-        isManager = false,
+        isManager = isManagerRole,
         onNavigateToHome = { onNavigateToTab?.invoke(0) },
         onNavigateToRepairs = { onNavigateToTab?.invoke(1) },
         onNavigateToBills = { onNavigateToTab?.invoke(2) },
-        onNavigateToNotices = {},
-        onNavigateToMembers = {},
-        onNavigateToOperations = {},
-        onNavigateToContacts = {},
-        onNavigateToQuickGuide = {},
+        onNavigateToNotices = { onNavigateToNotices?.invoke() },
+        onNavigateToMembers = { onNavigateToMembers?.invoke() },
+        onNavigateToOperations = { onNavigateToOperations?.invoke() },
+        onNavigateToContacts = { showContactsSheet = true },
+        onNavigateToQuickGuide = { showQuickGuideDialog = true },
         onNavigateToSettings = {},
         onSignOut = { viewModel.signOut() }
     ) {
@@ -928,7 +932,7 @@ fun SettingsScreen(
                         SettingRowItem(
                             title = if (lang == Language.EN) "Senior Quick Guide" else "অ্যাপ ব্যবহারবিধি",
                             subtitle = if (lang == Language.EN) "Step-by-step features walkthrough" else "সহজ ধাপে অ্যাপের সুবিধা জানুন",
-                            icon = Icons.Default.HelpOutline,
+                            icon = Icons.AutoMirrored.Filled.HelpOutline,
                             onClick = { showQuickGuideDialog = true },
                             trailing = {
                                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
@@ -1046,6 +1050,14 @@ fun SettingsScreen(
 
     if (showQuickGuideDialog) {
         QuickGuideDialog(onDismiss = { showQuickGuideDialog = false })
+    }
+
+    if (showContactsSheet && bId.isNotEmpty()) {
+        com.imono.bashacare.ui.components.ContactsBottomSheet(
+            building = activeBuilding,
+            isManagerOrAdmin = isManagerRole,
+            onDismiss = { showContactsSheet = false }
+        )
     }
 
     if (showVoicePickerSheet) {
