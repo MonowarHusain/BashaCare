@@ -4,4 +4,5 @@
     <cache-path name="camera_cache" path="camera/" />
     <files-path name="pending_uploads" path="pending_uploads/" />
     <files-path name="camera_files" path="camera/" />
+    <files-path name="camera_captures" path="camera/" />
 </paths>

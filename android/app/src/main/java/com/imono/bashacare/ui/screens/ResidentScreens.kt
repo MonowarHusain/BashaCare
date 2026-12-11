@@ -1752,9 +1752,11 @@ fun CreateTicketScreen(
                         maxPhotos = 2,
                         onTakePhotoClick = {
                             val uri = MediaPickerHelper.createTempCameraUri(context)
-                            cameraTempUri = uri
-                            MediaPickerHelper.safeLaunchCamera(takePictureLauncher, uri) { err ->
-                                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                            if (uri != null) {
+                                cameraTempUri = uri
+                                MediaPickerHelper.safeLaunchCamera(takePictureLauncher, uri) { err ->
+                                    Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                                }
                             }
                         },
                         onChooseGalleryClick = {
@@ -2165,9 +2167,11 @@ fun TicketDetailResidentScreen(
                 canRemove = false,
                 onTakePhotoClick = {
                     val uri = MediaPickerHelper.createTempCameraUri(context)
-                    detailCameraTempUri = uri
-                    MediaPickerHelper.safeLaunchCamera(detailTakePictureLauncher, uri) { err ->
-                        Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                    if (uri != null) {
+                        detailCameraTempUri = uri
+                        MediaPickerHelper.safeLaunchCamera(detailTakePictureLauncher, uri) { err ->
+                            Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                        }
                     }
                 },
                 onChooseGalleryClick = {

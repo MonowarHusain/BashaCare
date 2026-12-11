@@ -2436,13 +2436,15 @@ fun CompleteJobScreen(
                 otpErrors = otpErrors,
                 onAddReceiptClick = {
                     val uri = MediaPickerHelper.createTempCameraUri(context)
-                    receiptCameraTempUri = uri
-                    MediaPickerHelper.safeLaunchCamera(receiptTakePictureLauncher, uri) {
-                        MediaPickerHelper.safeLaunchPhotoPicker(
-                            receiptPickMediaLauncher,
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        ) { err ->
-                            Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                    if (uri != null) {
+                        receiptCameraTempUri = uri
+                        MediaPickerHelper.safeLaunchCamera(receiptTakePictureLauncher, uri) {
+                            MediaPickerHelper.safeLaunchPhotoPicker(
+                                receiptPickMediaLauncher,
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            ) { err ->
+                                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
                 },
