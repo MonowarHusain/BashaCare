@@ -57,6 +57,43 @@ import {
   XCircle,
 } from "lucide-react";
 
+function TicketPhotoImage({
+  rawUrl,
+  transformUrl,
+  alt,
+  className,
+}: {
+  rawUrl: string;
+  transformUrl: string;
+  alt: string;
+  className: string;
+}) {
+  const [useRawFallback, setUseRawFallback] = useState(false);
+
+  useEffect(() => {
+    setUseRawFallback(false);
+  }, [rawUrl, transformUrl]);
+
+  const activeSrc = useRawFallback || !transformUrl ? rawUrl : transformUrl;
+
+  return (
+    /* eslint-disable-next-line @next/next/no-img-element */
+    <img
+      src={activeSrc}
+      alt={alt}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => {
+        if (!useRawFallback && activeSrc !== rawUrl) {
+          console.warn("[WebPhotoRender] Transform URL failed, falling back to raw URL:", activeSrc);
+          setUseRawFallback(true);
+        }
+      }}
+      className={className}
+    />
+  );
+}
+
 export function getTicketStepIndex(ticket: TicketRecord): number {
   if (isTicketFinalized(ticket.status, ticket.isLocked)) return 3;
   if (
@@ -1293,13 +1330,13 @@ export default function TicketDrawer() {
                       >
                         <button
                           type="button"
-                          onClick={() => setLightboxUrl(getImageKitZoomUrl(photoUrl))}
+                          onClick={() => setLightboxUrl(photoUrl)}
                           className="w-full h-full block focus:outline-none"
                           title="Click to zoom"
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={getImageKitThumbUrl(photoUrl)}
+                          <TicketPhotoImage
+                            rawUrl={photoUrl}
+                            transformUrl={getImageKitThumbUrl(photoUrl)}
                             alt={`Issue photo ${idx + 1}`}
                             className="w-full h-full object-cover"
                           />
@@ -1388,13 +1425,13 @@ export default function TicketDrawer() {
                       >
                         <button
                           type="button"
-                          onClick={() => setLightboxUrl(getImageKitZoomUrl(photoUrl))}
+                          onClick={() => setLightboxUrl(photoUrl)}
                           className="w-full h-full block focus:outline-none"
                           title="Click to zoom"
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={getImageKitThumbUrl(photoUrl)}
+                          <TicketPhotoImage
+                            rawUrl={photoUrl}
+                            transformUrl={getImageKitThumbUrl(photoUrl)}
                             alt={`Proof of work photo ${idx + 1}`}
                             className="w-full h-full object-cover"
                           />
@@ -1503,13 +1540,13 @@ export default function TicketDrawer() {
                       >
                         <button
                           type="button"
-                          onClick={() => setLightboxUrl(getImageKitZoomUrl(photoUrl))}
+                          onClick={() => setLightboxUrl(photoUrl)}
                           className="w-full h-full block focus:outline-none"
                           title="Click to zoom"
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={getImageKitThumbUrl(photoUrl)}
+                          <TicketPhotoImage
+                            rawUrl={photoUrl}
+                            transformUrl={getImageKitThumbUrl(photoUrl)}
                             alt={`Vendor receipt ${idx + 1}`}
                             className="w-full h-full object-cover"
                           />
@@ -2134,9 +2171,9 @@ export default function TicketDrawer() {
             >
               <X className="w-4 h-4" />
             </button>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={lightboxUrl}
+            <TicketPhotoImage
+              rawUrl={lightboxUrl}
+              transformUrl={getImageKitZoomUrl(lightboxUrl)}
               alt="Enlarged ticket attachment"
               className="w-full max-h-[82vh] object-contain"
             />

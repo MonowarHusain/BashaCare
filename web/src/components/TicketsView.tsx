@@ -100,7 +100,9 @@ export default function TicketsView() {
         (tk) => tk.status === "completed" || tk.status === "closed" || tk.isLocked
       ).length,
       unverified_receipts: visibleTickets.filter(
-        (tk) => Boolean(tk.receiptPhotoUrl) && tk.receiptVerificationStatus !== "verified"
+        (tk) =>
+          (Boolean(tk.receiptPhotoUrls?.length) || Boolean(tk.receiptPhotoUrl)) &&
+          tk.receiptVerificationStatus !== "verified"
       ).length,
     }),
     [visibleTickets]
@@ -117,7 +119,7 @@ export default function TicketsView() {
         (statusFilter === "completed" &&
           (tk.isLocked || tk.status === "completed" || tk.status === "closed")) ||
         (statusFilter === "unverified_receipts" &&
-          Boolean(tk.receiptPhotoUrl) &&
+          (Boolean(tk.receiptPhotoUrls?.length) || Boolean(tk.receiptPhotoUrl)) &&
           tk.receiptVerificationStatus !== "verified");
       if (!matchesStatus) return false;
 
@@ -353,7 +355,7 @@ export default function TicketsView() {
                               OTP Ready
                             </span>
                           )}
-                          {tk.receiptPhotoUrl &&
+                          {(Boolean(tk.receiptPhotoUrls?.length) || Boolean(tk.receiptPhotoUrl)) &&
                             (tk.receiptVerificationStatus === "verified" ? (
                               <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">
                                 Receipt Verified

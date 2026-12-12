@@ -236,8 +236,7 @@ function appendImageKitTransform(url: string, transform: string): string {
     parsed.searchParams.set("tr", transform);
     return parsed.toString();
   } catch {
-    const sep = clean.includes("?") ? "&" : "?";
-    return `${clean}${sep}tr=${transform}`;
+    return clean;
   }
 }
 
