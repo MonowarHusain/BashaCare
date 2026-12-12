@@ -103,9 +103,10 @@ class TicketMediaRepository(
                         publicKey = json.getString("publicKey"),
                         folder = targetFolder
                     )
+                    Log.d("PhotoUploadDebug", "[2/4] Sign API HTTP $statusCode (folder=$targetFolder)")
                     Result.success(sig)
                 } else {
-                    Log.e("TicketMediaRepo", "ImageKit Auth Error ($statusCode): $text")
+                    Log.e("PhotoUploadDebug", "[2/4] Sign API HTTP $statusCode Error: $text")
                     Result.failure(Exception("Failed to get signature ($statusCode): $text"))
                 }
             } finally {
@@ -113,7 +114,7 @@ class TicketMediaRepository(
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            Log.e("TicketMediaRepo", "requestUploadSignature Exception", e)
+            Log.e("PhotoUploadDebug", "[2/4] Sign API Exception: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -184,11 +185,14 @@ class TicketMediaRepository(
                     val json = JSONObject(text)
                     val imageUrl = json.optString("url")
                     if (imageUrl.isNotBlank()) {
+                        Log.d("PhotoUploadDebug", "[3/4] ImageKit HTTP $statusCode -> $imageUrl")
                         Result.success(imageUrl)
                     } else {
+                        Log.e("PhotoUploadDebug", "[3/4] ImageKit HTTP $statusCode Missing URL: $text")
                         Result.failure(Exception("ImageKit response missing url"))
                     }
                 } else {
+                    Log.e("PhotoUploadDebug", "[3/4] ImageKit HTTP $statusCode Error: $text")
                     Result.failure(Exception("ImageKit upload error ($statusCode): $text"))
                 }
             } finally {
@@ -196,6 +200,7 @@ class TicketMediaRepository(
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
+            Log.e("PhotoUploadDebug", "[3/4] ImageKit Exception: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -211,10 +216,11 @@ class TicketMediaRepository(
                 "photoUrls" to FieldValue.arrayUnion(url)
             )
             docRef.update(updates).await()
+            Log.d("PhotoUploadDebug", "[4/4] Firestore update: SUCCESS (issuePhotoUrls & photoUrls for $ticketId)")
             Result.success(Unit)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            Log.e("TicketMediaRepo", "appendIssuePhotoUrl Error", e)
+            Log.e("PhotoUploadDebug", "[4/4] Firestore update: ERROR for $ticketId: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -226,10 +232,11 @@ class TicketMediaRepository(
         try {
             val docRef = db.collection("tickets").document(ticketId)
             docRef.update("proofPhotoUrls", FieldValue.arrayUnion(url)).await()
+            Log.d("PhotoUploadDebug", "[4/4] Firestore update: SUCCESS (proofPhotoUrls for $ticketId)")
             Result.success(Unit)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            Log.e("TicketMediaRepo", "appendProofPhotoUrl Error", e)
+            Log.e("PhotoUploadDebug", "[4/4] Firestore update: ERROR for $ticketId: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -246,10 +253,11 @@ class TicketMediaRepository(
                 "receiptUploadedAt" to System.currentTimeMillis()
             )
             docRef.update(updates).await()
+            Log.d("PhotoUploadDebug", "[4/4] Firestore update: SUCCESS (receiptPhotoUrls & receiptPhotoUrl for $ticketId)")
             Result.success(Unit)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            Log.e("TicketMediaRepo", "appendReceiptPhotoUrl Error", e)
+            Log.e("PhotoUploadDebug", "[4/4] Firestore update: ERROR for $ticketId: ${e.message}", e)
             Result.failure(e)
         }
     }

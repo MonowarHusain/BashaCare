@@ -2,6 +2,7 @@ package com.imono.bashacare.util
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.util.Log
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
@@ -197,6 +198,8 @@ object BashaCareImageCompressor {
             if (!workingBitmap.isRecycled) {
                 workingBitmap.recycle()
             }
+
+            Log.d("PhotoUploadDebug", "[1/4] Compressed: ${resultBytes.size} bytes (${targetOutputFile.name})")
 
             return@withContext CompressedImageResult(
                 file = targetOutputFile,
