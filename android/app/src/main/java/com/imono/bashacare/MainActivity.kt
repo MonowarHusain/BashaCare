@@ -440,14 +440,24 @@ fun BashaCareMainApp(
                     CreateTicketScreen(
                         viewModel = viewModel,
                         onBackClick = { navController.popBackStack() },
-                        onTicketCreated = { navController.popBackStack() }
+                        onTicketCreated = { createdId ->
+                            navController.navigate("ticket_detail/$createdId") {
+                                popUpTo("create_ticket") { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
                     )
                 }
                 composable("log_proxy_ticket") {
                     LogProxyTicketScreen(
                         viewModel = viewModel,
                         onBackClick = { navController.popBackStack() },
-                        onTicketCreated = { navController.popBackStack() }
+                        onTicketCreated = { createdId ->
+                            navController.navigate("ticket_detail/$createdId") {
+                                popUpTo("log_proxy_ticket") { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
                     )
                 }
                 composable(
@@ -459,7 +469,8 @@ fun BashaCareMainApp(
                         ticketId = ticketId,
                         viewModel = viewModel,
                         onBackClick = { navController.popBackStack() },
-                        onOpenReceipt = { id -> navController.navigate("receipt/$id") }
+                        onOpenReceipt = { id -> navController.navigate("receipt/$id") },
+                        onCompleteJobClick = { id -> navController.navigate("complete_job/$id") }
                     )
                 }
                 composable(

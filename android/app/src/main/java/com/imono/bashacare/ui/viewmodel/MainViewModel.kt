@@ -1040,7 +1040,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         photoUris: List<Uri> = emptyList(),
         preCompressedFiles: List<File> = emptyList(),
         onError: (String) -> Unit = {},
-        onSuccess: () -> Unit
+        onSuccess: (String) -> Unit
     ) {
         viewModelScope.launch {
             _errorState.value = null
@@ -1171,7 +1171,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         return@launch
                     }
                 }
-                onSuccess()
+                onSuccess(createdTicket.id)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 val msg = e.localizedMessage ?: e.message ?: "Failed to submit ticket."

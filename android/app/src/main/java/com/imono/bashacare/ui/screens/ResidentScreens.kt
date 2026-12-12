@@ -14,7 +14,9 @@ import com.imono.bashacare.ui.components.ReceiptAuditCard
 import com.imono.bashacare.ui.components.HealthSummaryCard
 import com.imono.bashacare.ui.components.AppNavigationDrawer
 import com.imono.bashacare.ui.components.AppBottomBar
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CloudUpload
+import com.imono.bashacare.data.model.toTicketSafe
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.material3.DrawerValue
@@ -1352,6 +1354,22 @@ fun TicketItemCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Button(
+                        onClick = onClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                    ) {
+                        Text(
+                            text = if (lang == Language.EN) "View Details" else "বিস্তারিত দেখুন",
+                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+
                     OutlinedButton(
                         onClick = {
                             val sendIntent = Intent().apply {
@@ -1397,7 +1415,7 @@ fun TicketItemCard(
 fun CreateTicketScreen(
     viewModel: MainViewModel,
     onBackClick: () -> Unit,
-    onTicketCreated: () -> Unit
+    onTicketCreated: (String) -> Unit
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -1921,9 +1939,9 @@ fun CreateTicketScreen(
                                             localError = err
                                             Toast.makeText(context, err, Toast.LENGTH_LONG).show()
                                         }
-                                    ) {
+                                    ) { createdId ->
                                         Toast.makeText(context, if (lang == Language.EN) "Ticket Submitted!" else "সমস্যা জমা দেওয়া হয়েছে!", Toast.LENGTH_SHORT).show()
-                                        onTicketCreated()
+                                        onTicketCreated(createdId)
                                     }
                                 }
                             }
@@ -1955,14 +1973,39 @@ fun TicketDetailResidentScreen(
     ticketId: String,
     viewModel: MainViewModel,
     onBackClick: () -> Unit,
-    onOpenReceipt: (String) -> Unit
+    onOpenReceipt: (String) -> Unit,
+    onCompleteJobClick: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val lang = AppLanguageState.currentLanguage
 
+    var fetchedTicket by remember { mutableStateOf<Ticket?>(null) }
+    var isFetching by remember { mutableStateOf(false) }
+
     val tickets by viewModel.buildingTickets.collectAsState()
-    val ticket = remember(tickets, ticketId) { tickets.find { it.id == ticketId } }
+    val ticket = remember(tickets, fetchedTicket, ticketId) {
+        tickets.find { it.id == ticketId } ?: fetchedTicket
+    }
+
+    LaunchedEffect(ticketId, tickets) {
+        if (tickets.none { it.id == ticketId } && fetchedTicket == null) {
+            isFetching = true
+            try {
+                val snapshot = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                    .collection("tickets")
+                    .document(ticketId)
+                    .get()
+                    .await()
+                if (snapshot.exists()) {
+                    fetchedTicket = snapshot.toTicketSafe()
+                }
+            } catch (_: Exception) {
+            } finally {
+                isFetching = false
+            }
+        }
+    }
     val user by viewModel.userDoc.collectAsState()
     val activeBuilding by viewModel.activeBuilding.collectAsState()
     val uploadStates by viewModel.ticketUploadStates.collectAsState()
@@ -2505,6 +2548,25 @@ fun TicketDetailResidentScreen(
                             }
                         }
                     }
+                }
+            }
+
+            if ((isAdmin || isPureManager) && !ticket.isLocked) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(
+                    onClick = { onCompleteJobClick(ticket.id) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                ) {
+                    Icon(Icons.Default.Build, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (lang == Language.EN) "Complete Job / Add Proof & Receipts" else "কাজ সম্পন্ন ও রশিদ প্রদান করুন",
+                        style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    )
                 }
             }
         }

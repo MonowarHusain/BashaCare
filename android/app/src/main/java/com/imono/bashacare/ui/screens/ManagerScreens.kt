@@ -1442,7 +1442,8 @@ fun ManagerTicketCard(
     ticket: Ticket,
     showCommonOtpForAdmin: Boolean = false,
     onEstimateClick: () -> Unit,
-    onCompleteClick: () -> Unit
+    onCompleteClick: () -> Unit,
+    onCardClick: () -> Unit = onCompleteClick
 ) {
     val context = LocalContext.current
     val lang = AppLanguageState.currentLanguage
@@ -1460,7 +1461,9 @@ fun ManagerTicketCard(
     val flatLabel = if (lang == Language.EN) "Flat ${FormatUtils.toLocaleDigits(ticket.flatId, lang)}" else "ফ্ল্যাট ${FormatUtils.toLocaleDigits(ticket.flatId, lang)}"
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCardClick() },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         shape = RoundedCornerShape(16.dp)
@@ -1615,6 +1618,23 @@ fun ManagerTicketCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                OutlinedButton(
+                    onClick = onCardClick,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, PrimaryBlue),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue)
+                ) {
+                    Text(
+                        text = if (lang == Language.EN) "View Details & Photos →" else "বিস্তারিত ও ছবি দেখুন →",
+                        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+
                 if (ticket.status == "open" && !ticket.isLocked) {
                     Button(
                         onClick = onEstimateClick,
@@ -1724,7 +1744,7 @@ fun ManagerTicketCard(
 fun LogProxyTicketScreen(
     viewModel: MainViewModel,
     onBackClick: () -> Unit,
-    onTicketCreated: () -> Unit
+    onTicketCreated: (String) -> Unit
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -2083,9 +2103,9 @@ fun LogProxyTicketScreen(
                                 scope = scope,
                                 isInterFlat = isInterFlat,
                                 preferredSlot = preferredSlot
-                            ) {
+                            ) { createdId ->
                                 Toast.makeText(context, if (lang == Language.EN) "Proxy Ticket Logged!" else "প্রক্সি টিকেট জমা দেওয়া হয়েছে!", Toast.LENGTH_SHORT).show()
-                                onTicketCreated()
+                                onTicketCreated(createdId)
                             }
                         }
                     }
