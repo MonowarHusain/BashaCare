@@ -73,25 +73,16 @@ class TicketMediaRepository(
             val token = getIdToken()
                 ?: return@withContext Result.failure(IllegalStateException("User not authenticated"))
 
-            val url = URL("${BashaCareConstants.BASE_API_URL}/api/upload-sign")
+            val baseUrl = com.imono.bashacare.BuildConfig.API_BASE_URL.trimEnd('/')
+            val url = URL("$baseUrl/api/imagekit/auth")
             var conn: HttpURLConnection? = null
             try {
                 conn = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
+                    requestMethod = "GET"
                     connectTimeout = 15_000
                     readTimeout = 25_000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Accept", "application/json")
                     setRequestProperty("Authorization", "Bearer $token")
-                }
-
-                val jsonBody = JSONObject().apply {
-                    put("buildingId", buildingId)
-                    put("ticketId", ticketId)
-                }
-
-                conn.outputStream.use { os ->
-                    os.write(jsonBody.toString().toByteArray(Charsets.UTF_8))
                 }
 
                 val statusCode = conn.responseCode
@@ -100,15 +91,21 @@ class TicketMediaRepository(
 
                 if (statusCode in 200..299) {
                     val json = JSONObject(text)
+                    val targetFolder = if (buildingId.isNotBlank() && ticketId.isNotBlank()) {
+                        "/bashacare/$buildingId/$ticketId"
+                    } else {
+                        "/bashacare/tickets"
+                    }
                     val sig = UploadSignature(
                         token = json.getString("token"),
                         expire = json.optLong("expire", System.currentTimeMillis() / 1000 + 1800),
                         signature = json.getString("signature"),
                         publicKey = json.getString("publicKey"),
-                        folder = json.optString("folder", "/tickets")
+                        folder = targetFolder
                     )
                     Result.success(sig)
                 } else {
+                    Log.e("TicketMediaRepo", "ImageKit Auth Error ($statusCode): $text")
                     Result.failure(Exception("Failed to get signature ($statusCode): $text"))
                 }
             } finally {
@@ -116,6 +113,7 @@ class TicketMediaRepository(
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
+            Log.e("TicketMediaRepo", "requestUploadSignature Exception", e)
             Result.failure(e)
         }
     }
@@ -208,10 +206,15 @@ class TicketMediaRepository(
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val docRef = db.collection("tickets").document(ticketId)
-            docRef.update("issuePhotoUrls", FieldValue.arrayUnion(url)).await()
+            val updates = mapOf(
+                "issuePhotoUrls" to FieldValue.arrayUnion(url),
+                "photoUrls" to FieldValue.arrayUnion(url)
+            )
+            docRef.update(updates).await()
             Result.success(Unit)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
+            Log.e("TicketMediaRepo", "appendIssuePhotoUrl Error", e)
             Result.failure(e)
         }
     }
@@ -226,6 +229,27 @@ class TicketMediaRepository(
             Result.success(Unit)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
+            Log.e("TicketMediaRepo", "appendProofPhotoUrl Error", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun appendReceiptPhotoUrl(
+        ticketId: String,
+        url: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val docRef = db.collection("tickets").document(ticketId)
+            val updates = mapOf(
+                "receiptPhotoUrls" to FieldValue.arrayUnion(url),
+                "receiptPhotoUrl" to url,
+                "receiptUploadedAt" to System.currentTimeMillis()
+            )
+            docRef.update(updates).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.e("TicketMediaRepo", "appendReceiptPhotoUrl Error", e)
             Result.failure(e)
         }
     }
