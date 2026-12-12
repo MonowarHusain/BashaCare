@@ -74,10 +74,57 @@ class TicketMediaRepository(
                 ?: return@withContext Result.failure(IllegalStateException("User not authenticated"))
 
             val baseUrl = com.imono.bashacare.BuildConfig.API_BASE_URL.trimEnd('/')
-            val url = URL("$baseUrl/api/imagekit/auth")
+
+            // Primary Attempt: POST /api/upload-sign (matches Web imageUpload.ts)
+            try {
+                val url = URL("$baseUrl/api/upload-sign")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15_000
+                    readTimeout = 25_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+
+                val jsonBody = JSONObject().apply {
+                    put("buildingId", buildingId)
+                    put("ticketId", ticketId)
+                }
+
+                conn.outputStream.use { os ->
+                    os.write(jsonBody.toString().toByteArray(Charsets.UTF_8))
+                }
+
+                val statusCode = conn.responseCode
+                val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
+                val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
+                conn.disconnect()
+
+                if (statusCode in 200..299) {
+                    val json = JSONObject(text)
+                    val sig = UploadSignature(
+                        token = json.getString("token"),
+                        expire = json.optLong("expire", System.currentTimeMillis() / 1000 + 1800),
+                        signature = json.getString("signature"),
+                        publicKey = json.getString("publicKey"),
+                        folder = json.optString("folder", "/bashacare/$buildingId/tickets/$ticketId")
+                    )
+                    Log.d("PhotoUploadDebug", "[2/4] Sign API (/api/upload-sign) HTTP $statusCode SUCCESS")
+                    return@withContext Result.success(sig)
+                } else {
+                    Log.w("PhotoUploadDebug", "[2/4] Sign API (/api/upload-sign) HTTP $statusCode Error: $text — trying /api/imagekit/auth fallback")
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w("PhotoUploadDebug", "[2/4] Sign API (/api/upload-sign) Exception: ${e.message} — trying fallback")
+            }
+
+            // Fallback Attempt: GET /api/imagekit/auth
+            val fallbackUrl = URL("$baseUrl/api/imagekit/auth")
             var conn: HttpURLConnection? = null
             try {
-                conn = (url.openConnection() as HttpURLConnection).apply {
+                conn = (fallbackUrl.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 15_000
                     readTimeout = 25_000
@@ -92,7 +139,7 @@ class TicketMediaRepository(
                 if (statusCode in 200..299) {
                     val json = JSONObject(text)
                     val targetFolder = if (buildingId.isNotBlank() && ticketId.isNotBlank()) {
-                        "/bashacare/$buildingId/$ticketId"
+                        "/bashacare/$buildingId/tickets/$ticketId"
                     } else {
                         "/bashacare/tickets"
                     }
@@ -103,10 +150,10 @@ class TicketMediaRepository(
                         publicKey = json.getString("publicKey"),
                         folder = targetFolder
                     )
-                    Log.d("PhotoUploadDebug", "[2/4] Sign API HTTP $statusCode (folder=$targetFolder)")
+                    Log.d("PhotoUploadDebug", "[2/4] Sign API (/api/imagekit/auth fallback) HTTP $statusCode SUCCESS")
                     Result.success(sig)
                 } else {
-                    Log.e("PhotoUploadDebug", "[2/4] Sign API HTTP $statusCode Error: $text")
+                    Log.e("PhotoUploadDebug", "[2/4] Sign API (/api/imagekit/auth fallback) HTTP $statusCode Error: $text")
                     Result.failure(Exception("Failed to get signature ($statusCode): $text"))
                 }
             } finally {

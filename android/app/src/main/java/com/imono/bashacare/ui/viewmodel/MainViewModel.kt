@@ -1512,8 +1512,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     onSuccess()
                 }
             } catch (e: Exception) {
+                Log.e("PhotoUploadDebug", "Failed to process photo: ${e.message}", e)
                 withContext(Dispatchers.Main) {
-                    onError(e.localizedMessage ?: "Failed to process photo")
+                    val msg = e.localizedMessage ?: "Failed to process photo"
+                    _errorState.value = msg
+                    onError(msg)
                 }
             }
         }

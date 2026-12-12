@@ -210,7 +210,7 @@ class MediaClosureSyncWorker(
 
             WorkManager.getInstance(context).enqueueUniqueWork(
                 "MediaClosureSyncWorker",
-                ExistingWorkPolicy.APPEND_OR_REPLACE,
+                ExistingWorkPolicy.REPLACE,
                 workRequest
             )
         }
