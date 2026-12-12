@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { doc, updateDoc } from "firebase/firestore";
+import { arrayRemove, arrayUnion, doc, onSnapshot, updateDoc } from "firebase/firestore";
 import jsPDF from "jspdf";
 import { auth, db } from "@/lib/firebase";
 import { useAuth, getAssignedFlats } from "@/context/AuthContext";
@@ -28,7 +28,7 @@ import { uploadTicketPhoto } from "@/lib/imageUpload";
 import { getRoleFlags } from "@/lib/rbac";
 import { formatShortDate, formatSpacedOtp, formatTaka } from "@/lib/formatters";
 import { getBdMobileError, normalizeBdMobileInput } from "@/lib/phoneValidation";
-import { TicketRecord, toMillis } from "@/lib/exportUtils";
+import { TicketRecord, mapFirestoreTicket, toMillis } from "@/lib/exportUtils";
 import { useWebSpeech } from "@/lib/webSpeech";
 import {
   AlertTriangle,
@@ -185,9 +185,42 @@ export default function TicketDrawer() {
   const [verifyingReceipt, setVerifyingReceipt] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [rejectConfirmOpen, setRejectConfirmOpen] = useState(false);
 
-  // Sync form fields when selectedTicket changes
+  // Live Firestore document subscription + immediate local photo sync
+  const [liveTicket, setLiveTicket] = useState<TicketRecord | null>(null);
+  const [localAddedPhotos, setLocalAddedPhotos] = useState<{
+    issue: string[];
+    proof: string[];
+    receipt: string[];
+  }>({ issue: [], proof: [], receipt: [] });
+  const [localRemovedPhotos, setLocalRemovedPhotos] = useState<string[]>([]);
+
+  const activeTicketId = selectedTicket?.id || null;
+
+  useEffect(() => {
+    if (!activeTicketId) {
+      setLiveTicket(null);
+      return;
+    }
+    const unsubscribe = onSnapshot(
+      doc(db, "tickets", activeTicketId),
+      (snap) => {
+        if (snap.exists()) {
+          setLiveTicket(
+            mapFirestoreTicket(snap.id, snap.data() as Record<string, unknown>)
+          );
+        }
+      },
+      (err) => {
+        console.error("[TicketDrawer] Live ticket listener error:", err);
+      }
+    );
+    return () => unsubscribe();
+  }, [activeTicketId]);
+
+  // Sync form fields only when opening or switching to a different ticket
   useEffect(() => {
     if (!selectedTicket) return;
     setVendorName(selectedTicket.vendorName || "");
@@ -206,11 +239,16 @@ export default function TicketDrawer() {
     setOverrideReason("");
     setWaiveReceipt(false);
     setFormError(null);
+    setPhotoError(null);
     setCopiedOtp(false);
     setUploadingPhotoKind(null);
     setVerifyingReceipt(false);
     setLightboxUrl(null);
-  }, [selectedTicket]);
+    setLiveTicket(selectedTicket);
+    setLocalAddedPhotos({ issue: [], proof: [], receipt: [] });
+    setLocalRemovedPhotos([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTicketId]);
 
   // Esc key closes lightbox first, then drawer
   useEffect(() => {
@@ -232,7 +270,7 @@ export default function TicketDrawer() {
 
   if (!selectedTicket) return null;
 
-  const ticket = selectedTicket;
+  const ticket = liveTicket?.id === selectedTicket.id ? liveTicket : selectedTicket;
   const isCommon =
     ticket.scope?.toLowerCase() === "common" || ticket.flatId?.toUpperCase() === "COMMON";
   const tkFlatUpper = (ticket.flatId || "").trim().toUpperCase();
@@ -257,22 +295,37 @@ export default function TicketDrawer() {
     ticket.totalCost ||
     ticket.partsCost + (ticket.laborCost ?? ticket.mozuriCost) + ticket.pettyCashCost;
 
-  const issuePhotos = (
-    ticket.photoUrls?.length
-      ? ticket.photoUrls
-      : ticket.issuePhotoUrls || []
-  ).slice(0, MAX_ISSUE_PHOTOS_PER_TICKET);
-  const proofPhotos = (ticket.proofPhotoUrls || []).slice(
-    0,
+  const removedSet = new Set(localRemovedPhotos);
+  const mergeUniquePhotos = (lists: Array<string[] | undefined>, max: number) => {
+    const out: string[] = [];
+    for (const list of lists) {
+      if (!Array.isArray(list)) continue;
+      for (const raw of list) {
+        const clean = typeof raw === "string" ? raw.trim() : "";
+        if (clean && !removedSet.has(clean) && !out.includes(clean)) {
+          out.push(clean);
+        }
+      }
+    }
+    return out.slice(0, max);
+  };
+
+  const issuePhotos = mergeUniquePhotos(
+    [ticket.issuePhotoUrls, ticket.photoUrls, localAddedPhotos.issue],
+    MAX_ISSUE_PHOTOS_PER_TICKET
+  );
+  const proofPhotos = mergeUniquePhotos(
+    [ticket.proofPhotoUrls, localAddedPhotos.proof],
     MAX_PROOF_PHOTOS_PER_TICKET
   );
-  const receiptPhotos = (
-    ticket.receiptPhotoUrls?.length
-      ? ticket.receiptPhotoUrls
-      : ticket.receiptPhotoUrl
-      ? [ticket.receiptPhotoUrl]
-      : []
-  ).slice(0, MAX_RECEIPT_PHOTOS_PER_TICKET);
+  const receiptPhotos = mergeUniquePhotos(
+    [
+      ticket.receiptPhotoUrls,
+      ticket.receiptPhotoUrl ? [ticket.receiptPhotoUrl] : undefined,
+      localAddedPhotos.receipt,
+    ],
+    MAX_RECEIPT_PHOTOS_PER_TICKET
+  );
 
   const effectiveBuildingId = ticket.buildingId || activeBuildingId || "";
   const canManageIssuePhoto =
@@ -414,6 +467,7 @@ export default function TicketDrawer() {
     try {
       setUploadingPhotoKind("issue");
       setFormError(null);
+      setPhotoError(null);
       const { url, sizeKb } = await uploadTicketPhoto({
         buildingId: effectiveBuildingId,
         ticketId: ticket.id,
@@ -421,19 +475,27 @@ export default function TicketDrawer() {
         kind: "issue",
       });
       setPhotoSizeMap((prev) => ({ ...prev, [url]: sizeKb }));
-      const updatedUrls = [...issuePhotos, url].slice(0, MAX_ISSUE_PHOTOS_PER_TICKET);
       await updateDoc(doc(db, "tickets", ticket.id), {
-        issuePhotoUrls: updatedUrls,
-        photoUrls: updatedUrls,
+        issuePhotoUrls: arrayUnion(url),
+        photoUrls: arrayUnion(url),
         updatedAt: Date.now(),
       });
+      setLocalRemovedPhotos((prev) => prev.filter((u) => u !== url));
+      setLocalAddedPhotos((prev) => ({
+        ...prev,
+        issue: prev.issue.includes(url) ? prev.issue : [...prev.issue, url],
+      }));
       toast.success(
         lang === "bn"
           ? `ছবি যুক্ত হয়েছে (${sizeKb} KB)`
           : `Issue photo added (${sizeKb} KB WebP).`
       );
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : "Failed to upload issue photo.");
+      const msg = err instanceof Error ? err.message : "Failed to upload issue photo.";
+      console.error("[TicketDrawer] Issue photo upload/save failed:", err);
+      setPhotoError(msg);
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setUploadingPhotoKind(null);
     }
@@ -444,15 +506,26 @@ export default function TicketDrawer() {
     try {
       setUploadingPhotoKind("issue");
       setFormError(null);
-      const updatedUrls = issuePhotos.filter((u) => u !== urlToRemove);
+      setPhotoError(null);
       await updateDoc(doc(db, "tickets", ticket.id), {
-        issuePhotoUrls: updatedUrls,
-        photoUrls: updatedUrls,
+        issuePhotoUrls: arrayRemove(urlToRemove),
+        photoUrls: arrayRemove(urlToRemove),
         updatedAt: Date.now(),
       });
+      setLocalAddedPhotos((prev) => ({
+        ...prev,
+        issue: prev.issue.filter((u) => u !== urlToRemove),
+      }));
+      setLocalRemovedPhotos((prev) =>
+        prev.includes(urlToRemove) ? prev : [...prev, urlToRemove]
+      );
       toast.success(lang === "bn" ? "ছবি মুছে ফেলা হয়েছে।" : "Issue photo removed.");
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : "Failed to remove issue photo.");
+      const msg = err instanceof Error ? err.message : "Failed to remove issue photo.";
+      console.error("[TicketDrawer] Issue photo delete failed:", err);
+      setPhotoError(msg);
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setUploadingPhotoKind(null);
     }
@@ -483,7 +556,9 @@ export default function TicketDrawer() {
         ...payload,
       }),
     });
-    const data = (await res.json()) as {
+    const raw = await res.text().catch(() => "");
+    let data: {
+      code?: string;
       error?: string;
       message?: string;
       isLocked?: boolean;
@@ -491,9 +566,23 @@ export default function TicketDrawer() {
       proofPhotoUrls?: string[];
       receiptPhotoUrls?: string[];
       receiptPhotoUrl?: string | null;
-    };
+    } = {};
+    if (raw) {
+      try {
+        data = JSON.parse(raw) as typeof data;
+      } catch {
+        data = {};
+      }
+    }
     if (!res.ok) {
-      throw new Error(data.message || data.error || "Closure gate update failed.");
+      const detail =
+        data.message || data.error || data.code || raw.slice(0, 180) || "Closure gate update failed.";
+      const fullErr = `HTTP ${res.status}: ${detail}`;
+      console.error("[TicketDrawer] /api/tickets/close-gate failed:", {
+        status: res.status,
+        data,
+      });
+      throw new Error(fullErr);
     }
     return data;
   };
@@ -506,6 +595,7 @@ export default function TicketDrawer() {
     try {
       setUploadingPhotoKind("proof");
       setFormError(null);
+      setPhotoError(null);
       const { url, sizeKb } = await uploadTicketPhoto({
         buildingId: effectiveBuildingId,
         ticketId: ticket.id,
@@ -518,15 +608,23 @@ export default function TicketDrawer() {
         MAX_PROOF_PHOTOS_PER_TICKET
       );
       await callCloseGateApi({ proofPhotoUrls: updatedProofs });
+      setLocalRemovedPhotos((prev) => prev.filter((u) => u !== url));
+      setLocalAddedPhotos((prev) => ({
+        ...prev,
+        proof: prev.proof.includes(url) ? prev.proof : [...prev.proof, url],
+      }));
       toast.success(
         lang === "bn"
           ? `কাজের পরের ছবি যুক্ত হয়েছে (${sizeKb} KB)`
           : `Proof of work uploaded (${sizeKb} KB WebP).`
       );
     } catch (err: unknown) {
-      setFormError(
-        err instanceof Error ? err.message : "Failed to upload proof of work photo."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Failed to upload proof of work photo.";
+      console.error("[TicketDrawer] Proof photo upload/save failed:", err);
+      setPhotoError(msg);
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setUploadingPhotoKind(null);
     }
@@ -537,13 +635,25 @@ export default function TicketDrawer() {
     try {
       setUploadingPhotoKind("proof");
       setFormError(null);
+      setPhotoError(null);
       const updatedProofs = proofPhotos.filter((u) => u !== urlToRemove);
       await callCloseGateApi({ proofPhotoUrls: updatedProofs });
+      setLocalAddedPhotos((prev) => ({
+        ...prev,
+        proof: prev.proof.filter((u) => u !== urlToRemove),
+      }));
+      setLocalRemovedPhotos((prev) =>
+        prev.includes(urlToRemove) ? prev : [...prev, urlToRemove]
+      );
       toast.success(
         lang === "bn" ? "প্রমাণ ছবি মুছে ফেলা হয়েছে।" : "Proof photo removed."
       );
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : "Failed to remove proof photo.");
+      const msg = err instanceof Error ? err.message : "Failed to remove proof photo.";
+      console.error("[TicketDrawer] Proof photo delete failed:", err);
+      setPhotoError(msg);
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setUploadingPhotoKind(null);
     }
@@ -564,6 +674,7 @@ export default function TicketDrawer() {
     try {
       setUploadingPhotoKind("receipt");
       setFormError(null);
+      setPhotoError(null);
       const { url, sizeKb } = await uploadTicketPhoto({
         buildingId: effectiveBuildingId,
         ticketId: ticket.id,
@@ -576,6 +687,11 @@ export default function TicketDrawer() {
         MAX_RECEIPT_PHOTOS_PER_TICKET
       );
       const result = await callCloseGateApi({ receiptPhotoUrls: updatedReceipts });
+      setLocalRemovedPhotos((prev) => prev.filter((u) => u !== url));
+      setLocalAddedPhotos((prev) => ({
+        ...prev,
+        receipt: prev.receipt.includes(url) ? prev.receipt : [...prev.receipt, url],
+      }));
       toast.success(
         result.isLocked
           ? lang === "bn"
@@ -586,7 +702,11 @@ export default function TicketDrawer() {
           : `Receipt uploaded (${sizeKb} KB WebP) — enter resident OTP to finalize closure.`
       );
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : "Failed to upload receipt photo.");
+      const msg = err instanceof Error ? err.message : "Failed to upload receipt photo.";
+      console.error("[TicketDrawer] Receipt photo upload/save failed:", err);
+      setPhotoError(msg);
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setUploadingPhotoKind(null);
     }
@@ -597,11 +717,23 @@ export default function TicketDrawer() {
     try {
       setUploadingPhotoKind("receipt");
       setFormError(null);
+      setPhotoError(null);
       const updatedReceipts = receiptPhotos.filter((u) => u !== urlToRemove);
       await callCloseGateApi({ receiptPhotoUrls: updatedReceipts });
+      setLocalAddedPhotos((prev) => ({
+        ...prev,
+        receipt: prev.receipt.filter((u) => u !== urlToRemove),
+      }));
+      setLocalRemovedPhotos((prev) =>
+        prev.includes(urlToRemove) ? prev : [...prev, urlToRemove]
+      );
       toast.success(lang === "bn" ? "রসিদ মুছে ফেলা হয়েছে।" : "Receipt photo removed.");
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : "Failed to remove receipt photo.");
+      const msg = err instanceof Error ? err.message : "Failed to remove receipt photo.";
+      console.error("[TicketDrawer] Receipt photo delete failed:", err);
+      setPhotoError(msg);
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setUploadingPhotoKind(null);
     }
@@ -971,6 +1103,12 @@ export default function TicketDrawer() {
                 )}
               </div>
             </div>
+
+            {photoError && (
+              <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-xs font-medium">
+                {photoError}
+              </div>
+            )}
 
             {/* Bucket 1: Issue ("Before") Photos (Optional, Max 3) */}
             {(issuePhotos.length > 0 || canManageIssuePhoto) && (
