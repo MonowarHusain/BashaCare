@@ -107,7 +107,8 @@ export async function requireBuildingRole(
     | undefined;
   const membership = memberships?.[buildingId];
 
-  if (!membership || membership.status !== "approved") {
+  const normalizedStatus = String(membership?.status || "").trim().toLowerCase();
+  if (!membership || normalizedStatus !== "approved") {
     return {
       ok: false,
       response: jsonError(

@@ -354,6 +354,35 @@ class TicketRepository(
         }
     }
 
+    suspend fun appendPhotoUrlToLocalCache(
+        ticketId: String,
+        kind: String,
+        url: String
+    ) {
+        val cleanUrl = url.trim()
+        if (cleanUrl.isBlank()) return
+        val existing = cacheDao.getTicketById(ticketId) ?: return
+        val domain = existing.toDomain()
+        val updatedDomain = when (kind) {
+            "PROOF_PHOTO" -> domain.copy(
+                proofPhotoUrls = (domain.proofPhotoUrls + cleanUrl).distinct().take(2)
+            )
+            "RECEIPT_PHOTO" -> {
+                val merged = (domain.getAllReceiptPhotoUrls() + cleanUrl).distinct().take(2)
+                domain.copy(
+                    receiptPhotoUrls = merged,
+                    receiptPhotoUrl = merged.firstOrNull() ?: cleanUrl,
+                    receiptUploadedAt = domain.receiptUploadedAt ?: System.currentTimeMillis(),
+                    receiptVerificationStatus = if (domain.receiptVerificationStatus == "verified") "verified" else "unverified"
+                )
+            }
+            else -> domain.copy(
+                issuePhotoUrls = (domain.issuePhotoUrls + cleanUrl).distinct().take(3)
+            )
+        }
+        cacheDao.upsertTicket(updatedDomain.toEntity(isSynced = existing.isSynced))
+    }
+
     suspend fun triggerManualSync() {
         SyncWorker.enqueueSync(context)
     }

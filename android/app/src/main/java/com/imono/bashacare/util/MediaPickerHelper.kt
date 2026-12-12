@@ -2,6 +2,7 @@ package com.imono.bashacare.util
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
@@ -34,7 +35,8 @@ object MediaPickerHelper {
                 "${context.packageName}.fileprovider",
                 photoFile
             )
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e("PhotoUploadDebug", "Failed to create FileProvider camera URI: ${e.message}", e)
             null
         }
     }

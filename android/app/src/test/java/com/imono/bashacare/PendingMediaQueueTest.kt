@@ -149,4 +149,33 @@ class PendingMediaQueueTest {
             assertFalse(dummyFile.exists())
         }
     }
+
+    @Test
+    fun testLastErrorWithJsonBracesAndEscapedQuotes_survivesReloadAndRetryResetsCount() {
+        runBlocking {
+            val file1 = File(queueDir, "img1.webp").apply { writeText("webp1") }
+            val file2 = File(queueDir, "img2.webp").apply { writeText("webp2") }
+
+            val j1 = queue.enqueueIssuePhoto("b1", "newTicket", file1, existingRemoteCount = 0)
+            val j2 = queue.enqueueIssuePhoto("b1", "newTicket", file2, existingRemoteCount = 0)
+            assertNotNull(j1)
+            assertNotNull(j2)
+
+            val jsonError = "ImageKit 400: {\"message\":\"Your request is invalid {code:400}\",\"help\":\"check token\"}"
+            queue.markFailed(j1!!.id, jsonError)
+
+            val reloaded = PendingMediaQueue.createForTesting(queueDir)
+            assertEquals(2, reloaded.jobs.value.size)
+            val reloadedJ1 = reloaded.jobs.value.firstOrNull { it.id == j1.id }
+            assertNotNull(reloadedJ1)
+            assertEquals(1, reloadedJ1!!.retryCount)
+            assertEquals(jsonError, reloadedJ1.lastError)
+            assertTrue(reloaded.jobs.value.any { it.id == j2!!.id })
+
+            reloaded.retryJob(j1.id)
+            val afterRetry = reloaded.jobs.value.first { it.id == j1.id }
+            assertEquals(0, afterRetry.retryCount)
+            assertNull(afterRetry.lastError)
+        }
+    }
 }

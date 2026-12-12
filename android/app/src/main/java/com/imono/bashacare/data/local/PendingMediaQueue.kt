@@ -76,19 +76,50 @@ data class PendingMediaJob(
                     retryCount = retryCount,
                     lastError = lastError
                 )
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                System.err.println("PendingMediaQueue.fromJson failed: ${e.message}")
                 null
             }
         }
 
         fun parseList(jsonStr: String): List<PendingMediaJob> {
             val list = mutableListOf<PendingMediaJob>()
-            val regex = "\\{[^{}]*\\}".toRegex()
-            regex.findAll(jsonStr).forEach { match ->
-                val job = fromJson(match.value)
-                if (job != null) {
-                    list.add(job)
+            val n = jsonStr.length
+            var i = 0
+            while (i < n) {
+                if (jsonStr[i] == '{') {
+                    val start = i
+                    var depth = 0
+                    var inString = false
+                    var escaped = false
+                    while (i < n) {
+                        val c = jsonStr[i]
+                        if (inString) {
+                            if (escaped) {
+                                escaped = false
+                            } else if (c == '\\') {
+                                escaped = true
+                            } else if (c == '"') {
+                                inString = false
+                            }
+                        } else {
+                            when (c) {
+                                '"' -> inString = true
+                                '{' -> depth++
+                                '}' -> {
+                                    depth--
+                                    if (depth == 0) {
+                                        val objStr = jsonStr.substring(start, i + 1)
+                                        fromJson(objStr)?.let { list.add(it) }
+                                        break
+                                    }
+                                }
+                            }
+                        }
+                        i++
+                    }
                 }
+                i++
             }
             return list
         }
@@ -98,7 +129,7 @@ data class PendingMediaJob(
         }
 
         private fun extractString(json: String, key: String): String? {
-            val pattern = "\"$key\"\\s*:\\s*(\"[^\"]*\"|null)".toRegex()
+            val pattern = "\"$key\"\\s*:\\s*(\"(?:\\\\.|[^\"\\\\])*\"|null)".toRegex()
             val match = pattern.find(json) ?: return null
             val valueStr = match.groupValues[1]
             if (valueStr == "null") return null
@@ -158,7 +189,8 @@ class PendingMediaQueue internal constructor(private val baseDir: File) {
             try {
                 val jsonText = queueFile.readText()
                 _jobs.value = PendingMediaJob.parseList(jsonText)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                System.err.println("PendingMediaQueue.loadFromDisk failed: ${e.message}")
                 _jobs.value = emptyList()
             }
         } else {
@@ -184,8 +216,8 @@ class PendingMediaQueue internal constructor(private val baseDir: File) {
                     }
                     tmpFile.renameTo(queueFile)
                 }
-            } catch (_: Exception) {
-                // Ignore transient write errors
+            } catch (e: Exception) {
+                System.err.println("PendingMediaQueue.persistLocked failed: ${e.message}")
             }
         }
     }
@@ -263,7 +295,7 @@ class PendingMediaQueue internal constructor(private val baseDir: File) {
         val currentJobs = _jobs.value
         val newList = currentJobs.map { job ->
             if (job.id == jobId) {
-                job.copy(lastError = null)
+                job.copy(retryCount = 0, lastError = null)
             } else {
                 job
             }
@@ -314,7 +346,9 @@ class PendingMediaQueue internal constructor(private val baseDir: File) {
                 if (f.exists()) {
                     f.delete()
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                System.err.println("PendingMediaQueue.removeJob file delete failed: ${e.message}")
+            }
         }
         val newList = currentJobs.filterNot { it.id == jobId }
         persistLocked(newList)

@@ -2,12 +2,13 @@ package com.imono.bashacare.util
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.util.Log
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -77,66 +78,97 @@ object BashaCareImageCompressor {
             context.contentResolver.openFileDescriptor(sourceUri, "r")?.use { pfd ->
                 originalSizeBytes = pfd.statSize
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w("PhotoUploadDebug", "Could not stat file size for $sourceUri: ${e.message}")
+        }
 
-        // Pass 1: Decode bounds
+        // Pass 1: Decode bounds (fallback to ImageDecoder on API 28+ for HEIC / vendor streams)
         val boundsOptions = BitmapFactory.Options().apply {
             inJustDecodeBounds = true
         }
-        context.contentResolver.openInputStream(sourceUri)?.use { input ->
+        val openedForBounds = context.contentResolver.openInputStream(sourceUri)?.use { input ->
             BitmapFactory.decodeStream(input, null, boundsOptions)
-        } ?: throw IllegalArgumentException("Cannot open stream for URI: $sourceUri")
+            true
+        } ?: false
+        if (!openedForBounds) {
+            throw IllegalArgumentException("Cannot open photo stream from URI: $sourceUri")
+        }
 
+        var decodedBitmap: Bitmap? = null
         val rawWidth = boundsOptions.outWidth
         val rawHeight = boundsOptions.outHeight
-        if (rawWidth <= 0 || rawHeight <= 0) {
-            throw IllegalArgumentException("Invalid image dimensions: ${rawWidth}x${rawHeight}")
+
+        if (rawWidth > 0 && rawHeight > 0) {
+            var sampleSize = 1
+            val maxDim = max(rawWidth, rawHeight)
+            while ((maxDim / sampleSize) > profile.maxDimensionPx * 1.5) {
+                sampleSize *= 2
+            }
+
+            val decodeOptions = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+
+            decodedBitmap = context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, decodeOptions)
+            }
         }
 
-        // Calculate power-of-two sampleSize
-        var sampleSize = 1
-        val maxDim = max(rawWidth, rawHeight)
-        while ((maxDim / sampleSize) > profile.maxDimensionPx * 1.5) {
-            sampleSize *= 2
+        if (decodedBitmap == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                val source = ImageDecoder.createSource(context.contentResolver, sourceUri)
+                decodedBitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    val size = info.size
+                    val maxSrc = max(size.width, size.height)
+                    if (maxSrc > profile.maxDimensionPx) {
+                        val scale = profile.maxDimensionPx.toFloat() / maxSrc
+                        decoder.setTargetSize(
+                            (size.width * scale).roundToInt().coerceAtLeast(1),
+                            (size.height * scale).roundToInt().coerceAtLeast(1)
+                        )
+                    }
+                }
+                Log.d("PhotoUploadDebug", "Decoded photo via ImageDecoder fallback (${decodedBitmap.width}x${decodedBitmap.height})")
+            } catch (e: Exception) {
+                Log.e("PhotoUploadDebug", "ImageDecoder fallback failed for $sourceUri: ${e.message}", e)
+                throw IllegalArgumentException("Unsupported or unreadable image format (${e.localizedMessage ?: "decode failed"})", e)
+            }
         }
 
-        // Pass 2: Decode bitmap using RGB_565 (half memory of ARGB_8888)
-        val decodeOptions = BitmapFactory.Options().apply {
-            inSampleSize = sampleSize
-            inPreferredConfig = Bitmap.Config.RGB_565
+        if (decodedBitmap == null) {
+            throw IllegalArgumentException("Failed to decode image (${rawWidth}x${rawHeight}) from URI: $sourceUri")
         }
 
-        var decodedBitmap: Bitmap = context.contentResolver.openInputStream(sourceUri)?.use { input ->
-            BitmapFactory.decodeStream(input, null, decodeOptions)
-        } ?: throw IllegalArgumentException("Failed to decode stream for URI: $sourceUri")
-
+        var currentBitmap: Bitmap = decodedBitmap
         try {
             // Apply EXIF Rotation
             val rotationDegrees = getExifRotation(context, sourceUri)
             if (rotationDegrees != 0) {
                 val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
                 val rotated = Bitmap.createBitmap(
-                    decodedBitmap, 0, 0, decodedBitmap.width, decodedBitmap.height, matrix, true
+                    currentBitmap, 0, 0, currentBitmap.width, currentBitmap.height, matrix, true
                 )
-                if (rotated != decodedBitmap) {
-                    decodedBitmap.recycle()
-                    decodedBitmap = rotated
+                if (rotated != currentBitmap) {
+                    currentBitmap.recycle()
+                    currentBitmap = rotated
                 }
             }
 
             // Proportionally scale so max(width, height) <= profile.maxDimensionPx
-            val currentMax = max(decodedBitmap.width, decodedBitmap.height)
+            val currentMax = max(currentBitmap.width, currentBitmap.height)
             var workingBitmap: Bitmap = if (currentMax > profile.maxDimensionPx) {
                 val scaleFactor = profile.maxDimensionPx.toFloat() / currentMax
-                val targetW = (decodedBitmap.width * scaleFactor).roundToInt()
-                val targetH = (decodedBitmap.height * scaleFactor).roundToInt()
-                val resized = Bitmap.createScaledBitmap(decodedBitmap, targetW, targetH, true)
-                if (resized != decodedBitmap) {
-                    decodedBitmap.recycle()
+                val targetW = (currentBitmap.width * scaleFactor).roundToInt().coerceAtLeast(1)
+                val targetH = (currentBitmap.height * scaleFactor).roundToInt().coerceAtLeast(1)
+                val resized = Bitmap.createScaledBitmap(currentBitmap, targetW, targetH, true)
+                if (resized != currentBitmap) {
+                    currentBitmap.recycle()
                 }
                 resized
             } else {
-                decodedBitmap
+                currentBitmap
             }
 
             // Iterative Byte-Budget Compression Loop
@@ -152,9 +184,12 @@ object BashaCareImageCompressor {
 
             while (currentQuality >= profile.minQuality) {
                 val baos = ByteArrayOutputStream()
-                workingBitmap.compress(format, currentQuality, baos)
+                val ok = workingBitmap.compress(format, currentQuality, baos)
+                if (!ok) {
+                    Log.w("PhotoUploadDebug", "Bitmap.compress(WEBP, q=$currentQuality) returned false")
+                }
                 val bytes = baos.toByteArray()
-                if (bytes.size <= profile.targetMaxBytes || currentQuality == profile.minQuality) {
+                if (bytes.isNotEmpty() && (bytes.size <= profile.targetMaxBytes || currentQuality == profile.minQuality)) {
                     finalBytes = bytes
                     if (bytes.size <= profile.targetMaxBytes) break
                 }
@@ -163,11 +198,11 @@ object BashaCareImageCompressor {
 
             // Hard Cap Fallback: If still exceeds hardCapBytes, scale down by 0.8x once
             val currentBytesSize = finalBytes?.size ?: 0
-            if (currentBytesSize > profile.hardCapBytes) {
+            if (currentBytesSize == 0 || currentBytesSize > profile.hardCapBytes) {
                 val scaledDown = Bitmap.createScaledBitmap(
                     workingBitmap,
-                    (workingBitmap.width * 0.8f).roundToInt(),
-                    (workingBitmap.height * 0.8f).roundToInt(),
+                    (workingBitmap.width * 0.8f).roundToInt().coerceAtLeast(1),
+                    (workingBitmap.height * 0.8f).roundToInt().coerceAtLeast(1),
                     true
                 )
                 if (scaledDown != workingBitmap) {
@@ -175,11 +210,12 @@ object BashaCareImageCompressor {
                     workingBitmap = scaledDown
                 }
                 val baos = ByteArrayOutputStream()
-                workingBitmap.compress(format, profile.minQuality + 4, baos)
+                workingBitmap.compress(format, (profile.minQuality + 4).coerceAtMost(95), baos)
                 finalBytes = baos.toByteArray()
             }
 
-            val resultBytes = finalBytes ?: throw IllegalStateException("Failed to compress bitmap")
+            val resultBytes = finalBytes?.takeIf { it.isNotEmpty() }
+                ?: throw IllegalStateException("Compressed WebP output was empty")
 
             if (targetOutputFile.parentFile?.exists() == false) {
                 targetOutputFile.parentFile?.mkdirs()
@@ -187,52 +223,53 @@ object BashaCareImageCompressor {
 
             FileOutputStream(targetOutputFile).use { out ->
                 out.write(resultBytes)
+                out.flush()
+            }
+
+            if (!targetOutputFile.exists() || targetOutputFile.length() == 0L) {
+                throw IllegalStateException("Failed to persist compressed file at ${targetOutputFile.absolutePath}")
             }
 
             val finalWidth = workingBitmap.width
             val finalHeight = workingBitmap.height
 
-            if (workingBitmap != decodedBitmap && !decodedBitmap.isRecycled) {
-                decodedBitmap.recycle()
-            }
             if (!workingBitmap.isRecycled) {
                 workingBitmap.recycle()
             }
 
-            Log.d("PhotoUploadDebug", "[1/4] Compressed: ${resultBytes.size} bytes (${targetOutputFile.name})")
+            Log.d("PhotoUploadDebug", "[1/4] Compressed ${profile.name} -> ${targetOutputFile.length()}B (${finalWidth}x${finalHeight}) at ${targetOutputFile.absolutePath}")
 
             return@withContext CompressedImageResult(
                 file = targetOutputFile,
                 originalBytes = originalSizeBytes,
-                compressedBytes = resultBytes.size.toLong(),
+                compressedBytes = targetOutputFile.length(),
                 width = finalWidth,
                 height = finalHeight
             )
         } finally {
-            if (!decodedBitmap.isRecycled) {
-                decodedBitmap.recycle()
+            if (!currentBitmap.isRecycled) {
+                currentBitmap.recycle()
             }
         }
     }
 
     private fun getExifRotation(context: Context, uri: Uri): Int {
         return try {
-            val inputStream: InputStream? = context.contentResolver.openInputStream(uri)
-            if (inputStream != null) {
+            context.contentResolver.openInputStream(uri)?.use { inputStream ->
                 val exif = ExifInterface(inputStream)
                 val orientation = exif.getAttributeInt(
                     ExifInterface.TAG_ORIENTATION,
                     ExifInterface.ORIENTATION_NORMAL
                 )
-                inputStream.close()
                 when (orientation) {
                     ExifInterface.ORIENTATION_ROTATE_90 -> 90
                     ExifInterface.ORIENTATION_ROTATE_180 -> 180
                     ExifInterface.ORIENTATION_ROTATE_270 -> 270
                     else -> 0
                 }
-            } else 0
-        } catch (_: Exception) {
+            } ?: 0
+        } catch (e: Exception) {
+            Log.w("PhotoUploadDebug", "EXIF orientation lookup skipped for $uri: ${e.message}")
             0
         }
     }

@@ -26,6 +26,8 @@ import com.imono.bashacare.ui.components.BashaCarePhotoAddSection
 import com.imono.bashacare.ui.components.BashaCarePhotoSection
 import com.imono.bashacare.ui.components.DisplayPhotoItem
 import com.imono.bashacare.util.MediaPickerHelper
+import com.imono.bashacare.util.rememberBashaCareMediaLaunchers
+import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -1418,31 +1420,37 @@ fun CreateTicketScreen(
     var localError by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var selectedPhotoUriStrings by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
-    var cameraTempUriString by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedDraftFilePaths by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var compressingDraftCount by remember { mutableStateOf(0) }
 
-    val selectedPhotoUris = remember(selectedPhotoUriStrings) {
-        selectedPhotoUriStrings.map { Uri.parse(it) }
-    }
-
-    val takePictureLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicture()
-    ) { success ->
-        if (success && cameraTempUriString != null) {
-            if (selectedPhotoUriStrings.size < 3) {
-                selectedPhotoUriStrings = selectedPhotoUriStrings + cameraTempUriString!!
+    val draftMediaLaunchers = rememberBashaCareMediaLaunchers(
+        maxRemainingSlots = (3 - selectedDraftFilePaths.size).coerceAtLeast(0),
+        onImagesSelected = { uris ->
+            uris.take((3 - selectedDraftFilePaths.size).coerceAtLeast(0)).forEach { uri ->
+                compressingDraftCount += 1
+                viewModel.prepareDraftIssuePhoto(
+                    sourceUri = uri,
+                    onReady = { file ->
+                        compressingDraftCount = (compressingDraftCount - 1).coerceAtLeast(0)
+                        if (selectedDraftFilePaths.size < 3 && file.absolutePath !in selectedDraftFilePaths) {
+                            selectedDraftFilePaths = selectedDraftFilePaths + file.absolutePath
+                        } else if (selectedDraftFilePaths.size >= 3) {
+                            file.delete()
+                        }
+                    },
+                    onError = { err ->
+                        compressingDraftCount = (compressingDraftCount - 1).coerceAtLeast(0)
+                        localError = err
+                        Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                    }
+                )
             }
+        },
+        onError = { err ->
+            localError = err
+            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
         }
-        cameraTempUriString = null
-    }
-
-    val pickMediaLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null && selectedPhotoUriStrings.size < 3) {
-            selectedPhotoUriStrings = selectedPhotoUriStrings + uri.toString()
-        }
-    }
+    )
 
     val actionState by viewModel.actionState.collectAsState()
     val errorState by viewModel.errorState.collectAsState()
@@ -1743,13 +1751,16 @@ fun CreateTicketScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    val draftPhotos = remember(selectedPhotoUris) {
-                        selectedPhotoUris.mapIndexed { idx, uri ->
+                    val draftPhotos = remember(selectedDraftFilePaths) {
+                        selectedDraftFilePaths.mapIndexedNotNull { idx, path ->
+                            val file = File(path)
+                            if (!file.exists()) return@mapIndexedNotNull null
                             DisplayPhotoItem(
-                                id = "draft_$idx",
-                                model = uri,
-                                isQueued = true,
-                                isSaved = false
+                                id = "draft_${idx}_${file.name}",
+                                model = file,
+                                isQueued = false,
+                                isSaved = false,
+                                sizeBytes = file.length()
                             )
                         }
                     }
@@ -1759,27 +1770,17 @@ fun CreateTicketScreen(
                         maxPhotos = 3,
                         title = Strings.issuePhotosTitle(lang),
                         subtitle = Strings.issuePhotosHelper(lang),
-                        onTakePhotoClick = {
-                            val uri = MediaPickerHelper.createTempCameraUri(context)
-                            if (uri != null) {
-                                cameraTempUriString = uri.toString()
-                                MediaPickerHelper.safeLaunchCamera(takePictureLauncher, uri) { err ->
-                                    Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        },
-                        onChooseGalleryClick = {
-                            MediaPickerHelper.safeLaunchPhotoPicker(
-                                pickMediaLauncher,
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            ) { err ->
-                                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
-                            }
-                        },
+                        isUploading = compressingDraftCount > 0,
+                        uploadStatusText = if (compressingDraftCount > 0) {
+                            if (lang == Language.BN) "ছবি প্রস্তুত হচ্ছে..." else "Preparing & compressing photo..."
+                        } else null,
+                        onTakePhotoClick = { draftMediaLaunchers.launchCamera() },
+                        onChooseGalleryClick = { draftMediaLaunchers.launchGallery() },
                         onRemovePhotoClick = { item ->
-                            val uriToRemove = item.model as? Uri
-                            if (uriToRemove != null) {
-                                selectedPhotoUriStrings = selectedPhotoUriStrings.filter { it != uriToRemove.toString() }
+                            val fileToRemove = item.model as? File
+                            if (fileToRemove != null) {
+                                selectedDraftFilePaths = selectedDraftFilePaths.filter { it != fileToRemove.absolutePath }
+                                fileToRemove.delete()
                             }
                         }
                     )
@@ -1906,6 +1907,7 @@ fun CreateTicketScreen(
                                 }
                                 else -> {
                                     localError = null
+                                    val draftFiles = selectedDraftFilePaths.map { File(it) }.filter { it.exists() && it.length() > 0L }
                                     viewModel.createTicket(
                                         targetFlatId = resolvedFlat,
                                         title = title,
@@ -1914,7 +1916,11 @@ fun CreateTicketScreen(
                                         scope = scope,
                                         isInterFlat = isInterFlat,
                                         preferredSlot = preferredSlot,
-                                        photoUris = selectedPhotoUris
+                                        preCompressedFiles = draftFiles,
+                                        onError = { err ->
+                                            localError = err
+                                            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                                        }
                                     ) {
                                         Toast.makeText(context, if (lang == Language.EN) "Ticket Submitted!" else "সমস্যা জমা দেওয়া হয়েছে!", Toast.LENGTH_SHORT).show()
                                         onTicketCreated()
@@ -1955,51 +1961,11 @@ fun TicketDetailResidentScreen(
     val haptic = LocalHapticFeedback.current
     val lang = AppLanguageState.currentLanguage
 
-    var detailCameraTempUriString by rememberSaveable { mutableStateOf<String?>(null) }
-    val detailTakePictureLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicture()
-    ) { success ->
-        val capturedUriString = detailCameraTempUriString
-        if (success && capturedUriString != null) {
-            val tId = ticketId
-            val bId = viewModel.resolveActiveBuildingId(viewModel.userDoc.value)
-            val t = viewModel.buildingTickets.value.find { it.id == tId }
-            if (t != null) {
-                viewModel.enqueueTicketPhoto(
-                    buildingId = bId,
-                    ticketId = t.id,
-                    sourceUri = Uri.parse(capturedUriString),
-                    kind = "ISSUE_PHOTO",
-                    existingRemoteCount = t.issuePhotoUrls.size,
-                    onError = { err -> Toast.makeText(context, err, Toast.LENGTH_SHORT).show() }
-                )
-            }
-        }
-        detailCameraTempUriString = null
-    }
-    val detailPickMediaLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            val tId = ticketId
-            val bId = viewModel.resolveActiveBuildingId(viewModel.userDoc.value)
-            val t = viewModel.buildingTickets.value.find { it.id == tId }
-            if (t != null) {
-                viewModel.enqueueTicketPhoto(
-                    buildingId = bId,
-                    ticketId = t.id,
-                    sourceUri = uri,
-                    kind = "ISSUE_PHOTO",
-                    existingRemoteCount = t.issuePhotoUrls.size,
-                    onError = { err -> Toast.makeText(context, err, Toast.LENGTH_SHORT).show() }
-                )
-            }
-        }
-    }
     val tickets by viewModel.buildingTickets.collectAsState()
     val ticket = remember(tickets, ticketId) { tickets.find { it.id == ticketId } }
     val user by viewModel.userDoc.collectAsState()
     val activeBuilding by viewModel.activeBuilding.collectAsState()
+    val uploadStates by viewModel.ticketUploadStates.collectAsState()
 
     val bId = activeBuilding?.buildingId ?: ""
     val membership = user?.memberships?.get(bId)
@@ -2020,6 +1986,25 @@ fun TicketDetailResidentScreen(
     val otpErrors by viewModel.otpErrors.collectAsState()
     val ticketJobs = remember(pendingJobs, ticket?.id) { pendingJobs.filter { it.ticketId == ticket?.id } }
     val pendingIssueJobs = remember(ticketJobs) { ticketJobs.filter { it.kind == "ISSUE_PHOTO" } }
+
+    val issueLaunchers = rememberBashaCareMediaLaunchers(
+        maxRemainingSlots = (3 - ((ticket?.issuePhotoUrls?.size ?: 0) + pendingIssueJobs.size)).coerceAtLeast(0),
+        onImagesSelected = { uris ->
+            val currentTicket = ticket ?: return@rememberBashaCareMediaLaunchers
+            val resolvedBuildingId = bId.ifBlank { viewModel.resolveActiveBuildingId(viewModel.userDoc.value) }
+            uris.forEach { uri ->
+                viewModel.enqueueTicketPhoto(
+                    buildingId = resolvedBuildingId,
+                    ticketId = currentTicket.id,
+                    sourceUri = uri,
+                    kind = "ISSUE_PHOTO",
+                    existingRemoteCount = currentTicket.issuePhotoUrls.size,
+                    onError = { err -> Toast.makeText(context, err, Toast.LENGTH_LONG).show() }
+                )
+            }
+        },
+        onError = { err -> Toast.makeText(context, err, Toast.LENGTH_LONG).show() }
+    )
 
     var showPhotoPicker by remember { mutableStateOf(false) }
     var isReceiptUploadTarget by remember { mutableStateOf(false) }
@@ -2152,6 +2137,7 @@ fun TicketDetailResidentScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Issue Photos Section
+            val issueUploadUi = uploadStates["${ticket.id}_ISSUE_PHOTO"]
             val displayIssuePhotos = remember(ticket.issuePhotoUrls, pendingIssueJobs) {
                 val remotes = ticket.issuePhotoUrls.mapIndexed { idx, url ->
                     DisplayPhotoItem(
@@ -2161,12 +2147,16 @@ fun TicketDetailResidentScreen(
                         isSaved = true
                     )
                 }
-                val pendings = pendingIssueJobs.mapIndexed { _, job ->
+                val pendings = pendingIssueJobs.mapNotNull { job ->
+                    val path = job.localFilePath ?: return@mapNotNull null
+                    val file = File(path)
+                    if (!file.exists()) return@mapNotNull null
                     DisplayPhotoItem(
                         id = "job_${job.id}",
-                        model = java.io.File(job.localFilePath ?: ""),
+                        model = file,
                         isQueued = true,
                         isFailed = !job.lastError.isNullOrBlank(),
+                        errorMessage = job.lastError,
                         isUploading = false,
                         isSaved = false
                     )
@@ -2181,23 +2171,11 @@ fun TicketDetailResidentScreen(
                 subtitle = Strings.issuePhotosHelper(lang),
                 isLocked = ticket.isLocked,
                 canRemove = !ticket.isLocked,
-                onTakePhotoClick = {
-                    val uri = MediaPickerHelper.createTempCameraUri(context)
-                    if (uri != null) {
-                        detailCameraTempUriString = uri.toString()
-                        MediaPickerHelper.safeLaunchCamera(detailTakePictureLauncher, uri) { err ->
-                            Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                },
-                onChooseGalleryClick = {
-                    MediaPickerHelper.safeLaunchPhotoPicker(
-                        detailPickMediaLauncher,
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    ) { err ->
-                        Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
-                    }
-                },
+                isUploading = issueUploadUi?.isUploading == true,
+                uploadStatusText = issueUploadUi?.stageLabel?.takeIf { issueUploadUi.isUploading && it.isNotBlank() },
+                errorMessage = issueUploadUi?.errorMessage,
+                onTakePhotoClick = { issueLaunchers.launchCamera() },
+                onChooseGalleryClick = { issueLaunchers.launchGallery() },
                 onRemovePhotoClick = { item ->
                     if (!ticket.isLocked && item.id.startsWith("job_")) {
                         viewModel.removePendingMediaJob(item.id.removePrefix("job_"))
@@ -2205,7 +2183,9 @@ fun TicketDetailResidentScreen(
                 },
                 onRetryPhotoClick = { item ->
                     if (!ticket.isLocked && item.id.startsWith("job_")) {
-                        viewModel.retryPendingMediaJob(item.id.removePrefix("job_"))
+                        viewModel.retryPendingMediaJob(item.id.removePrefix("job_")) { err ->
+                            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
             )
@@ -2217,8 +2197,18 @@ fun TicketDetailResidentScreen(
                 val remotes = ticket.proofPhotoUrls.mapIndexed { idx, url ->
                     DisplayPhotoItem(id = "proof_$idx", model = url, isSaved = true)
                 }
-                val pendings = pendingProofJobs.mapIndexed { _, job ->
-                    DisplayPhotoItem(id = "proof_job_${job.id}", model = java.io.File(job.localFilePath ?: ""), isQueued = true, isSaved = false)
+                val pendings = pendingProofJobs.mapNotNull { job ->
+                    val path = job.localFilePath ?: return@mapNotNull null
+                    val file = File(path)
+                    if (!file.exists()) return@mapNotNull null
+                    DisplayPhotoItem(
+                        id = "proof_job_${job.id}",
+                        model = file,
+                        isQueued = true,
+                        isFailed = !job.lastError.isNullOrBlank(),
+                        errorMessage = job.lastError,
+                        isSaved = false
+                    )
                 }
                 remotes + pendings
             }
@@ -2242,8 +2232,18 @@ fun TicketDetailResidentScreen(
                 val remotes = allReceiptUrls.mapIndexed { idx, url ->
                     DisplayPhotoItem(id = "receipt_$idx", model = url, isSaved = true)
                 }
-                val pendings = pendingReceiptJobs.mapIndexed { _, job ->
-                    DisplayPhotoItem(id = "receipt_job_${job.id}", model = java.io.File(job.localFilePath ?: ""), isQueued = true, isSaved = false)
+                val pendings = pendingReceiptJobs.mapNotNull { job ->
+                    val path = job.localFilePath ?: return@mapNotNull null
+                    val file = File(path)
+                    if (!file.exists()) return@mapNotNull null
+                    DisplayPhotoItem(
+                        id = "receipt_job_${job.id}",
+                        model = file,
+                        isQueued = true,
+                        isFailed = !job.lastError.isNullOrBlank(),
+                        errorMessage = job.lastError,
+                        isSaved = false
+                    )
                 }
                 remotes + pendings
             }
@@ -2280,7 +2280,11 @@ fun TicketDetailResidentScreen(
                         )
                     },
                     onRemoveReceiptJob = { job -> viewModel.removePendingMediaJob(job.id) },
-                    onRetryReceiptJob = { job -> viewModel.retryPendingMediaJob(job.id) }
+                    onRetryReceiptJob = { job ->
+                        viewModel.retryPendingMediaJob(job.id) { err ->
+                            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                        }
+                    }
                 )
                 Spacer(modifier = Modifier.height(16.dp))
             }

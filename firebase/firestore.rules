@@ -39,19 +39,19 @@ service cloud.firestore {
 
     function isApprovedMember(buildingId) {
       return hasMembershipEntry(buildingId) &&
-        getMembershipEntry(buildingId).get('status', '') == "approved";
+        getMembershipEntry(buildingId).get('status', '').lower() == "approved";
     }
 
     function isBuildingAdmin(buildingId) {
       return isApprovedMember(buildingId) &&
-        (getMembershipEntry(buildingId).get('role', '') == "admin" ||
+        (getMembershipEntry(buildingId).get('role', '').lower() == "admin" ||
          getMembershipEntry(buildingId).get('isFoundingOwner', false) == true);
     }
 
     function isBuildingManager(buildingId) {
       return isApprovedMember(buildingId) &&
         !isBuildingAdmin(buildingId) &&
-        getMembershipEntry(buildingId).get('role', '') == "manager";
+        getMembershipEntry(buildingId).get('role', '').lower() == "manager";
     }
 
     function isBuildingManagerOrAdmin(buildingId) {
@@ -60,7 +60,7 @@ service cloud.firestore {
 
     function isBuildingOwnerOrAdmin(buildingId) {
       return isApprovedMember(buildingId) &&
-        (getMembershipEntry(buildingId).get('role', '') == "owner" ||
+        (getMembershipEntry(buildingId).get('role', '').lower() == "owner" ||
          isBuildingAdmin(buildingId));
     }
 
@@ -68,10 +68,10 @@ service cloud.firestore {
       return !isApprovedMember(buildingId)
         ? ""
         : (
-            (getMembershipEntry(buildingId).get('role', '') == "admin" ||
+            (getMembershipEntry(buildingId).get('role', '').lower() == "admin" ||
              getMembershipEntry(buildingId).get('isFoundingOwner', false) == true)
               ? "admin"
-              : getMembershipEntry(buildingId).get('role', 'tenant')
+              : getMembershipEntry(buildingId).get('role', 'tenant').lower()
           );
     }
 
@@ -221,7 +221,8 @@ service cloud.firestore {
     }
 
     function callerFlatsInBuilding(buildingId) {
-      return hasMembershipEntry(buildingId)
+      return (hasMembershipEntry(buildingId) &&
+        getMembershipEntry(buildingId).get('flatIds', null) is list)
         ? getMembershipEntry(buildingId).get('flatIds', [])
         : [];
     }
@@ -237,10 +238,20 @@ service cloud.firestore {
           isBuildingManagerOrAdmin(oldData.buildingId) ||
           oldData.get('createdBy', '') == request.auth.uid ||
           oldData.get('createdByUid', '') == request.auth.uid ||
-          oldData.get('scope', '') == 'common' ||
-          oldData.get('flatId', '') in ['COMMON', 'Common'] ||
-          oldData.get('flatId', '') == getMembershipEntry(oldData.buildingId).get('flatId', '') ||
-          oldData.get('flatId', '') in callerFlatsInBuilding(oldData.buildingId)
+          oldData.get('scope', '').lower() == 'common' ||
+          oldData.get('flatId', '').upper() in ['COMMON', 'COMMON AREA'] ||
+          oldData.get('flatNumber', '').upper() in ['COMMON', 'COMMON AREA'] ||
+          (
+            getMembershipEntry(oldData.buildingId).get('flatId', '') != '' &&
+            (
+              oldData.get('flatId', '').upper() == getMembershipEntry(oldData.buildingId).get('flatId', '').upper() ||
+              oldData.get('flatNumber', '').upper() == getMembershipEntry(oldData.buildingId).get('flatId', '').upper()
+            )
+          ) ||
+          oldData.get('flatId', '') in callerFlatsInBuilding(oldData.buildingId) ||
+          oldData.get('flatId', '').upper() in callerFlatsInBuilding(oldData.buildingId) ||
+          oldData.get('flatId', '').lower() in callerFlatsInBuilding(oldData.buildingId) ||
+          oldData.get('flatNumber', '').upper() in callerFlatsInBuilding(oldData.buildingId)
         );
     }
 

@@ -63,6 +63,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import android.net.Uri
+import android.util.Log
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.imono.bashacare.ui.i18n.AppLanguageState
@@ -82,13 +84,26 @@ data class DisplayPhotoItem(
     val isUploading: Boolean = false,
     val isSaved: Boolean = true,
     val isFailed: Boolean = false,
-    val sizeBytes: Long? = null
+    val sizeBytes: Long? = null,
+    val errorMessage: String? = null
 )
 
 fun appendImageKitTransform(url: String, transform: String): String {
-    if (!url.contains("imagekit.io", ignoreCase = true)) return url
-    val separator = if (url.contains("?")) "&" else "?"
-    return "$url${separator}tr=$transform"
+    val clean = url.trim()
+    if (clean.isEmpty() || !clean.contains("imagekit.io", ignoreCase = true)) return clean
+    return try {
+        val parsed = Uri.parse(clean)
+        val builder = parsed.buildUpon().clearQuery()
+        for (paramName in parsed.queryParameterNames) {
+            if (paramName != "tr") {
+                builder.appendQueryParameter(paramName, parsed.getQueryParameter(paramName))
+            }
+        }
+        builder.appendQueryParameter("tr", transform)
+        builder.build().toString()
+    } catch (_: Exception) {
+        clean
+    }
 }
 
 @Composable
@@ -112,10 +127,13 @@ fun BashaCarePhotoZoomDialog(
         }
     }
 
-    val highResModel = remember(photoModel) {
+    var useRawFallback by remember(photoModel) { mutableStateOf(false) }
+
+    val highResModel = remember(photoModel, useRawFallback) {
         if (photoModel is String) {
+            val targetUrl = if (useRawFallback) photoModel else appendImageKitTransform(photoModel, "w-1080,q-72,f-webp")
             ImageRequest.Builder(context)
-                .data(appendImageKitTransform(photoModel, "w-1080,q-72,f-webp"))
+                .data(targetUrl)
                 .crossfade(true)
                 .build()
         } else {
@@ -136,6 +154,12 @@ fun BashaCarePhotoZoomDialog(
                 model = highResModel,
                 contentDescription = "Zoomed Photo",
                 contentScale = ContentScale.Fit,
+                onError = { err ->
+                    if (photoModel is String && !useRawFallback) {
+                        Log.w("PhotoUploadDebug", "Zoom transform URL failed, falling back to raw URL: ${err.result.throwable.message}")
+                        useRawFallback = true
+                    }
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer(
@@ -226,7 +250,9 @@ fun BashaCarePhotoSection(
     maxPhotos: Int = 3,
     isLocked: Boolean = false,
     canRemove: Boolean = true,
-    isUploading: Boolean = false
+    isUploading: Boolean = false,
+    uploadStatusText: String? = null,
+    errorMessage: String? = null
 ) {
     val lang = AppLanguageState.currentLanguage
     val haptic = LocalHapticFeedback.current
@@ -324,6 +350,50 @@ fun BashaCarePhotoSection(
                 )
             }
 
+            if (isUploading || !uploadStatusText.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = PrimaryBlue.copy(alpha = 0.1f),
+                    border = BorderStroke(1.dp, PrimaryBlue.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = PrimaryBlue,
+                            strokeWidth = 2.dp
+                        )
+                        Text(
+                            text = uploadStatusText ?: if (lang == Language.BN) "ছবি আপলোড হচ্ছে..." else "Uploading photo...",
+                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = PrimaryBlue)
+                        )
+                    }
+                }
+            }
+
+            val firstFailedPhotoError = remember(photos, errorMessage) {
+                errorMessage?.takeIf { it.isNotBlank() }
+                    ?: photos.firstOrNull { it.isFailed && !it.errorMessage.isNullOrBlank() }?.errorMessage
+            }
+            if (!firstFailedPhotoError.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = ColorDanger.copy(alpha = 0.1f),
+                    border = BorderStroke(1.dp, ColorDanger.copy(alpha = 0.6f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = firstFailedPhotoError,
+                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ColorDanger),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
             // Action Buttons (Hidden when locked)
             if (!isLocked) {
                 Row(
@@ -405,9 +475,10 @@ fun BashaCarePhotoSection(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     items(photos, key = { it.id }) { photo ->
-                        val imageModel = remember(photo.model) {
+                        var useRawThumb by remember(photo.model) { mutableStateOf(false) }
+                        val imageModel = remember(photo.model, useRawThumb) {
                             if (photo.model is String) {
-                                appendImageKitTransform(photo.model, "w-320,q-55,f-webp")
+                                if (useRawThumb) photo.model else appendImageKitTransform(photo.model, "w-320,q-55,f-webp")
                             } else {
                                 photo.model
                             }
@@ -431,6 +502,12 @@ fun BashaCarePhotoSection(
                                     model = imageModel,
                                     contentDescription = "Photo Thumbnail",
                                     contentScale = ContentScale.Crop,
+                                    onError = { err ->
+                                        if (photo.model is String && !useRawThumb) {
+                                            Log.w("PhotoUploadDebug", "Thumbnail transform failed, falling back to raw URL: ${err.result.throwable.message}")
+                                            useRawThumb = true
+                                        }
+                                    },
                                     modifier = Modifier.fillMaxSize()
                                 )
 

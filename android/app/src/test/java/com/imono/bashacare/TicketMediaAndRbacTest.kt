@@ -1,9 +1,12 @@
 package com.imono.bashacare
 
+import com.imono.bashacare.data.local.toEntity
 import com.imono.bashacare.data.model.Membership
 import com.imono.bashacare.data.model.Ticket
 import com.imono.bashacare.data.model.getAssignedFlats
+import com.imono.bashacare.data.repository.TicketMediaRepository
 import com.imono.bashacare.util.CompressionProfile
+import com.imono.bashacare.worker.MediaClosureSyncWorker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -91,5 +94,59 @@ class TicketMediaAndRbacTest {
         assertEquals(1150, CompressionProfile.RECEIPT_PHOTO.maxDimensionPx)
         assertEquals(115 * 1024, CompressionProfile.RECEIPT_PHOTO.targetMaxBytes)
         assertEquals(145 * 1024, CompressionProfile.RECEIPT_PHOTO.hardCapBytes)
+    }
+
+    @Test
+    fun parseImageKitUploadResponse_extractsHttpsUrlAndSurfacesErrors() {
+        val okJson = """{"fileId":"abc123","name":"issue_1.webp","url":"https:\/\/ik.imagekit.io\/demo\/bashacare\/b1\/tickets\/t1\/issue_1.webp"}"""
+        val okRes = TicketMediaRepository.parseImageKitUploadResponse(200, okJson)
+        assertTrue(okRes.isSuccess)
+        assertEquals("https://ik.imagekit.io/demo/bashacare/b1/tickets/t1/issue_1.webp", okRes.getOrNull())
+
+        val missingUrl = TicketMediaRepository.parseImageKitUploadResponse(200, """{"fileId":"abc123"}""")
+        assertTrue(missingUrl.isFailure)
+
+        val errRes = TicketMediaRepository.parseImageKitUploadResponse(400, """{"message":"Token already used","help":"Generate a fresh token"}""")
+        assertTrue(errRes.isFailure)
+        assertTrue(errRes.exceptionOrNull()?.message?.contains("Token already used") == true)
+    }
+
+    @Test
+    fun ticketEntityRoundTrip_preservesAllPhotoArraysAndReceiptAuditMetadata() {
+        val original = Ticket(
+            id = "t100",
+            buildingId = "b100",
+            flatId = "5A",
+            title = "Pipe leak",
+            issuePhotoUrls = listOf("https://ik.imagekit.io/demo/issue1.webp", "https://ik.imagekit.io/demo/issue2.webp"),
+            proofPhotoUrls = listOf("https://ik.imagekit.io/demo/proof1.webp"),
+            receiptPhotoUrls = listOf("https://ik.imagekit.io/demo/rec1.webp"),
+            receiptPhotoUrl = "https://ik.imagekit.io/demo/rec1.webp",
+            receiptUploadedAt = 1734000000L,
+            otpVerified = true,
+            otpVerifiedAt = 1734000500L,
+            receiptVerificationStatus = "verified",
+            receiptVerifiedByUid = "owner_1",
+            receiptVerifiedByName = "Karim Owner",
+            receiptVerifiedAt = 1734000900L,
+            receiptVerificationNote = "Verified match"
+        )
+        val roundTripped = original.toEntity(isSynced = true).toDomain()
+        assertEquals(original.issuePhotoUrls, roundTripped.issuePhotoUrls)
+        assertEquals(original.proofPhotoUrls, roundTripped.proofPhotoUrls)
+        assertEquals(original.receiptPhotoUrls, roundTripped.receiptPhotoUrls)
+        assertEquals(original.receiptPhotoUrl, roundTripped.receiptPhotoUrl)
+        assertEquals(original.receiptVerificationStatus, roundTripped.receiptVerificationStatus)
+        assertEquals(original.receiptVerifiedByName, roundTripped.receiptVerifiedByName)
+        assertTrue(roundTripped.otpVerified)
+    }
+
+    @Test
+    fun mediaClosureSyncWorker_detectsPermanentVsTransientErrors() {
+        assertTrue(MediaClosureSyncWorker.isPermanentUploadError("Sign 401: INVALID_AUTH_TOKEN"))
+        assertTrue(MediaClosureSyncWorker.isPermanentUploadError("ImageKit 400: Bad token"))
+        assertTrue(MediaClosureSyncWorker.isPermanentUploadError("PERMISSION_DENIED: Missing permissions"))
+        assertFalse(MediaClosureSyncWorker.isPermanentUploadError("Unable to resolve host"))
+        assertFalse(MediaClosureSyncWorker.isPermanentUploadError("Sign HTTP 503: Service Unavailable"))
     }
 }

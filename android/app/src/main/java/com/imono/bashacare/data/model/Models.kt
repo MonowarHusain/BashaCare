@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.Exclude
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.PropertyName
 import com.imono.bashacare.util.BashaCareConstants
@@ -154,6 +155,7 @@ data class Ticket(
     val receiptVerifiedAt: Long? = null,
     val receiptVerificationNote: String = ""
 ) {
+    @Exclude
     fun getAllReceiptPhotoUrls(): List<String> {
         return (receiptPhotoUrls + listOf(receiptPhotoUrl))
             .map { it.trim() }
@@ -333,13 +335,27 @@ fun DocumentSnapshot.toTicketSafe(): Ticket? {
             "FLAT", "flat" -> "flat"
             else -> "flat"
         }
-        val rawIssuePhotos = (get("issuePhotoUrls") as? List<*>)?.mapNotNull { it as? String }
-            ?: (get("photoUrls") as? List<*>)?.mapNotNull { it as? String }
+        val issueListPrimary = (get("issuePhotoUrls") as? List<*>)
+            ?.mapNotNull { (it as? String)?.trim()?.takeIf { s -> s.isNotBlank() } }
             ?: emptyList()
-        val rawProofPhotos = (get("proofPhotoUrls") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
-        val rawReceiptPhotos = (get("receiptPhotoUrls") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
-        val legacyReceipt = getString("receiptPhotoUrl") ?: ""
-        val mergedReceipts = rawReceiptPhotos.ifEmpty { if (legacyReceipt.isNotBlank()) listOf(legacyReceipt) else emptyList() }
+        val issueListLegacy = (get("photoUrls") as? List<*>)
+            ?.mapNotNull { (it as? String)?.trim()?.takeIf { s -> s.isNotBlank() } }
+            ?: emptyList()
+        val rawIssuePhotos = (issueListPrimary + issueListLegacy).distinct().take(3)
+        val rawProofPhotos = (get("proofPhotoUrls") as? List<*>)
+            ?.mapNotNull { (it as? String)?.trim()?.takeIf { s -> s.isNotBlank() } }
+            ?.distinct()
+            ?.take(2)
+            ?: emptyList()
+        val rawReceiptPhotos = (get("receiptPhotoUrls") as? List<*>)
+            ?.mapNotNull { (it as? String)?.trim()?.takeIf { s -> s.isNotBlank() } }
+            ?.distinct()
+            ?.take(2)
+            ?: emptyList()
+        val legacyReceipt = (getString("receiptPhotoUrl") ?: "").trim()
+        val mergedReceipts = (rawReceiptPhotos + listOfNotNull(legacyReceipt.takeIf { it.isNotBlank() }))
+            .distinct()
+            .take(2)
 
         Ticket(
             id = id,
@@ -372,7 +388,15 @@ fun DocumentSnapshot.toTicketSafe(): Ticket? {
             issuePhotoUrls = rawIssuePhotos,
             proofPhotoUrls = rawProofPhotos,
             receiptPhotoUrls = mergedReceipts,
-            receiptPhotoUrl = mergedReceipts.firstOrNull() ?: legacyReceipt
+            receiptPhotoUrl = mergedReceipts.firstOrNull() ?: legacyReceipt,
+            receiptUploadedAt = getEpochMillisOrNull("receiptUploadedAt"),
+            otpVerified = getBoolean("otpVerified") ?: false,
+            otpVerifiedAt = getEpochMillisOrNull("otpVerifiedAt"),
+            receiptVerificationStatus = getString("receiptVerificationStatus") ?: if (mergedReceipts.isNotEmpty()) "unverified" else "none",
+            receiptVerifiedByUid = getString("receiptVerifiedByUid") ?: "",
+            receiptVerifiedByName = getString("receiptVerifiedByName") ?: "",
+            receiptVerifiedAt = getEpochMillisOrNull("receiptVerifiedAt"),
+            receiptVerificationNote = getString("receiptVerificationNote") ?: ""
         )
     } catch (e: Exception) {
         toObject(Ticket::class.java)

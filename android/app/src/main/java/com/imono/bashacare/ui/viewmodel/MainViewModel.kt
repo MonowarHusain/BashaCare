@@ -38,6 +38,8 @@ import com.imono.bashacare.util.ImageCompressor
 import com.imono.bashacare.worker.MediaClosureSyncWorker
 import android.net.Uri
 import com.imono.bashacare.util.BashaCareConstants
+import com.imono.bashacare.util.isNetworkAvailable
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -58,6 +60,14 @@ enum class RoleViewMode {
     MANAGER
 }
 
+data class TicketUploadUiState(
+    val ticketId: String,
+    val kind: String,
+    val stageLabel: String,
+    val isUploading: Boolean = false,
+    val errorMessage: String? = null
+)
+
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = application.getSharedPreferences("bashacare_prefs", Context.MODE_PRIVATE)
     private val authRepo = AuthRepository()
@@ -71,6 +81,64 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val pendingMediaJobs: StateFlow<List<PendingMediaJob>> = pendingMediaQueue.jobs
     val otpErrors: StateFlow<Map<String, String>> = ticketMediaRepo.otpErrors
+
+    private val _ticketUploadStates = MutableStateFlow<Map<String, TicketUploadUiState>>(emptyMap())
+    val ticketUploadStates: StateFlow<Map<String, TicketUploadUiState>> = _ticketUploadStates.asStateFlow()
+
+    private fun updateTicketUploadState(
+        ticketId: String,
+        kind: String,
+        stageLabel: String,
+        isUploading: Boolean,
+        errorMessage: String? = null
+    ) {
+        val key = "${ticketId}_$kind"
+        val map = _ticketUploadStates.value.toMutableMap()
+        if (!isUploading && errorMessage == null && stageLabel.isBlank()) {
+            map.remove(key)
+        } else {
+            map[key] = TicketUploadUiState(
+                ticketId = ticketId,
+                kind = kind,
+                stageLabel = stageLabel,
+                isUploading = isUploading,
+                errorMessage = errorMessage
+            )
+        }
+        _ticketUploadStates.value = map
+    }
+
+    fun clearTicketUploadError(ticketId: String, kind: String) {
+        val key = "${ticketId}_$kind"
+        if (_ticketUploadStates.value.containsKey(key)) {
+            val map = _ticketUploadStates.value.toMutableMap()
+            map.remove(key)
+            _ticketUploadStates.value = map
+        }
+    }
+
+    fun prepareDraftIssuePhoto(
+        sourceUri: Uri,
+        onReady: (File) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val context = getApplication<Application>()
+                val compressed = BashaCareImageCompressor.compress(context, sourceUri, CompressionProfile.ISSUE_PHOTO)
+                withContext(Dispatchers.Main) {
+                    onReady(compressed.file)
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.e("PhotoUploadDebug", "[1/4] Draft photo compression failed: ${e.message}", e)
+                val msg = e.localizedMessage ?: e.message ?: "Failed to read or compress photo"
+                withContext(Dispatchers.Main) {
+                    onError(msg)
+                }
+            }
+        }
+    }
 
     private val _readNoticeIds = MutableStateFlow<Set<String>>(
         prefs.getStringSet("seen_notice_ids", emptySet()) ?: emptySet()
@@ -970,27 +1038,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         isInterFlat: Boolean,
         preferredSlot: String,
         photoUris: List<Uri> = emptyList(),
+        preCompressedFiles: List<File> = emptyList(),
+        onError: (String) -> Unit = {},
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch {
             _errorState.value = null
             val uid = firebaseUser.value?.uid
             if (uid.isNullOrBlank()) {
-                _errorState.value = "Authentication required. Please sign in again."
+                val msg = "Authentication required. Please sign in again."
+                _errorState.value = msg
+                onError(msg)
                 return@launch
             }
             val bId = resolveActiveBuildingId(userDoc.value)
             if (bId.isEmpty()) {
-                _errorState.value = "No active building selected."
+                val msg = "No active building selected."
+                _errorState.value = msg
+                onError(msg)
                 return@launch
             }
             val m = userDoc.value?.memberships?.get(bId)
             if (m == null) {
-                _errorState.value = "Building membership record not found."
+                val msg = "Building membership record not found."
+                _errorState.value = msg
+                onError(msg)
                 return@launch
             }
             if (m.status != "approved") {
-                _errorState.value = "Data access blocked: Membership status is not approved."
+                val msg = "Data access blocked: Membership status is not approved."
+                _errorState.value = msg
+                onError(msg)
                 return@launch
             }
             val flatId = if (scope == "common") {
@@ -1001,7 +1079,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     ?: m.flatId).trim().uppercase()
             }
             if (scope != "common" && flatId.isBlank()) {
-                _errorState.value = "Flat Unit ID is required for flat tickets."
+                val msg = "Flat Unit ID is required for flat tickets."
+                _errorState.value = msg
+                onError(msg)
                 return@launch
             }
 
@@ -1018,24 +1098,85 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     preferredSlot = preferredSlot,
                     createdByUid = uid
                 )
-                if (photoUris.isNotEmpty()) {
-                    val context = getApplication<Application>()
-                    withContext(Dispatchers.IO) {
-                        photoUris.take(3).forEachIndexed { idx, uri ->
-                            try {
-                                val compressed = BashaCareImageCompressor.compress(context, uri, CompressionProfile.ISSUE_PHOTO).file
-                                pendingMediaQueue.enqueueIssuePhoto(bId, createdTicket.id, compressed, existingRemoteCount = idx)
-                            } catch (e: Exception) {
-                                Log.e("MainViewModel", "Failed to compress issue photo: ${e.message}", e)
+
+                val context = getApplication<Application>()
+                val validPreCompressed = preCompressedFiles.filter { it.exists() && it.length() > 0L }
+                val totalRequestedPhotos = validPreCompressed.size + photoUris.size
+
+                if (totalRequestedPhotos > 0) {
+                    val photoFiles = mutableListOf<File>()
+                    photoFiles.addAll(validPreCompressed.take(3))
+
+                    val remainingSlots = (3 - photoFiles.size).coerceAtLeast(0)
+                    val compressionErrors = mutableListOf<String>()
+
+                    if (remainingSlots > 0 && photoUris.isNotEmpty()) {
+                        _actionState.value = "Compressing Photos..."
+                        withContext(Dispatchers.IO) {
+                            photoUris.take(remainingSlots).forEach { uri ->
+                                try {
+                                    val compressed = BashaCareImageCompressor.compress(
+                                        context,
+                                        uri,
+                                        CompressionProfile.ISSUE_PHOTO
+                                    ).file
+                                    photoFiles.add(compressed)
+                                } catch (e: Exception) {
+                                    if (e is CancellationException) throw e
+                                    val err = e.localizedMessage ?: e.message ?: "Photo compression failed"
+                                    Log.e("PhotoUploadDebug", "[1/4] createTicket compression failed: $err", e)
+                                    compressionErrors.add(err)
+                                }
                             }
                         }
+                    }
+
+                    withContext(Dispatchers.IO) {
+                        photoFiles.take(3).forEach { file ->
+                            // existingRemoteCount = 0 because createdTicket is brand new and pendingMediaQueue counts queuedIssueCount
+                            pendingMediaQueue.enqueueIssuePhoto(
+                                buildingId = bId,
+                                ticketId = createdTicket.id,
+                                localFile = file,
+                                existingRemoteCount = 0
+                            )
+                        }
+                    }
+
+                    if (isNetworkAvailable(context) && photoFiles.isNotEmpty()) {
+                        _actionState.value = "Uploading ${photoFiles.size} photo(s)..."
+                        val outcome = withContext(Dispatchers.IO) {
+                            MediaClosureSyncWorker.processQueueNow(
+                                context = context,
+                                targetTicketId = createdTicket.id,
+                                forceRetryExhausted = true
+                            )
+                        }
+                        if (outcome.shouldScheduleRetry) {
+                            MediaClosureSyncWorker.enqueue(context)
+                        }
+                        val allErrors = compressionErrors + outcome.failedMessages
+                        if (allErrors.isNotEmpty()) {
+                            val combined = allErrors.first()
+                            _errorState.value = "Ticket created, photo upload issue: $combined"
+                            onError("Ticket created, but photo upload failed: $combined")
+                            return@launch
+                        }
+                    } else if (photoFiles.isNotEmpty()) {
                         MediaClosureSyncWorker.enqueue(context)
+                    } else if (compressionErrors.isNotEmpty()) {
+                        val combined = compressionErrors.first()
+                        _errorState.value = "Ticket created, photo error: $combined"
+                        onError("Ticket created, but photo could not be processed: $combined")
+                        return@launch
                     }
                 }
                 onSuccess()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                _errorState.value = e.localizedMessage ?: e.message ?: "Failed to submit ticket."
+                val msg = e.localizedMessage ?: e.message ?: "Failed to submit ticket."
+                _errorState.value = msg
+                onError(msg)
             } finally {
                 _actionState.value = null
             }
@@ -1490,8 +1631,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         onError: (String) -> Unit = {}
     ) {
         viewModelScope.launch(Dispatchers.IO) {
+            val context = getApplication<Application>()
             try {
-                val context = getApplication<Application>()
+                updateTicketUploadState(ticketId, kind, "Compressing...", isUploading = true)
                 val profile = if (kind == "RECEIPT_PHOTO") CompressionProfile.RECEIPT_PHOTO else CompressionProfile.ISSUE_PHOTO
                 val compressedFile = BashaCareImageCompressor.compress(context, sourceUri, profile).file
                 val job = when (kind) {
@@ -1501,20 +1643,57 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 if (job == null) {
                     compressedFile.delete()
+                    val maxCount = if (kind == "ISSUE_PHOTO") 3 else 2
+                    val msg = "Maximum $maxCount photos allowed for this section."
+                    updateTicketUploadState(ticketId, kind, "", isUploading = false, errorMessage = msg)
                     withContext(Dispatchers.Main) {
-                        val maxCount = if (kind == "ISSUE_PHOTO") 3 else 2
-                        onError("Maximum $maxCount photos allowed for this section.")
+                        onError(msg)
                     }
                     return@launch
                 }
-                MediaClosureSyncWorker.enqueue(context)
-                withContext(Dispatchers.Main) {
-                    onSuccess()
+
+                if (!isNetworkAvailable(context)) {
+                    MediaClosureSyncWorker.enqueue(context)
+                    updateTicketUploadState(ticketId, kind, "", isUploading = false)
+                    withContext(Dispatchers.Main) {
+                        onSuccess()
+                    }
+                    return@launch
+                }
+
+                val uploadResult = MediaClosureSyncWorker.processSingleJobNow(
+                    context = context,
+                    jobId = job.id,
+                    onStageChange = { stage ->
+                        updateTicketUploadState(ticketId, kind, stage, isUploading = true)
+                    }
+                )
+
+                if (uploadResult.isSuccess) {
+                    updateTicketUploadState(ticketId, kind, "", isUploading = false)
+                    withContext(Dispatchers.Main) {
+                        onSuccess()
+                    }
+                } else {
+                    val errMsg = uploadResult.exceptionOrNull()?.localizedMessage
+                        ?: uploadResult.exceptionOrNull()?.message
+                        ?: "Photo upload failed"
+                    Log.e("PhotoUploadDebug", "Immediate upload failed for ${job.id}: $errMsg")
+                    if (!MediaClosureSyncWorker.isPermanentUploadError(errMsg)) {
+                        MediaClosureSyncWorker.enqueue(context)
+                    }
+                    updateTicketUploadState(ticketId, kind, "", isUploading = false, errorMessage = errMsg)
+                    withContext(Dispatchers.Main) {
+                        _errorState.value = errMsg
+                        onError(errMsg)
+                    }
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Log.e("PhotoUploadDebug", "Failed to process photo: ${e.message}", e)
+                val msg = e.localizedMessage ?: e.message ?: "Failed to process photo"
+                updateTicketUploadState(ticketId, kind, "", isUploading = false, errorMessage = msg)
                 withContext(Dispatchers.Main) {
-                    val msg = e.localizedMessage ?: "Failed to process photo"
                     _errorState.value = msg
                     onError(msg)
                 }
@@ -1522,16 +1701,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun retryPendingMediaJob(jobId: String) {
+    fun retryPendingMediaJob(
+        jobId: String,
+        onError: (String) -> Unit = {}
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
+            val context = getApplication<Application>()
+            val existingJob = pendingMediaQueue.jobs.value.firstOrNull { it.id == jobId }
             pendingMediaQueue.retryJob(jobId)
-            MediaClosureSyncWorker.enqueue(getApplication())
+            if (existingJob != null) {
+                clearTicketUploadError(existingJob.ticketId, existingJob.kind)
+                if (isNetworkAvailable(context)) {
+                    updateTicketUploadState(existingJob.ticketId, existingJob.kind, "Retrying...", isUploading = true)
+                    val res = MediaClosureSyncWorker.processSingleJobNow(
+                        context = context,
+                        jobId = jobId,
+                        onStageChange = { stage ->
+                            updateTicketUploadState(existingJob.ticketId, existingJob.kind, stage, isUploading = true)
+                        }
+                    )
+                    if (res.isSuccess) {
+                        updateTicketUploadState(existingJob.ticketId, existingJob.kind, "", isUploading = false)
+                    } else {
+                        val errMsg = res.exceptionOrNull()?.localizedMessage ?: "Retry failed"
+                        updateTicketUploadState(existingJob.ticketId, existingJob.kind, "", isUploading = false, errorMessage = errMsg)
+                        withContext(Dispatchers.Main) {
+                            _errorState.value = errMsg
+                            onError(errMsg)
+                        }
+                    }
+                    return@launch
+                }
+            }
+            MediaClosureSyncWorker.enqueue(context)
         }
     }
 
     fun removePendingMediaJob(jobId: String) {
         viewModelScope.launch(Dispatchers.IO) {
+            val existingJob = pendingMediaQueue.jobs.value.firstOrNull { it.id == jobId }
             pendingMediaQueue.removeJob(jobId, deleteLocalFile = true)
+            if (existingJob != null) {
+                clearTicketUploadError(existingJob.ticketId, existingJob.kind)
+            }
         }
     }
 
@@ -1546,7 +1758,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val context = getApplication<Application>()
-                var queuedAnything = false
+                val jobIds = mutableListOf<String>()
                 if (receiptUri != null) {
                     val existingReceipts = buildingTickets.value
                         .firstOrNull { it.id == ticketId }
@@ -1566,21 +1778,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         return@launch
                     }
-                    queuedAnything = true
+                    jobIds.add(queuedJob.id)
                 }
                 if (!otp.isNullOrBlank()) {
-                    pendingMediaQueue.enqueueOfflineOtp(buildingId, ticketId, otp)
-                    queuedAnything = true
+                    val otpJob = pendingMediaQueue.enqueueOfflineOtp(buildingId, ticketId, otp)
+                    jobIds.add(otpJob.id)
                 }
-                if (queuedAnything) {
-                    MediaClosureSyncWorker.enqueue(context)
+                if (jobIds.isNotEmpty()) {
+                    if (isNetworkAvailable(context)) {
+                        val outcome = MediaClosureSyncWorker.processQueueNow(
+                            context = context,
+                            targetTicketId = ticketId,
+                            forceRetryExhausted = true
+                        )
+                        if (outcome.shouldScheduleRetry) {
+                            MediaClosureSyncWorker.enqueue(context)
+                        }
+                        if (outcome.failedMessages.isNotEmpty()) {
+                            val errMsg = outcome.failedMessages.first()
+                            withContext(Dispatchers.Main) {
+                                _errorState.value = errMsg
+                                onError(errMsg)
+                            }
+                            return@launch
+                        }
+                    } else {
+                        MediaClosureSyncWorker.enqueue(context)
+                    }
                 }
                 withContext(Dispatchers.Main) {
                     onSuccess()
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                val msg = e.localizedMessage ?: "Failed to submit close gate"
                 withContext(Dispatchers.Main) {
-                    onError(e.localizedMessage ?: "Failed to submit close gate")
+                    _errorState.value = msg
+                    onError(msg)
                 }
             }
         }

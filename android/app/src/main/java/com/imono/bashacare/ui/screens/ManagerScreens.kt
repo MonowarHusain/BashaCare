@@ -2148,6 +2148,7 @@ fun CompleteJobScreen(
 
     val pendingJobs by viewModel.pendingMediaJobs.collectAsState()
     val otpErrors by viewModel.otpErrors.collectAsState()
+    val uploadStates by viewModel.ticketUploadStates.collectAsState()
     val userDoc by viewModel.userDoc.collectAsState()
     val bId = activeBuilding?.buildingId ?: ""
     val membership = userDoc?.memberships?.get(bId)
@@ -2163,54 +2164,57 @@ fun CompleteJobScreen(
         maxRemainingSlots = (3 - ((ticket?.issuePhotoUrls?.size ?: 0) + ticketJobs.count { it.kind == "ISSUE_PHOTO" })).coerceAtLeast(0),
         onImagesSelected = { uris ->
             if (ticket != null) {
-                uris.forEachIndexed { idx, uri ->
+                uris.forEach { uri ->
                     viewModel.enqueueTicketPhoto(
                         buildingId = bId,
                         ticketId = ticket.id,
                         sourceUri = uri,
                         kind = "ISSUE_PHOTO",
-                        existingRemoteCount = ticket.issuePhotoUrls.size + idx
+                        existingRemoteCount = ticket.issuePhotoUrls.size,
+                        onError = { err -> Toast.makeText(context, err, Toast.LENGTH_LONG).show() }
                     )
                 }
             }
         },
-        onError = { err -> Toast.makeText(context, err, Toast.LENGTH_SHORT).show() }
+        onError = { err -> Toast.makeText(context, err, Toast.LENGTH_LONG).show() }
     )
 
     val proofLaunchers = rememberBashaCareMediaLaunchers(
         maxRemainingSlots = (2 - ((ticket?.proofPhotoUrls?.size ?: 0) + ticketJobs.count { it.kind == "PROOF_PHOTO" })).coerceAtLeast(0),
         onImagesSelected = { uris ->
             if (ticket != null) {
-                uris.forEachIndexed { idx, uri ->
+                uris.forEach { uri ->
                     viewModel.enqueueTicketPhoto(
                         buildingId = bId,
                         ticketId = ticket.id,
                         sourceUri = uri,
                         kind = "PROOF_PHOTO",
-                        existingRemoteCount = ticket.proofPhotoUrls.size + idx
+                        existingRemoteCount = ticket.proofPhotoUrls.size,
+                        onError = { err -> Toast.makeText(context, err, Toast.LENGTH_LONG).show() }
                     )
                 }
             }
         },
-        onError = { err -> Toast.makeText(context, err, Toast.LENGTH_SHORT).show() }
+        onError = { err -> Toast.makeText(context, err, Toast.LENGTH_LONG).show() }
     )
 
     val receiptLaunchers = rememberBashaCareMediaLaunchers(
         maxRemainingSlots = (2 - ((ticket?.getAllReceiptPhotoUrls()?.size ?: 0) + ticketJobs.count { it.kind == "RECEIPT_PHOTO" })).coerceAtLeast(0),
         onImagesSelected = { uris ->
             if (ticket != null) {
-                uris.forEachIndexed { idx, uri ->
+                uris.forEach { uri ->
                     viewModel.enqueueTicketPhoto(
                         buildingId = bId,
                         ticketId = ticket.id,
                         sourceUri = uri,
                         kind = "RECEIPT_PHOTO",
-                        existingRemoteCount = ticket.getAllReceiptPhotoUrls().size + idx
+                        existingRemoteCount = ticket.getAllReceiptPhotoUrls().size,
+                        onError = { err -> Toast.makeText(context, err, Toast.LENGTH_LONG).show() }
                     )
                 }
             }
         },
-        onError = { err -> Toast.makeText(context, err, Toast.LENGTH_SHORT).show() }
+        onError = { err -> Toast.makeText(context, err, Toast.LENGTH_LONG).show() }
     )
 
     if (ticket == null) {
@@ -2467,17 +2471,22 @@ fun CompleteJobScreen(
             }
 
             // Section 1: Issue Photos (Max 3)
+            val issueUploadUi = uploadStates["${ticket.id}_ISSUE_PHOTO"]
             val pendingIssueJobs = remember(ticketJobs) { ticketJobs.filter { it.kind == "ISSUE_PHOTO" } }
             val displayIssuePhotos = remember(ticket.issuePhotoUrls, pendingIssueJobs) {
                 val remotes = ticket.issuePhotoUrls.mapIndexed { idx, url ->
                     DisplayPhotoItem(id = "issue_$idx", model = url, isSaved = true)
                 }
-                val pendings = pendingIssueJobs.mapIndexed { _, job ->
+                val pendings = pendingIssueJobs.mapNotNull { job ->
+                    val path = job.localFilePath ?: return@mapNotNull null
+                    val f = java.io.File(path)
+                    if (!f.exists()) return@mapNotNull null
                     DisplayPhotoItem(
                         id = "issue_job_${job.id}",
-                        model = java.io.File(job.localFilePath ?: ""),
+                        model = f,
                         isQueued = true,
                         isFailed = !job.lastError.isNullOrBlank(),
+                        errorMessage = job.lastError,
                         isSaved = false
                     )
                 }
@@ -2491,6 +2500,9 @@ fun CompleteJobScreen(
                 subtitle = Strings.issuePhotosHelper(lang),
                 isLocked = isLocked,
                 canRemove = !isLocked,
+                isUploading = issueUploadUi?.isUploading == true,
+                uploadStatusText = issueUploadUi?.stageLabel?.takeIf { issueUploadUi.isUploading && it.isNotBlank() },
+                errorMessage = issueUploadUi?.errorMessage,
                 onTakePhotoClick = { issueLaunchers.launchCamera() },
                 onChooseGalleryClick = { issueLaunchers.launchGallery() },
                 onRemovePhotoClick = { item ->
@@ -2500,7 +2512,9 @@ fun CompleteJobScreen(
                 },
                 onRetryPhotoClick = { item ->
                     if (!isLocked && item.id.startsWith("issue_job_")) {
-                        viewModel.retryPendingMediaJob(item.id.removePrefix("issue_job_"))
+                        viewModel.retryPendingMediaJob(item.id.removePrefix("issue_job_")) { err ->
+                            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
             )
@@ -2508,17 +2522,22 @@ fun CompleteJobScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Section 2: Proof of Work Photos (Max 2)
+            val proofUploadUi = uploadStates["${ticket.id}_PROOF_PHOTO"]
             val pendingProofJobs = remember(ticketJobs) { ticketJobs.filter { it.kind == "PROOF_PHOTO" } }
             val displayProofPhotos = remember(ticket.proofPhotoUrls, pendingProofJobs) {
                 val remotes = ticket.proofPhotoUrls.mapIndexed { idx, url ->
                     DisplayPhotoItem(id = "proof_$idx", model = url, isSaved = true)
                 }
-                val pendings = pendingProofJobs.mapIndexed { _, job ->
+                val pendings = pendingProofJobs.mapNotNull { job ->
+                    val path = job.localFilePath ?: return@mapNotNull null
+                    val f = java.io.File(path)
+                    if (!f.exists()) return@mapNotNull null
                     DisplayPhotoItem(
                         id = "proof_job_${job.id}",
-                        model = java.io.File(job.localFilePath ?: ""),
+                        model = f,
                         isQueued = true,
                         isFailed = !job.lastError.isNullOrBlank(),
+                        errorMessage = job.lastError,
                         isSaved = false
                     )
                 }
@@ -2532,6 +2551,9 @@ fun CompleteJobScreen(
                 subtitle = Strings.proofOfWorkHelper(lang),
                 isLocked = isLocked,
                 canRemove = !isLocked,
+                isUploading = proofUploadUi?.isUploading == true,
+                uploadStatusText = proofUploadUi?.stageLabel?.takeIf { proofUploadUi.isUploading && it.isNotBlank() },
+                errorMessage = proofUploadUi?.errorMessage,
                 onTakePhotoClick = { proofLaunchers.launchCamera() },
                 onChooseGalleryClick = { proofLaunchers.launchGallery() },
                 onRemovePhotoClick = { item ->
@@ -2541,7 +2563,9 @@ fun CompleteJobScreen(
                 },
                 onRetryPhotoClick = { item ->
                     if (!isLocked && item.id.startsWith("proof_job_")) {
-                        viewModel.retryPendingMediaJob(item.id.removePrefix("proof_job_"))
+                        viewModel.retryPendingMediaJob(item.id.removePrefix("proof_job_")) { err ->
+                            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
             )
@@ -2549,18 +2573,23 @@ fun CompleteJobScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Section 3: Vendor Receipt Photos (Max 2)
+            val receiptUploadUi = uploadStates["${ticket.id}_RECEIPT_PHOTO"]
             val pendingReceiptJobs = remember(ticketJobs) { ticketJobs.filter { it.kind == "RECEIPT_PHOTO" } }
             val allReceiptUrls = remember(ticket) { ticket.getAllReceiptPhotoUrls() }
             val displayReceiptPhotos = remember(allReceiptUrls, pendingReceiptJobs) {
                 val remotes = allReceiptUrls.mapIndexed { idx, url ->
                     DisplayPhotoItem(id = "receipt_$idx", model = url, isSaved = true)
                 }
-                val pendings = pendingReceiptJobs.mapIndexed { _, job ->
+                val pendings = pendingReceiptJobs.mapNotNull { job ->
+                    val path = job.localFilePath ?: return@mapNotNull null
+                    val f = java.io.File(path)
+                    if (!f.exists()) return@mapNotNull null
                     DisplayPhotoItem(
                         id = "receipt_job_${job.id}",
-                        model = java.io.File(job.localFilePath ?: ""),
+                        model = f,
                         isQueued = true,
                         isFailed = !job.lastError.isNullOrBlank(),
+                        errorMessage = job.lastError,
                         isSaved = false
                     )
                 }
@@ -2575,6 +2604,9 @@ fun CompleteJobScreen(
                 isRequired = calculatedTotal > 0,
                 isLocked = isLocked,
                 canRemove = !isLocked,
+                isUploading = receiptUploadUi?.isUploading == true,
+                uploadStatusText = receiptUploadUi?.stageLabel?.takeIf { receiptUploadUi.isUploading && it.isNotBlank() },
+                errorMessage = receiptUploadUi?.errorMessage,
                 onTakePhotoClick = { receiptLaunchers.launchCamera() },
                 onChooseGalleryClick = { receiptLaunchers.launchGallery() },
                 onRemovePhotoClick = { item ->
@@ -2584,7 +2616,9 @@ fun CompleteJobScreen(
                 },
                 onRetryPhotoClick = { item ->
                     if (!isLocked && item.id.startsWith("receipt_job_")) {
-                        viewModel.retryPendingMediaJob(item.id.removePrefix("receipt_job_"))
+                        viewModel.retryPendingMediaJob(item.id.removePrefix("receipt_job_")) { err ->
+                            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
             )

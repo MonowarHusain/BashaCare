@@ -1,7 +1,7 @@
 package com.imono.bashacare.ui.components
 
-import android.Manifest
 import android.net.Uri
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -108,30 +108,6 @@ fun PhotoSourceSheet(
         onDismissRequest()
     }
 
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        if (isGranted) {
-            val cameraTempDir = File(context.cacheDir, "camera_temp").apply { if (!exists()) mkdirs() }
-            val photoFile = File(cameraTempDir, "camera_${UUID.randomUUID()}.jpg")
-            val uri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                photoFile
-            )
-            tempCameraUriString = uri.toString()
-            try {
-                takePictureLauncher.launch(uri)
-            } catch (_: Exception) {
-                Toast.makeText(context, "Could not open camera app", Toast.LENGTH_SHORT).show()
-                onDismissRequest()
-            }
-        } else {
-            Toast.makeText(context, "Camera permission is required to take photos", Toast.LENGTH_SHORT).show()
-            onDismissRequest()
-        }
-    }
-
     val pickMediaLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -170,9 +146,10 @@ fun PhotoSourceSheet(
                             photoFile
                         )
                         tempCameraUriString = uri.toString()
-                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                    } catch (_: Exception) {
-                        Toast.makeText(context, "Could not launch camera", Toast.LENGTH_SHORT).show()
+                        takePictureLauncher.launch(uri)
+                    } catch (e: Exception) {
+                        Log.e("PhotoUploadDebug", "PhotoSourceSheet camera launch failed: ${e.message}", e)
+                        Toast.makeText(context, e.localizedMessage ?: "Could not launch camera", Toast.LENGTH_SHORT).show()
                     }
                 },
                 modifier = Modifier
@@ -206,8 +183,9 @@ fun PhotoSourceSheet(
                         pickMediaLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
-                    } catch (_: Exception) {
-                        Toast.makeText(context, "Could not open photo picker", Toast.LENGTH_SHORT).show()
+                    } catch (e: Exception) {
+                        Log.e("PhotoUploadDebug", "PhotoSourceSheet gallery launch failed: ${e.message}", e)
+                        Toast.makeText(context, e.localizedMessage ?: "Could not open photo picker", Toast.LENGTH_SHORT).show()
                     }
                 },
                 modifier = Modifier
@@ -483,11 +461,14 @@ fun DualGateClosurePanel(
                 }
                 val pendings = pendingReceiptJobs.mapNotNull { job ->
                     val path = job.localFilePath ?: return@mapNotNull null
+                    val f = java.io.File(path)
+                    if (!f.exists()) return@mapNotNull null
                     DisplayPhotoItem(
                         id = "receipt_job_${job.id}",
-                        model = java.io.File(path),
+                        model = f,
                         isQueued = true,
                         isFailed = !job.lastError.isNullOrBlank(),
+                        errorMessage = job.lastError,
                         isSaved = false
                     )
                 }
@@ -671,14 +652,18 @@ fun ReceiptAuditCard(
                             .border(1.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
                             .clickable { onPhotoClick(receiptUrl) }
                     ) {
+                        var useRawReceipt by remember(receiptUrl) { mutableStateOf(false) }
                         val receiptModel = ImageRequest.Builder(LocalContext.current)
-                            .data(appendImageKitTransform(receiptUrl, "w-320,q-55,f-webp"))
+                            .data(if (useRawReceipt) receiptUrl else appendImageKitTransform(receiptUrl, "w-320,q-55,f-webp"))
                             .crossfade(true)
                             .build()
                         AsyncImage(
                             model = receiptModel,
                             contentDescription = "Receipt Photo ${idx + 1}",
                             contentScale = ContentScale.Crop,
+                            onError = {
+                                if (!useRawReceipt) useRawReceipt = true
+                            },
                             modifier = Modifier.fillMaxSize()
                         )
 

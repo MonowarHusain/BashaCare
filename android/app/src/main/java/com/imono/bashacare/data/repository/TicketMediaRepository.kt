@@ -4,7 +4,7 @@ import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
-import com.imono.bashacare.util.BashaCareConstants
+import com.imono.bashacare.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,11 +13,12 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.BufferedReader
-import java.io.DataOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Base64
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -54,54 +55,72 @@ class TicketMediaRepository(
         _otpErrors.value = current
     }
 
-    private suspend fun getIdToken(): String? {
+    private suspend fun getIdToken(forceRefresh: Boolean = false): String? {
         val currentUser = auth.currentUser ?: return null
         return try {
-            currentUser.getIdToken(false).await().token
+            currentUser.getIdToken(forceRefresh).await().token
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            Log.e("TicketMediaRepo", "Error getting ID token", e)
+            Log.e("PhotoUploadDebug", "[2/4] Failed getting Firebase ID token (forceRefresh=$forceRefresh): ${e.message}", e)
             null
         }
     }
 
-    suspend fun requestUploadSignature(
+    private fun extractServerErrorDetail(rawText: String, fallback: String): String {
+        if (rawText.isBlank()) return fallback
+        return try {
+            val json = JSONObject(rawText)
+            json.optString("message").ifBlank {
+                json.optString("error").ifBlank {
+                    json.optString("code").ifBlank { rawText.take(160) }
+                }
+            }
+        } catch (_: Exception) {
+            rawText.take(160)
+        }
+    }
+
+    private suspend fun fetchUploadSignatureOnce(
+        token: String,
         buildingId: String,
         ticketId: String
-    ): Result<UploadSignature> = withContext(Dispatchers.IO) {
+    ): Pair<Int, Result<UploadSignature>> {
+        val baseUrl = BuildConfig.API_BASE_URL.trimEnd('/')
+        val signEndpoint = "$baseUrl/api/upload-sign"
+        var postStatus = 0
+        var postErrDetail = ""
+
+        // Primary: POST /api/upload-sign (matches Web imageUpload.ts)
+        var postConn: HttpURLConnection? = null
         try {
-            val token = getIdToken()
-                ?: return@withContext Result.failure(IllegalStateException("User not authenticated"))
+            postConn = (URL(signEndpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                instanceFollowRedirects = false
+                connectTimeout = 20_000
+                readTimeout = 30_000
+                doOutput = true
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Authorization", "Bearer $token")
+            }
 
-            val baseUrl = com.imono.bashacare.BuildConfig.API_BASE_URL.trimEnd('/')
+            val jsonBody = JSONObject().apply {
+                put("buildingId", buildingId)
+                put("ticketId", ticketId)
+            }.toString().toByteArray(Charsets.UTF_8)
+            postConn.setFixedLengthStreamingMode(jsonBody.size)
+            postConn.outputStream.use { os -> os.write(jsonBody) }
 
-            // Primary Attempt: POST /api/upload-sign (matches Web imageUpload.ts)
-            try {
-                val url = URL("$baseUrl/api/upload-sign")
-                val conn = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 15_000
-                    readTimeout = 25_000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("Authorization", "Bearer $token")
-                }
-
-                val jsonBody = JSONObject().apply {
-                    put("buildingId", buildingId)
-                    put("ticketId", ticketId)
-                }
-
-                conn.outputStream.use { os ->
-                    os.write(jsonBody.toString().toByteArray(Charsets.UTF_8))
-                }
-
-                val statusCode = conn.responseCode
-                val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
+            postStatus = postConn.responseCode
+            if (postStatus in 300..399) {
+                val loc = postConn.getHeaderField("Location").orEmpty()
+                postErrDetail = "Redirect HTTP $postStatus to $loc"
+                Log.w("PhotoUploadDebug", "[2/4] Signing POST $signEndpoint -> HTTP $postStatus ($loc)")
+            } else {
+                val stream = if (postStatus in 200..299) postConn.inputStream else postConn.errorStream
                 val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
-                conn.disconnect()
-
-                if (statusCode in 200..299) {
+                Log.d("PhotoUploadDebug", "[2/4] Signing POST $signEndpoint -> HTTP $postStatus")
+                if (postStatus in 200..299) {
                     val json = JSONObject(text)
                     val sig = UploadSignature(
                         token = json.getString("token"),
@@ -110,145 +129,172 @@ class TicketMediaRepository(
                         publicKey = json.getString("publicKey"),
                         folder = json.optString("folder", "/bashacare/$buildingId/tickets/$ticketId")
                     )
-                    Log.d("PhotoUploadDebug", "[2/4] Sign API (/api/upload-sign) HTTP $statusCode SUCCESS")
-                    return@withContext Result.success(sig)
-                } else {
-                    Log.w("PhotoUploadDebug", "[2/4] Sign API (/api/upload-sign) HTTP $statusCode Error: $text — trying /api/imagekit/auth fallback")
+                    return postStatus to Result.success(sig)
                 }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                Log.w("PhotoUploadDebug", "[2/4] Sign API (/api/upload-sign) Exception: ${e.message} — trying fallback")
-            }
-
-            // Fallback Attempt: GET /api/imagekit/auth
-            val fallbackUrl = URL("$baseUrl/api/imagekit/auth")
-            var conn: HttpURLConnection? = null
-            try {
-                conn = (fallbackUrl.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 15_000
-                    readTimeout = 25_000
-                    setRequestProperty("Accept", "application/json")
-                    setRequestProperty("Authorization", "Bearer $token")
-                }
-
-                val statusCode = conn.responseCode
-                val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
-                val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
-
-                if (statusCode in 200..299) {
-                    val json = JSONObject(text)
-                    val targetFolder = if (buildingId.isNotBlank() && ticketId.isNotBlank()) {
-                        "/bashacare/$buildingId/tickets/$ticketId"
-                    } else {
-                        "/bashacare/tickets"
-                    }
-                    val sig = UploadSignature(
-                        token = json.getString("token"),
-                        expire = json.optLong("expire", System.currentTimeMillis() / 1000 + 1800),
-                        signature = json.getString("signature"),
-                        publicKey = json.getString("publicKey"),
-                        folder = targetFolder
-                    )
-                    Log.d("PhotoUploadDebug", "[2/4] Sign API (/api/imagekit/auth fallback) HTTP $statusCode SUCCESS")
-                    Result.success(sig)
-                } else {
-                    Log.e("PhotoUploadDebug", "[2/4] Sign API (/api/imagekit/auth fallback) HTTP $statusCode Error: $text")
-                    Result.failure(Exception("Failed to get signature ($statusCode): $text"))
-                }
-            } finally {
-                conn?.disconnect()
+                postErrDetail = extractServerErrorDetail(text, "HTTP $postStatus")
+                Log.w("PhotoUploadDebug", "[2/4] Signing POST failed ($postStatus): $postErrDetail")
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            Log.e("PhotoUploadDebug", "[2/4] Sign API Exception: ${e.message}", e)
-            Result.failure(e)
+            postErrDetail = e.message ?: "Network error"
+            Log.w("PhotoUploadDebug", "[2/4] Signing POST exception: $postErrDetail", e)
+        } finally {
+            postConn?.disconnect()
         }
+
+        // Fallback: GET /api/imagekit/auth
+        val authEndpoint = "$baseUrl/api/imagekit/auth"
+        var authConn: HttpURLConnection? = null
+        try {
+            authConn = (URL(authEndpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                connectTimeout = 20_000
+                readTimeout = 30_000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+
+            val authStatus = authConn.responseCode
+            if (authStatus in 300..399) {
+                val loc = authConn.getHeaderField("Location").orEmpty()
+                val err = "Redirect HTTP $authStatus to $loc"
+                Log.e("PhotoUploadDebug", "[2/4] Signing GET $authEndpoint -> $err")
+                return authStatus to Result.failure(IllegalStateException("Sign $authStatus: $err"))
+            }
+
+            val stream = if (authStatus in 200..299) authConn.inputStream else authConn.errorStream
+            val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
+            Log.d("PhotoUploadDebug", "[2/4] Signing GET $authEndpoint -> HTTP $authStatus")
+
+            if (authStatus in 200..299) {
+                val json = JSONObject(text)
+                val targetFolder = if (buildingId.isNotBlank() && ticketId.isNotBlank()) {
+                    "/bashacare/$buildingId/tickets/$ticketId"
+                } else {
+                    "/bashacare/tickets"
+                }
+                val sig = UploadSignature(
+                    token = json.getString("token"),
+                    expire = json.optLong("expire", System.currentTimeMillis() / 1000 + 1800),
+                    signature = json.getString("signature"),
+                    publicKey = json.getString("publicKey"),
+                    folder = targetFolder
+                )
+                return authStatus to Result.success(sig)
+            }
+
+            val authErrDetail = extractServerErrorDetail(text, "HTTP $authStatus")
+            val combinedMsg = "Sign HTTP $authStatus: $authErrDetail (primary POST $postStatus: $postErrDetail)"
+            Log.e("PhotoUploadDebug", "[2/4] $combinedMsg")
+            val effectiveCode = if (postStatus == 401 || authStatus == 401) 401 else authStatus
+            return effectiveCode to Result.failure(IllegalStateException(combinedMsg))
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            val errMsg = e.localizedMessage ?: "Signing network error"
+            Log.e("PhotoUploadDebug", "[2/4] Signing GET exception: $errMsg", e)
+            return postStatus to Result.failure(IllegalStateException("Sign error ($errMsg; POST $postStatus: $postErrDetail)", e))
+        } finally {
+            authConn?.disconnect()
+        }
+    }
+
+    suspend fun requestUploadSignature(
+        buildingId: String,
+        ticketId: String
+    ): Result<UploadSignature> = withContext(Dispatchers.IO) {
+        val initialToken = getIdToken(forceRefresh = false)
+            ?: return@withContext Result.failure(IllegalStateException("Authentication required: please sign in again."))
+
+        val (statusCode, firstResult) = fetchUploadSignatureOnce(initialToken, buildingId, ticketId)
+        if (firstResult.isSuccess) return@withContext firstResult
+
+        // Retry once with a force-refreshed Firebase ID token on 401
+        if (statusCode == 401) {
+            Log.w("PhotoUploadDebug", "[2/4] Received HTTP 401; retrying with force-refreshed ID token")
+            val refreshedToken = getIdToken(forceRefresh = true)
+            if (!refreshedToken.isNullOrBlank()) {
+                val (_, retryResult) = fetchUploadSignatureOnce(refreshedToken, buildingId, ticketId)
+                return@withContext retryResult
+            }
+        }
+        firstResult
     }
 
     suspend fun uploadWebPToImageKit(
         file: File,
         sig: UploadSignature,
-        fileName: String = "${UUID.randomUUID()}.webp"
+        fileName: String = "photo_${UUID.randomUUID()}.webp"
     ): Result<String> = withContext(Dispatchers.IO) {
+        if (!file.exists() || file.length() == 0L) {
+            return@withContext Result.failure(IllegalStateException("Compressed file missing or empty: ${file.absolutePath}"))
+        }
+        val cleanFileName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val rawBytes = file.readBytes()
+        val dataUri = "data:image/webp;base64," + Base64.getEncoder().encodeToString(rawBytes)
+
+        val boundary = "BashaCareBoundary${System.currentTimeMillis()}"
+        val lineEnd = "\r\n"
+        val bodyBaos = ByteArrayOutputStream()
+
+        fun appendTextField(name: String, value: String) {
+            bodyBaos.write("--$boundary$lineEnd".toByteArray(Charsets.UTF_8))
+            bodyBaos.write("Content-Disposition: form-data; name=\"$name\"$lineEnd".toByteArray(Charsets.UTF_8))
+            bodyBaos.write("Content-Type: text/plain; charset=UTF-8$lineEnd$lineEnd".toByteArray(Charsets.UTF_8))
+            bodyBaos.write(value.toByteArray(Charsets.UTF_8))
+            bodyBaos.write(lineEnd.toByteArray(Charsets.UTF_8))
+        }
+
+        appendTextField("file", dataUri)
+        appendTextField("fileName", cleanFileName)
+        appendTextField("folder", sig.folder)
+        appendTextField("publicKey", sig.publicKey)
+        appendTextField("signature", sig.signature)
+        appendTextField("expire", sig.expire.toString())
+        appendTextField("token", sig.token)
+        appendTextField("useUniqueFileName", "true")
+        bodyBaos.write("--$boundary--$lineEnd".toByteArray(Charsets.UTF_8))
+
+        val payloadBytes = bodyBaos.toByteArray()
+
+        var conn: HttpURLConnection? = null
         try {
-            val boundary = "*****" + System.currentTimeMillis() + "*****"
-            val lineEnd = "\r\n"
-            val twoHyphens = "--"
-
             val url = URL("https://upload.imagekit.io/api/v1/files/upload")
-            var conn: HttpURLConnection? = null
-            try {
-                conn = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 30_000
-                    readTimeout = 45_000
-                    doOutput = true
-                    doInput = true
-                    useCaches = false
-                    setRequestProperty("Connection", "Keep-Alive")
-                    setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-                }
-
-                DataOutputStream(conn.outputStream).use { dos ->
-                    fun addFormField(name: String, value: String) {
-                        dos.writeBytes(twoHyphens + boundary + lineEnd)
-                        dos.writeBytes("Content-Disposition: form-data; name=\"$name\"$lineEnd")
-                        dos.writeBytes("Content-Type: text/plain; charset=UTF-8$lineEnd")
-                        dos.writeBytes(lineEnd)
-                        dos.write(value.toByteArray(Charsets.UTF_8))
-                        dos.writeBytes(lineEnd)
-                    }
-
-                    addFormField("publicKey", sig.publicKey)
-                    addFormField("token", sig.token)
-                    addFormField("expire", sig.expire.toString())
-                    addFormField("signature", sig.signature)
-                    addFormField("folder", sig.folder)
-                    addFormField("fileName", fileName)
-
-                    dos.writeBytes(twoHyphens + boundary + lineEnd)
-                    dos.writeBytes("Content-Disposition: form-data; name=\"file\"; filename=\"$fileName\"$lineEnd")
-                    dos.writeBytes("Content-Type: image/webp$lineEnd")
-                    dos.writeBytes(lineEnd)
-
-                    file.inputStream().use { input ->
-                        val buffer = ByteArray(4096)
-                        var bytesRead: Int
-                        while (input.read(buffer).also { bytesRead = it } != -1) {
-                            dos.write(buffer, 0, bytesRead)
-                        }
-                    }
-                    dos.writeBytes(lineEnd)
-                    dos.writeBytes(twoHyphens + boundary + twoHyphens + lineEnd)
-                    dos.flush()
-                }
-
-                val statusCode = conn.responseCode
-                val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
-                val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
-
-                if (statusCode in 200..299) {
-                    val json = JSONObject(text)
-                    val imageUrl = json.optString("url")
-                    if (imageUrl.isNotBlank()) {
-                        Log.d("PhotoUploadDebug", "[3/4] ImageKit HTTP $statusCode -> $imageUrl")
-                        Result.success(imageUrl)
-                    } else {
-                        Log.e("PhotoUploadDebug", "[3/4] ImageKit HTTP $statusCode Missing URL: $text")
-                        Result.failure(Exception("ImageKit response missing url"))
-                    }
-                } else {
-                    Log.e("PhotoUploadDebug", "[3/4] ImageKit HTTP $statusCode Error: $text")
-                    Result.failure(Exception("ImageKit upload error ($statusCode): $text"))
-                }
-            } finally {
-                conn?.disconnect()
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                instanceFollowRedirects = false
+                connectTimeout = 20_000
+                readTimeout = 45_000
+                doOutput = true
+                doInput = true
+                useCaches = false
+                setFixedLengthStreamingMode(payloadBytes.size)
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
             }
+
+            conn.outputStream.use { os ->
+                os.write(payloadBytes)
+                os.flush()
+            }
+
+            val statusCode = conn.responseCode
+            val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() } ?: ""
+
+            val parsed = parseImageKitUploadResponse(statusCode, text)
+            parsed.onSuccess { imageUrl ->
+                Log.d("PhotoUploadDebug", "[3/4] ImageKit POST -> HTTP $statusCode ($imageUrl)")
+            }.onFailure { err ->
+                Log.e("PhotoUploadDebug", "[3/4] ImageKit POST -> HTTP $statusCode (${err.message})")
+            }
+            parsed
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            Log.e("PhotoUploadDebug", "[3/4] ImageKit Exception: ${e.message}", e)
+            Log.e("PhotoUploadDebug", "[3/4] ImageKit POST -> Exception: ${e.message}", e)
             Result.failure(e)
+        } finally {
+            conn?.disconnect()
         }
     }
 
@@ -260,14 +306,15 @@ class TicketMediaRepository(
             val docRef = db.collection("tickets").document(ticketId)
             val updates = mapOf(
                 "issuePhotoUrls" to FieldValue.arrayUnion(url),
-                "photoUrls" to FieldValue.arrayUnion(url)
+                "photoUrls" to FieldValue.arrayUnion(url),
+                "updatedAt" to System.currentTimeMillis()
             )
             docRef.update(updates).await()
-            Log.d("PhotoUploadDebug", "[4/4] Firestore update: SUCCESS (issuePhotoUrls & photoUrls for $ticketId)")
+            Log.d("PhotoUploadDebug", "[4/4] Firestore update tickets/$ticketId -> OK (issuePhotoUrls & photoUrls)")
             Result.success(Unit)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            Log.e("PhotoUploadDebug", "[4/4] Firestore update: ERROR for $ticketId: ${e.message}", e)
+            Log.e("PhotoUploadDebug", "[4/4] Firestore update tickets/$ticketId -> ERROR: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -278,12 +325,16 @@ class TicketMediaRepository(
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val docRef = db.collection("tickets").document(ticketId)
-            docRef.update("proofPhotoUrls", FieldValue.arrayUnion(url)).await()
-            Log.d("PhotoUploadDebug", "[4/4] Firestore update: SUCCESS (proofPhotoUrls for $ticketId)")
+            val updates = mapOf(
+                "proofPhotoUrls" to FieldValue.arrayUnion(url),
+                "updatedAt" to System.currentTimeMillis()
+            )
+            docRef.update(updates).await()
+            Log.d("PhotoUploadDebug", "[4/4] Firestore update tickets/$ticketId -> OK (proofPhotoUrls)")
             Result.success(Unit)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            Log.e("PhotoUploadDebug", "[4/4] Firestore update: ERROR for $ticketId: ${e.message}", e)
+            Log.e("PhotoUploadDebug", "[4/4] Firestore update tickets/$ticketId -> ERROR: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -293,18 +344,20 @@ class TicketMediaRepository(
         url: String
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
+            val now = System.currentTimeMillis()
             val docRef = db.collection("tickets").document(ticketId)
             val updates = mapOf(
                 "receiptPhotoUrls" to FieldValue.arrayUnion(url),
                 "receiptPhotoUrl" to url,
-                "receiptUploadedAt" to System.currentTimeMillis()
+                "receiptUploadedAt" to now,
+                "updatedAt" to now
             )
             docRef.update(updates).await()
-            Log.d("PhotoUploadDebug", "[4/4] Firestore update: SUCCESS (receiptPhotoUrls & receiptPhotoUrl for $ticketId)")
+            Log.d("PhotoUploadDebug", "[4/4] Firestore update tickets/$ticketId -> OK (receiptPhotoUrls & receiptPhotoUrl)")
             Result.success(Unit)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            Log.e("PhotoUploadDebug", "[4/4] Firestore update: ERROR for $ticketId: ${e.message}", e)
+            Log.e("PhotoUploadDebug", "[4/4] Firestore update tickets/$ticketId -> ERROR: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -319,18 +372,21 @@ class TicketMediaRepository(
         notes: String? = null
     ): Result<CloseGateResponse> = withContext(Dispatchers.IO) {
         try {
-            val token = getIdToken()
+            val token = getIdToken(forceRefresh = false)
                 ?: return@withContext Result.failure(IllegalStateException("User not authenticated"))
 
-            val url = URL("${BashaCareConstants.BASE_API_URL}/api/tickets/close-gate")
+            val baseUrl = BuildConfig.API_BASE_URL.trimEnd('/')
+            val url = URL("$baseUrl/api/tickets/close-gate")
             var conn: HttpURLConnection? = null
             try {
                 conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 15_000
-                    readTimeout = 25_000
+                    instanceFollowRedirects = false
+                    connectTimeout = 20_000
+                    readTimeout = 30_000
                     doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     setRequestProperty("Authorization", "Bearer $token")
                 }
 
@@ -392,10 +448,11 @@ class TicketMediaRepository(
         ticketId: String
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val token = getIdToken()
+            val token = getIdToken(forceRefresh = false)
                 ?: return@withContext Result.failure(IllegalStateException("User not authenticated"))
 
-            val url = URL("${BashaCareConstants.BASE_API_URL}/api/tickets/verify-receipt")
+            val baseUrl = BuildConfig.API_BASE_URL.trimEnd('/')
+            val url = URL("$baseUrl/api/tickets/verify-receipt")
             var conn: HttpURLConnection? = null
             try {
                 conn = (url.openConnection() as HttpURLConnection).apply {
@@ -423,8 +480,7 @@ class TicketMediaRepository(
                 if (statusCode in 200..299) {
                     Result.success(Unit)
                 } else {
-                    val json = if (text.isNotBlank()) try { JSONObject(text) } catch (_: Exception) { JSONObject() } else JSONObject()
-                    val err = json.optString("error", "Verification failed ($statusCode)")
+                    val err = extractServerErrorDetail(text, "Verification failed ($statusCode)")
                     Result.failure(Exception(err))
                 }
             } finally {
@@ -433,6 +489,38 @@ class TicketMediaRepository(
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Result.failure(e)
+        }
+    }
+
+    companion object {
+        private fun extractJsonStringField(json: String, field: String): String? {
+            val regex = "\"$field\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"".toRegex()
+            val match = regex.find(json) ?: return null
+            return match.groupValues[1]
+                .replace("\\/", "/")
+                .replace("\\\"", "\"")
+                .replace("\\\\", "\\")
+                .trim()
+        }
+
+        /**
+         * Parses ImageKit's `/api/v1/files/upload` JSON response and validates `https://` URLs.
+         */
+        fun parseImageKitUploadResponse(statusCode: Int, responseText: String): Result<String> {
+            if (statusCode in 200..299) {
+                val url = extractJsonStringField(responseText, "url").orEmpty()
+                return if (url.startsWith("https://")) {
+                    Result.success(url)
+                } else if (url.isNotBlank()) {
+                    Result.failure(IllegalStateException("ImageKit returned non-HTTPS url: $url"))
+                } else {
+                    Result.failure(IllegalStateException("ImageKit response missing url ($statusCode)"))
+                }
+            }
+            val msg = extractJsonStringField(responseText, "message")
+                ?: extractJsonStringField(responseText, "error")
+                ?: responseText.trim().take(180).ifBlank { "HTTP $statusCode" }
+            return Result.failure(IllegalStateException("ImageKit $statusCode: $msg"))
         }
     }
 }
