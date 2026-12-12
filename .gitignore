@@ -1,4 +1,6 @@
 # Secrets & Private Keys
+.env
+.env.*
 .env*
 !.env.example
 **/.env*
@@ -9,6 +11,8 @@ serviceAccountKey.json
 google-services.json
 **/google-services.json
 android/app/google-services.json
+keystore.properties
+**/keystore.properties
 
 # Operating System Files
 .DS_Store
@@ -53,14 +57,17 @@ android/.kotlin/
 
 # Node.js, Vite & Next.js
 node_modules/
+web/node_modules/
 website/node_modules/
 .next/
+web/.next/
 out/
 dist/
 *.tsbuildinfo
 next-env.d.ts
 
 # Logs & Package Manager Caches
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
