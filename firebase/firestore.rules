@@ -236,6 +236,7 @@ service cloud.firestore {
         (
           isBuildingManagerOrAdmin(oldData.buildingId) ||
           oldData.get('createdBy', '') == request.auth.uid ||
+          oldData.get('createdByUid', '') == request.auth.uid ||
           oldData.get('scope', '') == 'common' ||
           oldData.get('flatId', '') in ['COMMON', 'Common'] ||
           oldData.get('flatId', '') == getMembershipEntry(oldData.buildingId).get('flatId', '') ||

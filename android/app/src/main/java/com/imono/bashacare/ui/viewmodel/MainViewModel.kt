@@ -2,6 +2,7 @@ package com.imono.bashacare.ui.viewmodel
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import com.imono.bashacare.ui.i18n.Strings
 import com.imono.bashacare.ui.theme.AppThemeState
@@ -1020,11 +1021,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (photoUris.isNotEmpty()) {
                     val context = getApplication<Application>()
                     withContext(Dispatchers.IO) {
-                        photoUris.take(2).forEachIndexed { idx, uri ->
+                        photoUris.take(3).forEachIndexed { idx, uri ->
                             try {
                                 val compressed = BashaCareImageCompressor.compress(context, uri, CompressionProfile.ISSUE_PHOTO).file
                                 pendingMediaQueue.enqueueIssuePhoto(bId, createdTicket.id, compressed, existingRemoteCount = idx)
-                            } catch (_: Exception) {}
+                            } catch (e: Exception) {
+                                Log.e("MainViewModel", "Failed to compress issue photo: ${e.message}", e)
+                            }
                         }
                         MediaClosureSyncWorker.enqueue(context)
                     }
