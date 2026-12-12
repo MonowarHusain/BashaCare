@@ -58,7 +58,12 @@ function loadImageElement(file: File): Promise<{
   return new Promise((resolve, reject) => {
     const objectUrl = URL.createObjectURL(file);
     const img = new Image();
+    const timer = setTimeout(() => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("Image decode timed out."));
+    }, 10_000);
     img.onload = () => {
+      clearTimeout(timer);
       resolve({
         source: img,
         width: img.naturalWidth || img.width,
@@ -67,6 +72,7 @@ function loadImageElement(file: File): Promise<{
       });
     };
     img.onerror = () => {
+      clearTimeout(timer);
       URL.revokeObjectURL(objectUrl);
       reject(new Error("Could not decode the selected image file."));
     };
@@ -195,6 +201,16 @@ export async function compressImageToWebP(
       width: targetWidth,
       height: targetHeight,
       mimeType: finalBlob.type || mimeUsed,
+    };
+  } catch (err) {
+    console.error("[WebPhotoUpload]", "compress_fallback_original", err);
+    return {
+      blob: file,
+      sizeBytes: file.size,
+      sizeKb: Math.max(1, Math.round(file.size / 1024)),
+      width: 0,
+      height: 0,
+      mimeType: file.type || "image/jpeg",
     };
   } finally {
     if (bitmap) {

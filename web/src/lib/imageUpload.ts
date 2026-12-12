@@ -8,6 +8,9 @@ import {
 
 const IMAGEKIT_UPLOAD_URL = "https://upload.imagekit.io/api/v1/files/upload";
 
+export type TicketPhotoKind = "issue" | "proof" | "receipt";
+export type UploadProgressStage = "compressing" | "signing" | "uploading" | "saving";
+
 interface UploadSignResponse {
   token?: string;
   expire?: number;
@@ -24,8 +27,6 @@ interface ImageKitUploadResponse {
   url?: string;
   message?: string;
 }
-
-export type TicketPhotoKind = "issue" | "proof" | "receipt";
 
 async function parseJsonSafe<T>(res: Response): Promise<{ data: T | null; rawText: string }> {
   const rawText = await res.text().catch(() => "");
@@ -82,12 +83,13 @@ async function fetchImageKitSignature(params: {
     signData?.code ||
     signRaw.slice(0, 160) ||
     "Failed to sign upload";
-  console.error("[imageUpload] /api/upload-sign failed:", {
+  console.error("[WebPhotoUpload]", "signing", {
+    endpoint: "/api/upload-sign",
     status: signRes.status,
     detail: signErrDetail,
   });
 
-  // Fallback to GET /api/imagekit/auth if /api/upload-sign failed cleanly
+  // Fallback to GET /api/imagekit/auth
   const authRes = await fetch("/api/imagekit/auth", {
     method: "GET",
     headers: {
@@ -117,41 +119,47 @@ async function fetchImageKitSignature(params: {
     authData?.code ||
     authRaw.slice(0, 160) ||
     signErrDetail;
-  console.error("[imageUpload] /api/imagekit/auth failed:", {
+  console.error("[WebPhotoUpload]", "signing_fallback", {
+    endpoint: "/api/imagekit/auth",
     status: authRes.status,
     detail: authErrDetail,
   });
 
   throw new Error(
-    `Photo upload auth failed (upload-sign HTTP ${signRes.status}: ${signErrDetail}; imagekit/auth HTTP ${authRes.status}: ${authErrDetail}).`
+    `Photo signing failed (/api/upload-sign HTTP ${signRes.status}: ${signErrDetail}; /api/imagekit/auth HTTP ${authRes.status}: ${authErrDetail}).`
   );
 }
 
 /**
  * Compresses an issue ("Before"), proof-of-work ("After"), or vendor receipt photo
- * client-side into WebP, requests a short-lived HMAC signature from `/api/upload-sign`
- * (with `/api/imagekit/auth` fallback), and uploads directly to ImageKit.io.
+ * client-side (WebP with JPEG/original File fallback), requests a short-lived HMAC
+ * signature from `/api/upload-sign` (or `/api/imagekit/auth`), and uploads directly to ImageKit.
  */
 export async function uploadTicketPhoto(params: {
   buildingId: string;
   ticketId: string;
   file: File;
   kind: TicketPhotoKind;
+  onStageChange?: (stage: UploadProgressStage) => void;
 }): Promise<{ url: string; sizeKb: number }> {
-  const { buildingId, ticketId, file, kind } = params;
+  const { buildingId, ticketId, file, kind, onStageChange } = params;
   const profile: ImageCompressionProfile =
     kind === "receipt" ? "receipt" : "issue";
+
+  onStageChange?.("compressing");
   const compressed = await compressImageToWebP(file, profile);
 
+  onStageChange?.("signing");
   const idToken = await auth.currentUser?.getIdToken();
   if (!idToken) {
     const err = new Error("Authentication required (no Firebase ID token). Please sign in again.");
-    console.error("[imageUpload]", err.message);
+    console.error("[WebPhotoUpload]", "signing", err);
     throw err;
   }
 
   const sig = await fetchImageKitSignature({ idToken, buildingId, ticketId });
 
+  onStageChange?.("uploading");
   const ext = compressed.mimeType === "image/webp" ? "webp" : "jpg";
   const fileName = `${kind}_${ticketId}_${Date.now()}.${ext}`;
 
@@ -176,7 +184,7 @@ export async function uploadTicketPhoto(params: {
       uploadData?.message ||
       uploadRaw.slice(0, 180) ||
       `HTTP ${uploadRes.status}`;
-    console.error("[imageUpload] ImageKit upload failed:", {
+    console.error("[WebPhotoUpload]", "uploading", {
       status: uploadRes.status,
       message: msg,
     });

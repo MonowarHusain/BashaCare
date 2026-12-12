@@ -24,7 +24,10 @@ import {
   getImageKitThumbUrl,
   getImageKitZoomUrl,
 } from "@/lib/imageCompression";
-import { uploadTicketPhoto } from "@/lib/imageUpload";
+import {
+  uploadTicketPhoto,
+  UploadProgressStage,
+} from "@/lib/imageUpload";
 import { getRoleFlags } from "@/lib/rbac";
 import { formatShortDate, formatSpacedOtp, formatTaka } from "@/lib/formatters";
 import { getBdMobileError, normalizeBdMobileInput } from "@/lib/phoneValidation";
@@ -181,6 +184,7 @@ export default function TicketDrawer() {
   const [uploadingPhotoKind, setUploadingPhotoKind] = useState<
     "issue" | "proof" | "receipt" | null
   >(null);
+  const [uploadStage, setUploadStage] = useState<UploadProgressStage | null>(null);
   const [photoSizeMap, setPhotoSizeMap] = useState<Record<string, number>>({});
   const [verifyingReceipt, setVerifyingReceipt] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
@@ -242,6 +246,7 @@ export default function TicketDrawer() {
     setPhotoError(null);
     setCopiedOtp(false);
     setUploadingPhotoKind(null);
+    setUploadStage(null);
     setVerifyingReceipt(false);
     setLightboxUrl(null);
     setLiveTicket(selectedTicket);
@@ -459,13 +464,40 @@ export default function TicketDrawer() {
     }
   };
 
+  const uploadStageLabel = (stage: UploadProgressStage | null) => {
+    switch (stage) {
+      case "compressing":
+        return lang === "bn" ? "কম্প্রেস হচ্ছে..." : "Compressing...";
+      case "signing":
+        return lang === "bn" ? "স্বাক্ষর নেওয়া হচ্ছে..." : "Signing...";
+      case "uploading":
+        return lang === "bn" ? "আপলোড হচ্ছে..." : "Uploading...";
+      case "saving":
+        return lang === "bn" ? "সংরক্ষণ হচ্ছে..." : "Saving...";
+      default:
+        return lang === "bn" ? "প্রস্তুত হচ্ছে..." : "Processing...";
+    }
+  };
+
   const handleUploadIssuePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || ticket.isLocked || !canUploadIssuePhoto || !effectiveBuildingId) return;
+    if (!file) return;
+    if (ticket.isLocked || !canUploadIssuePhoto || !effectiveBuildingId) {
+      const msg = "Cannot upload issue photo: ticket is locked, permission denied, or building missing.";
+      console.error("[WebPhotoUpload]", "issue_precheck", {
+        isLocked: ticket.isLocked,
+        canUploadIssuePhoto,
+        effectiveBuildingId,
+      });
+      setPhotoError(msg);
+      toast.error(msg);
+      return;
+    }
 
     try {
       setUploadingPhotoKind("issue");
+      setUploadStage("compressing");
       setFormError(null);
       setPhotoError(null);
       const { url, sizeKb } = await uploadTicketPhoto({
@@ -473,7 +505,9 @@ export default function TicketDrawer() {
         ticketId: ticket.id,
         file,
         kind: "issue",
+        onStageChange: setUploadStage,
       });
+      setUploadStage("saving");
       setPhotoSizeMap((prev) => ({ ...prev, [url]: sizeKb }));
       await updateDoc(doc(db, "tickets", ticket.id), {
         issuePhotoUrls: arrayUnion(url),
@@ -485,6 +519,13 @@ export default function TicketDrawer() {
         ...prev,
         issue: prev.issue.includes(url) ? prev.issue : [...prev.issue, url],
       }));
+      setLiveTicket((prev) => {
+        const base = prev || ticket;
+        const merged = Array.from(
+          new Set([...(base.issuePhotoUrls || []), ...(base.photoUrls || []), url])
+        );
+        return { ...base, issuePhotoUrls: merged, photoUrls: merged };
+      });
       toast.success(
         lang === "bn"
           ? `ছবি যুক্ত হয়েছে (${sizeKb} KB)`
@@ -492,12 +533,13 @@ export default function TicketDrawer() {
       );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to upload issue photo.";
-      console.error("[TicketDrawer] Issue photo upload/save failed:", err);
+      console.error("[WebPhotoUpload]", "issue", err);
       setPhotoError(msg);
       setFormError(msg);
       toast.error(msg);
     } finally {
       setUploadingPhotoKind(null);
+      setUploadStage(null);
     }
   };
 
@@ -505,6 +547,7 @@ export default function TicketDrawer() {
     if (ticket.isLocked || !canManageIssuePhoto) return;
     try {
       setUploadingPhotoKind("issue");
+      setUploadStage("saving");
       setFormError(null);
       setPhotoError(null);
       await updateDoc(doc(db, "tickets", ticket.id), {
@@ -519,15 +562,24 @@ export default function TicketDrawer() {
       setLocalRemovedPhotos((prev) =>
         prev.includes(urlToRemove) ? prev : [...prev, urlToRemove]
       );
+      setLiveTicket((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          issuePhotoUrls: (prev.issuePhotoUrls || []).filter((u) => u !== urlToRemove),
+          photoUrls: (prev.photoUrls || []).filter((u) => u !== urlToRemove),
+        };
+      });
       toast.success(lang === "bn" ? "ছবি মুছে ফেলা হয়েছে।" : "Issue photo removed.");
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to remove issue photo.";
-      console.error("[TicketDrawer] Issue photo delete failed:", err);
+      console.error("[WebPhotoUpload]", "issue_delete", err);
       setPhotoError(msg);
       setFormError(msg);
       toast.error(msg);
     } finally {
       setUploadingPhotoKind(null);
+      setUploadStage(null);
     }
   };
 
@@ -566,6 +618,7 @@ export default function TicketDrawer() {
       proofPhotoUrls?: string[];
       receiptPhotoUrls?: string[];
       receiptPhotoUrl?: string | null;
+      receiptVerificationStatus?: "unverified" | "verified" | "none";
     } = {};
     if (raw) {
       try {
@@ -578,7 +631,7 @@ export default function TicketDrawer() {
       const detail =
         data.message || data.error || data.code || raw.slice(0, 180) || "Closure gate update failed.";
       const fullErr = `HTTP ${res.status}: ${detail}`;
-      console.error("[TicketDrawer] /api/tickets/close-gate failed:", {
+      console.error("[WebPhotoUpload]", "close_gate", {
         status: res.status,
         data,
       });
@@ -590,10 +643,22 @@ export default function TicketDrawer() {
   const handleUploadProofPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || ticket.isLocked || !canUploadProofPhoto || !effectiveBuildingId) return;
+    if (!file) return;
+    if (ticket.isLocked || !canUploadProofPhoto || !effectiveBuildingId) {
+      const msg = "Cannot upload proof photo: ticket is locked or permission denied.";
+      console.error("[WebPhotoUpload]", "proof_precheck", {
+        isLocked: ticket.isLocked,
+        canUploadProofPhoto,
+        effectiveBuildingId,
+      });
+      setPhotoError(msg);
+      toast.error(msg);
+      return;
+    }
 
     try {
       setUploadingPhotoKind("proof");
+      setUploadStage("compressing");
       setFormError(null);
       setPhotoError(null);
       const { url, sizeKb } = await uploadTicketPhoto({
@@ -601,18 +666,36 @@ export default function TicketDrawer() {
         ticketId: ticket.id,
         file,
         kind: "proof",
+        onStageChange: setUploadStage,
       });
+      setUploadStage("saving");
       setPhotoSizeMap((prev) => ({ ...prev, [url]: sizeKb }));
       const updatedProofs = [...proofPhotos, url].slice(
         0,
         MAX_PROOF_PHOTOS_PER_TICKET
       );
-      await callCloseGateApi({ proofPhotoUrls: updatedProofs });
+      let savedProofs = updatedProofs;
+      try {
+        await updateDoc(doc(db, "tickets", ticket.id), {
+          proofPhotoUrls: arrayUnion(url),
+          updatedAt: Date.now(),
+        });
+      } catch (fsErr) {
+        console.error("[WebPhotoUpload]", "proof_firestore_fallback_close_gate", fsErr);
+        const res = await callCloseGateApi({ proofPhotoUrls: updatedProofs });
+        if (Array.isArray(res.proofPhotoUrls)) {
+          savedProofs = res.proofPhotoUrls;
+        }
+      }
       setLocalRemovedPhotos((prev) => prev.filter((u) => u !== url));
       setLocalAddedPhotos((prev) => ({
         ...prev,
         proof: prev.proof.includes(url) ? prev.proof : [...prev.proof, url],
       }));
+      setLiveTicket((prev) => {
+        const base = prev || ticket;
+        return { ...base, proofPhotoUrls: savedProofs };
+      });
       toast.success(
         lang === "bn"
           ? `কাজের পরের ছবি যুক্ত হয়েছে (${sizeKb} KB)`
@@ -621,12 +704,13 @@ export default function TicketDrawer() {
     } catch (err: unknown) {
       const msg =
         err instanceof Error ? err.message : "Failed to upload proof of work photo.";
-      console.error("[TicketDrawer] Proof photo upload/save failed:", err);
+      console.error("[WebPhotoUpload]", "proof", err);
       setPhotoError(msg);
       setFormError(msg);
       toast.error(msg);
     } finally {
       setUploadingPhotoKind(null);
+      setUploadStage(null);
     }
   };
 
@@ -634,6 +718,7 @@ export default function TicketDrawer() {
     if (ticket.isLocked || !canManageProofPhoto) return;
     try {
       setUploadingPhotoKind("proof");
+      setUploadStage("saving");
       setFormError(null);
       setPhotoError(null);
       const updatedProofs = proofPhotos.filter((u) => u !== urlToRemove);
@@ -645,34 +730,41 @@ export default function TicketDrawer() {
       setLocalRemovedPhotos((prev) =>
         prev.includes(urlToRemove) ? prev : [...prev, urlToRemove]
       );
+      setLiveTicket((prev) => (prev ? { ...prev, proofPhotoUrls: updatedProofs } : prev));
       toast.success(
         lang === "bn" ? "প্রমাণ ছবি মুছে ফেলা হয়েছে।" : "Proof photo removed."
       );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to remove proof photo.";
-      console.error("[TicketDrawer] Proof photo delete failed:", err);
+      console.error("[WebPhotoUpload]", "proof_delete", err);
       setPhotoError(msg);
       setFormError(msg);
       toast.error(msg);
     } finally {
       setUploadingPhotoKind(null);
+      setUploadStage(null);
     }
   };
 
   const handleUploadReceiptPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (
-      !file ||
-      ticket.isLocked ||
-      !canUploadReceiptPhoto ||
-      !effectiveBuildingId
-    ) {
+    if (!file) return;
+    if (ticket.isLocked || !canUploadReceiptPhoto || !effectiveBuildingId) {
+      const msg = "Cannot upload receipt photo: ticket is locked or permission denied.";
+      console.error("[WebPhotoUpload]", "receipt_precheck", {
+        isLocked: ticket.isLocked,
+        canUploadReceiptPhoto,
+        effectiveBuildingId,
+      });
+      setPhotoError(msg);
+      toast.error(msg);
       return;
     }
 
     try {
       setUploadingPhotoKind("receipt");
+      setUploadStage("compressing");
       setFormError(null);
       setPhotoError(null);
       const { url, sizeKb } = await uploadTicketPhoto({
@@ -680,7 +772,9 @@ export default function TicketDrawer() {
         ticketId: ticket.id,
         file,
         kind: "receipt",
+        onStageChange: setUploadStage,
       });
+      setUploadStage("saving");
       setPhotoSizeMap((prev) => ({ ...prev, [url]: sizeKb }));
       const updatedReceipts = [...receiptPhotos, url].slice(
         0,
@@ -692,6 +786,18 @@ export default function TicketDrawer() {
         ...prev,
         receipt: prev.receipt.includes(url) ? prev.receipt : [...prev.receipt, url],
       }));
+      setLiveTicket((prev) => {
+        const base = prev || ticket;
+        const nextList = Array.isArray(result.receiptPhotoUrls)
+          ? result.receiptPhotoUrls
+          : updatedReceipts;
+        return {
+          ...base,
+          receiptPhotoUrls: nextList,
+          receiptPhotoUrl: result.receiptPhotoUrl ?? base.receiptPhotoUrl ?? nextList[0],
+          receiptVerificationStatus: result.receiptVerificationStatus ?? "unverified",
+        };
+      });
       toast.success(
         result.isLocked
           ? lang === "bn"
@@ -703,12 +809,13 @@ export default function TicketDrawer() {
       );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to upload receipt photo.";
-      console.error("[TicketDrawer] Receipt photo upload/save failed:", err);
+      console.error("[WebPhotoUpload]", "receipt", err);
       setPhotoError(msg);
       setFormError(msg);
       toast.error(msg);
     } finally {
       setUploadingPhotoKind(null);
+      setUploadStage(null);
     }
   };
 
@@ -716,10 +823,11 @@ export default function TicketDrawer() {
     if (ticket.isLocked || !canManageReceiptPhoto) return;
     try {
       setUploadingPhotoKind("receipt");
+      setUploadStage("saving");
       setFormError(null);
       setPhotoError(null);
       const updatedReceipts = receiptPhotos.filter((u) => u !== urlToRemove);
-      await callCloseGateApi({ receiptPhotoUrls: updatedReceipts });
+      const result = await callCloseGateApi({ receiptPhotoUrls: updatedReceipts });
       setLocalAddedPhotos((prev) => ({
         ...prev,
         receipt: prev.receipt.filter((u) => u !== urlToRemove),
@@ -727,15 +835,26 @@ export default function TicketDrawer() {
       setLocalRemovedPhotos((prev) =>
         prev.includes(urlToRemove) ? prev : [...prev, urlToRemove]
       );
+      setLiveTicket((prev) =>
+        prev
+          ? {
+              ...prev,
+              receiptPhotoUrls: updatedReceipts,
+              receiptPhotoUrl: result.receiptPhotoUrl ?? undefined,
+              receiptVerificationStatus: result.receiptVerificationStatus ?? "none",
+            }
+          : prev
+      );
       toast.success(lang === "bn" ? "রসিদ মুছে ফেলা হয়েছে।" : "Receipt photo removed.");
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to remove receipt photo.";
-      console.error("[TicketDrawer] Receipt photo delete failed:", err);
+      console.error("[WebPhotoUpload]", "receipt_delete", err);
       setPhotoError(msg);
       setFormError(msg);
       toast.error(msg);
     } finally {
       setUploadingPhotoKind(null);
+      setUploadStage(null);
     }
   };
 
@@ -1104,6 +1223,13 @@ export default function TicketDrawer() {
               </div>
             </div>
 
+            {uploadingPhotoKind && (
+              <div className="p-3 rounded-lg bg-[#007AFF]/10 border border-[#007AFF]/30 text-[#007AFF] text-xs font-semibold flex items-center gap-2">
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                <span>{uploadStageLabel(uploadStage)}</span>
+              </div>
+            )}
+
             {photoError && (
               <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-xs font-medium">
                 {photoError}
@@ -1130,9 +1256,8 @@ export default function TicketDrawer() {
                         ref={issueFileInputRef}
                         type="file"
                         accept="image/*"
-                        capture="environment"
                         onChange={handleUploadIssuePhoto}
-                        className="hidden"
+                        className="sr-only"
                       />
                       <button
                         type="button"
@@ -1151,9 +1276,7 @@ export default function TicketDrawer() {
                         )}
                         <span>
                           {uploadingPhotoKind === "issue"
-                            ? lang === "bn"
-                              ? "কম্প্রেস হচ্ছে..."
-                              : "Compressing..."
+                            ? uploadStageLabel(uploadStage)
                             : `+ Add (${issuePhotos.length}/${MAX_ISSUE_PHOTOS_PER_TICKET})`}
                         </span>
                       </button>
@@ -1228,9 +1351,8 @@ export default function TicketDrawer() {
                         ref={proofFileInputRef}
                         type="file"
                         accept="image/*"
-                        capture="environment"
                         onChange={handleUploadProofPhoto}
-                        className="hidden"
+                        className="sr-only"
                       />
                       <button
                         type="button"
@@ -1249,9 +1371,7 @@ export default function TicketDrawer() {
                         )}
                         <span>
                           {uploadingPhotoKind === "proof"
-                            ? lang === "bn"
-                              ? "আপলোড হচ্ছে..."
-                              : "Compressing..."
+                            ? uploadStageLabel(uploadStage)
                             : `+ Add After (${proofPhotos.length}/${MAX_PROOF_PHOTOS_PER_TICKET})`}
                         </span>
                       </button>
@@ -1345,9 +1465,8 @@ export default function TicketDrawer() {
                         ref={receiptFileInputRef}
                         type="file"
                         accept="image/*"
-                        capture="environment"
                         onChange={handleUploadReceiptPhoto}
-                        className="hidden"
+                        className="sr-only"
                       />
                       <button
                         type="button"
@@ -1367,9 +1486,7 @@ export default function TicketDrawer() {
                         )}
                         <span>
                           {uploadingPhotoKind === "receipt"
-                            ? lang === "bn"
-                              ? "কম্প্রেস হচ্ছে..."
-                              : "Compressing..."
+                            ? uploadStageLabel(uploadStage)
                             : `+ Add Receipt (${receiptPhotos.length}/${MAX_RECEIPT_PHOTOS_PER_TICKET})`}
                         </span>
                       </button>
