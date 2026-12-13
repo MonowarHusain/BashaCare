@@ -1,40 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   BkashConfigError,
+  BkashGatewayError,
+  type BkashPaymentStatusResult,
   executeBkashPayment,
   grantBkashToken,
   queryBkashPayment,
+  resolvePublicOrigin,
 } from "@/lib/bkash";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-function resolvePublicOrigin(request: NextRequest): string {
-  const configured = (process.env.NEXT_PUBLIC_APP_URL || "")
-    .trim()
-    .replace(/\/+$/, "");
-  if (configured) {
-    if (
-      configured.startsWith("http://") &&
-      !configured.includes("localhost") &&
-      !configured.includes("127.0.0.1")
-    ) {
-      return `https://${configured.slice("http://".length)}`;
-    }
-    return configured;
-  }
-
-  const origin = request.nextUrl.origin.replace(/\/+$/, "");
-  if (
-    origin.startsWith("http://") &&
-    !origin.includes("localhost") &&
-    !origin.includes("127.0.0.1")
-  ) {
-    return `https://${origin.slice("http://".length)}`;
-  }
-  return origin;
-}
 
 function redirectResult(
   origin: string,
@@ -57,18 +34,37 @@ function redirectResult(
   return NextResponse.redirect(url, { status: 302 });
 }
 
+function formatStepMessage(
+  statusCode: string | undefined,
+  statusMessage: string | undefined,
+  fallback: string
+): string {
+  const code = (statusCode || "").trim();
+  const msg = (statusMessage || "").trim() || fallback;
+  return code ? `[${code}] ${msg}` : msg;
+}
+
 export async function GET(request: NextRequest) {
   const origin = resolvePublicOrigin(request);
-  const paymentID = (
-    request.nextUrl.searchParams.get("paymentID") || ""
+  const sp = request.nextUrl.searchParams;
+  const paymentID = (sp.get("paymentID") || "").trim();
+  const callbackStatus = (sp.get("status") || "").trim().toLowerCase();
+  const queryErrorCode = (sp.get("errorCode") || sp.get("statusCode") || "").trim();
+  const queryErrorMessage = (
+    sp.get("errorMessage") ||
+    sp.get("statusMessage") ||
+    sp.get("msg") ||
+    sp.get("reason") ||
+    ""
   ).trim();
-  const callbackStatus = (
-    request.nextUrl.searchParams.get("status") || ""
-  )
-    .trim()
-    .toLowerCase();
 
   if (!paymentID) {
+    console.error("[bKash Callback]", {
+      paymentID: "",
+      status: callbackStatus,
+      step: "validate_params",
+      details: "Missing paymentID",
+    });
     return redirectResult(origin, "web", "failed", {
       message: "Missing bKash paymentID in callback.",
     });
@@ -79,6 +75,12 @@ export async function GET(request: NextRequest) {
   const sessionSnap = await sessionRef.get();
 
   if (!sessionSnap.exists) {
+    console.error("[bKash Callback]", {
+      paymentID,
+      status: callbackStatus,
+      step: "load_session",
+      details: "Session document not found",
+    });
     return redirectResult(origin, "web", "failed", {
       message: "Payment session not found or expired.",
     });
@@ -86,78 +88,196 @@ export async function GET(request: NextRequest) {
 
   const session = (sessionSnap.data() || {}) as Record<string, unknown>;
   const source = session.source === "android" ? "android" : "web";
-  const billId = String(session.billId || "").trim();
-  const flatNumber = String(session.flatNumber || "").trim();
-  const monthKey = String(session.monthKey || "").trim();
-  const amount = Number(session.amount || 0);
-  const uid = String(session.uid || "").trim();
+  const billId = String(session.billId ?? "").trim();
+  const flatNumber = String(session.flatNumber ?? "").trim();
+  const monthKey = String(session.monthKey ?? "").trim();
+  const rawAmount = Number(session.amount ?? 0);
+  const amount = Number.isFinite(rawAmount) ? rawAmount : 0;
+  const uid = String(session.uid ?? "").trim();
   const payerName = String(
-    session.payerName || `Flat ${flatNumber} Resident`
+    session.payerName || `Flat ${flatNumber || "Unit"} Resident`
   ).trim();
 
   if (callbackStatus !== "success") {
     const outcome = callbackStatus === "cancel" ? "cancelled" : "failed";
-    await sessionRef.update({
-      status: outcome,
-      callbackStatus,
-      updatedAt: Date.now(),
+    const gatewayReason = queryErrorMessage
+      ? formatStepMessage(queryErrorCode, queryErrorMessage, "")
+      : queryErrorCode
+      ? `bKash error code ${queryErrorCode}`
+      : "";
+
+    const userMessage =
+      outcome === "cancelled"
+        ? "bKash checkout was cancelled."
+        : gatewayReason
+        ? `bKash returned status=${callbackStatus || "failure"} (${gatewayReason}) — check sandbox wallet balance/PIN or try alternate wallet 01929918378.`
+        : `bKash returned status=${callbackStatus || "failure"} — check sandbox wallet balance/PIN or try alternate wallet 01929918378.`;
+
+    console.error("[bKash Callback]", {
+      paymentID,
+      status: callbackStatus,
+      step: "callback_non_success",
+      details: { outcome, queryErrorCode, queryErrorMessage },
     });
+
+    await sessionRef.set(
+      {
+        status: outcome,
+        callbackStatus: callbackStatus || "unknown",
+        callbackErrorCode: queryErrorCode,
+        callbackErrorMessage: queryErrorMessage,
+        errorMessage: userMessage,
+        updatedAt: Date.now(),
+      },
+      { merge: true }
+    );
+
     return redirectResult(origin, source, outcome, {
       billId,
       flat: flatNumber,
       amount: amount > 0 ? String(amount) : undefined,
-      message:
-        outcome === "cancelled"
-          ? "bKash checkout was cancelled."
-          : "bKash payment failed or was declined.",
+      message: userMessage,
     });
   }
 
   // Idempotency guard for duplicate browser/gateway callback hits
-  if (session.status === "completed" && typeof session.trxId === "string" && session.trxId) {
+  if (
+    session.status === "completed" &&
+    typeof session.trxId === "string" &&
+    session.trxId.trim()
+  ) {
     return redirectResult(origin, source, "success", {
-      trxId: session.trxId,
+      trxId: session.trxId.trim(),
       amount: amount > 0 ? String(amount) : undefined,
       flat: flatNumber,
       billId,
     });
   }
 
+  let currentStep = "grant_token";
   try {
     const { idToken, config } = await grantBkashToken();
-    let paymentResult = await executeBkashPayment({
-      idToken,
-      config,
-      paymentID,
-    });
 
-    if (!paymentResult.ok) {
+    currentStep = "execute";
+    let paymentResult: BkashPaymentStatusResult | null = null;
+    let executeErrMessage = "";
+
+    try {
+      paymentResult = await executeBkashPayment({
+        idToken,
+        config,
+        paymentID,
+      });
+    } catch (execErr) {
+      executeErrMessage =
+        execErr instanceof BkashGatewayError
+          ? formatStepMessage(
+              execErr.statusCode,
+              execErr.statusMessage,
+              execErr.message
+            )
+          : execErr instanceof Error
+          ? execErr.message
+          : "bKash execute request threw an error.";
+      console.error("[bKash Callback]", {
+        paymentID,
+        status: callbackStatus,
+        step: "execute_exception",
+        details: executeErrMessage,
+      });
+    }
+
+    const shouldFallbackToQuery =
+      !paymentResult ||
+      !paymentResult.ok ||
+      !paymentResult.trxID ||
+      paymentResult.statusCode === "2062";
+
+    if (shouldFallbackToQuery) {
+      if (paymentResult && !paymentResult.ok) {
+        console.error("[bKash Callback]", {
+          paymentID,
+          status: callbackStatus,
+          step: "execute_non_ok",
+          details: {
+            httpStatus: paymentResult.httpStatus,
+            statusCode: paymentResult.statusCode,
+            statusMessage: paymentResult.statusMessage,
+            transactionStatus: paymentResult.transactionStatus,
+          },
+        });
+      }
+
+      currentStep = "query";
       try {
         const queried = await queryBkashPayment({
           idToken,
           config,
           paymentID,
         });
-        if (queried.ok) {
+        if (queried.ok && queried.trxID) {
           paymentResult = queried;
-        } else if (!paymentResult.statusMessage && queried.statusMessage) {
+        } else if (!paymentResult) {
           paymentResult = queried;
+        } else if (queried.statusCode || queried.statusMessage) {
+          console.error("[bKash Callback]", {
+            paymentID,
+            status: callbackStatus,
+            step: "query_non_ok",
+            details: {
+              httpStatus: queried.httpStatus,
+              statusCode: queried.statusCode,
+              statusMessage: queried.statusMessage,
+              transactionStatus: queried.transactionStatus,
+            },
+          });
+          if (!paymentResult.statusMessage && queried.statusMessage) {
+            paymentResult = queried;
+          }
         }
       } catch (queryErr) {
-        console.warn("[bKash Query Fallback Error]", queryErr);
+        const queryMsg =
+          queryErr instanceof Error ? queryErr.message : String(queryErr);
+        console.error("[bKash Callback]", {
+          paymentID,
+          status: callbackStatus,
+          step: "query_exception",
+          details: queryMsg,
+        });
       }
     }
 
-    if (!paymentResult.ok || !paymentResult.trxID) {
-      const errorMessage =
-        paymentResult.statusMessage || "bKash execution did not complete.";
-      await sessionRef.update({
-        status: "failed",
-        errorMessage,
-        statusCode: paymentResult.statusCode,
-        transactionStatus: paymentResult.transactionStatus,
-        updatedAt: Date.now(),
+    if (!paymentResult || !paymentResult.ok || !paymentResult.trxID) {
+      const errorMessage = paymentResult
+        ? formatStepMessage(
+            paymentResult.statusCode,
+            paymentResult.statusMessage,
+            executeErrMessage || "bKash execution did not complete."
+          )
+        : executeErrMessage || "bKash execute & query both failed.";
+
+      console.error("[bKash Callback]", {
+        paymentID,
+        status: callbackStatus,
+        step: "final_verification_failed",
+        details: {
+          errorMessage,
+          statusCode: paymentResult?.statusCode ?? "",
+          transactionStatus: paymentResult?.transactionStatus ?? "",
+        },
       });
+
+      await sessionRef.set(
+        {
+          status: "failed",
+          errorMessage,
+          statusCode: paymentResult?.statusCode ?? "",
+          transactionStatus: paymentResult?.transactionStatus ?? "",
+          updatedAt: Date.now(),
+        },
+        { merge: true }
+      );
+
       return redirectResult(origin, source, "failed", {
         billId,
         flat: flatNumber,
@@ -165,57 +285,72 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    currentStep = "firestore_write";
     const now = Date.now();
-    const trxID = paymentResult.trxID;
+    const trxID = String(paymentResult.trxID || "").trim();
     const cleanMonth = monthKey.replace(/[^A-Za-z0-9]/g, "") || "BILL";
-    const cleanFlat = flatNumber.replace(/[^A-Za-z0-9]/g, "").toUpperCase() || "UNIT";
-    const trxSuffix = trxID.slice(-4).toUpperCase();
+    const cleanFlat =
+      flatNumber.replace(/[^A-Za-z0-9]/g, "").toUpperCase() || "UNIT";
+    const trxSuffix = (trxID.slice(-4) || "0000").toUpperCase();
     const fallbackReceipt = `BC-BKASH-${cleanMonth}-${cleanFlat}-${trxSuffix}`;
 
-    const billRef = adminDb.collection("service_bills").doc(billId);
-    const receiptNumber = await adminDb.runTransaction(async (tx) => {
-      const billSnap = await tx.get(billRef);
-      if (!billSnap.exists) {
-        return fallbackReceipt;
-      }
-      const existingData = (billSnap.data() || {}) as Record<string, unknown>;
-      const existingReceipt =
-        typeof existingData.receiptNumber === "string" &&
-        existingData.receiptNumber.trim()
-          ? existingData.receiptNumber.trim()
-          : fallbackReceipt;
+    let receiptNumber = fallbackReceipt;
+    if (billId) {
+      const billRef = adminDb.collection("service_bills").doc(billId);
+      receiptNumber = await adminDb.runTransaction(async (tx) => {
+        const billSnap = await tx.get(billRef);
+        if (!billSnap.exists) {
+          return fallbackReceipt;
+        }
+        const existingData = (billSnap.data() || {}) as Record<string, unknown>;
+        const existingReceipt =
+          typeof existingData.receiptNumber === "string" &&
+          existingData.receiptNumber.trim()
+            ? existingData.receiptNumber.trim()
+            : fallbackReceipt;
 
-      if (existingData.status === "paid" && existingData.trxId) {
+        if (existingData.status === "paid" && existingData.trxId) {
+          return existingReceipt;
+        }
+
+        tx.set(
+          billRef,
+          {
+            status: "paid",
+            paymentMethod: "bKash",
+            trxId: trxID,
+            paidByUid: uid || "",
+            paidByName: payerName || "Resident",
+            submittedAt: now,
+            verifiedByUid: "bkash_gateway",
+            verifiedByName: "bKash Gateway (Sandbox)",
+            verifiedAt: now,
+            receiptNumber: existingReceipt,
+          },
+          { merge: true }
+        );
+
         return existingReceipt;
-      }
-
-      tx.update(billRef, {
-        status: "paid",
-        paymentMethod: "bKash",
-        trxId: trxID,
-        paidByUid: uid,
-        paidByName: payerName,
-        submittedAt: now,
-        verifiedByUid: "bkash_gateway",
-        verifiedByName: "bKash Gateway (Sandbox)",
-        verifiedAt: now,
-        receiptNumber: existingReceipt,
       });
+    }
 
-      return existingReceipt;
-    });
-
-    await sessionRef.update({
-      status: "completed",
-      trxId: trxID,
-      receiptNumber,
-      completedAt: now,
-      updatedAt: now,
-    });
+    await sessionRef.set(
+      {
+        status: "completed",
+        trxId: trxID,
+        receiptNumber,
+        amount: amount > 0 ? amount : Number(paymentResult.amount || 0) || 0,
+        statusCode: paymentResult.statusCode || "0000",
+        transactionStatus: paymentResult.transactionStatus || "Completed",
+        completedAt: now,
+        updatedAt: now,
+      },
+      { merge: true }
+    );
 
     return redirectResult(origin, source, "success", {
       trxId: trxID,
-      amount: amount > 0 ? String(amount) : paymentResult.amount,
+      amount: amount > 0 ? String(amount) : paymentResult.amount || "",
       flat: flatNumber,
       billId,
     });
@@ -223,16 +358,27 @@ export async function GET(request: NextRequest) {
     const errMsg =
       err instanceof BkashConfigError
         ? "bKash gateway is not configured."
+        : err instanceof BkashGatewayError
+        ? formatStepMessage(err.statusCode, err.statusMessage, err.message)
         : err instanceof Error
         ? err.message
         : "Unexpected error verifying bKash payment.";
-    console.error("[bKash Callback Error]", errMsg);
+    console.error("[bKash Callback]", {
+      paymentID,
+      status: callbackStatus,
+      step: currentStep,
+      details: errMsg,
+    });
     try {
-      await sessionRef.update({
-        status: "failed",
-        errorMessage: errMsg,
-        updatedAt: Date.now(),
-      });
+      await sessionRef.set(
+        {
+          status: "failed",
+          errorMessage: errMsg,
+          failedStep: currentStep,
+          updatedAt: Date.now(),
+        },
+        { merge: true }
+      );
     } catch {
       // ignore secondary log error
     }

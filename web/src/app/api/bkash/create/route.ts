@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   BkashConfigError,
+  BkashGatewayError,
   createBkashPayment,
   grantBkashToken,
+  resolvePublicOrigin,
 } from "@/lib/bkash";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
@@ -14,32 +16,6 @@ export const dynamic = "force-dynamic";
 interface CreateBkashBody {
   billId?: unknown;
   source?: unknown;
-}
-
-function resolvePublicOrigin(request: NextRequest): string {
-  const configured = (process.env.NEXT_PUBLIC_APP_URL || "")
-    .trim()
-    .replace(/\/+$/, "");
-  if (configured) {
-    if (
-      configured.startsWith("http://") &&
-      !configured.includes("localhost") &&
-      !configured.includes("127.0.0.1")
-    ) {
-      return `https://${configured.slice("http://".length)}`;
-    }
-    return configured;
-  }
-
-  const origin = request.nextUrl.origin.replace(/\/+$/, "");
-  if (
-    origin.startsWith("http://") &&
-    !origin.includes("localhost") &&
-    !origin.includes("127.0.0.1")
-  ) {
-    return `https://${origin.slice("http://".length)}`;
-  }
-  return origin;
 }
 
 export async function POST(request: NextRequest) {
@@ -200,20 +176,25 @@ export async function POST(request: NextRequest) {
     await adminDb
       .collection("bkash_payment_sessions")
       .doc(created.paymentID)
-      .set({
-        paymentID: created.paymentID,
-        billId,
-        buildingId,
-        flatNumber,
-        monthKey,
-        amount: totalDue,
-        uid: callerUid,
-        payerName,
-        source,
-        merchantInvoiceNumber,
-        status: "initiated",
-        createdAt: Date.now(),
-      });
+      .set(
+        {
+          paymentID: created.paymentID,
+          billId: billId || "",
+          buildingId: buildingId || "",
+          flatNumber: flatNumber || "",
+          monthKey: monthKey || "",
+          amount: Number(totalDue) || 0,
+          uid: callerUid || "",
+          payerName: payerName || "Resident",
+          source: source === "android" ? "android" : "web",
+          merchantInvoiceNumber,
+          status: "initiated",
+          callbackURL,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        },
+        { merge: true }
+      );
 
     return NextResponse.json(
       {
@@ -227,11 +208,23 @@ export async function POST(request: NextRequest) {
     if (err instanceof BkashConfigError) {
       return jsonError(503, "BKASH_NOT_CONFIGURED", err.message);
     }
+    if (err instanceof BkashGatewayError) {
+      console.error("[bKash Create]", {
+        billId,
+        httpStatus: err.httpStatus,
+        statusCode: err.statusCode,
+        statusMessage: err.statusMessage,
+      });
+      const detail = err.statusCode
+        ? `${err.statusMessage} (code ${err.statusCode})`
+        : err.statusMessage;
+      return jsonError(502, "BKASH_GATEWAY_ERROR", detail);
+    }
     const msg =
       err instanceof Error
         ? err.message
         : "Failed to initiate bKash checkout.";
-    console.error("[bKash Create Error]", msg);
+    console.error("[bKash Create Error]", { billId, msg });
     return jsonError(502, "BKASH_GATEWAY_ERROR", msg);
   }
 }

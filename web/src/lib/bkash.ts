@@ -1,3 +1,5 @@
+import type { NextRequest } from "next/server";
+
 const DEFAULT_BKASH_SANDBOX_BASE_URL =
   "https://tokenized.sandbox.bka.sh/v1.2.0-beta";
 const BKASH_TIMEOUT_MS = 20_000;
@@ -20,6 +22,7 @@ export interface BkashCreatePaymentResult {
 
 export interface BkashPaymentStatusResult {
   ok: boolean;
+  httpStatus: number;
   statusCode: string;
   statusMessage: string;
   transactionStatus: string;
@@ -34,6 +37,88 @@ export class BkashConfigError extends Error {
     super(message);
     this.name = "BkashConfigError";
   }
+}
+
+export class BkashGatewayError extends Error {
+  httpStatus: number;
+  statusCode: string;
+  statusMessage: string;
+  raw: Record<string, unknown>;
+
+  constructor(params: {
+    message: string;
+    httpStatus: number;
+    statusCode?: string;
+    statusMessage?: string;
+    raw?: Record<string, unknown>;
+  }) {
+    super(params.message);
+    this.name = "BkashGatewayError";
+    this.httpStatus = params.httpStatus;
+    this.statusCode = params.statusCode ?? "";
+    this.statusMessage = params.statusMessage ?? params.message;
+    this.raw = params.raw ?? {};
+  }
+}
+
+function isLocalhostOrigin(value: string): boolean {
+  const lower = value.toLowerCase();
+  return (
+    lower.includes("localhost") ||
+    lower.includes("127.0.0.1") ||
+    lower.includes("0.0.0.0")
+  );
+}
+
+/**
+ * Resolves the public HTTPS origin for bKash callback URLs and post-callback redirects.
+ * Prefers `x-forwarded-host` (when non-local) or a non-local `NEXT_PUBLIC_APP_URL`
+ * so a local `.env` `http://localhost:3000` never hijacks deployed production callbacks.
+ */
+export function resolvePublicOrigin(request: NextRequest): string {
+  const forwardedHost = (request.headers.get("x-forwarded-host") || "")
+    .split(",")[0]
+    .trim();
+  const forwardedProto = (
+    request.headers.get("x-forwarded-proto") || "https"
+  )
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+
+  if (forwardedHost && !isLocalhostOrigin(forwardedHost)) {
+    const scheme = forwardedProto === "http" ? "https" : forwardedProto || "https";
+    return `${scheme}://${forwardedHost}`.replace(/\/+$/, "");
+  }
+
+  const configured = (process.env.NEXT_PUBLIC_APP_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
+  if (configured && !isLocalhostOrigin(configured)) {
+    if (configured.startsWith("http://")) {
+      return `https://${configured.slice("http://".length)}`;
+    }
+    return configured;
+  }
+
+  const origin = request.nextUrl.origin.replace(/\/+$/, "");
+  if (origin.startsWith("http://") && !isLocalhostOrigin(origin)) {
+    return `https://${origin.slice("http://".length)}`;
+  }
+
+  return configured || origin;
+}
+
+/**
+ * Strips `"Bearer "` if accidentally present; bKash Tokenized Checkout expects the raw `id_token`.
+ */
+function normalizeBkashAuthHeader(idToken: string): string {
+  return idToken.trim().replace(/^Bearer\s+/i, "");
+}
+
+export function formatBkashAmount(amount: number): string {
+  const rounded = Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
 }
 
 export function getBkashConfig(): BkashConfig {
@@ -147,10 +232,23 @@ export async function grantBkashToken(): Promise<{
 
   const idToken =
     typeof data.id_token === "string" ? data.id_token.trim() : "";
+  const statusCode =
+    typeof data.statusCode === "string" ? data.statusCode.trim() : "";
+  const statusMessage = readBkashError(
+    status,
+    data,
+    rawText,
+    "bKash token grant failed"
+  );
+
   if (status < 200 || status >= 300 || !idToken) {
-    throw new Error(
-      readBkashError(status, data, rawText, "bKash token grant failed")
-    );
+    throw new BkashGatewayError({
+      message: statusMessage,
+      httpStatus: status,
+      statusCode,
+      statusMessage,
+      raw: data,
+    });
   }
 
   return { idToken, config };
@@ -179,14 +277,14 @@ export async function createBkashPayment(params: {
   const { status, data, rawText } = await postBkashJson(
     `${config.baseUrl}/tokenized/checkout/create`,
     {
-      Authorization: idToken,
+      Authorization: normalizeBkashAuthHeader(idToken),
       "X-APP-Key": config.appKey,
     },
     {
       mode: "0011",
       payerReference,
       callbackURL,
-      amount: Number(amount).toFixed(2),
+      amount: formatBkashAmount(amount),
       currency: "BDT",
       intent: "sale",
       merchantInvoiceNumber,
@@ -209,9 +307,19 @@ export async function createBkashPayment(params: {
     !bkashURL ||
     (statusCode && statusCode !== "0000")
   ) {
-    throw new Error(
-      readBkashError(status, data, rawText, "bKash payment creation failed")
+    const resolvedMessage = readBkashError(
+      status,
+      data,
+      rawText,
+      "bKash payment creation failed"
     );
+    throw new BkashGatewayError({
+      message: resolvedMessage,
+      httpStatus: status,
+      statusCode,
+      statusMessage: statusMessage || resolvedMessage,
+      raw: data,
+    });
   }
 
   return { paymentID, bkashURL, statusCode, statusMessage };
@@ -225,7 +333,7 @@ function normalizeStatusResult(
   const statusCode =
     typeof data.statusCode === "string" ? data.statusCode.trim() : "";
   const statusMessage =
-    typeof data.statusMessage === "string"
+    typeof data.statusMessage === "string" && data.statusMessage.trim()
       ? data.statusMessage.trim()
       : readBkashError(httpStatus, data, rawText, "bKash payment failed");
   const transactionStatus =
@@ -240,15 +348,16 @@ function normalizeStatusResult(
       ? data.merchantInvoiceNumber.trim()
       : "";
 
+  const isCompletedStatus = transactionStatus.toLowerCase() === "completed";
   const ok =
     httpStatus >= 200 &&
     httpStatus < 300 &&
     statusCode === "0000" &&
-    transactionStatus === "Completed" &&
-    trxID.length > 0;
+    (isCompletedStatus || trxID.length > 0);
 
   return {
     ok,
+    httpStatus,
     statusCode,
     statusMessage,
     transactionStatus,
@@ -271,7 +380,7 @@ export async function executeBkashPayment(params: {
   const { status, data, rawText } = await postBkashJson(
     `${config.baseUrl}/tokenized/checkout/execute`,
     {
-      Authorization: idToken,
+      Authorization: normalizeBkashAuthHeader(idToken),
       "X-APP-Key": config.appKey,
     },
     { paymentID }
@@ -292,7 +401,7 @@ export async function queryBkashPayment(params: {
   const { status, data, rawText } = await postBkashJson(
     `${config.baseUrl}/tokenized/checkout/payment/status`,
     {
-      Authorization: idToken,
+      Authorization: normalizeBkashAuthHeader(idToken),
       "X-APP-Key": config.appKey,
     },
     { paymentID }
