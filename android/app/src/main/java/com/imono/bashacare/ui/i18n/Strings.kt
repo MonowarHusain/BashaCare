@@ -1028,6 +1028,11 @@ object Strings {
         Language.BN -> "যাচাই করুন ও রসিদ পাঠান"
     }
 
+    fun payWithBkashTest(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Pay with bKash (Test)"
+        Language.BN -> "বিকাশে পরিশোধ (টেস্ট)"
+    }
+
     fun voiceSelectionTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "Voice"
         Language.BN -> "কণ্ঠস্বর"

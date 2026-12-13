@@ -1448,6 +1448,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun payBillWithBkash(
+        billId: String,
+        onError: (String) -> Unit = {},
+        onCheckoutUrlReady: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            _errorState.value = null
+            _actionState.value = "Opening bKash Checkout..."
+            try {
+                val res = accountingRepo.createBkashCheckout(billId)
+                if (res.isSuccess) {
+                    val checkoutUrl = res.getOrThrow()
+                    onCheckoutUrlReady(checkoutUrl)
+                } else {
+                    val err = res.exceptionOrNull()?.localizedMessage
+                        ?: res.exceptionOrNull()?.message
+                        ?: "Failed to start bKash checkout."
+                    _errorState.value = err
+                    onError(err)
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                val err = e.localizedMessage ?: e.message ?: "Network error starting bKash checkout."
+                _errorState.value = err
+                onError(err)
+            } finally {
+                _actionState.value = null
+            }
+        }
+    }
+
     fun generateMonthlyBills(
         monthKey: String,
         baseCharge: Double,

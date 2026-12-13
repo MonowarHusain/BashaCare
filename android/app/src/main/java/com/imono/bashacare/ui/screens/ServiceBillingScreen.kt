@@ -1,5 +1,7 @@
 package com.imono.bashacare.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -53,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -67,6 +70,7 @@ import com.imono.bashacare.ui.components.RecordCashPaidSheet
 import com.imono.bashacare.ui.components.SubmitTrxIdSheet
 import com.imono.bashacare.ui.components.UtilitarianKpiStatBox
 import com.imono.bashacare.ui.i18n.Language
+import com.imono.bashacare.ui.i18n.Strings
 import com.imono.bashacare.ui.viewmodel.MainViewModel
 import com.imono.bashacare.util.FormatUtils
 import com.imono.bashacare.util.ReceiptPdfHelper
@@ -114,8 +118,12 @@ fun ServiceBillingScreen(
     var billToSubmitTrx by remember { mutableStateOf<ServiceBill?>(null) }
     var billToVerifyCash by remember { mutableStateOf<ServiceBill?>(null) }
     var verifyingBillId by remember { mutableStateOf<String?>(null) }
+    var payingBkashBillId by remember { mutableStateOf<String?>(null) }
 
     val isManagerOrAdmin = activeRole == "admin" || activeRole == "manager"
+    val assignedFlatsUpper = remember(userDoc, buildingId) {
+        getAssignedFlats(userDoc?.memberships?.get(buildingId)).map { it.trim().uppercase() }.toSet()
+    }
     val isBn = lang == Language.BN
 
     // Filter bills for selected month
@@ -387,12 +395,42 @@ fun ServiceBillingScreen(
                 }
             } else {
                 items(displayBills, key = { it.id }) { bill ->
+                    val showBkashButton = bill.status != "paid" &&
+                        (!isManagerOrAdmin || bill.flatNumber.trim().uppercase() in assignedFlatsUpper)
                     ServiceBillItemCard(
                         bill = bill,
                         buildingName = buildingName,
                         lang = lang,
                         isManagerOrAdmin = isManagerOrAdmin,
                         isVerifying = verifyingBillId == bill.id,
+                        showBkashPayButton = showBkashButton,
+                        isPayingBkash = payingBkashBillId == bill.id,
+                        onPayWithBkash = {
+                            if (payingBkashBillId == null) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                payingBkashBillId = bill.id
+                                viewModel.payBillWithBkash(
+                                    billId = bill.id,
+                                    onError = { err ->
+                                        payingBkashBillId = null
+                                        Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                                    },
+                                    onCheckoutUrlReady = { checkoutUrl ->
+                                        payingBkashBillId = null
+                                        try {
+                                            val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(checkoutUrl))
+                                            context.startActivity(browserIntent)
+                                        } catch (e: Exception) {
+                                            Toast.makeText(
+                                                context,
+                                                e.localizedMessage ?: "No browser available to open bKash checkout.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    }
+                                )
+                            }
+                        },
                         onVerifySubmit = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             verifyingBillId = bill.id
@@ -520,6 +558,9 @@ private fun ServiceBillItemCard(
     lang: Language,
     isManagerOrAdmin: Boolean,
     isVerifying: Boolean,
+    showBkashPayButton: Boolean,
+    isPayingBkash: Boolean,
+    onPayWithBkash: () -> Unit,
     onVerifySubmit: () -> Unit,
     onRecordCash: () -> Unit,
     onSubmitTrx: () -> Unit,
@@ -661,6 +702,35 @@ private fun ServiceBillItemCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            if (showBkashPayButton && bill.status != "paid") {
+                Button(
+                    onClick = onPayWithBkash,
+                    enabled = !isPayingBkash,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFE2136E),
+                        contentColor = Color.White
+                    )
+                ) {
+                    if (isPayingBkash) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = Strings.payWithBkashTest(lang),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
             // Action Buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -707,7 +777,7 @@ private fun ServiceBillItemCard(
                         }
                     }
                 } else {
-                    if (bill.status == "unpaid") {
+                    if (bill.status != "paid") {
                         Button(
                             onClick = onSubmitTrx,
                             modifier = Modifier
@@ -717,7 +787,11 @@ private fun ServiceBillItemCard(
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                         ) {
                             Text(
-                                text = if (isBn) "পরিশোধ / TrxID জমা দিন" else "Pay / Submit TrxID",
+                                text = if (bill.status == "submitted") {
+                                    if (isBn) "TrxID আপডেট করুন" else "Update TrxID"
+                                } else {
+                                    Strings.submitTrxIdCta(lang)
+                                },
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                             )
                         }

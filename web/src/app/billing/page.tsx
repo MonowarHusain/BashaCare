@@ -27,6 +27,7 @@ import { TableLedgerSkeleton } from "@/components/ui/BashaCareSkeleton";
 import { useTabTransition } from "@/components/ui/TopNavigationLoader";
 import {
   Banknote,
+  CheckCircle2,
   CreditCard,
   Home,
   Loader2,
@@ -34,6 +35,9 @@ import {
   Printer,
   Search,
   Send,
+  Smartphone,
+  X,
+  XCircle,
 } from "lucide-react";
 
 type MatrixFilter = "all" | "submitted" | "unpaid" | "paid";
@@ -74,6 +78,14 @@ function BillingPageContent() {
   const [trxTargetBill, setTrxTargetBill] = useState<ServiceBill | null>(null);
   const [cashTargetBill, setCashTargetBill] = useState<ServiceBill | null>(null);
   const [verifyingBillId, setVerifyingBillId] = useState<string | null>(null);
+  const [payingBkashBillId, setPayingBkashBillId] = useState<string | null>(null);
+  const [bkashBanner, setBkashBanner] = useState<{
+    status: "success" | "failed" | "cancelled";
+    trxId?: string;
+    amount?: string;
+    flat?: string;
+    message?: string;
+  } | null>(null);
 
   // Deep link ?generate=1
   useEffect(() => {
@@ -81,6 +93,45 @@ function BillingPageContent() {
       setGenerateDrawerOpen(true);
     }
   }, [searchParams, isManagerOrAdmin, authLoading]);
+
+  // Handle bKash redirect callback (?bkashStatus=...)
+  useEffect(() => {
+    const bkashStatus = (searchParams.get("bkashStatus") || "").toLowerCase();
+    if (
+      bkashStatus !== "success" &&
+      bkashStatus !== "failed" &&
+      bkashStatus !== "cancelled"
+    ) {
+      return;
+    }
+
+    const trxId = searchParams.get("trxId") || undefined;
+    const amount = searchParams.get("amount") || undefined;
+    const flat = searchParams.get("flat") || undefined;
+    const message = searchParams.get("message") || undefined;
+
+    setBkashBanner({
+      status: bkashStatus,
+      trxId,
+      amount,
+      flat,
+      message,
+    });
+
+    if (bkashStatus === "success") {
+      toast.success(
+        trxId
+          ? `bKash payment confirmed! TrxID: ${trxId}`
+          : "bKash payment confirmed!"
+      );
+    } else if (bkashStatus === "cancelled") {
+      toast.info("bKash checkout was cancelled.");
+    } else {
+      toast.error(message || "bKash payment failed.");
+    }
+
+    router.replace("/billing");
+  }, [searchParams, router, toast]);
 
   // Auth Guard
   useEffect(() => {
@@ -340,6 +391,38 @@ function BillingPageContent() {
     }
   };
 
+  const handlePayWithBkash = async (bill: ServiceBill) => {
+    if (!user || bill.status === "paid" || payingBkashBillId) return;
+
+    try {
+      setPayingBkashBillId(bill.id);
+      const token = await user.getIdToken();
+      const res = await fetch("/api/bkash/create", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          billId: bill.id,
+          source: "web",
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.bkashURL) {
+        toast.error(data?.error || data?.message || "Failed to initiate bKash checkout.");
+        setPayingBkashBillId(null);
+        return;
+      }
+
+      window.location.href = String(data.bkashURL);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Network error starting bKash checkout.");
+      setPayingBkashBillId(null);
+    }
+  };
+
   if (
     authLoading ||
     !user ||
@@ -374,6 +457,64 @@ function BillingPageContent() {
       }
     >
       <div className="space-y-5">
+        {bkashBanner && (
+          <div
+            className={`rounded-xl border p-4 flex items-start justify-between gap-3 ${
+              bkashBanner.status === "success"
+                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-200"
+                : bkashBanner.status === "cancelled"
+                ? "bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200"
+                : "bg-red-500/10 border-red-500/30 text-red-900 dark:text-red-200"
+            }`}
+          >
+            <div className="flex items-start gap-2.5 text-xs">
+              {bkashBanner.status === "success" ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              ) : (
+                <XCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+              )}
+              <div className="space-y-0.5">
+                <div className="font-bold">
+                  {bkashBanner.status === "success"
+                    ? lang === "bn"
+                      ? "বিকাশ স্যান্ডবক্স পেমেন্ট সফল হয়েছে"
+                      : "bKash Sandbox Payment Successful"
+                    : bkashBanner.status === "cancelled"
+                    ? lang === "bn"
+                      ? "বিকাশ পেমেন্ট বাতিল করা হয়েছে"
+                      : "bKash Payment Cancelled"
+                    : lang === "bn"
+                    ? "বিকাশ পেমেন্ট ব্যর্থ হয়েছে"
+                    : "bKash Payment Failed"}
+                </div>
+                <div className="text-[11px] opacity-90">
+                  {bkashBanner.status === "success" ? (
+                    <>
+                      {bkashBanner.flat ? `Flat ${bkashBanner.flat} • ` : ""}
+                      {bkashBanner.amount ? `${formatTaka(Number(bkashBanner.amount) || 0, lang)} • ` : ""}
+                      {bkashBanner.trxId ? (
+                        <span className="font-mono font-semibold">TrxID: {bkashBanner.trxId}</span>
+                      ) : (
+                        "Marked Paid"
+                      )}
+                    </>
+                  ) : (
+                    bkashBanner.message || "You can retry payment with bKash or submit a manual TrxID."
+                  )}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBkashBanner(null)}
+              className="p-1 rounded-md opacity-70 hover:opacity-100"
+              aria-label="Dismiss payment notice"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* Top Month Strip + Primary Action */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -668,7 +809,31 @@ function BillingPageContent() {
                         </td>
 
                         <td className="py-3 px-4 text-right">
-                          <div className="inline-flex items-center gap-1.5">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            {bill.status !== "paid" &&
+                              (!isManagerOrAdmin ||
+                                assignedFlats.some(
+                                  (f) => f.trim().toUpperCase() === bill.flatNumber
+                                )) && (
+                                <button
+                                  type="button"
+                                  disabled={payingBkashBillId !== null}
+                                  onClick={() => handlePayWithBkash(bill)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#E2136E] hover:bg-[#C60F5E] text-white text-[11px] font-semibold disabled:opacity-50 transition-colors"
+                                >
+                                  {payingBkashBillId === bill.id ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <Smartphone className="w-3 h-3" />
+                                  )}
+                                  <span>
+                                    {lang === "bn"
+                                      ? "বিকাশে পরিশোধ (স্যান্ডবক্স)"
+                                      : "Pay with bKash (Sandbox)"}
+                                  </span>
+                                </button>
+                              )}
+
                             {isManagerOrAdmin && bill.status === "submitted" && (
                               <button
                                 type="button"

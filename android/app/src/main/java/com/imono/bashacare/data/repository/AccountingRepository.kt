@@ -3,6 +3,7 @@ package com.imono.bashacare.data.repository
 import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.imono.bashacare.BuildConfig
 import com.imono.bashacare.data.model.BuildingExpense
 import com.imono.bashacare.data.model.DigestLog
 import com.imono.bashacare.data.model.MaintenanceSchedule
@@ -417,15 +418,97 @@ class AccountingRepository(
 
     // --- Authenticated Vercel Resend API Helpers ---
 
-    private suspend fun getIdToken(): String? {
+    private suspend fun getIdToken(forceRefresh: Boolean = false): String? {
         val currentUser = auth.currentUser ?: return null
         return try {
-            currentUser.getIdToken(false).await().token
+            currentUser.getIdToken(forceRefresh).await().token
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Log.e("AccountingRepo", "Error getting ID Token: ${e.message}")
             null
         }
+    }
+
+    private fun postBkashCreateOnce(token: String, billId: String): Pair<Int, Result<String>> {
+        val baseUrl = BuildConfig.API_BASE_URL.trimEnd('/')
+        val url = URL("$baseUrl/api/bkash/create")
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                instanceFollowRedirects = false
+                connectTimeout = 20_000
+                readTimeout = 30_000
+                doOutput = true
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+
+            val payload = JSONObject().apply {
+                put("billId", billId)
+                put("source", "android")
+            }.toString().toByteArray(Charsets.UTF_8)
+            conn.setFixedLengthStreamingMode(payload.size)
+            conn.outputStream.use { os -> os.write(payload) }
+
+            val statusCode = conn.responseCode
+            if (statusCode in 300..399) {
+                val loc = conn.getHeaderField("Location").orEmpty()
+                return statusCode to Result.failure(IllegalStateException("Unexpected redirect HTTP $statusCode -> $loc"))
+            }
+
+            val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
+            val responseText = stream?.use {
+                BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText()
+            } ?: ""
+
+            if (statusCode in 200..299) {
+                val json = JSONObject(responseText)
+                val bkashUrl = json.optString("bkashURL", "").trim()
+                if (bkashUrl.startsWith("https://")) {
+                    statusCode to Result.success(bkashUrl)
+                } else {
+                    statusCode to Result.failure(IllegalStateException("Missing valid bKash checkout URL in response."))
+                }
+            } else {
+                val errMsg = try {
+                    val errJson = JSONObject(responseText)
+                    errJson.optString("error").ifBlank {
+                        errJson.optString("message").ifBlank { "HTTP $statusCode" }
+                    }
+                } catch (_: Exception) {
+                    "HTTP $statusCode: ${responseText.take(160)}"
+                }
+                statusCode to Result.failure(IllegalStateException("HTTP $statusCode: $errMsg"))
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            0 to Result.failure(e)
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    suspend fun createBkashCheckout(billId: String): Result<String> = withContext(Dispatchers.IO) {
+        val cleanBillId = billId.trim()
+        if (cleanBillId.isEmpty()) {
+            return@withContext Result.failure(IllegalArgumentException("Invalid bill ID"))
+        }
+        val initialToken = getIdToken(forceRefresh = false)
+            ?: return@withContext Result.failure(IllegalStateException("User not authenticated"))
+
+        val (statusCode, firstRes) = postBkashCreateOnce(initialToken, cleanBillId)
+        if (firstRes.isSuccess) return@withContext firstRes
+
+        if (statusCode == 401) {
+            val refreshed = getIdToken(forceRefresh = true)
+            if (!refreshed.isNullOrBlank()) {
+                val (_, retryRes) = postBkashCreateOnce(refreshed, cleanBillId)
+                return@withContext retryRes
+            }
+        }
+        firstRes
     }
 
     suspend fun verifyBillPayment(

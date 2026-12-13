@@ -1,0 +1,302 @@
+const DEFAULT_BKASH_SANDBOX_BASE_URL =
+  "https://tokenized.sandbox.bka.sh/v1.2.0-beta";
+const BKASH_TIMEOUT_MS = 20_000;
+
+export interface BkashConfig {
+  baseUrl: string;
+  username: string;
+  password: string;
+  appKey: string;
+  appSecret: string;
+  isSandbox: boolean;
+}
+
+export interface BkashCreatePaymentResult {
+  paymentID: string;
+  bkashURL: string;
+  statusCode?: string;
+  statusMessage?: string;
+}
+
+export interface BkashPaymentStatusResult {
+  ok: boolean;
+  statusCode: string;
+  statusMessage: string;
+  transactionStatus: string;
+  trxID: string;
+  amount: string;
+  merchantInvoiceNumber: string;
+  raw: Record<string, unknown>;
+}
+
+export class BkashConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "BkashConfigError";
+  }
+}
+
+export function getBkashConfig(): BkashConfig {
+  const rawBase = (
+    process.env.BKASH_BASE_URL || DEFAULT_BKASH_SANDBOX_BASE_URL
+  )
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\/tokenized$/i, "");
+
+  const username = (process.env.BKASH_USERNAME || "").trim();
+  const password = (process.env.BKASH_PASSWORD || "").trim();
+  const appKey = (process.env.BKASH_APP_KEY || "").trim();
+  const appSecret = (process.env.BKASH_APP_SECRET || "").trim();
+
+  if (!username || !password || !appKey || !appSecret) {
+    throw new BkashConfigError(
+      "Missing bKash sandbox credentials (BKASH_USERNAME, BKASH_PASSWORD, BKASH_APP_KEY, BKASH_APP_SECRET)."
+    );
+  }
+
+  return {
+    baseUrl: rawBase || DEFAULT_BKASH_SANDBOX_BASE_URL,
+    username,
+    password,
+    appKey,
+    appSecret,
+    isSandbox: rawBase.toLowerCase().includes("sandbox"),
+  };
+}
+
+async function postBkashJson(
+  url: string,
+  headers: Record<string, string>,
+  payload: Record<string, unknown>
+): Promise<{ status: number; data: Record<string, unknown>; rawText: string }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), BKASH_TIMEOUT_MS);
+
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      cache: "no-store",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        ...headers,
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+
+    const rawText = await res.text().catch(() => "");
+    let data: Record<string, unknown> = {};
+    if (rawText) {
+      try {
+        const parsed = JSON.parse(rawText);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          data = parsed as Record<string, unknown>;
+        }
+      } catch {
+        data = {};
+      }
+    }
+
+    return { status: res.status, data, rawText };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function readBkashError(
+  status: number,
+  data: Record<string, unknown>,
+  rawText: string,
+  fallback: string
+): string {
+  const statusMsg =
+    typeof data.statusMessage === "string" ? data.statusMessage.trim() : "";
+  const msg = typeof data.msg === "string" ? data.msg.trim() : "";
+  const message =
+    typeof data.message === "string" ? data.message.trim() : "";
+  return (
+    statusMsg ||
+    msg ||
+    message ||
+    rawText.slice(0, 180).trim() ||
+    `${fallback} (HTTP ${status})`
+  );
+}
+
+/**
+ * Grants a short-lived bKash tokenized checkout `id_token`.
+ */
+export async function grantBkashToken(): Promise<{
+  idToken: string;
+  config: BkashConfig;
+}> {
+  const config = getBkashConfig();
+  const { status, data, rawText } = await postBkashJson(
+    `${config.baseUrl}/tokenized/checkout/token/grant`,
+    {
+      username: config.username,
+      password: config.password,
+    },
+    {
+      app_key: config.appKey,
+      app_secret: config.appSecret,
+    }
+  );
+
+  const idToken =
+    typeof data.id_token === "string" ? data.id_token.trim() : "";
+  if (status < 200 || status >= 300 || !idToken) {
+    throw new Error(
+      readBkashError(status, data, rawText, "bKash token grant failed")
+    );
+  }
+
+  return { idToken, config };
+}
+
+/**
+ * Initiates a bKash Tokenized Checkout payment (`mode: "0011"`).
+ */
+export async function createBkashPayment(params: {
+  idToken: string;
+  config: BkashConfig;
+  amount: number;
+  merchantInvoiceNumber: string;
+  payerReference: string;
+  callbackURL: string;
+}): Promise<BkashCreatePaymentResult> {
+  const {
+    idToken,
+    config,
+    amount,
+    merchantInvoiceNumber,
+    payerReference,
+    callbackURL,
+  } = params;
+
+  const { status, data, rawText } = await postBkashJson(
+    `${config.baseUrl}/tokenized/checkout/create`,
+    {
+      Authorization: idToken,
+      "X-APP-Key": config.appKey,
+    },
+    {
+      mode: "0011",
+      payerReference,
+      callbackURL,
+      amount: Number(amount).toFixed(2),
+      currency: "BDT",
+      intent: "sale",
+      merchantInvoiceNumber,
+    }
+  );
+
+  const paymentID =
+    typeof data.paymentID === "string" ? data.paymentID.trim() : "";
+  const bkashURL =
+    typeof data.bkashURL === "string" ? data.bkashURL.trim() : "";
+  const statusCode =
+    typeof data.statusCode === "string" ? data.statusCode.trim() : "";
+  const statusMessage =
+    typeof data.statusMessage === "string" ? data.statusMessage.trim() : "";
+
+  if (
+    status < 200 ||
+    status >= 300 ||
+    !paymentID ||
+    !bkashURL ||
+    (statusCode && statusCode !== "0000")
+  ) {
+    throw new Error(
+      readBkashError(status, data, rawText, "bKash payment creation failed")
+    );
+  }
+
+  return { paymentID, bkashURL, statusCode, statusMessage };
+}
+
+function normalizeStatusResult(
+  httpStatus: number,
+  data: Record<string, unknown>,
+  rawText: string
+): BkashPaymentStatusResult {
+  const statusCode =
+    typeof data.statusCode === "string" ? data.statusCode.trim() : "";
+  const statusMessage =
+    typeof data.statusMessage === "string"
+      ? data.statusMessage.trim()
+      : readBkashError(httpStatus, data, rawText, "bKash payment failed");
+  const transactionStatus =
+    typeof data.transactionStatus === "string"
+      ? data.transactionStatus.trim()
+      : "";
+  const trxID = typeof data.trxID === "string" ? data.trxID.trim() : "";
+  const amount =
+    data.amount != null ? String(data.amount).trim() : "";
+  const merchantInvoiceNumber =
+    typeof data.merchantInvoiceNumber === "string"
+      ? data.merchantInvoiceNumber.trim()
+      : "";
+
+  const ok =
+    httpStatus >= 200 &&
+    httpStatus < 300 &&
+    statusCode === "0000" &&
+    transactionStatus === "Completed" &&
+    trxID.length > 0;
+
+  return {
+    ok,
+    statusCode,
+    statusMessage,
+    transactionStatus,
+    trxID,
+    amount,
+    merchantInvoiceNumber,
+    raw: data,
+  };
+}
+
+/**
+ * Executes an approved bKash Tokenized Checkout payment.
+ */
+export async function executeBkashPayment(params: {
+  idToken: string;
+  config: BkashConfig;
+  paymentID: string;
+}): Promise<BkashPaymentStatusResult> {
+  const { idToken, config, paymentID } = params;
+  const { status, data, rawText } = await postBkashJson(
+    `${config.baseUrl}/tokenized/checkout/execute`,
+    {
+      Authorization: idToken,
+      "X-APP-Key": config.appKey,
+    },
+    { paymentID }
+  );
+
+  return normalizeStatusResult(status, data, rawText);
+}
+
+/**
+ * Queries bKash payment status as a timeout/idempotency fallback after `execute`.
+ */
+export async function queryBkashPayment(params: {
+  idToken: string;
+  config: BkashConfig;
+  paymentID: string;
+}): Promise<BkashPaymentStatusResult> {
+  const { idToken, config, paymentID } = params;
+  const { status, data, rawText } = await postBkashJson(
+    `${config.baseUrl}/tokenized/checkout/payment/status`,
+    {
+      Authorization: idToken,
+      "X-APP-Key": config.appKey,
+    },
+    { paymentID }
+  );
+
+  return normalizeStatusResult(status, data, rawText);
+}
