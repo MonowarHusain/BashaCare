@@ -18,6 +18,7 @@ import {
   Mail,
   Users,
   Megaphone,
+  MessagesSquare,
   Settings,
   Plus,
   UserPlus,
@@ -131,6 +132,18 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
         onSelect: () => {
           triggerRouteLoading();
           router.push("/notices");
+          onClose();
+        },
+      },
+      {
+        id: "nav-feedback",
+        group: "Pages",
+        title: lang === "bn" ? "মতামত ও চ্যাট (Feedback & Chat)" : "Feedback & Chat",
+        subtitle: "Private threaded chat with building management",
+        icon: <MessagesSquare className="w-4 h-4" />,
+        onSelect: () => {
+          triggerRouteLoading();
+          router.push("/feedback");
           onClose();
         },
       },

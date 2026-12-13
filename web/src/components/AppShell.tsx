@@ -21,6 +21,7 @@ import {
   LayoutDashboard,
   Wrench,
   Megaphone,
+  MessagesSquare,
   Building,
   ReceiptText,
   CreditCard,
@@ -69,6 +70,7 @@ export default function AppShell({
   const [commandOpen, setCommandOpen] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [billingBadgeCount, setBillingBadgeCount] = useState(0);
+  const [feedbackUnreadCount, setFeedbackUnreadCount] = useState(0);
   const switcherRef = useRef<HTMLDivElement>(null);
 
   const { isTenant, isManagerOrAdmin, normalizedRole } = getRoleFlags(
@@ -108,6 +110,44 @@ export default function AppShell({
     );
     return () => unsub();
   }, [activeMembership, isManagerOrAdmin]);
+
+  // Live sidebar badge count for unread Feedback & Chat threads
+  useEffect(() => {
+    const bId = activeMembership?.buildingId;
+    if (!bId || !user?.uid || activeMembership?.status !== "approved") {
+      setFeedbackUnreadCount(0);
+      return;
+    }
+
+    const q = isManagerOrAdmin
+      ? query(
+          collection(db, "feedback_threads"),
+          where("buildingId", "==", bId)
+        )
+      : query(
+          collection(db, "feedback_threads"),
+          where("buildingId", "==", bId),
+          where("createdByUid", "==", user.uid)
+        );
+
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        let count = 0;
+        snap.forEach((d) => {
+          const data = d.data();
+          const unread = isManagerOrAdmin
+            ? Boolean(data.unreadByAdmin)
+            : Boolean(data.unreadByResident);
+          if (unread) count += 1;
+        });
+        setFeedbackUnreadCount(count);
+      },
+      () => setFeedbackUnreadCount(0)
+    );
+
+    return () => unsub();
+  }, [activeMembership, user?.uid, isManagerOrAdmin]);
 
   // Global Cmd+K / Ctrl+K shortcut
   useEffect(() => {
@@ -185,6 +225,12 @@ export default function AppShell({
       label: lang === "bn" ? "নোটিশ" : "Notices",
       icon: Megaphone,
       badge: unreadNoticesCount,
+    },
+    {
+      href: "/feedback",
+      label: lang === "bn" ? "মতামত ও চ্যাট" : "Feedback & Chat",
+      icon: MessagesSquare,
+      badge: feedbackUnreadCount,
     },
     ...(!isTenant
       ? [

@@ -557,6 +557,80 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // 16. Resident Feedback & Management Chat (Private per thread + Admin/Manager)
+    function feedbackParentThreadAfter(threadId) {
+      return exists(/databases/$(database)/documents/feedback_threads/$(threadId))
+        ? get(/databases/$(database)/documents/feedback_threads/$(threadId)).data
+        : getAfter(/databases/$(database)/documents/feedback_threads/$(threadId)).data;
+    }
+
+    function feedbackParentThread(threadId) {
+      return get(/databases/$(database)/documents/feedback_threads/$(threadId)).data;
+    }
+
+    function canReadFeedbackThread(threadData) {
+      return isApprovedMember(threadData.buildingId) && (
+        isBuildingManagerOrAdmin(threadData.buildingId) ||
+        threadData.createdByUid == request.auth.uid
+      );
+    }
+
+    match /feedback_threads/{threadId} {
+      allow read: if canReadFeedbackThread(resource.data);
+
+      allow create: if isApprovedMember(request.resource.data.buildingId) &&
+        userRoleInBuilding(request.resource.data.buildingId) in ["owner", "tenant", "admin", "manager"] &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.status == "open" &&
+        request.resource.data.get('subject', '') is string &&
+        request.resource.data.get('subject', '').size() > 0 &&
+        request.resource.data.get('category', '') in ["future_issue", "feedback", "billing", "general"];
+
+      allow update: if isApprovedMember(resource.data.buildingId) &&
+        request.resource.data.buildingId == resource.data.buildingId &&
+        request.resource.data.createdByUid == resource.data.createdByUid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status',
+          'lastMessage',
+          'lastMessageAt',
+          'lastSenderRole',
+          'unreadByAdmin',
+          'unreadByResident',
+          'updatedAt'
+        ]) &&
+        (
+          (
+            isBuildingManagerOrAdmin(resource.data.buildingId) &&
+            request.resource.data.status in ["open", "resolved"]
+          ) ||
+          (
+            resource.data.createdByUid == request.auth.uid &&
+            (
+              request.resource.data.status == resource.data.status ||
+              request.resource.data.status == "open"
+            )
+          )
+        );
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if exists(/databases/$(database)/documents/feedback_threads/$(threadId)) &&
+          canReadFeedbackThread(feedbackParentThread(threadId));
+
+        allow create: if (
+            exists(/databases/$(database)/documents/feedback_threads/$(threadId)) ||
+            existsAfter(/databases/$(database)/documents/feedback_threads/$(threadId))
+          ) &&
+          canReadFeedbackThread(feedbackParentThreadAfter(threadId)) &&
+          request.resource.data.senderUid == request.auth.uid &&
+          request.resource.data.text is string &&
+          request.resource.data.text.size() > 0;
+
+        allow update, delete: if false;
+      }
+    }
+
     // Default deny for all other paths
     match /{document=**} {
       allow read, write: if false;
