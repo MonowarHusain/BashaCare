@@ -14,6 +14,7 @@ import { RoleBadge } from "@/components/Badges";
 import ConfirmModal from "@/components/ConfirmModal";
 import { ChangePasswordModal, EditProfileModal } from "@/components/settings/AccountModals";
 import AdminUtilitiesAccordion from "@/components/settings/AdminUtilitiesAccordion";
+import DocumentBrandingSection from "@/components/settings/DocumentBrandingSection";
 import IMonoAttribution from "@/components/IMonoAttribution";
 import {
   Building2,
@@ -562,6 +563,10 @@ export default function SettingsPage() {
             )}
           </section>
         </div>
+
+        {isManagerOrAdmin && activeBuildingId && (
+          <DocumentBrandingSection buildingId={activeBuildingId} lang={lang} />
+        )}
 
         {/* 4. Security & Session Group */}
         <div className="space-y-2">
