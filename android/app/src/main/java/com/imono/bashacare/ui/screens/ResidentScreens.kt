@@ -996,14 +996,6 @@ fun ResidentRepairsScreen(
         onSignOut = { viewModel.signOut() }
     ) {
         Scaffold(
-            topBar = {
-                SubScreenTopBar(
-                    title = if (lang == Language.EN) "Repairs" else "মেরামত",
-                    onMenuClick = { scope.launch { drawerState.open() } },
-                    onDarkThemeToggle = { viewModel.setDarkTheme(!darkTheme) },
-                    darkTheme = darkTheme
-                )
-            },
             bottomBar = {
                 AppBottomBar(
                     selectedTab = 1,
@@ -1015,149 +1007,169 @@ fun ResidentRepairsScreen(
             },
             containerColor = MaterialTheme.colorScheme.background
         ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(20.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                BashaCareCard(modifier = Modifier.weight(1f)) {
-                    Column {
-                        Text(
-                            text = if (lang == Language.EN) "Active Repairs" else "চলতি কাজ",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = FormatUtils.toLocaleDigits(activeCount, lang),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                // Item 1: Top Bar Header & Title (Scrolls away)
+                item(key = "repairs_header") {
+                    SubScreenTopBar(
+                        title = if (lang == Language.EN) "Repairs" else "মেরামত",
+                        onMenuClick = { scope.launch { drawerState.open() } },
+                        onDarkThemeToggle = { viewModel.setDarkTheme(!darkTheme) },
+                        darkTheme = darkTheme
+                    )
                 }
 
-                if (!isTenant) {
-                    BashaCareCard(modifier = Modifier.weight(1f)) {
-                        Column {
-                            Text(
-                                text = if (lang == Language.EN) "Total Spend" else "মোট ব্যয়",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            com.imono.bashacare.ui.components.BashaCareTakaAmount(
-                                amountText = FormatUtils.formatTaka(totalCostSum, lang),
-                                style = MaterialTheme.typography.titleLarge
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Status Filter Pills Strip
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(
-                    items = statusFilterList,
-                    key = { it },
-                    contentType = { "status_filter" }
-                ) { statusKey ->
-                    val isSelected = selectedStatusFilter == statusKey
-                    val count = when (statusKey) {
-                        "All" -> filteredTickets.size
-                        "Unverified Receipts" -> filteredTickets.count { it.receiptPhotoUrl.isNotBlank() && it.receiptVerificationStatus != "verified" }
-                        else -> filteredTickets.count { it.status == statusKey }
-                    }
-                    val label = when (statusKey) {
-                        "All" -> if (lang == Language.EN) "All" else "সব"
-                        "open" -> if (lang == Language.EN) "Open" else "খোলা"
-                        "awaiting_approval" -> if (lang == Language.EN) "Approval" else "অনুমোদন"
-                        "in_progress" -> if (lang == Language.EN) "Working" else "চলমান"
-                        "awaiting_verification" -> if (lang == Language.EN) "OTP Ready" else "ওটিপি প্রস্তুত"
-                        "Unverified Receipts" -> if (lang == Language.EN) "Unverified Receipts" else "যাচাইহীন রসিদ"
-                        "completed" -> if (lang == Language.EN) "Locked" else "লকড"
-                        else -> statusKey
-                    }
-                    val displayText = "$label (${FormatUtils.toLocaleDigits(count, lang)})"
-
-                    Surface(
-                        onClick = { selectedStatusFilter = statusKey },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.5.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.heightIn(min = 40.dp)
+                // Item 2: Stat Cards (Active Repairs & Total Spend)
+                item(key = "repairs_stats_row") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = displayText,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                            )
+                        BashaCareCard(modifier = Modifier.weight(1f)) {
+                            Column {
+                                Text(
+                                    text = if (lang == Language.EN) "Active Repairs" else "চলতি কাজ",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = FormatUtils.toLocaleDigits(activeCount, lang),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+
+                        if (!isTenant) {
+                            BashaCareCard(modifier = Modifier.weight(1f)) {
+                                Column {
+                                    Text(
+                                        text = if (lang == Language.EN) "Total Spend" else "মোট ব্যয়",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    com.imono.bashacare.ui.components.BashaCareTakaAmount(
+                                        amountText = FormatUtils.formatTaka(totalCostSum, lang),
+                                        style = MaterialTheme.typography.titleLarge
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(14.dp))
+                // Item 3: Status Filter Pills Strip
+                item(key = "repairs_filters_strip") {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(
+                            items = statusFilterList,
+                            key = { it },
+                            contentType = { "status_filter" }
+                        ) { statusKey ->
+                            val isSelected = selectedStatusFilter == statusKey
+                            val count = when (statusKey) {
+                                "All" -> filteredTickets.size
+                                "Unverified Receipts" -> filteredTickets.count { it.receiptPhotoUrl.isNotBlank() && it.receiptVerificationStatus != "verified" }
+                                else -> filteredTickets.count { it.status == statusKey }
+                            }
+                            val label = when (statusKey) {
+                                "All" -> if (lang == Language.EN) "All" else "সব"
+                                "open" -> if (lang == Language.EN) "Open" else "খোলা"
+                                "awaiting_approval" -> if (lang == Language.EN) "Approval" else "অনুমোদন"
+                                "in_progress" -> if (lang == Language.EN) "Working" else "চলমান"
+                                "awaiting_verification" -> if (lang == Language.EN) "OTP Ready" else "ওটিপি প্রস্তুত"
+                                "Unverified Receipts" -> if (lang == Language.EN) "Unverified Receipts" else "যাচাইহীন রসিদ"
+                                "completed" -> if (lang == Language.EN) "Locked" else "লকড"
+                                else -> statusKey
+                            }
+                            val displayText = "$label (${FormatUtils.toLocaleDigits(count, lang)})"
 
-            com.imono.bashacare.ui.components.BashaCarePrimaryButton(
-                text = Strings.createTicketButton(),
-                icon = Icons.Default.Add,
-                onClick = onCreateTicketClick
-            )
+                            Surface(
+                                onClick = { selectedStatusFilter = statusKey },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.5.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.heightIn(min = 40.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = displayText,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
 
-            Spacer(modifier = Modifier.height(14.dp))
+                // Item 4: Report a Problem CTA Button
+                item(key = "repairs_report_cta") {
+                    Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                        com.imono.bashacare.ui.components.BashaCarePrimaryButton(
+                            text = Strings.createTicketButton(),
+                            icon = Icons.Default.Add,
+                            onClick = onCreateTicketClick
+                        )
+                    }
+                }
 
-            if (statusFilteredTickets.isEmpty()) {
-                EmptyStateCard(
-                    icon = Icons.Rounded.Build,
-                    title = if (lang == Language.EN) "No Repair Tickets" else "কোনো মেরামতের সমস্যা নেই",
-                    subtitle = if (lang == Language.EN)
-                        "Report any maintenance or repair issue in your apartment"
-                    else
-                        "আপনার ফ্ল্যাট বা বিল্ডিংয়ে কোনো সমস্যা থাকলে জানান",
-                    actionLabel = Strings.createTicketButton(),
-                    onActionClick = onCreateTicketClick
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                // Item 5: List Items / Empty State
+                if (statusFilteredTickets.isEmpty()) {
+                    item(key = "repairs_empty_state") {
+                        Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            EmptyStateCard(
+                                icon = Icons.Rounded.Build,
+                                title = if (lang == Language.EN) "No Repair Tickets" else "কোনো মেরামতের সমস্যা নেই",
+                                subtitle = if (lang == Language.EN)
+                                    "Report any maintenance or repair issue in your apartment"
+                                else
+                                    "আপনার ফ্ল্যাট বা বিল্ডিংয়ে কোনো সমস্যা থাকলে জানান",
+                                actionLabel = Strings.createTicketButton(),
+                                onActionClick = onCreateTicketClick
+                            )
+                        }
+                    }
+                } else {
                     items(
                         items = statusFilteredTickets,
                         key = { it.id },
                         contentType = { "ticket" }
                     ) { ticket ->
-                        val isCommon = ticket.scope == "common" || ticket.flatId.equals("Common", ignoreCase = true)
-                        val isMyFlat = !isCommon && assignedFlats.any { ticket.flatId.trim().equals(it, ignoreCase = true) }
-                        val canShowOtp = !isPureManager && (if (isCommon) isAdmin else (isMyFlat && (isOwner || isTenant || isAdmin)))
-                        TicketItemCard(
-                            ticket = ticket,
-                            showOtp = canShowOtp,
-                            showCost = !isTenant,
-                            onClick = { onTicketClick(ticket.id) }
-                        )
+                        Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            val isCommon = ticket.scope == "common" || ticket.flatId.equals("Common", ignoreCase = true)
+                            val isMyFlat = !isCommon && assignedFlats.any { ticket.flatId.trim().equals(it, ignoreCase = true) }
+                            val canShowOtp = !isPureManager && (if (isCommon) isAdmin else (isMyFlat && (isOwner || isTenant || isAdmin)))
+                            TicketItemCard(
+                                ticket = ticket,
+                                showOtp = canShowOtp,
+                                showCost = !isTenant,
+                                onClick = { onTicketClick(ticket.id) }
+                            )
+                        }
                     }
                 }
             }
         }
-    }
 }
 }
 
