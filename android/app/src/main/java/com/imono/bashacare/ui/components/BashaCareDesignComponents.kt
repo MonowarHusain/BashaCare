@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -836,4 +838,49 @@ fun BashaCareConfirmDialog(
         },
         modifier = modifier
     )
+}
+
+/**
+ * Organic Expressive Audio Assistance Control Button
+ * Fully rounded pill shape, min 48dp height, VolumeUp / Stop icon & explicit audio status text.
+ */
+@Composable
+fun BashaCareAudioButton(
+    isSpeaking: Boolean,
+    onAudioClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    lang: Language = AppLanguageState.currentLanguage
+) {
+    val bg = if (isSpeaking) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer
+    val contentTint = if (isSpeaking) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
+    val labelText = if (isSpeaking) Strings.stopAudio(lang) else Strings.readSummary(lang)
+    val icon = if (isSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp
+
+    Surface(
+        onClick = onAudioClick,
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = RoundedCornerShape(9999.dp),
+        color = bg,
+        border = BorderStroke(1.dp, contentTint.copy(alpha = 0.35f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = labelText,
+                tint = contentTint,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = labelText,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = contentTint
+            )
+        }
+    }
 }
