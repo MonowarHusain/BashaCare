@@ -257,16 +257,13 @@ fun ResidentTileHubScreen(
     val scope = rememberCoroutineScope()
 
     val unverifiedReceiptCount = remember(serviceBills) { serviceBills.count { it.status == "submitted" } }
-    val summaryText = remember(unpaidBill, otpReadyTicket, openRepairBadgeCount, latestNotice, lang) {
+    val summaryText = remember(unpaidBill, openRepairBadgeCount, latestNotice, lang) {
         val billAmount = unpaidBill?.totalDue ?: 0.0
         val formattedBill = FormatUtils.formatTaka(billAmount, lang)
         if (lang == Language.BN) {
             var text = "বাসাকেয়ার সারসংক্ষেপ: "
             text += if (billAmount > 0) "আপনার চলতি বকেয়া $formattedBill। " else "আপনার কোনো বকেয়া বিল নেই। "
-            if (otpReadyTicket != null) {
-                val digits = otpReadyTicket.completionOtp.chunked(1).joinToString(" ")
-                text += "আপনার কাজ সমাপ্তির কোড হলো $digits। "
-            } else if (openRepairBadgeCount > 0) {
+            if (openRepairBadgeCount > 0) {
                 text += "আপনার $openRepairBadgeCount টি মেরামত প্রক্রিয়াধীন আছে। "
             } else {
                 text += "আপনার সব মেরামত সমাপ্ত হয়েছে। "
@@ -278,10 +275,7 @@ fun ResidentTileHubScreen(
         } else {
             var text = "BashaCare summary: "
             text += if (billAmount > 0) "Your current due is $formattedBill. " else "You have no due bills. "
-            if (otpReadyTicket != null) {
-                val digits = otpReadyTicket.completionOtp?.chunked(1)?.joinToString(" ") ?: ""
-                text += "Your completion code is $digits. "
-            } else if (openRepairBadgeCount > 0) {
+            if (openRepairBadgeCount > 0) {
                 text += "You have $openRepairBadgeCount active repairs. "
             } else {
                 text += "All repairs completed. "
