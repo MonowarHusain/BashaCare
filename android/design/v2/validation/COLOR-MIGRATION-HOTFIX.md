@@ -63,4 +63,4 @@ During the initial presentation layer migration, visual inconsistencies arose du
 | HOTFIX-8 | `5d5a981` | `fix(repairs): harmonize repair progress semantic colors` | Pushed |
 | HOTFIX-9 | `df687d6` | `fix(ui): resolve remaining legacy palette inconsistencies` | Pushed |
 | HOTFIX-10 | `eb6d8da` | `test(theme): verify light and dark color contrast` | Pushed |
-| HOTFIX-11 | Pending | `docs(validation): document Organic Expressive color hotfix` | Pending |
+| HOTFIX-11 | `1956e6f` | `docs(validation): document Organic Expressive color hotfix` | Pushed |
