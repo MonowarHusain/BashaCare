@@ -1313,6 +1313,8 @@ fun TicketItemCard(
 
     val flatLabel = if (lang == Language.EN) "Flat ${FormatUtils.toLocaleDigits(ticket.flatId, lang)}" else "ফ্ল্যাট ${FormatUtils.toLocaleDigits(ticket.flatId, lang)}"
 
+    val isClosed = ticket.isLocked || ticket.status == "completed"
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -1326,36 +1328,38 @@ fun TicketItemCard(
             modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Top Subtitle Row: "Plumbing • In progress"
+            // Header Row: Category on left, Status Chip on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${ticket.category} • ${Strings.statusLabel(ticket.status)}",
+                    text = ticket.category,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                if (ticket.flatId.isNotBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer
-                    ) {
-                        Text(
-                            text = flatLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
+                if (isClosed) {
+                    com.imono.bashacare.ui.components.BashaCareStatusBadge(
+                        label = if (lang == Language.EN) "Closed" else "বন্ধ",
+                        statusType = com.imono.bashacare.ui.components.BashaCareStatusType.VERIFIED,
+                        icon = Icons.Default.Lock
+                    )
+                } else {
+                    com.imono.bashacare.ui.components.BashaCareStatusBadge(
+                        label = Strings.statusLabel(ticket.status),
+                        statusType = when (ticket.status) {
+                            "awaiting_approval", "awaiting_verification" -> com.imono.bashacare.ui.components.BashaCareStatusType.PENDING
+                            "rejected" -> com.imono.bashacare.ui.components.BashaCareStatusType.URGENT
+                            else -> com.imono.bashacare.ui.components.BashaCareStatusType.INFO
+                        }
+                    )
                 }
             }
 
-            // Title: "Kitchen sink leak"
+            // Title: "Hallway light repair"
             Text(
                 text = ticket.title,
                 style = MaterialTheme.typography.titleMedium,
@@ -1365,46 +1369,50 @@ fun TicketItemCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            // Subtitle: "Preferred visit: Afternoon • 13 Dec"
-            Text(
-                text = "${if (lang == Language.EN) "Preferred visit" else "পছন্দের সময়"}: ${ticket.preferredSlot} • $formattedDate",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            // Subtitle
+            if (isClosed) {
+                Text(
+                    text = "${flatLabel} • $formattedDate",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Text(
+                    text = "${if (lang == Language.EN) "Preferred visit" else "পছন্দের সময়"}: ${ticket.preferredSlot}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
-            // 5-Stage Stepper Bar
-            RepairProgressTracker(
-                status = ticket.status,
-                isLocked = ticket.isLocked,
-                isEmergencyOverride = ticket.isEmergencyOverride,
-                lang = lang
-            )
+            // Active Stepper (Only for active tickets)
+            if (!isClosed) {
+                RepairProgressTracker(
+                    status = ticket.status,
+                    isLocked = ticket.isLocked,
+                    isEmergencyOverride = ticket.isEmergencyOverride,
+                    lang = lang
+                )
+            } else {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            }
 
-            if (showCost && (ticket.vendorName.isNotBlank() || ticket.totalCost > 0)) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth()
+            // Cost Row (For closed cards or active cards with cost)
+            if (showCost && ticket.totalCost > 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (lang == Language.EN) (if (ticket.vendorName.isNotBlank()) "Vendor: ${ticket.vendorName}" else "Estimated Cost") else (if (ticket.vendorName.isNotBlank()) "ভেন্ডর: ${ticket.vendorName}" else "আনুমানিক খরচ"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        com.imono.bashacare.ui.components.BashaCareTakaAmount(
-                            amountText = FormatUtils.formatTaka(ticket.totalCost, lang),
-                            color = MaterialTheme.colorScheme.primary,
-                            style = com.imono.bashacare.ui.theme.TabularMonospace
-                        )
-                    }
+                    Text(
+                        text = if (lang == Language.EN) "Repair cost" else "মেরামতের খরচ",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    com.imono.bashacare.ui.components.BashaCareTakaAmount(
+                        amountText = FormatUtils.formatTaka(ticket.totalCost, lang),
+                        color = MaterialTheme.colorScheme.primary,
+                        style = com.imono.bashacare.ui.theme.TabularMonospace
+                    )
                 }
             }
 
