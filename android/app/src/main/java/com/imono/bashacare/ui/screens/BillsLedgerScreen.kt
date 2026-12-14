@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -925,19 +926,25 @@ fun LedgerBillCard(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     OutlinedButton(
                         onClick = { ShareHelper.shareTicketRecord(context, ticket, lang, includeOtp = includeOtpOnShare) },
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = "Share", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Share, contentDescription = "Share", modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (lang == Language.EN) "Share" else "শেয়ার", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold))
+                        Text(
+                            text = if (lang == Language.EN) "Share" else "শেয়ার",
+                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
 
                     OutlinedButton(
@@ -945,13 +952,19 @@ fun LedgerBillCard(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, PrimaryBlue),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue)
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)
                     ) {
-                        Icon(Icons.Default.Print, contentDescription = "PDF", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Print, contentDescription = "PDF", modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (lang == Language.EN) "PDF" else "পিডিএফ", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold))
+                        Text(
+                            text = if (lang == Language.EN) "PDF" else "পিডিএফ",
+                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
 
                     Button(
@@ -959,12 +972,21 @@ fun LedgerBillCard(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
                     ) {
-                        Icon(Icons.Default.Receipt, contentDescription = "Receipt", modifier = Modifier.size(18.dp), tint = Color.White)
+                        Icon(Icons.Default.Receipt, contentDescription = "Receipt", modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (lang == Language.EN) "Receipt" else "রসিদ", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White))
+                        Text(
+                            text = if (lang == Language.EN) "Receipt" else "রসিদ",
+                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             } else {
@@ -979,7 +1001,7 @@ fun LedgerBillCard(
                             fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold,
                             fontFamily = FontFamily.Monospace,
-                            color = PrimaryBlue,
+                            color = MaterialTheme.colorScheme.primary,
                             fontFeatureSettings = "tnum"
                         )
                     )
@@ -988,35 +1010,56 @@ fun LedgerBillCard(
                         OutlinedButton(
                             onClick = { ShareHelper.shareTicketRecord(context, ticket, lang, includeOtp = includeOtpOnShare) },
                             modifier = Modifier.heightIn(min = 40.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Icon(Icons.Default.Share, contentDescription = "Share", modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (lang == Language.EN) "Share" else "শেয়ার", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                            Text(
+                                text = if (lang == Language.EN) "Share" else "শেয়ার",
+                                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
 
                         OutlinedButton(
                             onClick = onPrintPdf,
                             modifier = Modifier.heightIn(min = 40.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, PrimaryBlue),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue)
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)
                         ) {
                             Icon(Icons.Default.Print, contentDescription = "PDF", modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (lang == Language.EN) "PDF" else "পিডিএফ", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                            Text(
+                                text = if (lang == Language.EN) "PDF" else "পিডিএফ",
+                                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
 
                         Button(
                             onClick = onOpenReceipt,
                             modifier = Modifier.heightIn(min = 40.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
                         ) {
-                            Icon(Icons.Default.Receipt, contentDescription = "Receipt", modifier = Modifier.size(16.dp), tint = Color.White)
+                            Icon(Icons.Default.Receipt, contentDescription = "Receipt", modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (lang == Language.EN) "Receipt" else "রসিদ", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White))
+                            Text(
+                                text = if (lang == Language.EN) "Receipt" else "রসিদ",
+                                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
                 }
