@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Payment
+import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -48,6 +50,7 @@ import com.imono.bashacare.data.model.Building
 import com.imono.bashacare.data.model.ServiceBill
 import com.imono.bashacare.ui.i18n.AppLanguageState
 import com.imono.bashacare.ui.i18n.Language
+import com.imono.bashacare.ui.theme.ColorSuccess
 import com.imono.bashacare.ui.theme.PrimaryBlue
 import com.imono.bashacare.ui.theme.StatusCompletedContainer
 import com.imono.bashacare.ui.theme.StatusCompletedText
@@ -61,10 +64,15 @@ fun BillPaymentInfoSheet(
     bill: ServiceBill?,
     building: Building?,
     flatId: String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onPayWithBkash: (() -> Unit)? = null,
+    onSubmitTrxId: (() -> Unit)? = null,
+    onOpenReceipt: (() -> Unit)? = null,
+    isPayingBkash: Boolean = false
 ) {
     val context = LocalContext.current
     val lang = AppLanguageState.currentLanguage
+    val isBn = lang == Language.BN
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val isPaid = bill?.status == "verified" || bill?.status == "paid"
@@ -99,7 +107,7 @@ fun BillPaymentInfoSheet(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = if (lang == Language.EN) "Bill & Payment Info" else "বিল ও পেমেন্ট তথ্য",
+                        text = if (isBn) "বিল ও পেমেন্ট নির্দেশিকা" else "Bill & Payment Options",
                         style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     )
                 }
@@ -109,9 +117,9 @@ fun BillPaymentInfoSheet(
                     label = {
                         Text(
                             text = when {
-                                isPaid -> if (lang == Language.EN) "Paid" else "পরিশোধিত"
-                                isPending -> if (lang == Language.EN) "Pending Sync" else "যাচাই অপেক্ষমাণ"
-                                else -> if (lang == Language.EN) "Due" else "বকেয়া"
+                                isPaid -> if (isBn) "পরিশোধিত" else "Paid"
+                                isPending -> if (isBn) "যাচাই অপেক্ষমাণ" else "Submitted"
+                                else -> if (isBn) "বকেয়া" else "Unpaid"
                             },
                             style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         )
@@ -134,13 +142,66 @@ fun BillPaymentInfoSheet(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = if (lang == Language.EN) "Flat $flatId • Service Charge" else "ফ্ল্যাট $flatId • সার্ভিস চার্জ",
+                        text = if (isBn) "ফ্ল্যাট $flatId • সার্ভিস চার্জ (${bill?.monthKey.orEmpty()})" else "Flat $flatId • Service Charge (${bill?.monthKey.orEmpty()})",
                         style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = FormatUtils.formatTaka(amount, lang),
                         style = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface)
+                    )
+                }
+            }
+
+            if (!isPaid && onPayWithBkash != null) {
+                BashaCareBkashButton(
+                    amountText = FormatUtils.formatTaka(amount, lang),
+                    onClick = {
+                        onPayWithBkash()
+                    },
+                    isLoading = isPayingBkash,
+                    isSandbox = true
+                )
+
+                Text(
+                    text = if (isBn) "স্যান্ডবক্স পেমেন্ট — কোনো বাস্তব অর্থ কাটা যাবে না।" else "Sandbox Payment — No real money will be charged.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (!isPaid && onSubmitTrxId != null) {
+                Button(
+                    onClick = onSubmitTrxId,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ColorSuccess)
+                ) {
+                    Icon(Icons.Default.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isBn) "ম্যানুয়াল TrxID জমা দিন (নগদ/রকেট/ব্যাংক/ক্যাশ)" else "Submit Manual TrxID (Nagad/Rocket/Bank/Cash)",
+                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    )
+                }
+            }
+
+            if (isPaid && onOpenReceipt != null) {
+                Button(
+                    onClick = onOpenReceipt,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ColorSuccess)
+                ) {
+                    Icon(Icons.Default.Receipt, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isBn) "যাচাইকৃত পেমেন্ট রসিদ দেখুন" else "View Verified Payment Receipt",
+                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     )
                 }
             }
@@ -157,16 +218,16 @@ fun BillPaymentInfoSheet(
                         Icon(Icons.Default.Info, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (lang == Language.EN) "Payment Instructions" else "পেমেন্ট নির্দেশিকা",
+                            text = if (isBn) "বিকল্প পেমেন্ট নির্দেশিকা" else "Alternative Payment Instructions",
                             style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         )
                     }
 
                     Text(
-                        text = if (lang == Language.EN)
-                            "Send bKash / Nagad payment to $paymentNumber or pay directly to the caretaker office."
+                        text = if (isBn)
+                            "বিকাশ / নগদ পেমেন্ট পাঠান $paymentNumber নম্বরে অথবা কেয়ারটেকার অফিসে সরাসরি জমা দিন।"
                         else
-                            "বিকাশ / নগদ পেমেন্ট পাঠান $paymentNumber নম্বরে অথবা কেয়ারটেকার অফিসে সরাসরি জমা দিন।",
+                            "Send bKash / Nagad payment to $paymentNumber or pay directly to the caretaker office.",
                         style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     )
                 }
@@ -177,18 +238,18 @@ fun BillPaymentInfoSheet(
                 onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     clipboard.setPrimaryClip(ClipData.newPlainText("bKash Number", paymentNumber))
-                    Toast.makeText(context, if (lang == Language.EN) "Payment number copied!" else "পেমেন্ট নম্বর কপি করা হয়েছে!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, if (isBn) "পেমেন্ট নম্বর কপি করা হয়েছে!" else "Payment number copied!", Toast.LENGTH_SHORT).show()
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 56.dp),
+                    .heightIn(min = 52.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
             ) {
                 Icon(Icons.Default.ContentCopy, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (lang == Language.EN) "Copy Payment Number ($paymentNumber)" else "পেমেন্ট নম্বর কপি করুন ($paymentNumber)",
+                    text = if (isBn) "পেমেন্ট নম্বর কপি করুন ($paymentNumber)" else "Copy Payment Number ($paymentNumber)",
                     style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 )
             }
@@ -202,7 +263,7 @@ fun BillPaymentInfoSheet(
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text(
-                    text = if (lang == Language.EN) "Close" else "বন্ধ করুন",
+                    text = if (isBn) "বন্ধ করুন" else "Close",
                     style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 )
             }
