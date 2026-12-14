@@ -287,16 +287,16 @@ export default function AppShell({
   const sidebarContent = (
     <div className="flex flex-col flex-1 min-h-0">
       {/* Brand + Building Switcher */}
-      <div className="p-3.5 border-b border-slate-200 dark:border-[#26262c] space-y-3">
-        <Link href="/dashboard" className="flex items-center gap-2 px-1">
-          <div className="w-7 h-7 rounded-lg bg-[#007AFF] text-white flex items-center justify-center">
+      <div className="p-3.5 border-b border-outline-variant space-y-3">
+        <Link href="/dashboard" className="flex items-center gap-2.5 px-1">
+          <div className="w-8 h-8 rounded-icon bg-primary text-on-primary flex items-center justify-center shrink-0">
             <Building2 className="w-4 h-4" />
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="font-bold text-sm tracking-tight text-slate-900 dark:text-zinc-100">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="font-headline font-bold text-base tracking-tight text-fg truncate">
               BashaCare
             </span>
-            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-slate-200 dark:border-[#26262c] bg-slate-100 dark:bg-[#1c1c21] text-slate-500 dark:text-zinc-400">
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-pill border border-outline-variant bg-surface-container text-fg-muted">
               Annex
             </span>
           </div>
@@ -307,28 +307,28 @@ export default function AppShell({
             <button
               type="button"
               onClick={() => setSwitcherOpen((prev) => !prev)}
-              className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#19191d] hover:bg-slate-100 dark:hover:bg-[#1c1c21] text-left transition-colors"
+              className="w-full min-h-touch flex items-center justify-between gap-2 px-3 py-2 rounded-button border border-outline-variant bg-surface-container-lowest hover:bg-surface-container text-left transition-colors"
             >
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                <div className="text-xs font-semibold text-fg truncate">
                   {activeMembership.buildingName}
                 </div>
-                <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 flex items-center gap-1.5 mt-0.5">
+                <div className="text-[11px] font-mono text-fg-muted flex items-center gap-1.5 mt-0.5">
                   <span>{activeMembership.apartmentCode || "BSH"}</span>
                 </div>
               </div>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <ChevronDown className="w-4 h-4 text-fg-muted shrink-0" />
             </button>
 
             {switcherOpen && (
-              <div className="absolute left-0 right-0 mt-1.5 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] shadow-xl p-1.5 z-50 text-xs">
-                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 flex items-center justify-between">
+              <div className="absolute left-0 right-0 mt-1.5 rounded-button border border-outline-variant bg-surface-container-lowest shadow-lg p-1.5 z-50 text-xs">
+                <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-fg-muted flex items-center justify-between">
                   <span>Buildings ({membershipsList.length})</span>
                   {activeMembership.apartmentCode && (
                     <button
                       type="button"
                       onClick={(e) => handleCopyCode(e, activeMembership.apartmentCode)}
-                      className="inline-flex items-center gap-1 text-[#007AFF] hover:underline font-mono"
+                      className="inline-flex items-center gap-1 text-primary hover:underline font-mono min-h-[36px] px-1.5"
                     >
                       {copiedCode ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                       <span>Copy</span>
@@ -349,30 +349,30 @@ export default function AppShell({
                             setSwitcherOpen(false);
                           }
                         }}
-                        className={`w-full px-2 py-1.5 rounded-lg text-left flex items-center justify-between gap-2 ${
+                        className={`w-full min-h-touch px-2.5 py-2 rounded-icon text-left flex items-center justify-between gap-2 transition-colors ${
                           isActive
-                            ? "bg-[#007AFF]/10 text-[#007AFF] font-semibold"
-                            : "hover:bg-slate-100 dark:hover:bg-[#1c1c21] text-slate-700 dark:text-zinc-300"
+                            ? "bg-secondary-container text-on-secondary-container font-semibold"
+                            : "hover:bg-surface-container text-fg"
                         }`}
                       >
                         <div className="min-w-0">
                           <div className="truncate">{mem.buildingName}</div>
-                          <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 truncate">
+                          <div className="text-[11px] font-mono text-fg-muted truncate">
                             {memFlats} • {mem.status}
                           </div>
                         </div>
-                        {isActive && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        {isActive && <Check className="w-4 h-4 shrink-0" />}
                       </button>
                     );
                   })}
                 </div>
-                <div className="pt-1 mt-1 border-t border-slate-100 dark:border-[#26262c]">
+                <div className="pt-1 mt-1 border-t border-outline-variant">
                   <Link
                     href="/onboarding?mode=new"
                     onClick={() => setSwitcherOpen(false)}
-                    className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[#007AFF] hover:bg-[#007AFF]/10 font-medium"
+                    className="min-h-touch flex items-center gap-1.5 px-2.5 py-2 rounded-icon text-primary hover:bg-secondary-container/70 font-semibold transition-colors"
                   >
-                    <PlusCircle className="w-3.5 h-3.5" />
+                    <PlusCircle className="w-4 h-4" />
                     <span>Join or Register</span>
                   </Link>
                 </div>
@@ -392,10 +392,10 @@ export default function AppShell({
               key={item.href}
               href={item.href}
               onClick={() => setMobileNavOpen(false)}
-              className={`min-h-[44px] flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+              className={`min-h-touch flex items-center justify-between gap-2 px-3 py-2.5 rounded-button text-sm font-medium transition-colors ${
                 isActive
-                  ? "bg-[#007AFF]/12 text-[#007AFF] font-semibold"
-                  : "text-[#3A3A3C] dark:text-[#AEAEB2] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E] hover:text-[#111114] dark:hover:text-[#F2F2F7]"
+                  ? "bg-secondary-container text-on-secondary-container font-semibold"
+                  : "text-fg-muted hover:bg-surface-container hover:text-fg"
               }`}
             >
               <span className="flex items-center gap-2.5 truncate">
@@ -404,10 +404,10 @@ export default function AppShell({
               </span>
               {item.badge > 0 && (
                 <span
-                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold tabular-nums ${
+                  className={`px-2 py-0.5 rounded-pill text-[11px] font-mono font-semibold tabular-nums ${
                     isActive
-                      ? "bg-[#007AFF] text-white"
-                      : "bg-slate-100 dark:bg-[#1c1c21] border border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-300"
+                      ? "bg-primary text-on-primary"
+                      : "bg-surface-container border border-outline-variant text-fg-muted"
                   }`}
                 >
                   {formatNumber(item.badge, lang)}
@@ -419,16 +419,16 @@ export default function AppShell({
       </nav>
 
       {/* Bottom User Card */}
-      <div className="p-3 pb-9 border-t border-slate-200 dark:border-[#26262c] space-y-2.5">
+      <div className="p-3 pb-9 border-t border-outline-variant space-y-2.5">
         <div className="flex items-center gap-2.5 px-1">
-          <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-zinc-100 text-white dark:text-slate-900 flex items-center justify-center text-xs font-bold shrink-0">
+          <div className="w-9 h-9 rounded-icon bg-primary text-on-primary flex items-center justify-center text-xs font-bold shrink-0">
             {initials || "BC"}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
+            <div className="text-xs font-semibold text-fg truncate">
               {profile?.fullName || user?.displayName || "Resident"}
             </div>
-            <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 truncate">
+            <div className="text-[11px] font-mono text-fg-muted truncate">
               <span className="uppercase">{normalizedRole}</span> • {flatDisplay}
             </div>
           </div>
@@ -436,9 +436,9 @@ export default function AppShell({
         <button
           type="button"
           onClick={() => logout()}
-          className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] hover:bg-red-50 dark:hover:bg-red-950/30 hover:border-red-200 dark:hover:border-red-900 text-xs font-medium text-slate-600 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+          className="w-full min-h-touch flex items-center justify-center gap-1.5 px-3 py-2 rounded-button border border-outline-variant hover:bg-danger-container hover:border-danger/40 text-xs font-semibold text-fg-muted hover:text-on-danger-container transition-colors"
         >
-          <LogOut className="w-3.5 h-3.5" />
+          <LogOut className="w-4 h-4" />
           <span>{lang === "bn" ? "লগআউট" : "Sign Out"}</span>
         </button>
         <div className="mt-3 pt-1 flex justify-center">
@@ -449,30 +449,30 @@ export default function AppShell({
   );
 
   return (
-    <div className="min-h-screen bg-[#F2F2F7] dark:bg-black text-[#111114] dark:text-[#F2F2F7] flex">
-      {/* Desktop Left Sidebar (240px) */}
-      <aside className="hidden lg:flex lg:w-[248px] lg:flex-col lg:fixed lg:inset-y-0 border-r border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] z-30 no-print">
+    <div className="min-h-screen bg-background text-foreground flex">
+      {/* Desktop Left Sidebar */}
+      <aside className="hidden lg:flex lg:w-[252px] lg:flex-col lg:fixed lg:inset-y-0 border-r border-outline-variant bg-surface-container-low z-30 no-print">
         {sidebarContent}
       </aside>
 
       {/* Mobile Slide-out Drawer */}
       {mobileNavOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/45 lg:hidden flex no-print"
+          className="fixed inset-0 z-50 bg-black/50 lg:hidden flex no-print"
           onClick={() => setMobileNavOpen(false)}
         >
           <aside
-            className="w-[272px] h-full flex flex-col bg-white dark:bg-[#1C1C1E] border-r border-[#D1D1D6] dark:border-[#2C2C2E]"
+            className="w-[276px] h-full flex flex-col bg-surface-container-low border-r border-outline-variant"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-3 py-2 border-b border-[#D1D1D6] dark:border-[#2C2C2E]">
-              <span className="text-sm font-semibold text-[#111114] dark:text-[#F2F2F7]">
+            <div className="flex items-center justify-between px-3 py-2 border-b border-outline-variant">
+              <span className="text-sm font-semibold text-fg">
                 {lang === "bn" ? "মেনু" : "Navigation"}
               </span>
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(false)}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#48484A] hover:text-[#111114] dark:text-[#AEAEB2] dark:hover:text-[#F2F2F7]"
+                className="min-h-touch min-w-[48px] flex items-center justify-center rounded-button text-fg-muted hover:text-fg hover:bg-surface-container transition-colors"
                 aria-label="Close navigation"
               >
                 <X className="w-5 h-5" />
@@ -484,14 +484,14 @@ export default function AppShell({
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 lg:pl-[248px] flex flex-col min-w-0">
+      <div className="flex-1 lg:pl-[252px] flex flex-col min-w-0">
         {/* Top Header Bar */}
-        <header className="sticky top-0 z-20 min-h-[60px] py-2 border-b border-[#D1D1D6] dark:border-[#2C2C2E] bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur px-4 sm:px-6 flex flex-wrap items-center justify-between gap-2.5 no-print">
+        <header className="sticky top-0 z-20 min-h-[64px] py-2 border-b border-outline-variant bg-surface-container-lowest/95 backdrop-blur px-4 sm:px-6 flex flex-wrap items-center justify-between gap-2.5 no-print">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden min-h-[44px] px-3 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] text-[#111114] dark:text-[#F2F2F7] inline-flex items-center gap-1.5 text-xs font-semibold"
+              className="lg:hidden min-h-touch px-3 rounded-button border border-outline-variant bg-surface-container-lowest text-fg hover:bg-surface-container inline-flex items-center gap-1.5 text-xs font-semibold transition-colors"
               aria-label="Open navigation"
             >
               <Menu className="w-4 h-4" />
@@ -499,16 +499,16 @@ export default function AppShell({
             </button>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-xs">
-                <span className="hidden sm:inline text-[#48484A] dark:text-[#AEAEB2] truncate max-w-[160px] font-medium">
+                <span className="hidden sm:inline text-fg-muted truncate max-w-[180px] font-medium">
                   {activeMembership?.buildingName || "BashaCare"}
                 </span>
-                <span className="hidden sm:inline text-[#C7C7CC] dark:text-[#48484A]">/</span>
-                <h1 className="text-base font-bold text-[#111114] dark:text-[#F2F2F7] truncate">
+                <span className="hidden sm:inline text-outline">/</span>
+                <h1 className="font-headline text-lg sm:text-xl text-fg truncate">
                   {title}
                 </h1>
               </div>
               {subtitle && (
-                <p className="text-xs text-[#48484A] dark:text-[#AEAEB2] truncate hidden md:block">
+                <p className="text-xs text-fg-muted truncate hidden md:block">
                   {subtitle}
                 </p>
               )}
@@ -521,7 +521,7 @@ export default function AppShell({
 
             {/* A- | A | A+ Text Scaler */}
             <div
-              className="inline-flex items-center p-0.5 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#F2F2F7] dark:bg-black"
+              className="inline-flex items-center p-0.5 rounded-button border border-outline-variant bg-surface-container"
               role="group"
               aria-label={lang === "bn" ? "লেখার আকার" : "Text size"}
             >
@@ -530,10 +530,10 @@ export default function AppShell({
                 onClick={() => setScale("normal")}
                 aria-label="Normal text size"
                 aria-pressed={scale === "normal"}
-                className={`min-h-[44px] px-2.5 rounded-lg text-xs font-bold transition-colors ${
+                className={`min-h-touch px-2.5 rounded-icon text-xs font-bold transition-colors ${
                   scale === "normal"
-                    ? "bg-[#007AFF] text-white"
-                    : "text-[#3A3A3C] dark:text-[#AEAEB2] hover:text-[#111114] dark:hover:text-[#F2F2F7]"
+                    ? "bg-primary text-on-primary"
+                    : "text-fg-muted hover:text-fg"
                 }`}
               >
                 A-
@@ -543,10 +543,10 @@ export default function AppShell({
                 onClick={() => setScale("large")}
                 aria-label="Large text size"
                 aria-pressed={scale === "large"}
-                className={`min-h-[44px] px-2.5 rounded-lg text-sm font-bold transition-colors ${
+                className={`min-h-touch px-2.5 rounded-icon text-sm font-bold transition-colors ${
                   scale === "large"
-                    ? "bg-[#007AFF] text-white"
-                    : "text-[#3A3A3C] dark:text-[#AEAEB2] hover:text-[#111114] dark:hover:text-[#F2F2F7]"
+                    ? "bg-primary text-on-primary"
+                    : "text-fg-muted hover:text-fg"
                 }`}
               >
                 A
@@ -556,10 +556,10 @@ export default function AppShell({
                 onClick={() => setScale("xlarge")}
                 aria-label="Extra large text size"
                 aria-pressed={scale === "xlarge"}
-                className={`min-h-[44px] px-2.5 rounded-lg text-base font-bold transition-colors ${
+                className={`min-h-touch px-2.5 rounded-icon text-base font-bold transition-colors ${
                   scale === "xlarge"
-                    ? "bg-[#007AFF] text-white"
-                    : "text-[#3A3A3C] dark:text-[#AEAEB2] hover:text-[#111114] dark:hover:text-[#F2F2F7]"
+                    ? "bg-primary text-on-primary"
+                    : "text-fg-muted hover:text-fg"
                 }`}
               >
                 A+
@@ -571,10 +571,10 @@ export default function AppShell({
               type="button"
               onClick={toggleEasyMode}
               aria-pressed={easyMode}
-              className={`min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl border text-xs font-semibold transition-colors ${
+              className={`min-h-touch inline-flex items-center gap-1.5 px-3.5 rounded-button border text-xs font-semibold transition-colors ${
                 easyMode
-                  ? "border-[#007AFF] bg-[#007AFF] text-white"
-                  : "border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] text-[#111114] dark:text-[#F2F2F7] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E]"
+                  ? "border-primary bg-primary text-on-primary"
+                  : "border-outline-variant bg-surface-container-lowest text-fg hover:bg-surface-container"
               }`}
             >
               <span>{lang === "bn" ? "সহজ ভিউ" : "Easy View"}</span>
@@ -583,11 +583,11 @@ export default function AppShell({
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
-              className="hidden xl:inline-flex items-center gap-2 px-3 min-h-[44px] rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#F2F2F7] dark:bg-black hover:border-[#8E8E93] text-xs font-medium text-[#3A3A3C] dark:text-[#AEAEB2] transition-colors"
+              className="hidden xl:inline-flex items-center gap-2 px-3 min-h-touch rounded-button border border-outline-variant bg-surface-container-low hover:border-outline text-xs font-medium text-fg-muted hover:text-fg transition-colors"
             >
               <Search className="w-3.5 h-3.5" />
               <span>{lang === "bn" ? "খুঁজুন" : "Search"}</span>
-              <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-[#1C1C1E] border border-[#D1D1D6] dark:border-[#2C2C2E] font-mono text-[10px]">
+              <kbd className="px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-mono text-[11px] text-fg">
                 ⌘K
               </kbd>
             </button>
@@ -595,16 +595,16 @@ export default function AppShell({
             <button
               type="button"
               onClick={toggleLang}
-              className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E] text-xs font-semibold text-[#111114] dark:text-[#F2F2F7] transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 min-h-touch rounded-button border border-outline-variant bg-surface-container-lowest hover:bg-surface-container text-xs font-semibold text-fg transition-colors"
             >
-              <Languages className="w-4 h-4 text-[#007AFF]" />
+              <Languages className="w-4 h-4 text-primary" />
               <span>{lang === "en" ? "বাংলা" : "EN"}</span>
             </button>
 
             <button
               type="button"
               onClick={toggleTheme}
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E] text-xs font-semibold text-[#111114] dark:text-[#F2F2F7] transition-colors"
+              className="min-h-touch inline-flex items-center gap-1.5 px-3 rounded-button border border-outline-variant bg-surface-container-lowest hover:bg-surface-container text-xs font-semibold text-fg transition-colors"
               aria-label="Toggle theme"
             >
               {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}

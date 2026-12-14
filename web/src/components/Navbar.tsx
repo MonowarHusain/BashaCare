@@ -87,17 +87,17 @@ export default function Navbar() {
     : [];
 
   return (
-    <header className="border-b border-[#D1D1D6] dark:border-[#2C2C2E] bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur sticky top-0 z-50 no-print">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 min-h-[60px] py-2 flex flex-wrap items-center justify-between gap-2">
+    <header className="border-b border-outline-variant bg-surface-container-lowest/95 backdrop-blur sticky top-0 z-50 no-print">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 min-h-[64px] py-2 flex flex-wrap items-center justify-between gap-2">
         {/* Brand Logo & Name */}
         <div className="flex items-center gap-4">
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-lg bg-[#007AFF] text-white">
+            <div className="p-2 rounded-icon bg-primary text-on-primary">
               <Building2 className="w-4 h-4" />
             </div>
             <div>
-              <span className="font-semibold text-base text-zinc-900 dark:text-zinc-50 tracking-tight">BashaCare</span>
-              <span className="text-xs text-[#007AFF] font-medium ml-1.5 hidden sm:inline">(বাসা-কেয়ার)</span>
+              <span className="font-headline font-bold text-base text-fg tracking-tight">BashaCare</span>
+              <span className="text-xs text-primary font-semibold ml-1.5 hidden sm:inline">(বাসা-কেয়ার)</span>
             </div>
           </Link>
 
@@ -107,36 +107,36 @@ export default function Navbar() {
               <button
                 type="button"
                 onClick={() => setSwitcherOpen(!switcherOpen)}
-                className="flex items-center gap-2 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 transition-all"
+                className="flex items-center gap-2 px-3 py-1.5 min-h-touch bg-surface-container-low hover:bg-surface-container border border-outline-variant rounded-button text-xs font-semibold text-fg transition-colors"
               >
                 <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-slate-900 truncate max-w-[140px]">
+                  <span className="font-bold text-fg truncate max-w-[140px]">
                     {activeMembership.buildingName}
                   </span>
-                  <span className="font-mono text-[10px] font-black text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded">
+                  <span className="font-mono text-[11px] font-bold text-on-secondary-container bg-secondary-container px-2 py-0.5 rounded-pill">
                     {activeMembership.apartmentCode}
                   </span>
                 </div>
 
                 <div
                   onClick={(e) => handleCopyCode(e, activeMembership.apartmentCode)}
-                  className="p-1 rounded hover:bg-slate-300 text-slate-500 hover:text-slate-800 transition-all"
+                  className="p-1.5 rounded-icon hover:bg-surface-container-high text-fg-muted hover:text-fg transition-colors"
                   title="Copy Apartment Code"
                 >
                   {copiedCode ? (
-                    <Check className="w-3 h-3 text-emerald-600" />
+                    <Check className="w-3.5 h-3.5 text-success" />
                   ) : (
-                    <Copy className="w-3 h-3" />
+                    <Copy className="w-3.5 h-3.5" />
                   )}
                 </div>
 
-                <ChevronDown className="w-3.5 h-3.5 text-slate-500 ml-0.5" />
+                <ChevronDown className="w-4 h-4 text-fg-muted ml-0.5" />
               </button>
 
               {/* Dropdown Menu */}
               {switcherOpen && (
-                <div className="absolute left-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 p-2 z-50 text-xs">
-                  <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="absolute left-0 mt-2 w-72 bg-surface-container-lowest rounded-card shadow-xl border border-outline-variant p-2 z-50 text-xs">
+                  <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-fg-muted">
                     Your Apartments ({membershipsList.length})
                   </div>
 
@@ -153,18 +153,18 @@ export default function Navbar() {
                               setSwitcherOpen(false);
                             }
                           }}
-                          className={`w-full p-2.5 rounded-xl text-left flex items-start justify-between gap-2 transition-all ${
+                          className={`w-full min-h-touch p-2.5 rounded-button text-left flex items-start justify-between gap-2 transition-colors ${
                             isActive
-                              ? "bg-sky-50 text-sky-900 font-bold border border-sky-200"
-                              : "hover:bg-slate-50 text-slate-700"
+                              ? "bg-secondary-container text-on-secondary-container font-bold border border-primary/25"
+                              : "hover:bg-surface-container text-fg"
                           }`}
                         >
                           <div>
                             <div className="flex items-center gap-1.5 font-bold">
                               <span>{mem.buildingName}</span>
-                              {isActive && <Check className="w-3.5 h-3.5 text-sky-700" />}
+                              {isActive && <Check className="w-3.5 h-3.5 text-primary" />}
                             </div>
-                            <div className="flex items-center gap-2 text-[10px] text-slate-500 mt-0.5 font-mono">
+                            <div className="flex items-center gap-2 text-[11px] text-fg-muted mt-0.5 font-mono">
                               <span>{mem.apartmentCode}</span>
                               <span>•</span>
                               <span>
@@ -175,10 +175,10 @@ export default function Navbar() {
                           </div>
 
                           <span
-                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase ${
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-pill uppercase ${
                               mem.status === "approved"
-                                ? "bg-emerald-100 text-emerald-800"
-                                : "bg-amber-100 text-amber-800"
+                                ? "bg-success-container text-on-success-container"
+                                : "bg-warning-container text-on-warning-container"
                             }`}
                           >
                             {mem.status === "approved" ? "Approved" : "Pending"}
@@ -188,13 +188,13 @@ export default function Navbar() {
                     })}
                   </div>
 
-                  <div className="pt-2 mt-1 border-t border-slate-100">
+                  <div className="pt-2 mt-1 border-t border-outline-variant">
                     <Link
                       href="/onboarding?mode=new"
                       onClick={() => setSwitcherOpen(false)}
-                      className="w-full flex items-center gap-2 p-2 rounded-xl text-sky-800 hover:bg-sky-50 font-bold transition-all"
+                      className="w-full min-h-touch flex items-center gap-2 p-2.5 rounded-button text-primary hover:bg-secondary-container/70 font-bold transition-colors"
                     >
-                      <PlusCircle className="w-4 h-4 text-sky-700" />
+                      <PlusCircle className="w-4 h-4 text-primary" />
                       <span>{t("joinNewApartment")}</span>
                     </Link>
                   </div>
@@ -214,10 +214,10 @@ export default function Navbar() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`min-h-[44px] flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                  className={`min-h-touch flex items-center gap-1.5 px-3 py-2 rounded-button text-xs font-semibold transition-colors ${
                     active
-                      ? "bg-[#007AFF]/12 text-[#007AFF] border border-[#007AFF]/30"
-                      : "text-[#3A3A3C] dark:text-[#AEAEB2] hover:text-[#111114] dark:hover:text-[#F2F2F7] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E]"
+                      ? "bg-secondary-container text-on-secondary-container border border-primary/25"
+                      : "text-fg-muted hover:text-fg hover:bg-surface-container"
                   }`}
                 >
                   <Icon className="w-4 h-4" />
@@ -231,7 +231,7 @@ export default function Navbar() {
         {/* Right side controls */}
         <div className="flex flex-wrap items-center gap-2">
           <div
-            className="inline-flex items-center p-0.5 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#F2F2F7] dark:bg-black"
+            className="inline-flex items-center p-0.5 rounded-button border border-outline-variant bg-surface-container"
             role="group"
             aria-label="Text size"
           >
@@ -240,10 +240,10 @@ export default function Navbar() {
               onClick={() => setScale("normal")}
               aria-label="Normal text size"
               aria-pressed={scale === "normal"}
-              className={`min-h-[44px] px-2.5 rounded-lg text-xs font-bold transition-colors ${
+              className={`min-h-touch px-2.5 rounded-icon text-xs font-bold transition-colors ${
                 scale === "normal"
-                  ? "bg-[#007AFF] text-white"
-                  : "text-[#3A3A3C] dark:text-[#AEAEB2]"
+                  ? "bg-primary text-on-primary"
+                  : "text-fg-muted hover:text-fg"
               }`}
             >
               A-
@@ -253,10 +253,10 @@ export default function Navbar() {
               onClick={() => setScale("large")}
               aria-label="Large text size"
               aria-pressed={scale === "large"}
-              className={`min-h-[44px] px-2.5 rounded-lg text-sm font-bold transition-colors ${
+              className={`min-h-touch px-2.5 rounded-icon text-sm font-bold transition-colors ${
                 scale === "large"
-                  ? "bg-[#007AFF] text-white"
-                  : "text-[#3A3A3C] dark:text-[#AEAEB2]"
+                  ? "bg-primary text-on-primary"
+                  : "text-fg-muted hover:text-fg"
               }`}
             >
               A
@@ -266,10 +266,10 @@ export default function Navbar() {
               onClick={() => setScale("xlarge")}
               aria-label="Extra large text size"
               aria-pressed={scale === "xlarge"}
-              className={`min-h-[44px] px-2.5 rounded-lg text-base font-bold transition-colors ${
+              className={`min-h-touch px-2.5 rounded-icon text-base font-bold transition-colors ${
                 scale === "xlarge"
-                  ? "bg-[#007AFF] text-white"
-                  : "text-[#3A3A3C] dark:text-[#AEAEB2]"
+                  ? "bg-primary text-on-primary"
+                  : "text-fg-muted hover:text-fg"
               }`}
             >
               A+
@@ -280,10 +280,10 @@ export default function Navbar() {
             type="button"
             onClick={toggleEasyMode}
             aria-pressed={easyMode}
-            className={`min-h-[44px] px-3 rounded-xl border text-xs font-semibold transition-colors ${
+            className={`min-h-touch px-3.5 rounded-button border text-xs font-semibold transition-colors ${
               easyMode
-                ? "border-[#007AFF] bg-[#007AFF] text-white"
-                : "border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] text-[#111114] dark:text-[#F2F2F7]"
+                ? "border-primary bg-primary text-on-primary"
+                : "border-outline-variant bg-surface-container-lowest text-fg hover:bg-surface-container"
             }`}
           >
             {lang === "bn" ? "সহজ ভিউ" : "Easy View"}
@@ -292,10 +292,10 @@ export default function Navbar() {
           {user && activeMembership?.status === "approved" && canAccessSettings && (
             <Link
               href="/settings"
-              className={`min-h-[44px] flex items-center gap-1.5 text-xs font-semibold px-3 rounded-xl border transition-all ${
+              className={`min-h-touch flex items-center gap-1.5 text-xs font-semibold px-3 rounded-button border transition-colors ${
                 pathname === "/settings"
-                  ? "bg-[#007AFF]/12 text-[#007AFF] border-[#007AFF]/30"
-                  : "border-[#D1D1D6] dark:border-[#2C2C2E] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E] text-[#111114] dark:text-[#F2F2F7]"
+                  ? "bg-secondary-container text-on-secondary-container border-primary/25"
+                  : "border-outline-variant hover:bg-surface-container text-fg"
               }`}
             >
               <Settings className="w-4 h-4" />
@@ -305,10 +305,11 @@ export default function Navbar() {
 
           {/* EN / বাংলা Language Toggle */}
           <button
+            type="button"
             onClick={toggleLang}
-            className="min-h-[44px] flex items-center gap-1.5 text-xs font-semibold px-3 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E] text-[#111114] dark:text-[#F2F2F7] transition-colors"
+            className="min-h-touch flex items-center gap-1.5 text-xs font-semibold px-3 rounded-button border border-outline-variant bg-surface-container-lowest hover:bg-surface-container text-fg transition-colors"
           >
-            <Languages className="w-4 h-4 text-[#007AFF]" />
+            <Languages className="w-4 h-4 text-primary" />
             <span>{lang === "en" ? "বাংলা" : "EN"}</span>
           </button>
 
@@ -316,7 +317,7 @@ export default function Navbar() {
           <button
             type="button"
             onClick={toggleTheme}
-            className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E] text-xs font-semibold text-[#111114] dark:text-[#F2F2F7] transition-colors"
+            className="min-h-touch inline-flex items-center gap-1.5 px-3 rounded-button border border-outline-variant bg-surface-container-lowest hover:bg-surface-container text-xs font-semibold text-fg transition-colors"
             aria-label="Toggle theme"
           >
             {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -328,19 +329,19 @@ export default function Navbar() {
           {user ? (
             <div className="flex items-center gap-3">
               <div className="text-right hidden sm:block">
-                <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5 justify-end">
+                <div className="text-xs font-bold text-fg flex items-center gap-1.5 justify-end">
                   <span>{profile?.fullName || user.displayName || profile?.username || user.email}</span>
                   {isEmailVerified ? (
                     <span title="Email Verified">
-                      <CheckCircle className="w-3.5 h-3.5 text-emerald-600 inline" />
+                      <CheckCircle className="w-3.5 h-3.5 text-success inline" />
                     </span>
                   ) : (
                     <span title="Email Unverified">
-                      <AlertCircle className="w-3.5 h-3.5 text-amber-500 inline" />
+                      <AlertCircle className="w-3.5 h-3.5 text-warning inline" />
                     </span>
                   )}
                 </div>
-                <div className="text-[10px] text-sky-800 font-semibold uppercase tracking-wider">
+                <div className="text-[11px] text-primary font-semibold uppercase tracking-wider">
                   {activeMembership?.role
                     ? activeMembership.role === "admin"
                       ? "Admin"
@@ -358,15 +359,16 @@ export default function Navbar() {
               {!isEmailVerified && (
                 <Link
                   href="/verify-email"
-                  className="hidden sm:inline-flex text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md hover:bg-amber-100 transition-all"
+                  className="hidden sm:inline-flex items-center min-h-[36px] text-xs font-semibold text-on-warning-container bg-warning-container border border-warning/35 px-2.5 py-1 rounded-pill hover:opacity-90 transition-opacity"
                 >
                   Verify Email
                 </Link>
               )}
 
               <button
+                type="button"
                 onClick={() => logout()}
-                className="flex items-center gap-1 text-xs font-bold text-red-600 hover:text-red-700 px-3 py-1.5 rounded-lg border border-red-200 hover:bg-red-50 transition-all"
+                className="min-h-touch flex items-center gap-1 text-xs font-bold text-danger hover:text-on-danger-container px-3 py-1.5 rounded-button border border-danger/35 hover:bg-danger-container transition-colors"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">{t("navLogout")}</span>
@@ -378,7 +380,7 @@ export default function Navbar() {
                   onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                   aria-label="Toggle navigation menu"
                   aria-expanded={mobileMenuOpen}
-                  className="md:hidden p-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 transition-all"
+                  className="md:hidden min-h-touch min-w-[48px] flex items-center justify-center rounded-button border border-outline-variant text-fg hover:bg-surface-container transition-colors"
                 >
                   {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
                 </button>
@@ -388,14 +390,14 @@ export default function Navbar() {
             <div className="flex items-center gap-2">
               <Link
                 href="/login"
-                className="flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-slate-900 px-3.5 py-2 rounded-xl hover:bg-slate-100 transition-all"
+                className="min-h-touch flex items-center gap-1.5 text-xs font-bold text-fg hover:bg-surface-container px-3.5 py-2 rounded-button border border-outline-variant transition-colors"
               >
                 <LogIn className="w-4 h-4" />
                 <span>{t("navLogin")}</span>
               </Link>
               <Link
                 href="/register"
-                className="flex items-center gap-1.5 text-xs font-bold bg-sky-700 hover:bg-sky-800 text-white px-4 py-2 rounded-xl transition-all shadow-sm"
+                className="min-h-touch flex items-center gap-1.5 text-xs font-bold bg-primary hover:bg-primary-hover text-on-primary px-4 py-2 rounded-button transition-colors"
               >
                 <UserPlus className="w-4 h-4" />
                 <span>{t("navRegister")}</span>
@@ -407,12 +409,12 @@ export default function Navbar() {
 
       {/* Mobile Navigation Drawer (< md) */}
       {mobileMenuOpen && user && activeMembership && (
-        <div className="md:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-3 shadow-sm">
+        <div className="md:hidden border-t border-outline-variant bg-surface-container-lowest px-4 py-3 space-y-3">
           {/* Mobile Active Building Switcher */}
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
+          <div className="p-3 rounded-card bg-surface-container-low border border-outline-variant space-y-2">
+            <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-fg-muted">
               <span>Your Apartments ({membershipsList.length})</span>
-              <span className="font-mono text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded">
+              <span className="font-mono text-on-secondary-container bg-secondary-container px-2 py-0.5 rounded-pill">
                 {activeMembership.apartmentCode}
               </span>
             </div>
@@ -429,10 +431,10 @@ export default function Navbar() {
                         setMobileMenuOpen(false);
                       }
                     }}
-                    className={`w-full px-2.5 py-2 rounded-lg text-left text-xs flex items-center justify-between ${
+                    className={`w-full min-h-touch px-3 py-2 rounded-button text-left text-xs flex items-center justify-between ${
                       isActive
-                        ? "bg-sky-100 text-sky-900 font-bold"
-                        : "bg-white border border-slate-200 text-slate-700"
+                        ? "bg-secondary-container text-on-secondary-container font-bold"
+                        : "bg-surface-container-lowest border border-outline-variant text-fg"
                     }`}
                   >
                     <span className="truncate">
@@ -440,7 +442,7 @@ export default function Navbar() {
                       {getAssignedFlats(mem).length > 1 ? "Units" : "Unit"}{" "}
                       {getAssignedFlats(mem).join(", ") || mem.flatId}
                     </span>
-                    <span className="text-[10px] font-mono uppercase text-slate-500 ml-2 shrink-0">
+                    <span className="text-[11px] font-mono uppercase text-fg-muted ml-2 shrink-0">
                       {mem.status}
                     </span>
                   </button>
@@ -450,16 +452,16 @@ export default function Navbar() {
             <Link
               href="/onboarding?mode=new"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-1.5 text-xs font-bold text-sky-800 pt-1"
+              className="min-h-touch flex items-center gap-1.5 text-xs font-bold text-primary pt-1"
             >
-              <PlusCircle className="w-3.5 h-3.5" />
+              <PlusCircle className="w-4 h-4" />
               <span>{t("joinNewApartment")}</span>
             </Link>
           </div>
 
           {/* Mobile Route Links */}
           {activeMembership.status === "approved" && (
-            <nav className="grid grid-cols-2 gap-1.5">
+            <nav className="grid grid-cols-2 gap-2">
               {navLinks.map((item) => {
                 const Icon = item.icon;
                 const active = pathname === item.href;
@@ -468,10 +470,10 @@ export default function Navbar() {
                     key={item.href}
                     href={item.href}
                     onClick={() => setMobileMenuOpen(false)}
-                    className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold border transition-all ${
+                    className={`min-h-touch flex items-center gap-2 px-3 py-2.5 rounded-button text-xs font-bold border transition-colors ${
                       active
-                        ? "bg-sky-50 text-sky-800 border-sky-200"
-                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                        ? "bg-secondary-container text-on-secondary-container border-primary/25"
+                        : "bg-surface-container-low text-fg border-outline-variant hover:bg-surface-container"
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
@@ -483,10 +485,10 @@ export default function Navbar() {
                 <Link
                   href="/settings"
                   onClick={() => setMobileMenuOpen(false)}
-                  className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold border transition-all ${
+                  className={`min-h-touch flex items-center gap-2 px-3 py-2.5 rounded-button text-xs font-bold border transition-colors ${
                     pathname === "/settings"
-                      ? "bg-sky-50 text-sky-800 border-sky-200"
-                      : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      ? "bg-secondary-container text-on-secondary-container border-primary/25"
+                      : "bg-surface-container-low text-fg border-outline-variant hover:bg-surface-container"
                   }`}
                 >
                   <Settings className="w-4 h-4 shrink-0" />

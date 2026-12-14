@@ -235,7 +235,7 @@ export function TopNavigationLoader({
       }`}
     >
       <div
-        className="h-full bg-[#007AFF] dark:bg-blue-500 transition-[width] duration-200 ease-out shadow-[0_0_8px_rgba(0,122,255,0.45)]"
+        className="h-full bg-primary transition-[width] duration-200 ease-out"
         style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
       />
     </div>
