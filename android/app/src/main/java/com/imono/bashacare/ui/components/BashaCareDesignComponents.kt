@@ -41,6 +41,7 @@ import com.imono.bashacare.ui.i18n.AppLanguageState
 import com.imono.bashacare.ui.i18n.Language
 import com.imono.bashacare.ui.i18n.Strings
 import com.imono.bashacare.ui.theme.LocalBashaCareColors
+import com.imono.bashacare.ui.theme.LocalEasyMode
 
 /**
  * Standard Organic Expressive Card Surface
@@ -128,7 +129,8 @@ fun BashaCareFeatureCard(
 }
 
 /**
- * Standard BashaCare Primary Solid CTA Button (56.dp height)
+ * Organic Expressive Primary Solid Action CTA Button
+ * Minimum 60dp height (72dp in Easy View), 16dp corner radius.
  */
 @Composable
 fun BashaCarePrimaryButton(
@@ -139,14 +141,17 @@ fun BashaCarePrimaryButton(
     enabled: Boolean = true,
     isLoading: Boolean = false,
     containerColor: Color = MaterialTheme.colorScheme.primary,
-    contentColor: Color = Color.White
+    contentColor: Color = MaterialTheme.colorScheme.onPrimary
 ) {
+    val isEasyView = LocalEasyMode.current
+    val minHeight = if (isEasyView) 72.dp else 60.dp
+
     Button(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp),
-        shape = RoundedCornerShape(14.dp),
+            .heightIn(min = minHeight),
+        shape = RoundedCornerShape(16.dp),
         enabled = enabled && !isLoading,
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
@@ -157,7 +162,7 @@ fun BashaCarePrimaryButton(
             CircularProgressIndicator(
                 color = contentColor,
                 modifier = Modifier.size(24.dp),
-                strokeWidth = 2.dp
+                strokeWidth = 2.5.dp
             )
         } else {
             Row(
@@ -165,13 +170,20 @@ fun BashaCarePrimaryButton(
                 horizontalArrangement = Arrangement.Center
             ) {
                 if (icon != null) {
-                    Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier.size(20.dp)
+                    )
                     Spacer(modifier = Modifier.width(8.dp))
                 }
                 Text(
                     text = text,
-                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold),
-                    maxLines = 1,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = contentColor,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
