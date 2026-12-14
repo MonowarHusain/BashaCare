@@ -3,4 +3,5 @@
 | Task ID | Description | Affected Files | Validation Performed | Commit Hash | Push Status | Remaining Issues |
 |---|---|---|---|---|---|---|
 | TASK-0.1 | Introduce Organic Expressive v2 design references & repository baseline | `design/v2/` (all references, tokens, specs, baseline doc) | Verified directory complete & git status | `c40bd10` | Pushed | None |
-| TASK-0.2 | Document Android architecture and dependencies | `design/v2/audit/01-architecture-inventory.md`, `IMPLEMENTATION-LOG.md` | Inspected Gradle, libs, theme, repositories & components | Pending | Pending | None |
+| TASK-0.2 | Document Android architecture and dependencies | `design/v2/audit/01-architecture-inventory.md`, `IMPLEMENTATION-LOG.md` | Inspected Gradle, libs, theme, repositories & components | `68c84ce` | Pushed | None |
+| TASK-0.3 | Inventory Compose screens and navigation routes | `design/v2/audit/02-screen-navigation-inventory.md`, `IMPLEMENTATION-LOG.md` | Mapped all 23 routes, admin overlays, arguments & role guards | Pending | Pending | None |
