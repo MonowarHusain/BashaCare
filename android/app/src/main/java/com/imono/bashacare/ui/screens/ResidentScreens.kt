@@ -26,6 +26,7 @@ import com.imono.bashacare.ui.theme.LocalBashaCareColors
 import com.imono.bashacare.ui.theme.LocalEasyMode
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.activity.result.PickVisualMediaRequest
+import com.imono.bashacare.ui.components.BashaCareCard
 import com.imono.bashacare.ui.components.BashaCarePhotoAddSection
 import com.imono.bashacare.ui.components.BashaCarePhotoSection
 import com.imono.bashacare.ui.components.DisplayPhotoItem
@@ -491,27 +492,14 @@ fun ResidentTileHubScreen(
                     unverifiedReceiptCount > 0 -> if (lang == Language.EN) "Unverified" else "যাচাইহীন"
                     else -> if (lang == Language.EN) "Paid" else "পরিশোধিত"
                 }
-                val billStatusBg = when {
-                    unpaidBill != null -> StatusPendingContainer
-                    unverifiedReceiptCount > 0 -> StatusOpenContainer
-                    else -> StatusCompletedContainer
-                }
-                val billStatusColor = when {
-                    unpaidBill != null -> StatusPendingText
-                    unverifiedReceiptCount > 0 -> StatusOpenText
-                    else -> StatusCompletedText
+                val billStatusType = when {
+                    unpaidBill != null -> com.imono.bashacare.ui.components.BashaCareStatusType.PENDING
+                    unverifiedReceiptCount > 0 -> com.imono.bashacare.ui.components.BashaCareStatusType.INFO
+                    else -> com.imono.bashacare.ui.components.BashaCareStatusType.VERIFIED
                 }
 
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                BashaCareCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -520,65 +508,38 @@ fun ResidentTileHubScreen(
                             Column {
                                 Text(
                                     text = if (lang == Language.EN) "Monthly Service Bill" else "মাসিক সার্ভিস বিল",
-                                    style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = if (lang == Language.EN) "December 2026" else "ডিসেম্বর ২০২৬",
-                                    style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = billStatusBg
-                            ) {
-                                Text(
-                                    text = billStatusText,
-                                    style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = billStatusColor),
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                )
-                            }
+                            com.imono.bashacare.ui.components.BashaCareStatusBadge(
+                                label = billStatusText,
+                                statusType = billStatusType
+                            )
                         }
 
-                        Text(
-                            text = FormatUtils.formatTaka(unpaidBill?.totalDue ?: 0.0, lang),
-                            style = TextStyle(
-                                fontSize = 28.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontFeatureSettings = "tnum"
-                            )
+                        com.imono.bashacare.ui.components.BashaCareTakaAmount(
+                            amountText = FormatUtils.formatTaka(unpaidBill?.totalDue ?: 0.0, lang),
+                            style = com.imono.bashacare.ui.theme.TabularTakaAmount.copy(fontSize = 32.sp, lineHeight = 38.sp)
                         )
 
-                        // Outlined 56.dp Button (does not compete visually with solid blue OTP CTA)
-                        OutlinedButton(
-                            onClick = { showBillInfoSheet = true },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 56.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.5.dp, PrimaryBlue),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue)
-                        ) {
-                            Text(
-                                text = Strings.viewBillPaymentInfo(lang),
-                                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            )
-                        }
+                        com.imono.bashacare.ui.components.BashaCareSecondaryButton(
+                            text = Strings.viewBillPaymentInfo(lang),
+                            onClick = { showBillInfoSheet = true }
+                        )
                     }
                 }
 
                 // Stitch Screen Component 3: Open Repairs & Primary Action Card
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                BashaCareCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -587,14 +548,17 @@ fun ResidentTileHubScreen(
                             Column {
                                 Text(
                                     text = if (lang == Language.EN) "Open Repairs" else "চলমান মেরামত",
-                                    style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = if (openRepairBadgeCount == 0)
                                         (if (lang == Language.EN) "No active repair requests" else "কোনো সক্রিয় কাজ নেই")
                                     else
                                         "${FormatUtils.toLocaleDigits(openRepairBadgeCount, lang)} ${if (lang == Language.EN) "active tickets" else "টি সমস্যা সক্রিয়"}",
-                                    style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 
@@ -602,102 +566,32 @@ fun ResidentTileHubScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         text = if (lang == Language.EN) "View All" else "সব দেখুন",
-                                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
                                     )
-                                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = PrimaryBlue)
+                                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
 
-                        // Full-width Solid 56.dp CTA Button
-                        Button(
-                            onClick = onNavigateToCreateTicket,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 56.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = PrimaryBlue,
-                                contentColor = Color.White
-                            )
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(24.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = Strings.reportProblemButton(lang),
-                                    style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                                )
-                            }
-                        }
+                        com.imono.bashacare.ui.components.BashaCarePrimaryButton(
+                            text = Strings.reportProblemButton(lang),
+                            icon = Icons.Default.Add,
+                            onClick = onNavigateToCreateTicket
+                        )
                     }
                 }
 
                 // Stitch Component 4: Feedback & Management Chat Tile Card
                 val unreadFeedbackCount by viewModel.unreadFeedbackCount.collectAsState()
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onNavigateToFeedback() },
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(18.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = PrimaryBlue.copy(alpha = 0.12f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Chat,
-                                    contentDescription = null,
-                                    tint = PrimaryBlue,
-                                    modifier = Modifier.padding(10.dp).size(24.dp)
-                                )
-                            }
-                            Column {
-                                Text(
-                                    text = Strings.feedbackAndChat(lang),
-                                    style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                )
-                                Text(
-                                    text = if (lang == Language.EN) "Chat with building management" else "বিল্ডিং ম্যানেজমেন্টের সাথে কথা বলুন",
-                                    style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                )
-                            }
-                        }
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (unreadFeedbackCount > 0) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = PrimaryBlue
-                                ) {
-                                    Text(
-                                        text = unreadFeedbackCount.toString(),
-                                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(6.dp))
-                            }
-                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
+                com.imono.bashacare.ui.components.BashaCareActionTile(
+                    title = Strings.feedbackAndChat(lang),
+                    subtitle = if (lang == Language.EN) "Chat with building management" else "বিল্ডিং ম্যানেজমেন্টের সাথে কথা বলুন",
+                    icon = Icons.AutoMirrored.Filled.Chat,
+                    badgeCount = unreadFeedbackCount,
+                    onClick = onNavigateToFeedback
+                )
 
                 // Recent Maintenance Section
                 Column(
@@ -706,20 +600,17 @@ fun ResidentTileHubScreen(
                 ) {
                     Text(
                         text = Strings.recentMaintenanceTickets(lang),
-                        style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     if (latestTicket == null) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
+                        BashaCareCard {
                             Text(
                                 text = if (lang == Language.EN) "No repair history yet" else "এখনো কোনো মেরামতের তথ্য নেই",
-                                style = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant),
-                                modifier = Modifier.padding(18.dp)
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     } else {
