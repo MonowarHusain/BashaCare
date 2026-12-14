@@ -1157,13 +1157,6 @@ fun TicketItemCard(
     val formattedDateRaw = remember(ticket.createdAt) { dateFormat.format(Date(ticket.createdAt)) }
     val formattedDate = remember(formattedDateRaw, lang) { FormatUtils.toLocaleDigits(formattedDateRaw, lang) }
 
-    val (statusBg, statusText) = when (ticket.status) {
-        "completed" -> StatusCompletedContainer to StatusCompletedText
-        "awaiting_approval", "awaiting_verification" -> StatusPendingContainer to StatusPendingText
-        "rejected" -> StatusRejectedContainer to StatusRejectedText
-        else -> StatusOpenContainer to StatusOpenText
-    }
-
     val flatLabel = if (lang == Language.EN) "Flat ${FormatUtils.toLocaleDigits(ticket.flatId, lang)}" else "ফ্ল্যাট ${FormatUtils.toLocaleDigits(ticket.flatId, lang)}"
 
     Card(
@@ -1171,10 +1164,11 @@ fun TicketItemCard(
             .fillMaxWidth()
             .clickable { onClick() },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        shape = RoundedCornerShape(16.dp)
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(20.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(20.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1182,36 +1176,41 @@ fun TicketItemCard(
             ) {
                 if (ticket.flatId.isNotBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = PrimaryBlue.copy(alpha = 0.12f)
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer
                     ) {
                         Text(
                             text = flatLabel,
-                            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
                 } else {
                     Spacer(modifier = Modifier.width(1.dp))
                 }
 
-                AssistChip(
-                    onClick = { },
-                    label = {
-                        Text(
-                            text = Strings.statusLabel(ticket.status),
-                            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = statusText)
-                        )
-                    },
-                    colors = AssistChipDefaults.assistChipColors(containerColor = statusBg)
+                val statusType = when (ticket.status) {
+                    "completed" -> com.imono.bashacare.ui.components.BashaCareStatusType.VERIFIED
+                    "awaiting_approval", "awaiting_verification" -> com.imono.bashacare.ui.components.BashaCareStatusType.PENDING
+                    "rejected" -> com.imono.bashacare.ui.components.BashaCareStatusType.URGENT
+                    else -> com.imono.bashacare.ui.components.BashaCareStatusType.INFO
+                }
+
+                com.imono.bashacare.ui.components.BashaCareStatusBadge(
+                    label = Strings.statusLabel(ticket.status),
+                    statusType = statusType
                 )
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = ticket.title,
-                style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1229,14 +1228,16 @@ fun TicketItemCard(
 
             Text(
                 text = "${ticket.category} • ${ticket.preferredSlot} • $formattedDate",
-                style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             if (ticket.description.isNotBlank()) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = ticket.description,
-                    style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1245,30 +1246,27 @@ fun TicketItemCard(
             if (showCost && (ticket.vendorName.isNotBlank() || ticket.totalCost > 0)) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.background,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = if (lang == Language.EN) (if (ticket.vendorName.isNotBlank()) "Vendor: ${ticket.vendorName}" else "Estimated Cost") else (if (ticket.vendorName.isNotBlank()) "ভেন্ডর: ${ticket.vendorName}" else "আনুমানিক খরচ"),
-                            style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Text(
-                            text = FormatUtils.formatTaka(ticket.totalCost, lang),
-                            style = TextStyle(
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
-                                color = PrimaryBlue
-                            )
+                        com.imono.bashacare.ui.components.BashaCareTakaAmount(
+                            amountText = FormatUtils.formatTaka(ticket.totalCost, lang),
+                            color = MaterialTheme.colorScheme.primary,
+                            style = com.imono.bashacare.ui.theme.TabularMonospace
                         )
                     }
                 }
