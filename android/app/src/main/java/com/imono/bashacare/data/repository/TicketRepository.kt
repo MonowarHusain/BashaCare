@@ -469,6 +469,9 @@ class TicketRepository(
     suspend fun clearLocalCache() {
         cacheDao.clearAllTickets()
         cacheDao.clearAllNotices()
+    }
+
+    suspend fun clearAllPendingMutations() {
         pendingDao.clearAll()
     }
 }

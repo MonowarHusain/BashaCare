@@ -1090,6 +1090,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) {
                 WorkManager.getInstance(getApplication()).cancelAllWork()
                 ticketRepo.clearLocalCache()
+                ticketRepo.clearAllPendingMutations()
             }
             prefs.edit().remove("last_uid").apply()
             _adminPreviewResidentMode.value = false
