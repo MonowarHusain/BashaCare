@@ -771,3 +771,69 @@ fun BashaCareFinancialRow(
         )
     }
 }
+
+/**
+ * Organic Expressive Confirmation Dialog Component
+ * 24dp rounded dialog container, clear title & body, 60dp primary/secondary CTAs.
+ */
+@Composable
+fun BashaCareConfirmDialog(
+    title: String,
+    description: String,
+    confirmText: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissText: String? = null,
+    isDestructive: Boolean = false,
+    isLoading: Boolean = false
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        },
+        confirmButton = {
+            if (isDestructive) {
+                BashaCareDestructiveButton(
+                    text = confirmText,
+                    onClick = onConfirm,
+                    isLoading = isLoading,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                BashaCarePrimaryButton(
+                    text = confirmText,
+                    onClick = onConfirm,
+                    isLoading = isLoading,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        dismissButton = dismissText?.let { dText ->
+            {
+                BashaCareSecondaryButton(
+                    text = dText,
+                    onClick = onDismiss,
+                    enabled = !isLoading,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        modifier = modifier
+    )
+}
