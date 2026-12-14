@@ -29,8 +29,8 @@ The complete Resident Repair Experience (`ResidentRepairsScreen`, `CreateTicketS
 | TASK-A4.16 | Improve Bengali repair workflow terminology | `ui/i18n/Strings.kt` | `43be5ee` |
 | TASK-A4.17 | Verify semantic light and dark repair colors | `ui/screens/ResidentScreens.kt` | `43be5ee` |
 | TASK-A4.18 | Integrate accurate repair system feedback states | `ui/screens/ResidentScreens.kt` | `43be5ee` |
-| TASK-A4.19 | Validate repair workflow accessibility and functionality | `validation/PHASE-4-VALIDATION.md` | Pending |
-| TASK-A4.20 | Finalize resident repair implementation and validation | `PHASE-4-COMPLETION-REPORT.md` | Pending |
+| TASK-A4.19 | Validate repair workflow accessibility and functionality | `validation/PHASE-4-VALIDATION.md` | `3624518` |
+| TASK-A4.20 | Finalize resident repair implementation and validation | `PHASE-4-COMPLETION-REPORT.md` | `3624518` |
 
 ---
 
