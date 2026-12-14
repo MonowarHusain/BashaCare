@@ -26,6 +26,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -549,6 +550,106 @@ fun BashaCareActionTile(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * Organic Expressive Form Input Field
+ * Minimum 60dp height, 16dp corner radius, persistent label, clear error state.
+ */
+@Composable
+fun BashaCareTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    errorText: String? = null,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    leadingIcon: ImageVector? = null,
+    trailingIcon: @Composable (() -> Unit)? = null,
+    enabled: Boolean = true,
+    readOnly: Boolean = false
+) {
+    val isEasyView = LocalEasyMode.current
+    val minHeight = if (isEasyView) 72.dp else 60.dp
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (errorText != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            placeholder = placeholder?.let { { Text(text = it, style = MaterialTheme.typography.bodyMedium) } },
+            leadingIcon = leadingIcon?.let { { Icon(imageVector = it, contentDescription = null, tint = MaterialTheme.colorScheme.primary) } },
+            trailingIcon = trailingIcon,
+            isError = errorText != null,
+            enabled = enabled,
+            readOnly = readOnly,
+            singleLine = singleLine,
+            minLines = minLines,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = minHeight)
+        )
+        if (!errorText.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = errorText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(start = 12.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Organic Expressive Selection Chip
+ * Fully rounded pill shape, 48dp touch target min.
+ */
+@Composable
+fun BashaCareChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null
+) {
+    val containerBg = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+    val contentTint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    val borderStroke = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant)
+
+    Surface(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = RoundedCornerShape(9999.dp),
+        color = containerBg,
+        border = borderStroke
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            if (icon != null) {
+                Icon(imageVector = icon, contentDescription = null, tint = contentTint, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = contentTint,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+            )
         }
     }
 }
