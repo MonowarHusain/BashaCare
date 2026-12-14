@@ -126,6 +126,29 @@ fun ServiceBillingScreen(
     }
     val isBn = lang == Language.BN
 
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                val activeBillId = payingBkashBillId
+                if (!activeBillId.isNullOrBlank()) {
+                    viewModel.verifyBillPayment(billId = activeBillId) { success, err ->
+                        payingBkashBillId = null
+                        if (success) {
+                            Toast.makeText(context, if (isBn) "বিকাশ পেমেন্ট যাচাইকৃত ও সফল হয়েছে!" else "bKash payment verified & settled!", Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(context, if (isBn) "পেমেন্ট নিশ্চিত হয়নি: ${err.orEmpty()}" else "Payment pending/unverified: ${err.orEmpty()}", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     // Filter bills for selected month
     val monthBills = remember(serviceBills, selectedMonth) {
         serviceBills.filter { it.monthKey == selectedMonth }
@@ -416,16 +439,21 @@ fun ServiceBillingScreen(
                                         Toast.makeText(context, err, Toast.LENGTH_LONG).show()
                                     },
                                     onCheckoutUrlReady = { checkoutUrl ->
-                                        payingBkashBillId = null
                                         try {
-                                            val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(checkoutUrl))
-                                            context.startActivity(browserIntent)
-                                        } catch (e: Exception) {
-                                            Toast.makeText(
-                                                context,
-                                                e.localizedMessage ?: "No browser available to open bKash checkout.",
-                                                Toast.LENGTH_LONG
-                                            ).show()
+                                            val customTabsIntent = androidx.browser.customtabs.CustomTabsIntent.Builder().build()
+                                            customTabsIntent.launchUrl(context, Uri.parse(checkoutUrl))
+                                        } catch (_: Exception) {
+                                            try {
+                                                val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(checkoutUrl))
+                                                context.startActivity(browserIntent)
+                                            } catch (e: Exception) {
+                                                payingBkashBillId = null
+                                                Toast.makeText(
+                                                    context,
+                                                    e.localizedMessage ?: "No web browser available to open bKash checkout.",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
                                         }
                                     }
                                 )

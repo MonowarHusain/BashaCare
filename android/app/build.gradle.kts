@@ -82,6 +82,9 @@ dependencies {
     // WorkManager
     implementation(libs.androidx.work.runtime.ktx)
 
+    // AndroidX Browser for Custom Tabs
+    implementation("androidx.browser:browser:1.8.0")
+
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
