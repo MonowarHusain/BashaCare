@@ -16,11 +16,13 @@ import { formatNumber, formatShortDate, formatTaka } from "@/lib/formatters";
 import AppShell from "@/components/AppShell";
 import { StatusBadge } from "@/components/Badges";
 import IMonoAttribution from "@/components/IMonoAttribution";
+import DocumentPreviewModal from "@/components/documents/DocumentPreviewModal";
 import AdjustmentNoteModal from "@/components/ledger/AdjustmentNoteModal";
 import CommitteeCashflowCard from "@/components/ledger/CommitteeCashflowCard";
 import NrbDigestModal from "@/components/ledger/NrbDigestModal";
 import { TableLedgerSkeleton } from "@/components/ui/BashaCareSkeleton";
 import { useTabTransition } from "@/components/ui/TopNavigationLoader";
+import { DocumentGenerateRequest } from "@/types/documents";
 import {
   exportLedgerToExcel,
   exportLedgerToPdf,
@@ -39,6 +41,7 @@ import {
   AlertTriangle,
   FileDown,
   FileSpreadsheet,
+  FileText,
   Loader2,
   Mail,
   MessageCircle,
@@ -112,6 +115,8 @@ function LedgerPageContent() {
   const [serviceBills, setServiceBills] = useState<ServiceBill[]>([]);
   const [buildingExpenses, setBuildingExpenses] = useState<BuildingExpense[]>([]);
   const [showDigestModal, setShowDigestModal] = useState(false);
+  const [docRequest, setDocRequest] = useState<DocumentGenerateRequest | null>(null);
+  const [docModalTitle, setDocModalTitle] = useState<string | undefined>(undefined);
 
   // Deep link ?digest=1
   useEffect(() => {
@@ -280,6 +285,20 @@ function LedgerPageContent() {
     }
     return getRecentMonthKeys(1)[0];
   }, [monthFilter, serviceBills, buildingExpenses]);
+
+  const statementFlatForPdf = useMemo(() => {
+    if (isOwner) {
+      return selectedOwnerFlat !== "ALL" ? selectedOwnerFlat : assignedFlats[0] || "";
+    }
+    const billFlat = serviceBills.find(
+      (b) => b.flatNumber && b.flatNumber.toUpperCase() !== "COMMON"
+    )?.flatNumber;
+    if (billFlat) return billFlat;
+    const ticketFlat = roleScopedTickets.find(
+      (tk) => tk.flatId && tk.flatId.toUpperCase() !== "COMMON"
+    )?.flatId;
+    return ticketFlat || assignedFlats[0] || "";
+  }, [isOwner, selectedOwnerFlat, assignedFlats, serviceBills, roleScopedTickets]);
 
   const filteredServiceBills = useMemo(() => {
     if (monthFilter === "ALL") return serviceBills;
@@ -516,6 +535,56 @@ function LedgerPageContent() {
               <FileDown className="w-3.5 h-3.5" />
               <span>Export PDF Report</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setDocModalTitle(
+                  lang === "bn"
+                    ? `মাসিক কমিটি আর্থিক বিবরণী (${monthFilterAsIso})`
+                    : `Committee Monthly Statement (${monthFilterAsIso})`
+                );
+                setDocRequest({
+                  type: "committee_monthly_statement",
+                  buildingId: activeBuildingId,
+                  monthKey: monthFilterAsIso,
+                  lang: lang === "bn" ? "bn" : "en",
+                  paperSize: "a4",
+                });
+              }}
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl bg-[#144227] hover:bg-[#0F331E] text-white text-xs font-semibold"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>{lang === "bn" ? "কমিটি স্টেটমেন্ট PDF" : "Committee Statement PDF"}</span>
+            </button>
+
+            {statementFlatForPdf && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDocModalTitle(
+                    lang === "bn"
+                      ? `ফ্ল্যাট আর্থিক বিবরণী (${statementFlatForPdf})`
+                      : `Flat Financial Statement (${statementFlatForPdf})`
+                  );
+                  setDocRequest({
+                    type: "flat_financial_statement",
+                    buildingId: activeBuildingId,
+                    flatNumber: statementFlatForPdf,
+                    lang: lang === "bn" ? "bn" : "en",
+                    paperSize: "a4",
+                  });
+                }}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl border border-[#144227]/30 bg-[#E4EDE5]/60 dark:bg-[#144227]/20 hover:bg-[#E4EDE5] text-[#144227] dark:text-[#A1D2AD] text-xs font-semibold"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>
+                  {lang === "bn"
+                    ? `ফ্ল্যাট ${statementFlatForPdf} স্টেটমেন্ট`
+                    : `Flat ${statementFlatForPdf} PDF`}
+                </span>
+              </button>
+            )}
 
             {isAdmin && (
               <>
@@ -1144,6 +1213,14 @@ function LedgerPageContent() {
           defaultMonthKey={monthFilterAsIso}
         />
       )}
+      <DocumentPreviewModal
+        request={docRequest}
+        title={docModalTitle}
+        onClose={() => {
+          setDocRequest(null);
+          setDocModalTitle(undefined);
+        }}
+      />
     </AppShell>
   );
 }

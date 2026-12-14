@@ -21,15 +21,18 @@ import { StatusBadge } from "@/components/Badges";
 import GenerateBillsDrawer, {
   BillingFlatOption,
 } from "@/components/billing/GenerateBillsDrawer";
-import { openPrintableBillReceipt } from "@/components/billing/printBillReceipt";
 import SubmitTrxDrawer from "@/components/billing/SubmitTrxDrawer";
 import RecordCashModal from "@/components/billing/RecordCashModal";
+import DocumentPreviewModal from "@/components/documents/DocumentPreviewModal";
+import { DocumentGenerateRequest } from "@/types/documents";
 import { TableLedgerSkeleton } from "@/components/ui/BashaCareSkeleton";
 import { useTabTransition } from "@/components/ui/TopNavigationLoader";
 import {
   Banknote,
   CheckCircle2,
   CreditCard,
+  FileDown,
+  FileText,
   Home,
   Loader2,
   Plus,
@@ -80,6 +83,8 @@ function BillingPageContent() {
   const [cashTargetBill, setCashTargetBill] = useState<ServiceBill | null>(null);
   const [verifyingBillId, setVerifyingBillId] = useState<string | null>(null);
   const [payingBkashBillId, setPayingBkashBillId] = useState<string | null>(null);
+  const [docRequest, setDocRequest] = useState<DocumentGenerateRequest | null>(null);
+  const [docModalTitle, setDocModalTitle] = useState<string | undefined>(undefined);
   const [bkashBanner, setBkashBanner] = useState<{
     status: "success" | "failed" | "cancelled";
     trxId?: string;
@@ -567,16 +572,53 @@ function BillingPageContent() {
             })}
           </div>
 
-          {isManagerOrAdmin && (
-            <button
-              type="button"
-              onClick={() => setGenerateDrawerOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 h-9 rounded-lg bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold shrink-0 transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{lang === "bn" ? "+ মাসিক বিল তৈরি" : "Generate Monthly Bills"}</span>
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {activeBuildingId &&
+              (selectedFlatFilter !== "all" ||
+                assignedFlats[0] ||
+                (isManagerOrAdmin &&
+                  (scopedBillsForMonth[0]?.flatNumber || flatOptions[0]?.flatNumber))) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetFlat =
+                      (!isManagerOrAdmin && selectedFlatFilter !== "all"
+                        ? selectedFlatFilter
+                        : assignedFlats[0]) ||
+                      scopedBillsForMonth[0]?.flatNumber ||
+                      flatOptions[0]?.flatNumber;
+                    if (!targetFlat) return;
+                    setDocModalTitle(
+                      lang === "bn"
+                        ? `ফ্ল্যাট আর্থিক বিবরণী (${targetFlat})`
+                        : `Flat Financial Statement (${targetFlat})`
+                    );
+                    setDocRequest({
+                      type: "flat_financial_statement",
+                      buildingId: activeBuildingId,
+                      flatNumber: targetFlat,
+                      lang: lang === "bn" ? "bn" : "en",
+                      paperSize: "a4",
+                    });
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 h-9 rounded-lg border border-[#144227]/30 bg-[#E4EDE5]/60 dark:bg-[#144227]/20 hover:bg-[#E4EDE5] text-[#144227] dark:text-[#A1D2AD] text-xs font-semibold shrink-0 transition-colors"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>{lang === "bn" ? "ফ্ল্যাট স্টেটমেন্ট PDF" : "Flat Statement PDF"}</span>
+                </button>
+              )}
+
+            {isManagerOrAdmin && (
+              <button
+                type="button"
+                onClick={() => setGenerateDrawerOpen(true)}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 h-9 rounded-lg bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold shrink-0 transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{lang === "bn" ? "+ মাসিক বিল তৈরি" : "Generate Monthly Bills"}</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* 4-column KPI Strip */}
@@ -910,14 +952,51 @@ function BillingPageContent() {
                               </button>
                             )}
 
-                            {bill.status === "paid" && (
+                            {activeBuildingId && (
                               <button
                                 type="button"
-                                onClick={() => openPrintableBillReceipt(bill, buildingName)}
+                                onClick={() => {
+                                  setDocModalTitle(
+                                    lang === "bn"
+                                      ? `মাসিক বিল ইনভয়েস (${bill.flatNumber})`
+                                      : `Monthly Service Bill (${bill.flatNumber})`
+                                  );
+                                  setDocRequest({
+                                    type: "service_bill",
+                                    buildingId: activeBuildingId,
+                                    billId: bill.id,
+                                    lang: lang === "bn" ? "bn" : "en",
+                                    paperSize: "a4",
+                                  });
+                                }}
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.05] text-[11px] font-medium"
                               >
+                                <FileDown className="w-3 h-3 text-[#144227] dark:text-[#A1D2AD]" />
+                                <span>{lang === "bn" ? "বিল PDF" : "Monthly Bill"}</span>
+                              </button>
+                            )}
+
+                            {bill.status === "paid" && activeBuildingId && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDocModalTitle(
+                                    lang === "bn"
+                                      ? `পেমেন্ট রসিদ (${bill.flatNumber})`
+                                      : `Official Payment Receipt (${bill.flatNumber})`
+                                  );
+                                  setDocRequest({
+                                    type: "payment_receipt",
+                                    buildingId: activeBuildingId,
+                                    billId: bill.id,
+                                    lang: lang === "bn" ? "bn" : "en",
+                                    paperSize: "a4",
+                                  });
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#144227]/30 bg-[#E4EDE5]/60 dark:bg-[#144227]/25 text-[#144227] dark:text-[#A1D2AD] hover:bg-[#E4EDE5] text-[11px] font-semibold"
+                              >
                                 <Printer className="w-3 h-3" />
-                                <span>Print Receipt</span>
+                                <span>{lang === "bn" ? "রসিদ PDF" : "Receipt (A4/A5)"}</span>
                               </button>
                             )}
                           </div>
@@ -956,6 +1035,15 @@ function BillingPageContent() {
         onClose={() => setCashTargetBill(null)}
         loading={Boolean(cashTargetBill && verifyingBillId === cashTargetBill.id)}
         onConfirm={handleVerifyPayment}
+      />
+
+      <DocumentPreviewModal
+        request={docRequest}
+        title={docModalTitle}
+        onClose={() => {
+          setDocRequest(null);
+          setDocModalTitle(undefined);
+        }}
       />
     </AppShell>
   );

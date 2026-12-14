@@ -3,7 +3,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { arrayRemove, arrayUnion, doc, onSnapshot, updateDoc } from "firebase/firestore";
-import jsPDF from "jspdf";
 import { auth, db } from "@/lib/firebase";
 import { useAuth, getAssignedFlats } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
@@ -12,8 +11,10 @@ import { useWorkspaceData } from "@/context/WorkspaceDataContext";
 import { useToast } from "@/components/ToastProvider";
 import ConfirmModal from "@/components/ConfirmModal";
 import IMonoAttribution from "@/components/IMonoAttribution";
+import DocumentPreviewModal from "@/components/documents/DocumentPreviewModal";
 import { StatusBadge as SharedStatusBadge } from "@/components/Badges";
 import TicketConversationPanel from "@/components/messaging/TicketConversationPanel";
+import { DocumentGenerateRequest } from "@/types/documents";
 import { isTicketConversationsEnabled } from "@/lib/featureFlags";
 import { getTicketConversationCopy } from "@/lib/ticketConversationCopy";
 import { isFeedbackThreadUnreadForUser } from "@/lib/ticketConversationPolicy";
@@ -47,6 +48,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  FileText,
   KeyRound,
   Loader2,
   Lock,
@@ -132,57 +134,6 @@ export function StatusBadge({ status, isLocked }: { status: string; isLocked?: b
   return <SharedStatusBadge status={status} isLocked={isTicketFinalized(status, isLocked)} label={label} />;
 }
 
-function downloadSingleTicketReceiptPdf(ticket: TicketRecord, buildingName: string) {
-  const pdf = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
-  const total =
-    ticket.totalCost ||
-    ticket.partsCost + (ticket.laborCost ?? ticket.mozuriCost) + ticket.pettyCashCost;
-
-  pdf.setFontSize(18);
-  pdf.setTextColor(15, 23, 42);
-  pdf.text("BashaCare — Verified Maintenance Receipt", 48, 56);
-
-  pdf.setFontSize(10);
-  pdf.setTextColor(100, 116, 139);
-  pdf.text(`${buildingName} • Ticket #${ticket.id.slice(0, 10)}`, 48, 76);
-  pdf.text(`Generated: ${new Date().toLocaleString()}`, 48, 92);
-
-  pdf.setDrawColor(226, 232, 240);
-  pdf.line(48, 108, 548, 108);
-
-  pdf.setFontSize(12);
-  pdf.setTextColor(15, 23, 42);
-  pdf.text(`Issue: ${ticket.title}`, 48, 134);
-  pdf.setFontSize(10);
-  pdf.text(`Unit / Flat: ${ticket.flatId}`, 48, 154);
-  pdf.text(`Category: ${ticket.category} (${ticket.scope || "flat"})`, 48, 170);
-  pdf.text(
-    `Vendor: ${ticket.vendorName || "N/A"} ${ticket.vendorPhone ? `(${ticket.vendorPhone})` : ""}`,
-    48,
-    186
-  );
-  pdf.text(
-    `Status: ${ticket.status.toUpperCase()} ${ticket.isLocked ? "• PERMANENTLY LOCKED" : ""}`,
-    48,
-    202
-  );
-
-  pdf.setFillColor(248, 250, 252);
-  pdf.roundedRect(48, 224, 500, 118, 6, 6, "FD");
-  pdf.setFontSize(10);
-  pdf.text(`Parts & Materials:`, 64, 250);
-  pdf.text(`BDT ${ticket.partsCost.toLocaleString()}`, 440, 250);
-  pdf.text(`Labor / Mozuri:`, 64, 272);
-  pdf.text(`BDT ${(ticket.laborCost ?? ticket.mozuriCost).toLocaleString()}`, 440, 272);
-  pdf.text(`Petty Cash (<= 500 cap):`, 64, 294);
-  pdf.text(`BDT ${ticket.pettyCashCost.toLocaleString()}`, 440, 294);
-  pdf.setFontSize(12);
-  pdf.text(`Total Verified Cost:`, 64, 324);
-  pdf.text(`BDT ${total.toLocaleString()}`, 440, 324);
-
-  pdf.save(`BashaCare_Receipt_${ticket.flatId}_${ticket.id.slice(0, 6)}.pdf`);
-}
-
 export default function TicketDrawer() {
   const { user, profile, activeBuildingId, activeMembership } = useAuth();
   const { lang, t } = useI18n();
@@ -237,6 +188,8 @@ export default function TicketDrawer() {
   const [photoSizeMap, setPhotoSizeMap] = useState<Record<string, number>>({});
   const [verifyingReceipt, setVerifyingReceipt] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [docRequest, setDocRequest] = useState<DocumentGenerateRequest | null>(null);
+  const [docModalTitle, setDocModalTitle] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [rejectConfirmOpen, setRejectConfirmOpen] = useState(false);
@@ -302,6 +255,8 @@ export default function TicketDrawer() {
     setUploadStage(null);
     setVerifyingReceipt(false);
     setLightboxUrl(null);
+    setDocRequest(null);
+    setDocModalTitle(undefined);
     setChatPanelOpen(false);
     setChatPrefillText("");
     setChatFocusNonce(0);
@@ -317,6 +272,11 @@ export default function TicketDrawer() {
     if (!selectedTicket) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (docRequest) {
+          setDocRequest(null);
+          setDocModalTitle(undefined);
+          return;
+        }
         if (lightboxUrl) {
           setLightboxUrl(null);
           return;
@@ -328,7 +288,7 @@ export default function TicketDrawer() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedTicket, lightboxUrl, rejectConfirmOpen, busy, uploadingPhotoKind, closeTicketDrawer]);
+  }, [selectedTicket, docRequest, lightboxUrl, rejectConfirmOpen, busy, uploadingPhotoKind, closeTicketDrawer]);
 
   const activeTicket =
     selectedTicket && liveTicket?.id === selectedTicket.id ? liveTicket : selectedTicket;
@@ -2365,19 +2325,33 @@ export default function TicketDrawer() {
                   </a>
                 </div>
 
-                {ticket.isLocked && (
+                {!isTenant && (activeBuildingId || ticket.buildingId) && (isFinalized || totalCost > 0) && (
                   <button
                     type="button"
-                    onClick={() =>
-                      downloadSingleTicketReceiptPdf(
-                        ticket,
-                        activeMembership?.buildingName || "BashaCare Apartment"
-                      )
-                    }
-                    className="no-print w-full min-h-[44px] py-2 px-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-emerald-300 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                    onClick={() => {
+                      const bId = activeBuildingId || ticket.buildingId || "";
+                      if (!bId) return;
+                      setDocModalTitle(
+                        lang === "bn"
+                          ? `মেরামত খরচের রসিদ (${ticket.flatId})`
+                          : `Official Repair Expense PDF (${ticket.flatId})`
+                      );
+                      setDocRequest({
+                        type: "repair_expense_receipt",
+                        buildingId: bId,
+                        ticketId: ticket.id,
+                        lang: lang === "bn" ? "bn" : "en",
+                        paperSize: "a4",
+                      });
+                    }}
+                    className="no-print w-full min-h-[44px] py-2 px-3 rounded-xl bg-[#144227] hover:bg-[#0F331E] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
                   >
-                    <Printer className="w-3.5 h-3.5" />
-                    <span>Download PDF Receipt</span>
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>
+                      {lang === "bn"
+                        ? "অফিশিয়াল মেরামত রসিদ PDF"
+                        : "Official Repair Expense PDF"}
+                    </span>
                   </button>
                 )}
 
@@ -2428,6 +2402,14 @@ export default function TicketDrawer() {
           </div>
         </div>
       )}
+      <DocumentPreviewModal
+        request={docRequest}
+        title={docModalTitle}
+        onClose={() => {
+          setDocRequest(null);
+          setDocModalTitle(undefined);
+        }}
+      />
     </>
   );
 }
