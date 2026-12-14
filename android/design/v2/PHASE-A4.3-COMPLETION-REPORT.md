@@ -14,7 +14,7 @@ Phase A4.3 of the BashaCare Android Migration has been completed successfully. A
 | TASK 3 | Integrate protected repair confirmation API | `data/repository/TicketRepository.kt` | `d1a47a5` |
 | TASK 4 | Protect cached resident data across membership changes | `ui/viewmodel/MainViewModel.kt` | `f178af7` |
 | TASK 5 | Verify actual scrolling behavior | `ui/screens/ResidentScreens.kt`, `BillsLedgerScreen.kt` | Verified |
-| TASK 6 | Security regression validation and final documentation | `validation/PHASE-A4.3-VALIDATION.md`, `PHASE-A4.3-COMPLETION-REPORT.md` | Pending |
+| TASK 6 | Security regression validation and final documentation | `validation/PHASE-A4.3-VALIDATION.md`, `PHASE-A4.3-COMPLETION-REPORT.md` | `4059214` |
 
 ---
 
