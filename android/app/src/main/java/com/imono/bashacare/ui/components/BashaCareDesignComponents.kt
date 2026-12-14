@@ -45,6 +45,8 @@ import com.imono.bashacare.ui.i18n.Language
 import com.imono.bashacare.ui.i18n.Strings
 import com.imono.bashacare.ui.theme.LocalBashaCareColors
 import com.imono.bashacare.ui.theme.LocalEasyMode
+import com.imono.bashacare.ui.theme.TabularMonospace
+import com.imono.bashacare.ui.theme.TabularTakaAmount
 
 /**
  * Standard Organic Expressive Card Surface
@@ -697,5 +699,61 @@ fun BashaCareChip(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
             )
         }
+    }
+}
+
+/**
+ * Organic Expressive Tabular Taka Display
+ */
+@Composable
+fun BashaCareTakaAmount(
+    amountText: String,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    style: TextStyle = TabularTakaAmount
+) {
+    Text(
+        text = amountText,
+        style = style,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+    )
+}
+
+/**
+ * Organic Expressive Itemized Financial Row Component
+ */
+@Composable
+fun BashaCareFinancialRow(
+    label: String,
+    amountText: String,
+    modifier: Modifier = Modifier,
+    isTotal: Boolean = false,
+    amountColor: Color = if (isTotal) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = if (isTotal) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
+            fontWeight = if (isTotal) FontWeight.Bold else FontWeight.Normal,
+            color = if (isTotal) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        BashaCareTakaAmount(
+            amountText = amountText,
+            color = amountColor,
+            style = if (isTotal) TabularTakaAmount else TabularMonospace
+        )
     }
 }
