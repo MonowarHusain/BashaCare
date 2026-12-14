@@ -4,31 +4,70 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-// Stitch High-Contrast Senior-Friendly Light Palette
-val LightPageBackground = Color(0xFFFBFBFD)      // Canvas (#FBFBFD)
-val LightCardBackground = Color(0xFFFFFFFF)      // Card surface (#FFFFFF)
-val LightHairlineBorder = Color(0xFFCBD5E1)      // Crisp 1.5dp border (#CBD5E1)
-val LightTextPrimary = Color(0xFF111827)         // High-contrast primary text (#111827)
-val LightTextSecondary = Color(0xFF374151)       // Readable secondary text (#374151)
+// Organic Expressive v2.0 Light Palette Tokens
+val OrganicLightPrimary = Color(0xFF144227)                  // Forest Green (#144227)
+val OrganicLightOnPrimary = Color(0xFFFFFFFF)                // On Primary (#FFFFFF)
+val OrganicLightPrimaryContainer = Color(0xFF2D5A3D)         // Forest Container (#2D5A3D)
+val OrganicLightOnPrimaryContainer = Color(0xFFE8F5EB)       // On Primary Container (#E8F5EB)
 
-// Senior-Friendly Action & Status Ink Colors
-val PrimaryBlue = Color(0xFF0066CC)              // Primary action blue (#0066CC - WCAG AA)
+val OrganicLightSecondary = Color(0xFF2E543B)                // Sage Green (#2E543B)
+val OrganicLightOnSecondary = Color(0xFFFFFFFF)              // On Secondary (#FFFFFF)
+val OrganicLightSecondaryContainer = Color(0xFFE4EDE5)       // Sage Container (#E4EDE5)
+val OrganicLightOnSecondaryContainer = Color(0xFF183623)     // On Secondary Container (#183623)
+
+val OrganicLightTertiary = Color(0xFF6E3211)                 // Warm Peach / Brown (#6E3211)
+val OrganicLightOnTertiary = Color(0xFFFFFFFF)               // On Tertiary (#FFFFFF)
+val OrganicLightTertiaryContainer = Color(0xFFFFE4D1)        // Peach Container (#FFE4D1)
+val OrganicLightOnTertiaryContainer = Color(0xFF4D2007)      // On Tertiary Container (#4D2007)
+
+val OrganicLightBackground = Color(0xFFFFF8F0)               // Warm Ivory Canvas (#FFF8F0)
+val OrganicLightOnBackground = Color(0xFF1E1B16)             // On Background (#1E1B16)
+
+val OrganicLightSurface = Color(0xFFFFF8F0)                  // Surface Canvas (#FFF8F0)
+val OrganicLightSurfaceDim = Color(0xFFDFD9D0)               // Surface Dim (#DFD9D0)
+val OrganicLightSurfaceBright = Color(0xFFFFF8F0)            // Surface Bright (#FFF8F0)
+val OrganicLightSurfaceContainerLowest = Color(0xFFFFFFFF)   // White Card Surface (#FFFFFF)
+val OrganicLightSurfaceContainerLow = Color(0xFFF9F3EA)      // Container Low (#F9F3EA)
+val OrganicLightSurfaceContainer = Color(0xFFF4EDE4)         // Container Base (#F4EDE4)
+val OrganicLightSurfaceContainerHigh = Color(0xFFEEE7DE)     // Container High (#EEE7DE)
+val OrganicLightSurfaceContainerHighest = Color(0xFFE8E2D9)  // Container Highest (#E8E2D9)
+val OrganicLightOnSurface = Color(0xFF1E1B16)                // On Surface (#1E1B16)
+val OrganicLightSurfaceVariant = Color(0xFFE4EDE5)           // Surface Variant (#E4EDE5)
+val OrganicLightOnSurfaceVariant = Color(0xFF3D453E)         // On Surface Variant (#3D453E)
+
+val OrganicLightOutline = Color(0xFF6D756D)                  // Outline (#6D756D)
+val OrganicLightOutlineVariant = Color(0xFFC1C9C0)           // Outline Variant (#C1C9C0)
+val OrganicLightInverseSurface = Color(0xFF33302A)           // Inverse Surface (#33302A)
+val OrganicLightInverseOnSurface = Color(0xFFF6F0E7)        // Inverse On Surface (#F6F0E7)
+val OrganicLightInversePrimary = Color(0xFFA1D2AD)          // Inverse Primary (#A1D2AD)
+
+val BkashBrandColor = Color(0xFFE2136E)                      // Signature bKash Pink (#E2136E)
+
+// Backward Compatibility Light Aliases
+val LightPageBackground = OrganicLightBackground
+val LightCardBackground = OrganicLightSurfaceContainerLowest
+val LightHairlineBorder = OrganicLightOutlineVariant
+val LightTextPrimary = OrganicLightOnBackground
+val LightTextSecondary = OrganicLightOnSurfaceVariant
+
+// Action & Status Ink Colors
+val PrimaryBlue = Color(0xFF0066CC)              // Legacy Primary Action Blue (#0066CC)
 val ColorSuccess = Color(0xFF047857)             // Emerald - Verified / Paid (#047857)
 val ColorWarning = Color(0xFFB45309)             // Amber - Pending / Due (#B45309)
 val ColorDanger = Color(0xFFB91C1C)              // Red - Urgent / Error (#B91C1C)
 
 // Tonal Container Colors - Light
-val PrimaryContainerLight = Color(0xFFEFF6FF)
-val OnPrimaryContainerLight = Color(0xFF111827)
+val PrimaryContainerLight = OrganicLightPrimaryContainer
+val OnPrimaryContainerLight = OrganicLightOnPrimaryContainer
 
 val EmeraldContainerLight = Color(0xFFECFDF5)
-val OnEmeraldContainerLight = Color(0xFF047857)
+val OnEmeraldContainerLight = Color(0xFF064E3B)
 
 val AmberContainerLight = Color(0xFFFFFBEB)
 val OnAmberContainerLight = Color(0xFFB45309)
 
-val RedContainerLight = Color(0xFFFEF2F2)
-val OnRedContainerLight = Color(0xFFB91C1C)
+val RedContainerLight = Color(0xFFFFDAD6)
+val OnRedContainerLight = Color(0xFF93000B)
 
 // Dark Mode Senior OLED-Safe Palette
 val DarkPageBackground = Color(0xFF0B0B0D)      // OLED Canvas (#0B0B0D)
