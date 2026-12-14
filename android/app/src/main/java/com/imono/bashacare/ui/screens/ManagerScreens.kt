@@ -1234,6 +1234,8 @@ fun ManagerRepairsScreen(
                         ManagerTicketCard(
                             ticket = ticket,
                             showCommonOtpForAdmin = callerIsAdmin,
+                            viewModel = viewModel,
+                            buildingId = bId,
                             onEstimateClick = { estimateTicketTarget = ticket },
                             onCompleteClick = { onCompleteJobClick(ticket.id) }
                         )
@@ -1470,6 +1472,8 @@ fun MemberRequestsScreen(
 fun ManagerTicketCard(
     ticket: Ticket,
     showCommonOtpForAdmin: Boolean = false,
+    viewModel: MainViewModel? = null,
+    buildingId: String = "",
     onEstimateClick: () -> Unit,
     onCompleteClick: () -> Unit,
     onCardClick: () -> Unit = onCompleteClick
@@ -1607,36 +1611,46 @@ fun ManagerTicketCard(
 
             val isCommonTicket = ticket.scope == "common" || ticket.flatId.equals("Common", ignoreCase = true)
             if (showCommonOtpForAdmin && isCommonTicket && !ticket.isLocked &&
-                (ticket.status == "open" || ticket.status == "in_progress" || ticket.status == "awaiting_verification") &&
-                ticket.completionOtp.isNotBlank()
+                (ticket.status == "open" || ticket.status == "in_progress" || ticket.status == "awaiting_verification")
             ) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = PrimaryBlue.copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, PrimaryBlue),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                var managerFetchedOtp by remember { mutableStateOf<String?>(null) }
+                LaunchedEffect(ticket.id, buildingId) {
+                    managerFetchedOtp = null
+                    if (viewModel != null && buildingId.isNotBlank()) {
+                        viewModel.fetchTicketOtp(buildingId, ticket.id) { fetched ->
+                            if (!fetched.isNullOrBlank()) managerFetchedOtp = fetched
+                        }
+                    }
+                }
+                if (!managerFetchedOtp.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = PrimaryBlue.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, PrimaryBlue),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = if (lang == Language.EN) "Common Area OTP (Admin):" else "কমন এরিয়া কোড (অ্যাডমিন):",
-                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
-                        )
-                        Text(
-                            text = FormatUtils.toLocaleDigits(ticket.completionOtp, lang),
-                            style = TextStyle(
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
-                                color = PrimaryBlue
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (lang == Language.EN) "Common Area OTP (Admin):" else "কমন এরিয়া কোড (অ্যাডমিন):",
+                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
                             )
-                        )
+                            Text(
+                                text = FormatUtils.toLocaleDigits(managerFetchedOtp!!, lang),
+                                style = TextStyle(
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = PrimaryBlue
+                                )
+                            )
+                        }
                     }
                 }
             }

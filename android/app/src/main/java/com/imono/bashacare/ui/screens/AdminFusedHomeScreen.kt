@@ -1,6 +1,7 @@
 package com.imono.bashacare.ui.screens
 
 import android.widget.Toast
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -176,8 +177,20 @@ fun AdminFusedHomeScreen(
         tickets.find { ticket ->
             val tkFlat = ticket.flatId.trim().uppercase()
             assignedFlats.any { it.equals(tkFlat, ignoreCase = true) } &&
-                    ticket.status == "awaiting_verification" &&
-                    !ticket.completionOtp.isNullOrBlank()
+                    ticket.status == "awaiting_verification"
+        }
+    }
+
+    var adminOtpFetched by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(myOtpTicket?.id, user?.uid) {
+        adminOtpFetched = null
+        val tk = myOtpTicket
+        if (tk != null && bId.isNotBlank()) {
+            viewModel.fetchTicketOtp(bId, tk.id) { fetched ->
+                if (!fetched.isNullOrBlank()) {
+                    adminOtpFetched = fetched
+                }
+            }
         }
     }
 
@@ -513,8 +526,10 @@ fun AdminFusedHomeScreen(
                                 style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
                             )
                             Spacer(modifier = Modifier.height(4.dp))
+                            val activeAdminOtp = adminOtpFetched
+                            val displayOtp = if (!activeAdminOtp.isNullOrBlank()) activeAdminOtp.chunked(1).joinToString("  ") else "•  •  •  •"
                             Text(
-                                text = myOtpTicket.completionOtp.chunked(1).joinToString("  "),
+                                text = displayOtp,
                                 style = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum", color = PrimaryBlue)
                             )
 
@@ -525,8 +540,11 @@ fun AdminFusedHomeScreen(
                                 text = if (isOtpSpeaking) (if (isBn) "কোড পড়া বন্ধ করুন" else "Stop Code Audio") else (if (isBn) "কোড শুনুন" else "Listen to Code"),
                                 icon = if (isOtpSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
                                 containerColor = if (isOtpSpeaking) MaterialTheme.colorScheme.error else PrimaryBlue,
+                                enabled = !activeAdminOtp.isNullOrBlank(),
                                 onClick = {
-                                    speechHelper.speakOtp(myOtpTicket.id, myOtpTicket.completionOtp, targetLang = lang)
+                                    if (!activeAdminOtp.isNullOrBlank()) {
+                                        speechHelper.speakOtp(myOtpTicket.id, activeAdminOtp, targetLang = lang)
+                                    }
                                 }
                             )
                         }

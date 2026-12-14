@@ -197,8 +197,13 @@ class TicketRepository(
             }
         }
 
-        val listener = if (isManagerOrAdmin) {
-            db.collection("tickets").whereEqualTo("buildingId", buildingId)
+        var listenerRegistrationFlat: com.google.firebase.firestore.ListenerRegistration? = null
+        var listenerRegistrationCommon: com.google.firebase.firestore.ListenerRegistration? = null
+        var listenerRegistrationAdmin: com.google.firebase.firestore.ListenerRegistration? = null
+
+        if (isManagerOrAdmin) {
+            listenerRegistrationAdmin = db.collection("tickets")
+                .whereEqualTo("buildingId", buildingId)
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         Log.e("TicketRepository", "Tickets snapshot error: ${error.message}", error)
@@ -207,33 +212,65 @@ class TicketRepository(
                     }
                     if (snapshot == null) return@addSnapshotListener
                     val list = snapshot.documents.mapNotNull { it.toTicketSafe() }
-                    CoroutineScope(Dispatchers.IO).launch {
+                    this@callbackFlow.launch(Dispatchers.IO) {
                         cacheDao.reconcileRemoteTickets(buildingId, list.map { it.toEntity(isSynced = true) })
                     }
                 }
         } else {
-            db.collection("tickets")
+            var flatList = emptyList<Ticket>()
+            var commonList = emptyList<Ticket>()
+
+            fun reconcileMerged() {
+                val validFlatList = if (isTenant && tenantMoveInDate > 0L) {
+                    flatList.filter { it.createdAt >= tenantMoveInDate }
+                } else flatList
+                val merged = (validFlatList + commonList).distinctBy { it.id }
+                this@callbackFlow.launch(Dispatchers.IO) {
+                    cacheDao.reconcileRemoteTickets(buildingId, merged.map { it.toEntity(isSynced = true) })
+                }
+            }
+
+            var flatQuery = db.collection("tickets")
                 .whereEqualTo("buildingId", buildingId)
                 .whereIn("flatId", formattedFlats)
-                .addSnapshotListener { snapshot, error ->
-                    if (error != null) {
-                        Log.e("TicketRepository", "Tickets snapshot error: ${error.message}", error)
-                        onError?.invoke("(tickets) ${error.localizedMessage ?: "Failed to sync tickets."}")
-                        return@addSnapshotListener
-                    }
-                    if (snapshot == null) return@addSnapshotListener
-                    val list = snapshot.documents.mapNotNull { it.toTicketSafe() }
-                    val validList = if (isTenant && tenantMoveInDate > 0L) {
-                        list.filter { it.createdAt >= tenantMoveInDate }
-                    } else list
-                    CoroutineScope(Dispatchers.IO).launch {
-                        cacheDao.reconcileRemoteTickets(buildingId, validList.map { it.toEntity(isSynced = true) })
-                    }
+
+            if (isTenant && tenantMoveInDate > 0L) {
+                flatQuery = flatQuery.whereGreaterThanOrEqualTo("createdAt", tenantMoveInDate)
+            }
+
+            listenerRegistrationFlat = flatQuery.addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.e("TicketRepository", "Flat tickets snapshot error: ${error.message}", error)
+                    onError?.invoke("(tickets_flat) ${error.localizedMessage ?: "Failed to sync flat tickets."}")
+                    return@addSnapshotListener
                 }
+                if (snapshot != null) {
+                    flatList = snapshot.documents.mapNotNull { it.toTicketSafe() }
+                    reconcileMerged()
+                }
+            }
+
+            val commonQuery = db.collection("tickets")
+                .whereEqualTo("buildingId", buildingId)
+                .whereEqualTo("scope", "common")
+
+            listenerRegistrationCommon = commonQuery.addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.e("TicketRepository", "Common tickets snapshot error: ${error.message}", error)
+                    onError?.invoke("(tickets_common) ${error.localizedMessage ?: "Failed to sync common tickets."}")
+                    return@addSnapshotListener
+                }
+                if (snapshot != null) {
+                    commonList = snapshot.documents.mapNotNull { it.toTicketSafe() }
+                    reconcileMerged()
+                }
+            }
         }
 
         awaitClose {
-            listener.remove()
+            listenerRegistrationAdmin?.remove()
+            listenerRegistrationFlat?.remove()
+            listenerRegistrationCommon?.remove()
             cacheJob.cancel()
         }
     }
@@ -340,8 +377,8 @@ class TicketRepository(
 
         val total = partsCost + laborCost + pettyCashCost
 
-        val isOtpMatch = enteredOtp.trim() == ticket.completionOtp && enteredOtp.trim().isNotEmpty()
-        var newStatus = if (isOtpMatch) BashaCareConstants.STATUS_COMPLETED else BashaCareConstants.STATUS_AWAITING_VERIFICATION
+        // Server-authoritative repair closure: OTP and verification are validated via submitCloseGate API
+        var newStatus = BashaCareConstants.STATUS_AWAITING_VERIFICATION
 
         // Require Owner approval if cost > threshold unless isEmergencyOverride == true
         if (DomainMath.requiresOwnerApproval(total, ticket.isEmergencyOverride) && ticket.status == BashaCareConstants.STATUS_OPEN) {

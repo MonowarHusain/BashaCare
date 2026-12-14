@@ -695,7 +695,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 com.imono.bashacare.util.LocalAlertManager.sendNotification(
                                     getApplication(),
                                     "4-Digit Code Ready",
-                                    "Completion OTP for ${ticket.title} is ready: ${ticket.completionOtp}"
+                                    "Completion code for ${ticket.title} is ready in your repair details."
                                 )
                             }
                         }
@@ -1088,9 +1088,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun signOut() {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
+                try {
+                    ticketRepo.triggerManualSync()
+                } catch (_: Exception) {}
                 WorkManager.getInstance(getApplication()).cancelAllWork()
                 ticketRepo.clearLocalCache()
-                ticketRepo.clearAllPendingMutations()
             }
             prefs.edit().remove("last_uid").apply()
             _adminPreviewResidentMode.value = false

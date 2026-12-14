@@ -2066,7 +2066,7 @@ fun TicketDetailResidentScreen(
     val isCommonTicket = ticket?.let { it.scope == "common" || it.flatId.equals("Common", ignoreCase = true) } == true
     val assignedFlats = remember(membership) { getAssignedFlats(membership) }
     val isMyFlat = !isCommonTicket && assignedFlats.any { ticket?.flatId?.trim().equals(it, ignoreCase = true) == true }
-    val canViewOtp = !isPureManager && !ticket?.completionOtp.isNullOrBlank() &&
+    val canViewOtp = !isPureManager && ticket?.id.orEmpty().isNotBlank() &&
         (if (isCommonTicket) isAdmin else (isMyFlat && (isOwner || isTenant || isAdmin)))
     val canApprove = !isPureManager && (if (isCommonTicket) isAdmin else (isOwner && isMyFlat) || isAdmin)
     val canViewFinancials = !isTenant
@@ -2101,7 +2101,8 @@ fun TicketDetailResidentScreen(
     var selectedLightboxPhoto by remember { mutableStateOf<DisplayPhoto?>(null) }
     var apiFetchedOtp by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(ticket?.id, canViewOtp) {
+    LaunchedEffect(ticket?.id, user?.uid, canViewOtp) {
+        apiFetchedOtp = null
         val currentTicket = ticket ?: return@LaunchedEffect
         if (canViewOtp && !isPureManager && currentTicket.id.isNotBlank()) {
             val buildingId = bId.ifBlank { viewModel.resolveActiveBuildingId(viewModel.userDoc.value) }
@@ -2202,8 +2203,12 @@ fun TicketDetailResidentScreen(
                             )
                         }
 
-                        val activeOtp = apiFetchedOtp ?: ticket.completionOtp
-                        val otpSpaced = FormatUtils.toLocaleDigits(activeOtp.map { it.toString() }.joinToString("   "), lang)
+                        val activeOtp = apiFetchedOtp
+                        val otpSpaced = if (!activeOtp.isNullOrBlank()) {
+                            FormatUtils.toLocaleDigits(activeOtp.map { it.toString() }.joinToString("   "), lang)
+                        } else {
+                            "•   •   •   •"
+                        }
                         Text(
                             text = otpSpaced,
                             style = TextStyle(
@@ -2229,8 +2234,11 @@ fun TicketDetailResidentScreen(
                         com.imono.bashacare.ui.components.BashaCarePrimaryButton(
                             text = if (isOtpSpeaking) (if (lang == Language.BN) "কোড পড়া বন্ধ করুন" else "Stop Audio") else Strings.listenToCode(lang),
                             icon = if (isOtpSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                            enabled = !activeOtp.isNullOrBlank(),
                             onClick = {
-                                speechHelper.speakOtp(ticket.id, ticket.completionOtp, targetLang = lang)
+                                if (!activeOtp.isNullOrBlank()) {
+                                    speechHelper.speakOtp(ticket.id, activeOtp, targetLang = lang)
+                                }
                             }
                         )
                     }

@@ -102,6 +102,17 @@ object DomainMath {
     }
 
     /**
+     * Returns true if user role has financial ledger access (Admin, Manager, Owner). Tenants are strictly denied.
+     */
+    fun canAccessFinancialLedger(role: String, isApproved: Boolean = true): Boolean {
+        if (!isApproved) return false
+        val r = role.lowercase().trim()
+        return r == BashaCareConstants.ROLE_ADMIN ||
+               r == BashaCareConstants.ROLE_MANAGER ||
+               r == BashaCareConstants.ROLE_OWNER
+    }
+
+    /**
      * Returns true if petty cash spend falls within the strict ৳500 ceiling.
      */
     fun isPettyCashWithinCap(pettyCashCost: Double): Boolean {
