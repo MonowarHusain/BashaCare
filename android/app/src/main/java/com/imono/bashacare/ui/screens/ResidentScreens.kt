@@ -618,6 +618,60 @@ fun ResidentTileHubScreen(
                         TicketItemCard(ticket = latestTicket, onClick = onNavigateToRepairs)
                     }
                 }
+
+                // Stitch Component 5: Building Notices Section
+                if (latestNotice != null) {
+                    BashaCareCard(onClick = onNavigateToNotices) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Announcement,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Column {
+                                    Text(
+                                        text = if (lang == Language.EN) "Latest Notice" else "সর্বশেষ নোটিশ",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = latestNotice.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            if (unreadNoticeCount > 0) {
+                                com.imono.bashacare.ui.components.BashaCareStatusBadge(
+                                    label = if (lang == Language.EN) "New" else "নতুন",
+                                    statusType = com.imono.bashacare.ui.components.BashaCareStatusType.URGENT
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
