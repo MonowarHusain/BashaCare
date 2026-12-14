@@ -2099,6 +2099,19 @@ fun TicketDetailResidentScreen(
     var showPhotoPicker by remember { mutableStateOf(false) }
     var isReceiptUploadTarget by remember { mutableStateOf(false) }
     var selectedLightboxPhoto by remember { mutableStateOf<DisplayPhoto?>(null) }
+    var apiFetchedOtp by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(ticket?.id, canViewOtp) {
+        val currentTicket = ticket ?: return@LaunchedEffect
+        if (canViewOtp && !isPureManager && currentTicket.id.isNotBlank()) {
+            val buildingId = bId.ifBlank { viewModel.resolveActiveBuildingId(viewModel.userDoc.value) }
+            viewModel.fetchTicketOtp(buildingId, currentTicket.id) { fetchedOtp ->
+                if (!fetchedOtp.isNullOrBlank()) {
+                    apiFetchedOtp = fetchedOtp
+                }
+            }
+        }
+    }
 
     var showConfirmDialogOver2000 by remember { mutableStateOf(false) }
 
@@ -2189,7 +2202,8 @@ fun TicketDetailResidentScreen(
                             )
                         }
 
-                        val otpSpaced = FormatUtils.toLocaleDigits(ticket.completionOtp.map { it.toString() }.joinToString("   "), lang)
+                        val activeOtp = apiFetchedOtp ?: ticket.completionOtp
+                        val otpSpaced = FormatUtils.toLocaleDigits(activeOtp.map { it.toString() }.joinToString("   "), lang)
                         Text(
                             text = otpSpaced,
                             style = TextStyle(

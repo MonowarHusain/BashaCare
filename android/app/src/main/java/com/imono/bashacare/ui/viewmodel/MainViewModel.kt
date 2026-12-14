@@ -48,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -1430,6 +1431,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (e is CancellationException) throw e
                 _actionState.value = null
                 _errorState.value = e.message
+            }
+        }
+    }
+
+    fun fetchTicketOtp(buildingId: String, ticketId: String, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val user = firebaseUser.value ?: return@launch onResult(null)
+                val tokenResult = user.getIdToken(false).await()
+                val idToken = tokenResult.token ?: return@launch onResult(null)
+                val otp = ticketRepo.fetchTicketOtpApi(
+                    buildingId = buildingId,
+                    ticketId = ticketId,
+                    idToken = idToken
+                )
+                onResult(otp)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.e("MainViewModel", "Failed to fetch ticket OTP: ${e.message}", e)
+                onResult(null)
             }
         }
     }
