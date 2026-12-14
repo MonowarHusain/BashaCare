@@ -1177,7 +1177,6 @@ fun TicketItemCard(
     showCost: Boolean = true,
     onClick: () -> Unit
 ) {
-    val context = LocalContext.current
     val lang = AppLanguageState.currentLanguage
     val dateFormat = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
     val formattedDateRaw = remember(ticket.createdAt) { dateFormat.format(Date(ticket.createdAt)) }
@@ -1308,97 +1307,6 @@ fun TicketItemCard(
                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.size(20.dp)
                     )
-                }
-            }
-
-            if (showOtp && (ticket.status == "open" || ticket.status == "in_progress" || ticket.status == "awaiting_verification") && ticket.completionOtp.isNotBlank()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = PrimaryBlue.copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, PrimaryBlue),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (lang == Language.EN) "Completion OTP:" else "কাজের কোড (OTP):",
-                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
-                        )
-                        Text(
-                            text = FormatUtils.toLocaleDigits(ticket.completionOtp, lang),
-                            style = TextStyle(
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontFamily = FontFamily.Monospace,
-                                color = PrimaryBlue
-                            )
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = onClick,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 44.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
-                    ) {
-                        Text(
-                            text = if (lang == Language.EN) "View Details" else "বিস্তারিত দেখুন",
-                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            val sendIntent = Intent().apply {
-                                action = Intent.ACTION_SEND
-                                putExtra(
-                                    Intent.EXTRA_TEXT,
-                                    "Repair Ticket: ${ticket.title}\nStatus: ${ticket.status}\nSlot: ${ticket.preferredSlot}\nCost: ${FormatUtils.formatTaka(ticket.totalCost, lang)}"
-                                )
-                                type = "text/plain"
-                            }
-                            try {
-                                context.startActivity(Intent.createChooser(sendIntent, "Share Ticket"))
-                            } catch (_: Exception) {}
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 44.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
-                    ) {
-                        Icon(Icons.Default.Share, contentDescription = "Share", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (lang == Language.EN) "Share" else "শেয়ার",
-                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
                 }
             }
         }
