@@ -55,7 +55,7 @@ interface WorkspaceDataContextType {
   closeCreateTicketModal: () => void;
 }
 
-const WorkspaceDataContext = createContext<WorkspaceDataContextType>({
+export const WorkspaceDataContext = createContext<WorkspaceDataContextType>({
   rawTickets: [],
   visibleTickets: [],
   notices: [],
