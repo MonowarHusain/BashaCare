@@ -241,6 +241,9 @@ export default function TicketDrawer() {
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [rejectConfirmOpen, setRejectConfirmOpen] = useState(false);
   const [chatPanelOpen, setChatPanelOpen] = useState(false);
+  const [chatPrefillText, setChatPrefillText] = useState("");
+  const [chatFocusNonce, setChatFocusNonce] = useState(0);
+  const [workDoneOtpRevealed, setWorkDoneOtpRevealed] = useState(false);
 
   // Live Firestore document subscription + immediate local photo sync
   const [liveTicket, setLiveTicket] = useState<TicketRecord | null>(null);
@@ -300,6 +303,9 @@ export default function TicketDrawer() {
     setVerifyingReceipt(false);
     setLightboxUrl(null);
     setChatPanelOpen(false);
+    setChatPrefillText("");
+    setChatFocusNonce(0);
+    setWorkDoneOtpRevealed(false);
     setLiveTicket(selectedTicket);
     setLocalAddedPhotos({ issue: [], proof: [], receipt: [] });
     setLocalRemovedPhotos([]);
@@ -1773,6 +1779,8 @@ export default function TicketDrawer() {
                     loadingOlder={ticketChat.loadingOlder}
                     hasMore={ticketChat.hasMore}
                     error={ticketChat.error}
+                    prefillText={chatPrefillText}
+                    focusNonce={chatFocusNonce}
                     onSend={ticketChat.sendMessage}
                     onRetry={ticketChat.retryMessage}
                     onLoadOlder={ticketChat.loadOlderMessages}
@@ -1783,9 +1791,71 @@ export default function TicketDrawer() {
 
             {/* ROLE-AWARE ACTION PANELS */}
 
+            {/* 0. Work-Done Resident Decision Gate (Confirm resolution vs. Problem not fixed) */}
+            {canViewOtp &&
+              isVerificationStage &&
+              !isManagerOrAdmin &&
+              chatFeatureEnabled && (
+                <div className="p-4 rounded-2xl border border-outline-variant bg-surface-container-low space-y-3">
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-on-surface">
+                      {chatCopy.workDoneQuestionTitle}
+                    </h3>
+                    <p className="text-xs text-on-surface-variant leading-relaxed">
+                      {chatCopy.workDoneQuestionHint}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWorkDoneOtpRevealed(true);
+                        document
+                          .getElementById("resident-otp-card")
+                          ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                      }}
+                      className={`w-full ${
+                        easyMode ? "min-h-[64px]" : "min-h-[52px]"
+                      } px-4 rounded-xl bg-primary hover:bg-primary-hover text-on-primary text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring`}
+                    >
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>{chatCopy.problemResolvedCta}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChatPanelOpen(true);
+                        setChatPrefillText(chatCopy.problemNotFixedPrefill);
+                        setChatFocusNonce((n) => n + 1);
+                        document
+                          .getElementById("repair-conversation-section")
+                          ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                      }}
+                      className={`w-full ${
+                        easyMode ? "min-h-[64px]" : "min-h-[52px]"
+                      } px-4 rounded-xl border border-warning/40 bg-warning-container hover:opacity-90 text-on-warning-container text-sm font-semibold inline-flex items-center justify-center gap-2 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring`}
+                    >
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span>{chatCopy.problemNotFixedCta}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
             {/* 1. Resident / Admin OTP Card (NEVER visible to Manager) */}
-            {canViewOtp && isVerificationStage && (
-              <div className="p-4 rounded-xl border border-[#007AFF]/40 bg-[#007AFF]/5 space-y-3">
+            {canViewOtp &&
+              isVerificationStage &&
+              (!chatFeatureEnabled ||
+                isManagerOrAdmin ||
+                ticket.status === "awaiting_verification" ||
+                workDoneOtpRevealed) && (
+              <div
+                id="resident-otp-card"
+                className={`p-4 rounded-xl border border-[#007AFF]/40 bg-[#007AFF]/5 space-y-3 ${
+                  workDoneOtpRevealed ? "ring-2 ring-primary/40" : ""
+                }`}
+              >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[#007AFF] flex items-center gap-1.5">
                     <KeyRound className="w-4 h-4" />
