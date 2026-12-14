@@ -328,6 +328,61 @@ fun BashaCareDestructiveButton(
 }
 
 /**
+ * Organic Expressive Signature bKash Payment Button
+ * Fully rounded pill shape (CircleShape / 9999.dp), brand color #E2136E, 60dp min height (72dp Easy View).
+ */
+@Composable
+fun BashaCareBkashButton(
+    amountText: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    isLoading: Boolean = false,
+    isSandbox: Boolean = false
+) {
+    val isEasyView = LocalEasyMode.current
+    val minHeight = if (isEasyView) 72.dp else 60.dp
+    val bkashColor = Color(0xFFE2136E)
+
+    Button(
+        onClick = onClick,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = minHeight),
+        shape = RoundedCornerShape(9999.dp),
+        enabled = enabled && !isLoading,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = bkashColor,
+            contentColor = Color.White,
+            disabledContainerColor = bkashColor.copy(alpha = 0.4f),
+            disabledContentColor = Color.White.copy(alpha = 0.7f)
+        )
+    ) {
+        if (isLoading) {
+            CircularProgressIndicator(
+                color = Color.White,
+                modifier = Modifier.size(24.dp),
+                strokeWidth = 2.5.dp
+            )
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = if (isSandbox) "bKash Sandbox ($amountText)" else "bKash ($amountText)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
  * Standard High-Contrast Status Badge
  */
 @Composable
