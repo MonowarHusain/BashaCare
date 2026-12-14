@@ -21,7 +21,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 class TicketRepository(
     private val context: Context,
@@ -203,6 +206,35 @@ class TicketRepository(
                 trySend(snapshot.toTicketSafe())
             }
         awaitClose { listener.remove() }
+    }
+
+    suspend fun fetchTicketOtpApi(
+        buildingId: String,
+        ticketId: String,
+        idToken: String,
+        baseUrl: String = "https://bashacare-web.vercel.app"
+    ): String? = withContext(Dispatchers.IO) {
+        try {
+            val url = URL("$baseUrl/api/tickets/otp?ticketId=$ticketId&buildingId=$buildingId")
+            val connection = url.openConnection() as HttpURLConnection
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("Authorization", "Bearer $idToken")
+            connection.connectTimeout = 10000
+            connection.readTimeout = 10000
+
+            if (connection.responseCode == 200) {
+                val response = connection.inputStream.bufferedReader().use { it.readText() }
+                val json = JSONObject(response)
+                val otp = json.optString("completionOtp", "")
+                if (otp.isNotBlank()) otp else null
+            } else {
+                Log.w("TicketRepository", "OTP API returned status ${connection.responseCode}")
+                null
+            }
+        } catch (e: Exception) {
+            Log.e("TicketRepository", "Failed to fetch OTP from API: ${e.message}", e)
+            null
+        }
     }
 
     suspend fun approveEstimate(ticketId: String) {
