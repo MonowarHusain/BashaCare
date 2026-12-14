@@ -198,20 +198,19 @@ fun RepairProgressTracker(
 
         // Bottom Tinted Status Caption Pill
         Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = statusColor.copy(alpha = 0.12f),
+            shape = RoundedCornerShape(9999.dp),
+            color = statusColor.copy(alpha = 0.14f),
+            border = androidx.compose.foundation.BorderStroke(1.dp, statusColor.copy(alpha = 0.35f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
                 text = captionText,
-                style = TextStyle(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = statusColor
-                ),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = statusColor,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
