@@ -314,7 +314,12 @@ class MediaClosureSyncWorker(
             val errors = mutableListOf<String>()
             var shouldRetry = false
 
+            val currentUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
             for (job in snapshotJobs) {
+                if (job.createdByUid != null && !currentUid.isNullOrBlank() && job.createdByUid != currentUid) {
+                    Log.w("PhotoUploadDebug", "Skipping job ${job.id} created by ${job.createdByUid} because active user is $currentUid")
+                    continue
+                }
                 if (!forceRetryExhausted && job.retryCount >= MAX_RETRIES) {
                     Log.w("PhotoUploadDebug", "Skipping job ${job.id} (${job.kind}) at retry limit ${job.retryCount}: ${job.lastError}")
                     if (!job.lastError.isNullOrBlank()) errors.add(job.lastError)

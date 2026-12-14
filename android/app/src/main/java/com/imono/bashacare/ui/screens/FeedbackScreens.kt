@@ -269,6 +269,19 @@ fun FeedbackThreadCard(
                     )
                 }
 
+                if (!thread.ticketId.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        Text(
+                            text = if (lang == Language.BN) "মেরামত টিকেট" else "Repair Ticket",
+                            style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
                 if (isManagement && thread.flatNumber.isNotBlank()) {
                     Text(
                         text = "Flat ${thread.flatNumber}",

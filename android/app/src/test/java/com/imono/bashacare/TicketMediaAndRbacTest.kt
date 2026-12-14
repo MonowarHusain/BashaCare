@@ -149,4 +149,30 @@ class TicketMediaAndRbacTest {
         assertFalse(MediaClosureSyncWorker.isPermanentUploadError("Unable to resolve host"))
         assertFalse(MediaClosureSyncWorker.isPermanentUploadError("Sign HTTP 503: Service Unavailable"))
     }
+
+    @Test
+    fun feedbackThread_supportsTicketLinkingAndAccountAttribution() {
+        val thread = com.imono.bashacare.data.model.FeedbackThread(
+            id = "ft_1",
+            buildingId = "b1",
+            flatNumber = "4B",
+            ticketId = "ticket_99",
+            createdByUid = "user_123",
+            category = "repair",
+            subject = "Repair: Water Leakage"
+        )
+        assertEquals("ticket_99", thread.ticketId)
+        assertEquals("repair", thread.category)
+
+        val job = com.imono.bashacare.data.local.PendingMediaJob(
+            buildingId = "b1",
+            ticketId = "ticket_99",
+            kind = "ISSUE_PHOTO",
+            createdByUid = "user_123"
+        )
+        val json = job.toJson()
+        val parsed = com.imono.bashacare.data.local.PendingMediaJob.fromJson(json)
+        assertEquals("user_123", parsed?.createdByUid)
+        assertEquals("ticket_99", parsed?.ticketId)
+    }
 }

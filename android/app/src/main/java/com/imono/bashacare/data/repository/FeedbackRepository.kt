@@ -189,4 +189,72 @@ class FeedbackRepository(
             Result.failure(e)
         }
     }
+
+    suspend fun getOrCreateTicketThread(
+        buildingId: String,
+        ticketId: String,
+        flatNumber: String,
+        uid: String,
+        name: String,
+        role: String,
+        ticketTitle: String
+    ): Result<String> {
+        return try {
+            val existingQuery = db.collection("feedback_threads")
+                .whereEqualTo("buildingId", buildingId)
+                .whereEqualTo("ticketId", ticketId)
+                .limit(1)
+                .get()
+                .await()
+
+            if (!existingQuery.isEmpty) {
+                val existingDoc = existingQuery.documents.first()
+                return Result.success(existingDoc.id)
+            }
+
+            val now = System.currentTimeMillis()
+            val threadRef = db.collection("feedback_threads").document()
+            val threadId = threadRef.id
+            val initialMsg = "Conversation started for repair ticket: $ticketTitle"
+
+            val threadData = hashMapOf(
+                "id" to threadId,
+                "buildingId" to buildingId,
+                "flatNumber" to flatNumber,
+                "ticketId" to ticketId,
+                "createdByUid" to uid,
+                "createdByName" to name,
+                "createdByRole" to role,
+                "category" to "repair",
+                "subject" to "Repair: $ticketTitle",
+                "status" to "open",
+                "lastMessage" to initialMsg,
+                "lastMessageAt" to now,
+                "lastSenderRole" to role,
+                "unreadByAdmin" to true,
+                "unreadByResident" to false,
+                "createdAt" to now,
+                "updatedAt" to now
+            )
+
+            val messageRef = threadRef.collection("messages").document()
+            val messageData = hashMapOf(
+                "id" to messageRef.id,
+                "senderUid" to uid,
+                "senderName" to name,
+                "senderRole" to role,
+                "text" to initialMsg,
+                "createdAt" to now
+            )
+
+            db.runBatch { batch ->
+                batch.set(threadRef, threadData)
+                batch.set(messageRef, messageData)
+            }.await()
+
+            Result.success(threadId)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }

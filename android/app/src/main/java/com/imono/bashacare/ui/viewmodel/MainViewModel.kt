@@ -589,6 +589,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun openOrCreateTicketConversation(
+        ticketId: String,
+        flatNumber: String,
+        ticketTitle: String,
+        onOpened: (String) -> Unit
+    ) {
+        val u = userDoc.value ?: return
+        val bId = resolveActiveBuildingId(u)
+        if (bId.isBlank()) return
+        val m = u.memberships[bId]
+        val resolvedFlatNo = flatNumber.ifBlank { getAssignedFlats(m).firstOrNull() ?: m?.flatId.orEmpty() }
+        val name = u.fullName.ifBlank { u.email }
+        val role = resolveApprovedRole(u, bId)
+
+        viewModelScope.launch {
+            val res = feedbackRepo.getOrCreateTicketThread(
+                buildingId = bId,
+                ticketId = ticketId,
+                flatNumber = resolvedFlatNo,
+                uid = u.uid,
+                name = name,
+                role = role,
+                ticketTitle = ticketTitle
+            )
+            res.onSuccess { threadId ->
+                openFeedbackThread(threadId)
+                onOpened(threadId)
+            }
+        }
+    }
+
     fun sendFeedbackMessage(
         threadId: String,
         text: String,

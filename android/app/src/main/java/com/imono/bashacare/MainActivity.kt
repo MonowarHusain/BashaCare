@@ -464,7 +464,11 @@ fun BashaCareMainApp(
                         viewModel = viewModel,
                         onBackClick = { navController.popBackStack() },
                         onOpenReceipt = { id -> navController.navigate("receipt/$id") },
-                        onCompleteJobClick = { id -> navController.navigate("complete_job/$id") }
+                        onCompleteJobClick = { id -> navController.navigate("complete_job/$id") },
+                        onNavigateToChat = { threadId ->
+                            viewModel.openFeedbackThread(threadId)
+                            navController.navigate("messages")
+                        }
                     )
                 }
                 composable(

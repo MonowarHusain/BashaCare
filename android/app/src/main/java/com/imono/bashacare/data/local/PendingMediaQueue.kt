@@ -21,6 +21,7 @@ data class PendingMediaJob(
     val kind: String, // "ISSUE_PHOTO" | "RECEIPT_PHOTO" | "OFFLINE_OTP"
     val localFilePath: String? = null,
     val otp: String? = null,
+    val createdByUid: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val retryCount: Int = 0,
     val lastError: String? = null
@@ -42,6 +43,11 @@ data class PendingMediaJob(
         } else {
             sb.append("\"otp\":null,")
         }
+        if (createdByUid != null) {
+            sb.append("\"createdByUid\":\"").append(escapeJson(createdByUid)).append("\",")
+        } else {
+            sb.append("\"createdByUid\":null,")
+        }
         sb.append("\"createdAt\":").append(createdAt).append(",")
         sb.append("\"retryCount\":").append(retryCount).append(",")
         if (lastError != null) {
@@ -62,6 +68,7 @@ data class PendingMediaJob(
                 val kind = extractString(jsonStr, "kind") ?: ""
                 val localFilePath = extractString(jsonStr, "localFilePath")
                 val otp = extractString(jsonStr, "otp")
+                val createdByUid = extractString(jsonStr, "createdByUid")
                 val createdAt = extractLong(jsonStr, "createdAt") ?: System.currentTimeMillis()
                 val retryCount = extractInt(jsonStr, "retryCount") ?: 0
                 val lastError = extractString(jsonStr, "lastError")
@@ -72,6 +79,7 @@ data class PendingMediaJob(
                     kind = kind,
                     localFilePath = localFilePath,
                     otp = otp,
+                    createdByUid = createdByUid,
                     createdAt = createdAt,
                     retryCount = retryCount,
                     lastError = lastError

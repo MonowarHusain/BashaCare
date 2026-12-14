@@ -169,29 +169,9 @@ fun AdminFusedHomeScreen(
     }
     val netBalance = monthlyCollected - monthlySpend
 
-    // My Flat Bill & OTP (if Admin has assigned flat)
+    // My Flat Bill (if Admin has assigned flat)
     val myUnpaidBill = remember(serviceBills, currentMonthKey, assignedFlats) {
         serviceBills.find { it.monthKey == currentMonthKey && it.flatNumber.uppercase() in assignedFlats.map { f -> f.uppercase() } }
-    }
-    val myOtpTicket = remember(tickets, assignedFlats) {
-        tickets.find { ticket ->
-            val tkFlat = ticket.flatId.trim().uppercase()
-            assignedFlats.any { it.equals(tkFlat, ignoreCase = true) } &&
-                    ticket.status == "awaiting_verification"
-        }
-    }
-
-    var adminOtpFetched by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(myOtpTicket?.id, user?.uid) {
-        adminOtpFetched = null
-        val tk = myOtpTicket
-        if (tk != null && bId.isNotBlank()) {
-            viewModel.fetchTicketOtp(bId, tk.id) { fetched ->
-                if (!fetched.isNullOrBlank()) {
-                    adminOtpFetched = fetched
-                }
-            }
-        }
     }
 
     // Priority Action Queue

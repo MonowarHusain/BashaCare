@@ -6,10 +6,11 @@ data class FeedbackThread(
     val id: String = "",
     val buildingId: String = "",
     val flatNumber: String = "",
+    val ticketId: String? = null,
     val createdByUid: String = "",
     val createdByName: String = "",
     val createdByRole: String = "",
-    val category: String = "general", // "future_issue", "feedback", "billing", "general"
+    val category: String = "general", // "future_issue", "feedback", "billing", "general", "repair"
     val subject: String = "",
     val status: String = "open", // "open", "resolved"
     val lastMessage: String = "",
@@ -36,6 +37,7 @@ fun DocumentSnapshot.toFeedbackThread(): FeedbackThread? {
         id = id,
         buildingId = getString("buildingId") ?: "",
         flatNumber = getString("flatNumber") ?: "",
+        ticketId = getString("ticketId"),
         createdByUid = getString("createdByUid") ?: "",
         createdByName = getString("createdByName") ?: "",
         createdByRole = getString("createdByRole") ?: "",

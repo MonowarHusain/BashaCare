@@ -1931,7 +1931,8 @@ fun TicketDetailResidentScreen(
     viewModel: MainViewModel,
     onBackClick: () -> Unit,
     onOpenReceipt: (String) -> Unit,
-    onCompleteJobClick: (String) -> Unit = {}
+    onCompleteJobClick: (String) -> Unit = {},
+    onNavigateToChat: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -2090,6 +2091,101 @@ fun TicketDetailResidentScreen(
             )
 
             Spacer(modifier = Modifier.height(16.dp))
+
+            // Ticket Conversation Card (F1-A 2-Way Chat Integration)
+            if (onNavigateToChat != null) {
+                BashaCareCard {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = if (lang == Language.EN) "Ticket Conversation" else "টিকেট মেসেজ সংলাপ",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (lang == Language.EN)
+                                "Direct two-way conversation between resident & management."
+                            else
+                                "এই মেরামতের বিষয়ে রেসিডেন্ট ও ম্যানেজমেন্টের বার্তা আলোচনা।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.openOrCreateTicketConversation(
+                                        ticketId = ticket.id,
+                                        flatNumber = ticket.flatId,
+                                        ticketTitle = ticket.title
+                                    ) { threadId ->
+                                        onNavigateToChat.invoke(threadId)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 44.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.Chat,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (lang == Language.EN) "Message Management" else "মেসেজ আলোচনা",
+                                    style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                )
+                            }
+                            if (ticket.status == "completed" || ticket.status == "awaiting_verification") {
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.openOrCreateTicketConversation(
+                                            ticketId = ticket.id,
+                                            flatNumber = ticket.flatId,
+                                            ticketTitle = "[Unfixed Complaint] ${ticket.title}"
+                                        ) { threadId ->
+                                            onNavigateToChat.invoke(threadId)
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 44.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, ColorDanger),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ColorDanger)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Info,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = ColorDanger
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (lang == Language.EN) "Not Fixed" else "সমাধান হয়নি",
+                                        style = TextStyle(
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = ColorDanger
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
 
             if ((ticket.status == "open" || ticket.status == "in_progress" || ticket.status == "awaiting_verification") && canViewOtp) {
                 BashaCareCard {
