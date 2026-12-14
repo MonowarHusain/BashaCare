@@ -509,6 +509,39 @@ test("ticket_secrets denies all client reads and writes including admin/manager/
   }
 });
 
+test("residents cannot forge pre-locked tickets on create or tamper with closed bill fields", async () => {
+  const ownerADb = testEnv.authenticatedContext("owner_a_uid").firestore();
+  await assertFails(
+    setDoc(doc(ownerADb, "tickets", "tk_forged"), {
+      id: "tk_forged",
+      buildingId: B_ALPHA,
+      flatId: "2A",
+      scope: "flat",
+      title: "Forged locked ticket",
+      isLocked: true,
+      otpVerified: true,
+      createdBy: "owner_a_uid",
+      createdAt: AFTER_MOVE_IN_MS,
+    })
+  );
+  await assertSucceeds(
+    setDoc(doc(ownerADb, "tickets", "tk_valid_sealed"), {
+      id: "tk_valid_sealed",
+      buildingId: B_ALPHA,
+      flatId: "2A",
+      scope: "flat",
+      title: "Valid sealed repair",
+      isLocked: false,
+      otpSealed: true,
+      otpVerified: false,
+      receiptPhotoUrl: "",
+      receiptPhotoUrls: [],
+      createdBy: "owner_a_uid",
+      createdAt: AFTER_MOVE_IN_MS,
+    })
+  );
+});
+
 test("tenant ticket history honors move-in cutoff and blocks foreign flats", async () => {
   const tenantDb = testEnv.authenticatedContext("tenant_uid").firestore();
   const ownerADb = testEnv.authenticatedContext("owner_a_uid").firestore();

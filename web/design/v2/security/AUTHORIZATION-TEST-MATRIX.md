@@ -31,6 +31,6 @@
 | `feedback_threads` & `messages` | Allowed for creator (`owner_a_uid`) & `mgr_uid`; denied for `owner_b_uid` | **PASS** |
 | Ticket Lock Immutability | Locked ticket (`tk_2a_old`) denies edits by both `mgr_uid` & `admin_uid` | **PASS** |
 | `service_bills` Write Tampering | `owner_a_uid` denied setting `status: "paid"` or altering `totalDue`; allowed valid `submitted` | **PASS** |
-| Cross-Flat `service_bills`, Tenant History & Secret Field Remediation | Expanded in Tasks `S1.03`–`S1.05` & `S1.09` after compatible client & rule updates | Pending `S1.03`–`S1.09` |
+| Cross-Flat `service_bills`, Tenant History & Secret Field Remediation | Expanded in Tasks `S1.03`–`S1.05` & `S1.09` after compatible client & rule updates | **PASS (`11 / 11` emulator tests + `5 / 5` policy tests)** |
 
-**Baseline Run Result:** `7 / 7` automated tests passed against live Firestore Emulator (`node --test web/scripts/test-security-emulator.mjs`).
+**Baseline Run Result:** `7 / 7` automated tests passed in `S1.02`, expanded to **`11 / 11`** Firestore Emulator tests (`web/scripts/test-security-emulator.mjs`) and **`5 / 5`** server-policy unit tests (`web/scripts/test-security-policy.mjs`) in `S1.09`.
