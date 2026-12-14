@@ -385,28 +385,74 @@ fun BashaCareBkashButton(
     }
 }
 
+enum class BashaCareStatusType {
+    VERIFIED, PENDING, URGENT, INFO, OFFLINE
+}
+
 /**
- * Standard High-Contrast Status Badge
+ * Organic Expressive Multi-Modal Semantic Status Badge
+ * Fully rounded pill shape (CircleShape / 9999.dp), text + optional vector icon + WCAG AA container.
  */
 @Composable
 fun BashaCareStatusBadge(
     label: String,
-    containerColor: Color,
-    textColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
+    textColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    icon: ImageVector? = null
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(999.dp),
+        shape = RoundedCornerShape(9999.dp),
         color = containerColor,
-        border = BorderStroke(1.dp, textColor.copy(alpha = 0.3f))
+        border = BorderStroke(1.dp, textColor.copy(alpha = 0.35f))
     ) {
-        Text(
-            text = label,
-            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = textColor),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = textColor,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = textColor
+            )
+        }
     }
+}
+
+/** Semantic overload for BashaCareStatusBadge */
+@Composable
+fun BashaCareStatusBadge(
+    label: String,
+    statusType: BashaCareStatusType,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null
+) {
+    val bashaColors = LocalBashaCareColors.current
+    val (bg, textTint) = when (statusType) {
+        BashaCareStatusType.VERIFIED -> bashaColors.statusVerifiedContainer to bashaColors.statusVerifiedText
+        BashaCareStatusType.PENDING -> bashaColors.statusPendingContainer to bashaColors.statusPendingText
+        BashaCareStatusType.URGENT -> bashaColors.statusUrgentContainer to bashaColors.statusUrgentText
+        BashaCareStatusType.INFO -> bashaColors.statusInfoContainer to bashaColors.statusInfoText
+        BashaCareStatusType.OFFLINE -> bashaColors.statusOfflineContainer to bashaColors.statusOfflineText
+    }
+    BashaCareStatusBadge(
+        label = label,
+        containerColor = bg,
+        textColor = textTint,
+        icon = icon,
+        modifier = modifier
+    )
 }
 
 /**
