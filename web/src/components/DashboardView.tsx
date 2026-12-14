@@ -6,10 +6,9 @@ import { useRouter } from "next/navigation";
 import { useAuth, getAssignedFlats } from "@/context/AuthContext";
 import { usePreferences } from "@/context/PreferencesContext";
 import { useWorkspaceData } from "@/context/WorkspaceDataContext";
-import { useToast } from "@/components/ToastProvider";
 import { useNavigationLoading } from "@/components/ui/TopNavigationLoader";
 import { getRoleFlags } from "@/lib/rbac";
-import { formatNumber, formatShortDate, formatSpacedOtp, formatTaka } from "@/lib/formatters";
+import { formatNumber, formatShortDate, formatTaka } from "@/lib/formatters";
 import AppleHealthSummary from "@/components/AppleHealthSummary";
 import { StatusBadge, getTicketStepIndex } from "@/components/TicketDrawer";
 import { TicketRecord, toMillis } from "@/lib/exportUtils";
@@ -19,7 +18,6 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
-  Copy,
   Info,
   KeyRound,
   Lock,
@@ -51,7 +49,6 @@ export default function DashboardView() {
     openTicketDrawer,
     openCreateTicketModal,
   } = useWorkspaceData();
-  const { toast } = useToast();
   const { triggerRouteLoading } = useNavigationLoading();
 
   const { isAdmin, isManager, isOwner, isTenant, isManagerOrAdmin } = getRoleFlags(
@@ -89,7 +86,6 @@ export default function DashboardView() {
         if (
           (tk.status !== "awaiting_verification" && tk.status !== "work_done") ||
           tk.isLocked ||
-          !tk.completionOtp ||
           isManager
         ) {
           return false;
@@ -285,7 +281,7 @@ export default function DashboardView() {
             {lang === "bn" ? "জরুরি মনোযোগ প্রয়োজন" : "Needs Attention"}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {/* Resident / Admin 4-Digit OTP Cards (NEVER shown to Manager) */}
+            {/* Resident / Admin Confirmation Ready Cards (NEVER exposes OTP digits on Home; NEVER shown to Manager) */}
             {residentOtpTickets.map((tk) => (
               <div
                 key={`otp-${tk.id}`}
@@ -294,35 +290,22 @@ export default function DashboardView() {
                 <div className="min-w-0 space-y-1">
                   <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#007AFF]">
                     <KeyRound className="w-3.5 h-3.5" />
-                    <span>OTP Ready • Flat {tk.flatId}</span>
+                    <span>
+                      {lang === "bn" ? "যাচাইয়ের জন্য প্রস্তুত" : "Ready to Confirm"} • Flat {tk.flatId}
+                    </span>
                   </div>
                   <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
                     {tk.title}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => openTicketDrawer(tk.id)}
-                    className="text-[11px] font-medium text-[#007AFF] hover:underline"
-                  >
-                    Open Ticket →
-                  </button>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <div className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#1c1c21] border border-slate-200 dark:border-[#26262c] font-mono text-base font-extrabold tracking-[0.2em] text-slate-900 dark:text-zinc-100 tabular-nums">
-                    {formatSpacedOtp(tk.completionOtp, lang)}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard.writeText(tk.completionOtp || "");
-                      toast.success("OTP copied to clipboard");
-                    }}
-                    className="p-2 rounded-lg border border-slate-200 dark:border-[#26262c] hover:bg-slate-50 dark:hover:bg-[#1c1c21] text-slate-600 dark:text-zinc-300"
-                    title="Copy OTP"
-                  >
-                    <Copy className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => openTicketDrawer(tk.id)}
+                  className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold transition-colors"
+                >
+                  <span>{lang === "bn" ? "টিকিট খুলুন" : "Open Ticket"}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
               </div>
             ))}
 

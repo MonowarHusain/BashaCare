@@ -312,32 +312,32 @@ export default function TicketDrawer() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedTicket, lightboxUrl, rejectConfirmOpen, busy, uploadingPhotoKind, closeTicketDrawer]);
 
-  if (!selectedTicket) return null;
-
-  const ticket = liveTicket?.id === selectedTicket.id ? liveTicket : selectedTicket;
-  const isCommon =
-    ticket.scope?.toLowerCase() === "common" || ticket.flatId?.toUpperCase() === "COMMON";
-  const tkFlatUpper = (ticket.flatId || "").trim().toUpperCase();
-  const isMyFlat = assignedFlats.includes(tkFlatUpper);
-
-  const isFinalized = isTicketFinalized(ticket.status, ticket.isLocked);
-
-  const canApproveEstimate =
-    !isFinalized &&
-    (isAdmin || (isOwner && !isCommon && (assignedFlats.length === 0 || isMyFlat)));
+  const activeTicket =
+    selectedTicket && liveTicket?.id === selectedTicket.id ? liveTicket : selectedTicket;
+  const isCommon = activeTicket
+    ? activeTicket.scope?.toLowerCase() === "common" ||
+      activeTicket.flatId?.toUpperCase() === "COMMON"
+    : false;
+  const tkFlatUpper = (activeTicket?.flatId || "").trim().toUpperCase();
+  const isMyFlat = Boolean(activeTicket) && assignedFlats.includes(tkFlatUpper);
+  const isFinalized = activeTicket
+    ? isTicketFinalized(activeTicket.status, activeTicket.isLocked)
+    : false;
 
   // STRICT RBAC: Manager MUST NEVER see completionOtp
   const canViewOtp =
+    Boolean(activeTicket) &&
     !isFinalized &&
     !isManager &&
     (isCommon ? isAdmin : (isOwner || isTenant || isAdmin) && isMyFlat);
 
   const isVerificationStage =
-    ticket.status === "awaiting_verification" || ticket.status === "work_done";
+    activeTicket?.status === "awaiting_verification" ||
+    activeTicket?.status === "work_done";
 
   useEffect(() => {
     let cancelled = false;
-    if (!canViewOtp || !isVerificationStage || !user) {
+    if (!activeTicket || !canViewOtp || !isVerificationStage || !user) {
       setRevealedOtp("");
       setLoadingOtp(false);
       return;
@@ -348,7 +348,7 @@ export default function TicketDrawer() {
         setLoadingOtp(true);
         const token = await user.getIdToken();
         const res = await fetch(
-          `/api/tickets/otp?ticketId=${encodeURIComponent(ticket.id)}`,
+          `/api/tickets/otp?ticketId=${encodeURIComponent(activeTicket.id)}`,
           {
             method: "GET",
             headers: { Authorization: `Bearer ${token}` },
@@ -357,19 +357,19 @@ export default function TicketDrawer() {
         );
         if (!res.ok) {
           if (!cancelled) {
-            setRevealedOtp(ticket.completionOtp || "");
+            setRevealedOtp(activeTicket.completionOtp || "");
           }
           return;
         }
         const data = (await res.json()) as { completionOtp?: string };
         if (!cancelled) {
           setRevealedOtp(
-            String(data.completionOtp || ticket.completionOtp || "").trim()
+            String(data.completionOtp || activeTicket.completionOtp || "").trim()
           );
         }
       } catch {
         if (!cancelled) {
-          setRevealedOtp(ticket.completionOtp || "");
+          setRevealedOtp(activeTicket.completionOtp || "");
         }
       } finally {
         if (!cancelled) setLoadingOtp(false);
@@ -380,7 +380,20 @@ export default function TicketDrawer() {
     return () => {
       cancelled = true;
     };
-  }, [canViewOtp, isVerificationStage, ticket.id, ticket.completionOtp, user]);
+  }, [
+    activeTicket,
+    canViewOtp,
+    isVerificationStage,
+    user,
+  ]);
+
+  if (!activeTicket) return null;
+
+  const ticket = activeTicket;
+
+  const canApproveEstimate =
+    !isFinalized &&
+    (isAdmin || (isOwner && !isCommon && (assignedFlats.length === 0 || isMyFlat)));
 
   const activeOtpValue = revealedOtp || ticket.completionOtp || "";
 

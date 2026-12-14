@@ -7,7 +7,7 @@ import { BuildingMembership, getAssignedFlats } from "@/context/AuthContext";
 import { useSeniorPreferences } from "@/context/SeniorPreferencesContext";
 import { NoticeRecord } from "@/context/WorkspaceDataContext";
 import { TicketRecord } from "@/lib/exportUtils";
-import { formatNumber, formatSpacedOtp, formatTaka } from "@/lib/formatters";
+import { formatNumber, formatTaka } from "@/lib/formatters";
 import { getRoleFlags } from "@/lib/rbac";
 import { subscribeScopedServiceBills } from "@/lib/scopedQueries";
 import { useWebSpeech } from "@/lib/webSpeech";
@@ -224,15 +224,15 @@ export default function AppleHealthSummary({
             ? `আপনার ৳ ${Math.round(billSummary.amount)} টাকা পেমেন্ট যাচাইয়ের অপেক্ষায় আছে।`
             : `আপনার সকল সার্ভিস বিল পরিশোধিত আছে।`;
         parts.push(billLine);
-        if (activeOtpTicket?.completionOtp) {
+        if (activeOtpTicket) {
           parts.push(
-            `কাজ সমাপ্তির ওটিপি কোড ${activeOtpTicket.completionOtp} এবং সর্বশেষ নোটিশ হলো ${latestNotice?.title || "কোনো নতুন নোটিশ নেই"}।`
+            `আপনার একটি সম্পন্ন মেরামত কাজের যাচাই বাকি আছে। টিকিট খুলে নিশ্চিত করুন। সর্বশেষ নোটিশ হলো ${latestNotice?.title || "কোনো নতুন নোটিশ নেই"}।`
           );
         } else {
           parts.push(
             latestNotice
               ? `সর্বশেষ নোটিশ হলো ${latestNotice.title}।`
-              : `বর্তমানে আপনার কোনো বকেয়া ওটিপি নেই।`
+              : `বর্তমানে আপনার কোনো মেরামত যাচাই বাকি নেই।`
           );
         }
       } else {
@@ -243,9 +243,9 @@ export default function AppleHealthSummary({
             ? `Your payment of ৳ ${Math.round(billSummary.amount)} is pending committee verification.`
             : `All of your service charge bills are paid.`;
         parts.push(billLine);
-        if (activeOtpTicket?.completionOtp) {
+        if (activeOtpTicket) {
           parts.push(
-            `Your active completion OTP is ${activeOtpTicket.completionOtp.split("").join(" ")} and the latest notice is ${latestNotice?.title || "none"}.`
+            `You have a completed repair waiting for your confirmation. Open the repair details to view your confirmation code. The latest notice is ${latestNotice?.title || "none"}.`
           );
         } else if (latestNotice) {
           parts.push(`The latest building notice is ${latestNotice.title}.`);
@@ -377,7 +377,7 @@ export default function AppleHealthSummary({
                   </div>
                   <div>
                     <div className="text-xs font-semibold text-[#48484A] dark:text-[#AEAEB2]">
-                      {lang === "bn" ? "কাজ সমাপ্তির ওটিপি কোড" : "Active Completion OTP"}
+                      {lang === "bn" ? "কাজ সমাপ্তি যাচাই বাকি" : "Repair Ready for Confirmation"}
                     </div>
                     <div className="text-sm font-bold text-[#111114] dark:text-[#F2F2F7] truncate max-w-[240px]">
                       {activeOtpTicket.title}
@@ -389,39 +389,20 @@ export default function AppleHealthSummary({
                 </span>
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="text-[32px] leading-none font-extrabold font-mono tracking-[0.25em] text-[#111114] dark:text-[#F2F2F7] tabular-nums">
-                  {formatSpacedOtp(activeOtpTicket.completionOtp, lang)}
-                </div>
-                {speech.isSupported && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void speech.speakOtp(
-                        `summary_otp_${activeOtpTicket.id}`,
-                        activeOtpTicket.completionOtp || ""
-                      )
-                    }
-                    className="min-h-[48px] inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold transition-colors"
-                  >
-                    {speech.loadingId === `summary_otp_${activeOtpTicket.id}` ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : speech.speakingId === `summary_otp_${activeOtpTicket.id}` ? (
-                      <Square className="w-3.5 h-3.5 fill-current" />
-                    ) : (
-                      <Volume2 className="w-4 h-4" />
-                    )}
-                    <span>
-                      {speech.speakingId === `summary_otp_${activeOtpTicket.id}`
-                        ? lang === "bn"
-                          ? "থামুন"
-                          : "Stop"
-                        : lang === "bn"
-                        ? "কোড শুনুন"
-                        : "Listen to Code"}
-                    </span>
-                  </button>
-                )}
+              <div className="space-y-2.5">
+                <p className="text-xs text-[#48484A] dark:text-[#AEAEB2]">
+                  {lang === "bn"
+                    ? "গোপনীয় কোড দেখতে ও মেরামত কাজ নিশ্চিত করতে টিকিটের বিস্তারিত খুলুন।"
+                    : "Open the repair details to securely view your confirmation code."}
+                </p>
+                <Link
+                  href="/tickets?status=awaiting_verification"
+                  className="min-h-[48px] w-full inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold transition-colors"
+                >
+                  <KeyRound className="w-4 h-4" />
+                  <span>{lang === "bn" ? "টিকিট খুলে নিশ্চিত করুন" : "Open Ticket to Confirm"}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
               </div>
             </>
           ) : (

@@ -325,8 +325,7 @@ export default function TicketsView() {
                   const canShowOtpBadge =
                     !isManager &&
                     !tk.isLocked &&
-                    tk.status === "awaiting_verification" &&
-                    Boolean(tk.completionOtp) &&
+                    (tk.status === "awaiting_verification" || tk.status === "work_done") &&
                     (tk.scope?.toLowerCase() === "common" ? isAdmin : isOwner || isTenant || isAdmin);
 
                   return (
