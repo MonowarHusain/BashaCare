@@ -71,9 +71,10 @@ const SYNTHETIC_TICKETS: TicketRecord[] = [
     laborCost: 350,
     mozuriCost: 350,
     pettyCashCost: 100,
+    estimatedCost: 900,
     totalCost: 900,
-    paidFrom: "petty_cash",
-    chargedTo: "flat",
+    paidFrom: "MANAGER_PETTY_CASH",
+    chargedTo: "FLAT",
     isEmergencyOverride: false,
     isLocked: false,
     otpVerified: false,
@@ -95,9 +96,10 @@ const SYNTHETIC_TICKETS: TicketRecord[] = [
     laborCost: 200,
     mozuriCost: 200,
     pettyCashCost: 0,
+    estimatedCost: 500,
     totalCost: 500,
-    paidFrom: "petty_cash",
-    chargedTo: "flat",
+    paidFrom: "MANAGER_PETTY_CASH",
+    chargedTo: "FLAT",
     isEmergencyOverride: false,
     isLocked: false,
     otpVerified: false,
@@ -193,10 +195,10 @@ export default function DevThemePreviewClient() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge status="open" lang={lang} />
-                <StatusBadge status="in_progress" lang={lang} />
-                <StatusBadge status="work_done" lang={lang} />
-                <StatusBadge status="closed" lang={lang} />
+                <StatusBadge status="open" />
+                <StatusBadge status="in_progress" />
+                <StatusBadge status="work_done" />
+                <StatusBadge status="closed" />
               </div>
             </div>
 
@@ -263,7 +265,7 @@ export default function DevThemePreviewClient() {
                 <div className="p-4 oe-card-nested bg-surface-container-low border border-outline-variant space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-fg">Kitchen sink leak</span>
-                    <StatusBadge status="in_progress" lang={lang} />
+                    <StatusBadge status="in_progress" />
                   </div>
                   <div className="flex items-center gap-2 text-sm text-fg-muted">
                     <KeyRound className="w-4 h-4 text-primary shrink-0" />

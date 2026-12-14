@@ -10,14 +10,80 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        background: "var(--bg)",
-        foreground: "var(--fg)",
-        surface: "var(--surface)",
-        "surface-muted": "var(--surface-muted)",
-        border: "var(--border)",
-        "border-subtle": "var(--border-subtle)",
-        muted: "var(--fg-muted)",
-        accent: "var(--accent)",
+        // Legacy aliases preserved + routed through Organic Expressive tokens
+        background: "rgb(var(--oe-background) / <alpha-value>)",
+        foreground: "rgb(var(--oe-on-background) / <alpha-value>)",
+        surface: "rgb(var(--oe-surface-container-lowest) / <alpha-value>)",
+        "surface-muted": "rgb(var(--oe-surface-container-low) / <alpha-value>)",
+        border: "rgb(var(--oe-outline-variant) / <alpha-value>)",
+        "border-subtle": "rgb(var(--oe-surface-container-high) / <alpha-value>)",
+        muted: "rgb(var(--oe-text-secondary) / <alpha-value>)",
+        accent: "rgb(var(--oe-primary) / <alpha-value>)",
+
+        // Organic Expressive v2.0 full semantic token suite
+        "on-background": "rgb(var(--oe-on-background) / <alpha-value>)",
+        "surface-canvas": "rgb(var(--oe-surface) / <alpha-value>)",
+        "surface-dim": "rgb(var(--oe-surface-dim) / <alpha-value>)",
+        "surface-bright": "rgb(var(--oe-surface-bright) / <alpha-value>)",
+        "surface-container-lowest": "rgb(var(--oe-surface-container-lowest) / <alpha-value>)",
+        "surface-container-low": "rgb(var(--oe-surface-container-low) / <alpha-value>)",
+        "surface-container": "rgb(var(--oe-surface-container) / <alpha-value>)",
+        "surface-container-high": "rgb(var(--oe-surface-container-high) / <alpha-value>)",
+        "surface-container-highest": "rgb(var(--oe-surface-container-highest) / <alpha-value>)",
+        "on-surface": "rgb(var(--oe-on-surface) / <alpha-value>)",
+        "surface-variant": "rgb(var(--oe-surface-variant) / <alpha-value>)",
+        "on-surface-variant": "rgb(var(--oe-on-surface-variant) / <alpha-value>)",
+        fg: "rgb(var(--oe-on-surface) / <alpha-value>)",
+        "fg-muted": "rgb(var(--oe-text-secondary) / <alpha-value>)",
+
+        primary: "rgb(var(--oe-primary) / <alpha-value>)",
+        "on-primary": "rgb(var(--oe-on-primary) / <alpha-value>)",
+        "primary-hover": "rgb(var(--oe-primary-hover) / <alpha-value>)",
+        "primary-container": "rgb(var(--oe-primary-container) / <alpha-value>)",
+        "on-primary-container": "rgb(var(--oe-on-primary-container) / <alpha-value>)",
+
+        secondary: "rgb(var(--oe-secondary) / <alpha-value>)",
+        "on-secondary": "rgb(var(--oe-on-secondary) / <alpha-value>)",
+        "secondary-container": "rgb(var(--oe-secondary-container) / <alpha-value>)",
+        "on-secondary-container": "rgb(var(--oe-on-secondary-container) / <alpha-value>)",
+
+        tertiary: "rgb(var(--oe-tertiary) / <alpha-value>)",
+        "on-tertiary": "rgb(var(--oe-on-tertiary) / <alpha-value>)",
+        "tertiary-container": "rgb(var(--oe-tertiary-container) / <alpha-value>)",
+        "on-tertiary-container": "rgb(var(--oe-on-tertiary-container) / <alpha-value>)",
+
+        outline: "rgb(var(--oe-outline) / <alpha-value>)",
+        "outline-variant": "rgb(var(--oe-outline-variant) / <alpha-value>)",
+        "disabled-surface": "rgb(var(--oe-disabled-surface) / <alpha-value>)",
+        "disabled-fg": "rgb(var(--oe-disabled-fg) / <alpha-value>)",
+        "focus-ring": "rgb(var(--oe-focus-ring) / <alpha-value>)",
+
+        success: "rgb(var(--oe-success) / <alpha-value>)",
+        "on-success": "rgb(var(--oe-on-success) / <alpha-value>)",
+        "success-container": "rgb(var(--oe-success-container) / <alpha-value>)",
+        "on-success-container": "rgb(var(--oe-on-success-container) / <alpha-value>)",
+
+        warning: "rgb(var(--oe-warning) / <alpha-value>)",
+        "on-warning": "rgb(var(--oe-on-warning) / <alpha-value>)",
+        "warning-container": "rgb(var(--oe-warning-container) / <alpha-value>)",
+        "on-warning-container": "rgb(var(--oe-on-warning-container) / <alpha-value>)",
+
+        danger: "rgb(var(--oe-danger) / <alpha-value>)",
+        "on-danger": "rgb(var(--oe-on-danger) / <alpha-value>)",
+        "danger-container": "rgb(var(--oe-danger-container) / <alpha-value>)",
+        "on-danger-container": "rgb(var(--oe-on-danger-container) / <alpha-value>)",
+        error: "rgb(var(--oe-danger) / <alpha-value>)",
+        "on-error": "rgb(var(--oe-on-danger) / <alpha-value>)",
+        "error-container": "rgb(var(--oe-danger-container) / <alpha-value>)",
+        "on-error-container": "rgb(var(--oe-on-danger-container) / <alpha-value>)",
+
+        bkash: "rgb(var(--oe-bkash) / <alpha-value>)",
+        "on-bkash": "rgb(var(--oe-on-bkash) / <alpha-value>)",
+        "bkash-hover": "rgb(var(--oe-bkash-hover) / <alpha-value>)",
+
+        "inverse-surface": "rgb(var(--oe-inverse-surface) / <alpha-value>)",
+        "inverse-on-surface": "rgb(var(--oe-inverse-on-surface) / <alpha-value>)",
+        "inverse-primary": "rgb(var(--oe-inverse-primary) / <alpha-value>)",
       },
       fontFamily: {
         sans: ["var(--font-geist-sans)", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
