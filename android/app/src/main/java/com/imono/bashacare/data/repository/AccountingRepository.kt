@@ -40,6 +40,8 @@ class AccountingRepository(
         buildingId: String,
         activeRole: String = "",
         isApproved: Boolean = false,
+        assignedFlats: List<String> = emptyList(),
+        isTenant: Boolean = false,
         onError: ((String) -> Unit)? = null
     ): Flow<List<ServiceBill>> = callbackFlow {
         if (buildingId.isBlank() || !isApproved || activeRole.isBlank()) {
@@ -47,18 +49,23 @@ class AccountingRepository(
             close()
             return@callbackFlow
         }
-        val listener = db.collection("service_bills")
-            .whereEqualTo("buildingId", buildingId)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    Log.e("AccountingRepo", "ServiceBills snapshot error: ${error.message}", error)
-                    onError?.invoke("(service_bills) ${error.localizedMessage ?: "Failed to load bills."}")
-                    return@addSnapshotListener
-                }
-                if (snapshot == null) return@addSnapshotListener
-                val bills = snapshot.documents.mapNotNull { it.toServiceBillSafe() }
-                trySend(bills)
+        val baseQuery = db.collection("service_bills").whereEqualTo("buildingId", buildingId)
+        val query = if (isTenant && assignedFlats.isNotEmpty()) {
+            baseQuery.whereIn("flatNumber", assignedFlats.map { it.uppercase() })
+        } else {
+            baseQuery
+        }
+
+        val listener = query.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                Log.e("AccountingRepo", "ServiceBills snapshot error: ${error.message}", error)
+                onError?.invoke("(service_bills) ${error.localizedMessage ?: "Failed to load bills."}")
+                return@addSnapshotListener
             }
+            if (snapshot == null) return@addSnapshotListener
+            val bills = snapshot.documents.mapNotNull { it.toServiceBillSafe() }
+            trySend(bills)
+        }
         awaitClose { listener.remove() }
     }
 
