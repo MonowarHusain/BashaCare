@@ -1,4 +1,3 @@
-import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   isTicketFinalized,
@@ -7,6 +6,10 @@ import {
 } from "@/lib/constants";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { jsonError, requireBuildingRole } from "@/lib/serverAuth";
+import {
+  ensureTicketSecretProvisioned,
+  verifyAndConsumeTicketOtp,
+} from "@/lib/ticketOtpServer";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,13 +28,6 @@ interface CloseGateBody {
   note?: unknown;
   description?: unknown;
   waiveReceipt?: unknown;
-}
-
-function timingSafeEqualText(a: string, b: string): boolean {
-  const bufA = Buffer.from(a, "utf8");
-  const bufB = Buffer.from(b, "utf8");
-  if (bufA.length === 0 || bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
 }
 
 function isAllowedImageKitUrl(url: string): boolean {
@@ -310,6 +306,13 @@ export async function POST(request: NextRequest) {
 
   // Mode 1: Non-blocking work_done handoff without locking or requiring OTP
   if (rawMode === "mark_work_done") {
+    await ensureTicketSecretProvisioned({
+      ticketId,
+      buildingId,
+      flatId: String(ticket.flatId || ""),
+      createdBy: String(ticket.createdBy || ""),
+      legacyTicketOtp: String(ticket.completionOtp || ""),
+    });
     updates.status = "work_done";
     updates.workDoneAt = now;
     updates.workDoneBy = authResult.caller.uid;
@@ -398,12 +401,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const expectedOtp = String(ticket.completionOtp || "").trim();
-    if (!enteredOtp || !expectedOtp || !timingSafeEqualText(enteredOtp, expectedOtp)) {
+    const otpResult = await verifyAndConsumeTicketOtp({
+      ticketId,
+      buildingId,
+      flatId: String(ticket.flatId || ""),
+      createdBy: String(ticket.createdBy || ""),
+      enteredOtp,
+      legacyTicketOtp: String(ticket.completionOtp || ""),
+    });
+    if (!otpResult.ok) {
       if (receiptsChanged || proofUrlsUpdated) {
         await ticketRef.update(updates);
       }
-      return jsonError(400, "INVALID_OTP", "Incorrect 4-digit OTP.");
+      return jsonError(otpResult.httpStatus, otpResult.code, otpResult.message);
     }
 
     updates.otpVerified = true;
@@ -438,12 +448,19 @@ export async function POST(request: NextRequest) {
   // Photo-only or legacy dual-gate call when `mode` is omitted
   let nextOtpVerified = existingOtpVerified;
   if (enteredOtp) {
-    const expectedOtp = String(ticket.completionOtp || "").trim();
-    if (!expectedOtp || !timingSafeEqualText(enteredOtp, expectedOtp)) {
+    const otpResult = await verifyAndConsumeTicketOtp({
+      ticketId,
+      buildingId,
+      flatId: String(ticket.flatId || ""),
+      createdBy: String(ticket.createdBy || ""),
+      enteredOtp,
+      legacyTicketOtp: String(ticket.completionOtp || ""),
+    });
+    if (!otpResult.ok) {
       if (receiptsChanged || proofUrlsUpdated) {
         await ticketRef.update(updates);
       }
-      return jsonError(400, "INVALID_OTP", "Incorrect 4-digit OTP.");
+      return jsonError(otpResult.httpStatus, otpResult.code, otpResult.message);
     }
     nextOtpVerified = true;
     updates.otpVerified = true;

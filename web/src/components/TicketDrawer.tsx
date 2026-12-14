@@ -214,6 +214,8 @@ export default function TicketDrawer() {
   // OTP & Admin Override inputs
   const [otpInput, setOtpInput] = useState("");
   const [copiedOtp, setCopiedOtp] = useState(false);
+  const [revealedOtp, setRevealedOtp] = useState<string>("");
+  const [loadingOtp, setLoadingOtp] = useState(false);
   const [showOverridePanel, setShowOverridePanel] = useState(false);
   const [overrideReason, setOverrideReason] = useState("");
   const [waiveReceipt, setWaiveReceipt] = useState(false);
@@ -319,8 +321,6 @@ export default function TicketDrawer() {
   const isMyFlat = assignedFlats.includes(tkFlatUpper);
 
   const isFinalized = isTicketFinalized(ticket.status, ticket.isLocked);
-  const isVerificationStage =
-    ticket.status === "awaiting_verification" || ticket.status === "work_done";
 
   const canApproveEstimate =
     !isFinalized &&
@@ -330,8 +330,59 @@ export default function TicketDrawer() {
   const canViewOtp =
     !isFinalized &&
     !isManager &&
-    Boolean(ticket.completionOtp) &&
     (isCommon ? isAdmin : (isOwner || isTenant || isAdmin) && isMyFlat);
+
+  const isVerificationStage =
+    ticket.status === "awaiting_verification" || ticket.status === "work_done";
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!canViewOtp || !isVerificationStage || !user) {
+      setRevealedOtp("");
+      setLoadingOtp(false);
+      return;
+    }
+
+    const loadProtectedOtp = async () => {
+      try {
+        setLoadingOtp(true);
+        const token = await user.getIdToken();
+        const res = await fetch(
+          `/api/tickets/otp?ticketId=${encodeURIComponent(ticket.id)}`,
+          {
+            method: "GET",
+            headers: { Authorization: `Bearer ${token}` },
+            cache: "no-store",
+          }
+        );
+        if (!res.ok) {
+          if (!cancelled) {
+            setRevealedOtp(ticket.completionOtp || "");
+          }
+          return;
+        }
+        const data = (await res.json()) as { completionOtp?: string };
+        if (!cancelled) {
+          setRevealedOtp(
+            String(data.completionOtp || ticket.completionOtp || "").trim()
+          );
+        }
+      } catch {
+        if (!cancelled) {
+          setRevealedOtp(ticket.completionOtp || "");
+        }
+      } finally {
+        if (!cancelled) setLoadingOtp(false);
+      }
+    };
+
+    void loadProtectedOtp();
+    return () => {
+      cancelled = true;
+    };
+  }, [canViewOtp, isVerificationStage, ticket.id, ticket.completionOtp, user]);
+
+  const activeOtpValue = revealedOtp || ticket.completionOtp || "";
 
   const totalCost =
     ticket.totalCost ||
@@ -436,8 +487,8 @@ export default function TicketDrawer() {
   })();
 
   const handleCopyOtp = () => {
-    if (!ticket.completionOtp || isManager) return;
-    navigator.clipboard.writeText(ticket.completionOtp);
+    if (!activeOtpValue || isManager) return;
+    navigator.clipboard.writeText(activeOtpValue);
     setCopiedOtp(true);
     toast.success("4-digit Completion OTP copied!");
     setTimeout(() => setCopiedOtp(false), 2000);
@@ -1615,10 +1666,10 @@ export default function TicketDrawer() {
                     <span>4-Digit Completion OTP</span>
                   </span>
                   <div className="flex items-center gap-1.5">
-                    {speech.isSupported && (
+                    {speech.isSupported && activeOtpValue && (
                       <button
                         type="button"
-                        onClick={() => void speech.speakOtp(`drawer_otp_${ticket.id}`, ticket.completionOtp || "")}
+                        onClick={() => void speech.speakOtp(`drawer_otp_${ticket.id}`, activeOtpValue)}
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${
                           speech.speakingId === `drawer_otp_${ticket.id}` ||
                           speech.loadingId === `drawer_otp_${ticket.id}`
@@ -1646,8 +1697,9 @@ export default function TicketDrawer() {
                     )}
                     <button
                       type="button"
+                      disabled={!activeOtpValue}
                       onClick={handleCopyOtp}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-[#141417] border border-slate-200 dark:border-[#26262c] text-[11px] font-semibold text-slate-700 dark:text-zinc-200 hover:border-[#007AFF]"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-[#141417] border border-slate-200 dark:border-[#26262c] text-[11px] font-semibold text-slate-700 dark:text-zinc-200 hover:border-[#007AFF] disabled:opacity-50"
                     >
                       {copiedOtp ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
                       <span>{copiedOtp ? "Copied" : "Copy OTP"}</span>
@@ -1655,7 +1707,7 @@ export default function TicketDrawer() {
                   </div>
                 </div>
                 <div className="py-3 rounded-lg bg-white dark:bg-[#141417] border border-slate-200 dark:border-[#26262c] text-center font-mono text-2xl font-extrabold tracking-[0.35em] text-slate-900 dark:text-zinc-100">
-                  {formatSpacedOtp(ticket.completionOtp, lang)}
+                  {loadingOtp && !activeOtpValue ? "••••" : formatSpacedOtp(activeOtpValue, lang)}
                 </div>
                 <p className="text-[11px] text-slate-600 dark:text-zinc-400">
                   Share this code with the Manager at your door ONLY after verifying the repair is complete.

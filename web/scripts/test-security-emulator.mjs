@@ -297,6 +297,15 @@ async function seedBaselineFixtures() {
       buildingId: B_ALPHA,
       monthKey: "2026-12",
     });
+
+    await setDoc(doc(db, "ticket_secrets", "tk_2a_new"), {
+      ticketId: "tk_2a_new",
+      buildingId: B_ALPHA,
+      flatId: "2A",
+      completionOtp: "9876",
+      attempts: 0,
+      maxAttempts: 5,
+    });
   });
 }
 
@@ -477,6 +486,27 @@ test("cross-flat service_bills reads and unscoped resident queries are denied", 
     )
   );
   assert.equal(mgrRes.size, 2);
+});
+
+test("ticket_secrets denies all client reads and writes including admin/manager/owner", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const adminDb = testEnv.authenticatedContext("admin_uid").firestore();
+  const mgrDb = testEnv.authenticatedContext("mgr_uid").firestore();
+  const ownerADb = testEnv.authenticatedContext("owner_a_uid").firestore();
+  const tenantDb = testEnv.authenticatedContext("tenant_uid").firestore();
+
+  for (const dbClient of [unauthDb, adminDb, mgrDb, ownerADb, tenantDb]) {
+    await assertFails(getDoc(doc(dbClient, "ticket_secrets", "tk_2a_new")));
+    await assertFails(
+      setDoc(doc(dbClient, "ticket_secrets", "tk_new"), {
+        ticketId: "tk_new",
+        completionOtp: "0000",
+      })
+    );
+    await assertFails(
+      updateDoc(doc(dbClient, "ticket_secrets", "tk_2a_new"), { attempts: 0 })
+    );
+  }
 });
 
 test("tenant ticket history honors move-in cutoff and blocks foreign flats", async () => {

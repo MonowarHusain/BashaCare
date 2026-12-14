@@ -603,6 +603,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Protected Ticket Completion Secrets (Admin SDK only — never client-readable)
+    match /ticket_secrets/{ticketId} {
+      allow read, write: if false;
+    }
+
     // 16. Resident Feedback & Management Chat (Private per thread + Admin/Manager)
     function feedbackParentThreadAfter(threadId) {
       return exists(/databases/$(database)/documents/feedback_threads/$(threadId))

@@ -231,7 +231,6 @@ export default function CreateTicketModal() {
       setError(null);
 
       const ticketRef = doc(collection(db, "tickets"));
-      const otp = String(Math.floor(1000 + Math.random() * 9000));
 
       await setDoc(ticketRef, {
         id: ticketRef.id,
@@ -255,7 +254,7 @@ export default function CreateTicketModal() {
         isEmergencyOverride: false,
         emergencyReason: "",
         isLocked: false,
-        completionOtp: otp,
+        otpSealed: true,
         issuePhotoUrls: [],
         receiptPhotoUrl: "",
         otpVerified: false,
@@ -263,6 +262,26 @@ export default function CreateTicketModal() {
         createdBy: user.uid,
         createdAt: Date.now(),
       });
+
+      try {
+        const idToken = await user.getIdToken();
+        const otpRes = await fetch("/api/tickets/otp", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            ticketId: ticketRef.id,
+            buildingId: activeBuildingId,
+          }),
+        });
+        if (!otpRes.ok) {
+          console.warn("Could not pre-seal ticket completion code:", otpRes.status);
+        }
+      } catch (otpErr) {
+        console.warn("Ticket OTP seal request deferred:", otpErr);
+      }
 
       toast.success(
         lang === "bn"
