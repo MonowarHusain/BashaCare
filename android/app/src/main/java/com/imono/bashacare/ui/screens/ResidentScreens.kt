@@ -1955,6 +1955,7 @@ fun TicketDetailResidentScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val lang = AppLanguageState.currentLanguage
+    val speechHelper = rememberSpeechHelper(lang)
 
     var fetchedTicket by remember { mutableStateOf<Ticket?>(null) }
     var isFetching by remember { mutableStateOf(false) }
@@ -2096,44 +2097,57 @@ fun TicketDetailResidentScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             if ((ticket.status == "open" || ticket.status == "in_progress" || ticket.status == "awaiting_verification") && canViewOtp) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, PrimaryBlue),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
+                BashaCareCard {
                     Column(
-                        modifier = Modifier.padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 Icons.Default.ConfirmationNumber,
                                 contentDescription = null,
-                                tint = PrimaryBlue,
-                                modifier = Modifier.size(28.dp)
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = Strings.completionOtpLabel(),
-                                style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        Spacer(modifier = Modifier.height(12.dp))
 
                         val otpSpaced = FormatUtils.toLocaleDigits(ticket.completionOtp.map { it.toString() }.joinToString("   "), lang)
                         Text(
                             text = otpSpaced,
-                            fontSize = 32.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = 2.sp,
-                            color = PrimaryBlue
+                            style = TextStyle(
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 2.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontFeatureSettings = "tnum"
+                            )
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
+
                         Text(
-                            text = Strings.completionOtpDescription(),
-                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            text = if (lang == Language.BN)
+                                "কাজ সন্তোষজনকভাবে সম্পন্ন হওয়ার পর কেবল এই কোডটি প্রদান করুন।"
+                            else
+                                "Only share this code after checking that your repair has been completed satisfactorily.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        val isOtpSpeaking = speechHelper.currentlySpeakingId == "otp_${ticket.id}"
+                        com.imono.bashacare.ui.components.BashaCarePrimaryButton(
+                            text = if (isOtpSpeaking) (if (lang == Language.BN) "কোড পড়া বন্ধ করুন" else "Stop Audio") else Strings.listenToCode(lang),
+                            icon = if (isOtpSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                            onClick = {
+                                speechHelper.speakOtp(ticket.id, ticket.completionOtp, targetLang = lang)
+                            }
                         )
                     }
                 }
