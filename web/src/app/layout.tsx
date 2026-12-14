@@ -7,12 +7,12 @@ import {
 } from "next/font/google";
 import "./globals.css";
 import { PreferencesProvider } from "@/context/PreferencesContext";
-import { SeniorPreferencesProvider } from "@/context/SeniorPreferencesContext";
 import { I18nProvider } from "@/context/I18nContext";
 import { ToastProvider } from "@/components/ToastProvider";
 import { AuthProvider } from "@/context/AuthContext";
 import { WorkspaceDataProvider } from "@/context/WorkspaceDataContext";
 import { NavigationLoadingProvider } from "@/components/ui/TopNavigationLoader";
+import { PREFERENCE_BOOT_SCRIPT } from "@/lib/preferencesMigration";
 
 const hedvigLettersSans = Hedvig_Letters_Sans({
   weight: "400",
@@ -60,20 +60,21 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${hedvigLettersSans.variable} ${lato.variable} ${splineSansMono.variable} ${notoSansBengali.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: PREFERENCE_BOOT_SCRIPT }} />
+      </head>
       <body className="antialiased min-h-screen bg-background text-foreground font-sans">
-        <SeniorPreferencesProvider>
-          <PreferencesProvider>
-            <I18nProvider>
-              <ToastProvider>
-                <AuthProvider>
-                  <NavigationLoadingProvider>
-                    <WorkspaceDataProvider>{children}</WorkspaceDataProvider>
-                  </NavigationLoadingProvider>
-                </AuthProvider>
-              </ToastProvider>
-            </I18nProvider>
-          </PreferencesProvider>
-        </SeniorPreferencesProvider>
+        <PreferencesProvider>
+          <I18nProvider>
+            <ToastProvider>
+              <AuthProvider>
+                <NavigationLoadingProvider>
+                  <WorkspaceDataProvider>{children}</WorkspaceDataProvider>
+                </NavigationLoadingProvider>
+              </AuthProvider>
+            </ToastProvider>
+          </I18nProvider>
+        </PreferencesProvider>
       </body>
     </html>
   );

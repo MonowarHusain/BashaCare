@@ -1,8 +1,9 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React from "react";
+import { SeniorTextScale, usePreferences } from "@/context/PreferencesContext";
 
-export type SeniorTextScale = "normal" | "large" | "xlarge";
+export type { SeniorTextScale };
 
 interface SeniorPreferencesContextValue {
   scale: SeniorTextScale;
@@ -13,102 +14,23 @@ interface SeniorPreferencesContextValue {
   toggleEasyMode: () => void;
 }
 
-const SCALE_STORAGE_KEY = "bashacare_text_scale";
-const EASY_MODE_STORAGE_KEY = "bashacare_easy_mode";
-
-const SeniorPreferencesContext = createContext<SeniorPreferencesContextValue>({
-  scale: "normal",
-  easyMode: false,
-  mounted: false,
-  setScale: () => {},
-  setEasyMode: () => {},
-  toggleEasyMode: () => {},
-});
-
-function parseStoredScale(raw: string | null): SeniorTextScale {
-  if (raw === "large") return "large";
-  if (raw === "xlarge") return "xlarge";
-  return "normal";
-}
-
-function syncDomAttributes(scale: SeniorTextScale, easyMode: boolean) {
-  if (typeof document === "undefined") return;
-  const root = document.documentElement;
-  root.setAttribute("data-text-scale", scale);
-  root.setAttribute("data-easy-mode", easyMode ? "true" : "false");
-  root.classList.toggle("text-scale-large", scale === "large");
-}
-
+/**
+ * Backwards-compatible pass-through wrapper preserved so existing trees/tests
+ * never break while PreferencesProvider acts as the single storage source of truth.
+ */
 export function SeniorPreferencesProvider({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const [scale, setScaleState] = useState<SeniorTextScale>("normal");
-  const [easyMode, setEasyModeState] = useState<boolean>(false);
-  const [mounted, setMounted] = useState<boolean>(false);
-
-  useEffect(() => {
-    let initialScale: SeniorTextScale = "normal";
-    let initialEasy = false;
-    try {
-      initialScale = parseStoredScale(localStorage.getItem(SCALE_STORAGE_KEY));
-      initialEasy = localStorage.getItem(EASY_MODE_STORAGE_KEY) === "true";
-    } catch {
-      // Ignore storage access errors
-    }
-    setScaleState(initialScale);
-    setEasyModeState(initialEasy);
-    syncDomAttributes(initialScale, initialEasy);
-    setMounted(true);
-  }, []);
-
-  const setScale = useCallback(
-    (nextScale: SeniorTextScale) => {
-      setScaleState(nextScale);
-      syncDomAttributes(nextScale, easyMode);
-      try {
-        localStorage.setItem(SCALE_STORAGE_KEY, nextScale);
-      } catch {
-        // Ignore storage errors
-      }
-    },
-    [easyMode]
-  );
-
-  const setEasyMode = useCallback(
-    (enabled: boolean) => {
-      setEasyModeState(enabled);
-      syncDomAttributes(scale, enabled);
-      try {
-        localStorage.setItem(EASY_MODE_STORAGE_KEY, enabled ? "true" : "false");
-      } catch {
-        // Ignore storage errors
-      }
-    },
-    [scale]
-  );
-
-  const toggleEasyMode = useCallback(() => {
-    setEasyMode(!easyMode);
-  }, [easyMode, setEasyMode]);
-
-  return (
-    <SeniorPreferencesContext.Provider
-      value={{
-        scale,
-        easyMode,
-        mounted,
-        setScale,
-        setEasyMode,
-        toggleEasyMode,
-      }}
-    >
-      {children}
-    </SeniorPreferencesContext.Provider>
-  );
+  return <>{children}</>;
 }
 
+/**
+ * Backwards-compatible hook delegating directly to the unified PreferencesContext.
+ */
 export function useSeniorPreferences(): SeniorPreferencesContextValue {
-  return useContext(SeniorPreferencesContext);
+  const { scale, easyMode, mounted, setScale, setEasyMode, toggleEasyMode } =
+    usePreferences();
+  return { scale, easyMode, mounted, setScale, setEasyMode, toggleEasyMode };
 }
