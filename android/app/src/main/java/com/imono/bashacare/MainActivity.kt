@@ -39,24 +39,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.imono.bashacare.ui.screens.CompleteJobScreen
-import com.imono.bashacare.ui.screens.CompleteProfileScreen
-import com.imono.bashacare.ui.screens.CreateTicketScreen
-import com.imono.bashacare.ui.screens.LogProxyTicketScreen
-import com.imono.bashacare.ui.screens.LoginScreen
-import com.imono.bashacare.ui.screens.ManagerRepairsScreen
-import com.imono.bashacare.ui.screens.ManagerTileHubScreen
-import com.imono.bashacare.ui.screens.MemberRequestsScreen
-import com.imono.bashacare.ui.screens.NoticesScreen
-import com.imono.bashacare.ui.screens.OnboardingScreen
-import com.imono.bashacare.ui.screens.PendingApprovalScreen
-import com.imono.bashacare.ui.screens.ReceiptScreen
-import com.imono.bashacare.ui.screens.RegisterScreen
-import com.imono.bashacare.ui.screens.ResidentRepairsScreen
 import com.imono.bashacare.ui.screens.ResidentTileHubScreen
-import com.imono.bashacare.ui.screens.SettingsScreen
+import com.imono.bashacare.ui.screens.ResidentRepairsScreen
+import com.imono.bashacare.ui.screens.NoticesScreen
+import com.imono.bashacare.ui.screens.CreateTicketScreen
 import com.imono.bashacare.ui.screens.TicketDetailResidentScreen
-import com.imono.bashacare.ui.screens.VerifyEmailScreen
+import com.imono.bashacare.ui.screens.*
 import com.imono.bashacare.ui.theme.AppThemeState
 import com.imono.bashacare.ui.theme.BashaCareTheme
 import com.imono.bashacare.ui.viewmodel.MainViewModel
@@ -151,9 +139,10 @@ fun BashaCareMainApp(
 
         val targetRoute = when (tabIndex) {
             0 -> homeRoute
-            1 -> repairsRoute
-            2 -> "bills_ledger"
-            3 -> "settings"
+            1 -> "bills_ledger"
+            2 -> repairsRoute
+            3 -> "notices"
+            4 -> "feedback_list"
             else -> homeRoute
         }
 

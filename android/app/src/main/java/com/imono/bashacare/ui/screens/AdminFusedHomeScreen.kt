@@ -200,6 +200,7 @@ fun AdminFusedHomeScreen(
         urgentRepairs.take(4)
     }
 
+    val unreadNoticesCount = remember(notices, readNoticeIds) { notices.count { it.id !in readNoticeIds } }
     val drawerState = rememberDrawerState(initialValue = androidx.compose.material3.DrawerValue.Closed)
 
     AppNavigationDrawer(
@@ -209,7 +210,7 @@ fun AdminFusedHomeScreen(
         building = activeBuilding,
         isManager = true,
         openRepairsCount = openRepairsCount,
-        unreadNoticesCount = notices.count { it.id !in readNoticeIds },
+        unreadNoticesCount = unreadNoticesCount,
         onNavigateToHome = {},
         onNavigateToRepairs = onNavigateToRepairs,
         onNavigateToBills = onNavigateToBillsLedger,
@@ -218,12 +219,34 @@ fun AdminFusedHomeScreen(
         onNavigateToOperations = { onNavigateToOperations?.invoke() },
         onNavigateToContacts = { showContactsSheet = true },
         onNavigateToQuickGuide = { showQuickGuideDialog = true },
-        onNavigateToSettings = { onNavigateToTab?.invoke(3) },
+        onNavigateToSettings = { onNavigateToTab?.invoke(4) },
         onNavigateToCreateTicket = onNavigateToCreateTicket,
         onSignOut = { viewModel.signOut() }
     ) {
         Scaffold(
-            topBar = {
+            bottomBar = {
+                val unreadFeedbackCount by viewModel.unreadFeedbackCount.collectAsState()
+                AppBottomBar(
+                    selectedTab = 0,
+                    onTabSelected = { tab ->
+                        if (tab != 0) onNavigateToTab?.invoke(tab)
+                    },
+                    pendingCount = openRepairsCount + needsClosureCount,
+                    billsBadgeCount = unverifiedReceiptsCount,
+                    noticesBadgeCount = unreadNoticesCount,
+                    messagesBadgeCount = unreadFeedbackCount,
+                    isManager = true
+                )
+            },
+            containerColor = MaterialTheme.colorScheme.background
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                // Top Header Card & Sync Banner scroll together with page content
                 Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
                     HomeHeaderCard(
                         user = user,
@@ -237,26 +260,13 @@ fun AdminFusedHomeScreen(
                     )
                     BashaCareSyncBanner(pendingSyncCount = pendingSyncCount, lang = lang)
                 }
-            },
-            bottomBar = {
-                AppBottomBar(
-                    selectedTab = 0,
-                    onTabSelected = { tab ->
-                        if (tab != 0) onNavigateToTab?.invoke(tab)
-                    },
-                    pendingCount = openRepairsCount + needsClosureCount
-                )
-            },
-            containerColor = MaterialTheme.colorScheme.background
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
 
             val adminActionMessage by viewModel.adminActionMessage.collectAsState()
             if (!adminActionMessage.isNullOrBlank()) {
@@ -501,10 +511,26 @@ fun AdminFusedHomeScreen(
                                 )
                             }
 
+                            val myBillStatusText = when {
+                                serviceBills.isEmpty() -> if (isBn) "তথ্য পাওয়া যায়নি" else "No Bill Data"
+                                myUnpaidBill != null -> if (isBn) "বকেয়া" else "Due"
+                                else -> if (isBn) "পরিশোধিত" else "Paid"
+                            }
+                            val myBillStatusContainer = when {
+                                serviceBills.isEmpty() -> bashaColors.statusPendingContainer
+                                myUnpaidBill != null -> bashaColors.statusPendingContainer
+                                else -> bashaColors.statusVerifiedContainer
+                            }
+                            val myBillStatusTextCol = when {
+                                serviceBills.isEmpty() -> bashaColors.statusPendingText
+                                myUnpaidBill != null -> bashaColors.statusPendingText
+                                else -> bashaColors.statusVerifiedText
+                            }
+
                             BashaCareStatusBadge(
-                                label = if (myUnpaidBill == null) (if (isBn) "পরিশোধিত" else "Paid") else (if (isBn) "বকেয়া" else "Due"),
-                                containerColor = if (myUnpaidBill == null) bashaColors.statusVerifiedContainer else bashaColors.statusPendingContainer,
-                                textColor = if (myUnpaidBill == null) bashaColors.statusVerifiedText else bashaColors.statusPendingText
+                                label = myBillStatusText,
+                                containerColor = myBillStatusContainer,
+                                textColor = myBillStatusTextCol
                             )
                         }
 
@@ -515,39 +541,6 @@ fun AdminFusedHomeScreen(
                             icon = Icons.Default.Payment,
                             onClick = { showBillInfoSheet = true }
                         )
-
-                        if (myOtpTicket != null) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            Text(
-                                text = if (isBn) "আপনার ফ্ল্যাটের সমাপ্তি কোড (ওটিপি)" else "Your Completion Code (OTP)",
-                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            val activeAdminOtp = adminOtpFetched
-                            val displayOtp = if (!activeAdminOtp.isNullOrBlank()) activeAdminOtp.chunked(1).joinToString("  ") else "•  •  •  •"
-                            Text(
-                                text = displayOtp,
-                                style = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum", color = PrimaryBlue)
-                            )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            val isOtpSpeaking = speechHelper.currentlySpeakingId == "otp_${myOtpTicket.id}"
-                            BashaCarePrimaryButton(
-                                text = if (isOtpSpeaking) (if (isBn) "কোড পড়া বন্ধ করুন" else "Stop Code Audio") else (if (isBn) "কোড শুনুন" else "Listen to Code"),
-                                icon = if (isOtpSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
-                                containerColor = if (isOtpSpeaking) MaterialTheme.colorScheme.error else PrimaryBlue,
-                                enabled = !activeAdminOtp.isNullOrBlank(),
-                                onClick = {
-                                    if (!activeAdminOtp.isNullOrBlank()) {
-                                        speechHelper.speakOtp(myOtpTicket.id, activeAdminOtp, targetLang = lang)
-                                    }
-                                }
-                            )
-                        }
                     }
                 }
 
@@ -621,6 +614,7 @@ fun AdminFusedHomeScreen(
             }
         }
     }
+}
 
     if (showBillInfoSheet) {
         BillPaymentInfoSheet(

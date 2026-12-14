@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -63,10 +64,12 @@ fun HomeHeaderCard(
     roleViewMode: RoleViewMode = RoleViewMode.RESIDENT,
     darkTheme: Boolean = AppThemeState.isDarkMode,
     isLoading: Boolean = false,
+    easyModeEnabled: Boolean = false,
     onSwitchBuilding: (String) -> Unit = {},
     onMenuClick: (() -> Unit)? = null,
     onReadSummaryClick: (() -> Unit)? = null,
-    onDarkThemeToggle: (() -> Unit)? = null
+    onDarkThemeToggle: (() -> Unit)? = null,
+    onEasyModeToggle: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var buildingMenuExpanded by remember { mutableStateOf(false) }
@@ -240,6 +243,27 @@ fun HomeHeaderCard(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         )
+                    }
+
+                    if (onEasyModeToggle != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (easyModeEnabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            IconButton(
+                                onClick = onEasyModeToggle,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Visibility,
+                                    contentDescription = "Toggle Easy View",
+                                    tint = if (easyModeEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
 
                     Surface(

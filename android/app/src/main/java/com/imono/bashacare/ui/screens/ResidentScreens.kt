@@ -246,30 +246,13 @@ fun ResidentTileHubScreen(
         notices.count { it.id !in readNoticeIds }
     }
 
-    val otpReadyTicket = remember(myTickets) {
-        myTickets.find { it.status == "awaiting_verification" }
-    }
-
-    var homeOtpFetched by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(otpReadyTicket?.id, user?.uid) {
-        homeOtpFetched = null
-        val tk = otpReadyTicket
-        if (tk != null && bId.isNotBlank()) {
-            viewModel.fetchTicketOtp(bId, tk.id) { fetched ->
-                if (!fetched.isNullOrBlank()) {
-                    homeOtpFetched = fetched
-                }
-            }
-        }
-    }
-
-    val latestTicket = myTickets.maxByOrNull { it.createdAt }
-    val latestNotice = notices.maxByOrNull { it.createdAt }
-
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
     val unverifiedReceiptCount = remember(serviceBills) { serviceBills.count { it.status == "submitted" } }
+    val unreadFeedbackCount by viewModel.unreadFeedbackCount.collectAsState()
+    val latestNotice = notices.maxByOrNull { it.createdAt }
+
     val summaryText = remember(unpaidBill, openRepairBadgeCount, latestNotice, lang) {
         val billAmount = unpaidBill?.totalDue ?: 0.0
         val formattedBill = FormatUtils.formatTaka(billAmount, lang)
@@ -319,12 +302,33 @@ fun ResidentTileHubScreen(
         onNavigateToSettings = onNavigateToSettings
     ) {
         Scaffold(
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
-                    val isNavigating by viewModel.isNavigating.collectAsState()
-                    val actionState by viewModel.actionState.collectAsState()
-                    val isLoading = isNavigating || actionState != null
+            bottomBar = {
+                AppBottomBar(
+                    selectedTab = 0,
+                    onTabSelected = { tab ->
+                        if (tab != 0) onNavigateToTab?.invoke(tab)
+                    },
+                    pendingCount = openRepairBadgeCount,
+                    billsBadgeCount = if (unpaidBill != null) 1 else 0,
+                    noticesBadgeCount = unreadNoticeCount,
+                    messagesBadgeCount = unreadFeedbackCount,
+                    isManager = false
+                )
+            },
+            containerColor = MaterialTheme.colorScheme.background
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                val isNavigating by viewModel.isNavigating.collectAsState()
+                val actionState by viewModel.actionState.collectAsState()
+                val isLoading = isNavigating || actionState != null
 
+                // Top Header Card & Sync Banner scroll together with page content
+                Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
                     HomeHeaderCard(
                         user = user,
                         activeBuilding = activeBuilding,
@@ -335,7 +339,6 @@ fun ResidentTileHubScreen(
                         onReadSummaryClick = { speechHelper.speak("home_summary", summaryText, lang) }
                     )
 
-                    // Top Bar Extension: Dynamic Sync Status Pill (Shown ONLY when pendingSyncCount > 0)
                     if (pendingSyncCount > 0) {
                         Row(
                             modifier = Modifier
@@ -375,140 +378,26 @@ fun ResidentTileHubScreen(
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.5.dp)
                 }
-            },
-            bottomBar = {
-                AppBottomBar(
-                    selectedTab = 0,
-                    onTabSelected = { tab ->
-                        if (tab != 0) onNavigateToTab?.invoke(tab)
-                    },
-                    pendingCount = openRepairBadgeCount,
-                    isManager = false
-                )
-            },
-            containerColor = MaterialTheme.colorScheme.background
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // Stitch Screen Component 1: Needs Your Action OTP Card
-                if (otpReadyTicket != null) {
-                    val activeHomeOtp = homeOtpFetched
-                    val formattedOtp = if (!activeHomeOtp.isNullOrBlank()) {
-                        activeHomeOtp.chunked(1).joinToString("   ")
-                    } else {
-                        "•   •   •   •"
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // Monthly Service Bill Card
+                    val billStatusText = when {
+                        serviceBills.isEmpty() -> if (lang == Language.EN) "No Bill Data" else "তথ্য পাওয়া যায়নি"
+                        unpaidBill != null -> if (lang == Language.EN) "Unpaid" else "অপরিশোধিত"
+                        unverifiedReceiptCount > 0 -> if (lang == Language.EN) "Unverified" else "যাচাইহীন"
+                        else -> if (lang == Language.EN) "Paid" else "পরিশোধিত"
                     }
-                    val isSpeakingOtp = speechHelper.currentlySpeakingId == "otp_${otpReadyTicket.id}"
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                        shape = RoundedCornerShape(20.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = Strings.needsYourAction(lang),
-                                    style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                )
-                            }
-
-                            Text(
-                                text = Strings.otpBuildingManagerNotice(lang),
-                                style = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            )
-
-                            // Formatted OTP Digits Box with Tabular Numerals
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color.White,
-                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 16.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = formattedOtp,
-                                        style = TextStyle(
-                                            fontSize = 32.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            letterSpacing = 0.16.sp,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            fontFeatureSettings = "tnum"
-                                        )
-                                    )
-                                }
-                            }
-
-                            // Solid 56.dp CTA Button
-                            Button(
-                                onClick = {
-                                    if (!activeHomeOtp.isNullOrBlank()) {
-                                        speechHelper.speakOtp("otp_${otpReadyTicket.id}", activeHomeOtp, targetLang = lang)
-                                    }
-                                },
-                                enabled = !activeHomeOtp.isNullOrBlank(),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 56.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isSpeakingOtp) ColorDanger else PrimaryBlue,
-                                    contentColor = Color.White
-                                )
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                        imageVector = if (isSpeakingOtp) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = if (isSpeakingOtp) Strings.stopAudio(lang) else Strings.listenToCode(lang),
-                                        style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                                    )
-                                }
-                            }
-                        }
+                    val billStatusType = when {
+                        serviceBills.isEmpty() -> com.imono.bashacare.ui.components.BashaCareStatusType.PENDING
+                        unpaidBill != null -> com.imono.bashacare.ui.components.BashaCareStatusType.PENDING
+                        unverifiedReceiptCount > 0 -> com.imono.bashacare.ui.components.BashaCareStatusType.INFO
+                        else -> com.imono.bashacare.ui.components.BashaCareStatusType.VERIFIED
                     }
-                }
-
-                // Stitch Screen Component 2: Monthly Service Bill Feature Card (Approved Reference)
-                val billStatusText = when {
-                    unpaidBill != null -> if (lang == Language.EN) "Unpaid" else "অপরিশোধিত"
-                    unverifiedReceiptCount > 0 -> if (lang == Language.EN) "Unverified" else "যাচাইহীন"
-                    else -> if (lang == Language.EN) "Paid" else "পরিশোধিত"
-                }
-                val billStatusType = when {
-                    unpaidBill != null -> com.imono.bashacare.ui.components.BashaCareStatusType.PENDING
-                    unverifiedReceiptCount > 0 -> com.imono.bashacare.ui.components.BashaCareStatusType.INFO
-                    else -> com.imono.bashacare.ui.components.BashaCareStatusType.VERIFIED
-                }
 
                 BashaCareCard {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -825,28 +714,29 @@ fun ResidentTileHubScreen(
             }
         }
     }
-
-    if (showBillInfoSheet) {
-        com.imono.bashacare.ui.components.BillPaymentInfoSheet(
-            bill = unpaidBill,
-            building = activeBuilding,
-            flatId = activeFlat?.flatNumber ?: "",
-            onDismiss = { showBillInfoSheet = false }
-        )
-    }
-
-    if (showContactsSheet) {
-        ContactsBottomSheet(
-            building = activeBuilding,
-            isManagerOrAdmin = isAdmin,
-            onDismiss = { showContactsSheet = false }
-        )
-    }
-
-    if (showQuickGuideDialog) {
-        QuickGuideDialog(onDismiss = { showQuickGuideDialog = false })
-    }
 }
+
+        if (showBillInfoSheet) {
+            com.imono.bashacare.ui.components.BillPaymentInfoSheet(
+                bill = unpaidBill,
+                building = activeBuilding,
+                flatId = activeFlat?.flatNumber ?: "",
+                onDismiss = { showBillInfoSheet = false }
+            )
+        }
+
+        if (showContactsSheet) {
+            ContactsBottomSheet(
+                building = activeBuilding,
+                isManagerOrAdmin = isAdmin,
+                onDismiss = { showContactsSheet = false }
+            )
+        }
+
+        if (showQuickGuideDialog) {
+            QuickGuideDialog(onDismiss = { showQuickGuideDialog = false })
+        }
+    }
 
 @Composable
 fun BentoHubTile(
@@ -939,6 +829,157 @@ fun BentoHubTile(
 }
 
 @Composable
+fun TicketItemCard(
+    ticket: Ticket,
+    showOtp: Boolean = false,
+    showCost: Boolean = true,
+    onClick: () -> Unit
+) {
+    val lang = AppLanguageState.currentLanguage
+    val dateFormat = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
+    val formattedDateRaw = remember(ticket.createdAt) { dateFormat.format(Date(ticket.createdAt)) }
+    val formattedDate = remember(formattedDateRaw, lang) { FormatUtils.toLocaleDigits(formattedDateRaw, lang) }
+
+    val flatLabel = if (lang == Language.EN) "Flat ${FormatUtils.toLocaleDigits(ticket.flatId, lang)}" else "ফ্ল্যাট ${FormatUtils.toLocaleDigits(ticket.flatId, lang)}"
+
+    val isClosed = ticket.isLocked || ticket.status == "completed"
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        shape = RoundedCornerShape(20.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Header Row: Category on left, Status Chip on right
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = ticket.category,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (isClosed) {
+                    com.imono.bashacare.ui.components.BashaCareStatusBadge(
+                        label = if (lang == Language.EN) "Closed" else "বন্ধ",
+                        statusType = com.imono.bashacare.ui.components.BashaCareStatusType.VERIFIED,
+                        icon = Icons.Default.Lock
+                    )
+                } else {
+                    com.imono.bashacare.ui.components.BashaCareStatusBadge(
+                        label = Strings.statusLabel(ticket.status),
+                        statusType = when (ticket.status) {
+                            "awaiting_approval", "awaiting_verification" -> com.imono.bashacare.ui.components.BashaCareStatusType.PENDING
+                            "rejected" -> com.imono.bashacare.ui.components.BashaCareStatusType.URGENT
+                            else -> com.imono.bashacare.ui.components.BashaCareStatusType.INFO
+                        }
+                    )
+                }
+            }
+
+            // Title: "Hallway light repair"
+            Text(
+                text = ticket.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            // Subtitle
+            if (isClosed) {
+                Text(
+                    text = "${flatLabel} • $formattedDate",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Text(
+                    text = "${if (lang == Language.EN) "Preferred visit" else "পছন্দের সময়"}: ${ticket.preferredSlot}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // Active Stepper (Only for active tickets)
+            if (!isClosed) {
+                RepairProgressTracker(
+                    status = ticket.status,
+                    isLocked = ticket.isLocked,
+                    isEmergencyOverride = ticket.isEmergencyOverride,
+                    lang = lang
+                )
+            } else {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            }
+
+            // Cost Row (For closed cards or active cards with cost)
+            if (showCost && ticket.totalCost > 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (lang == Language.EN) "Repair cost" else "মেরামতের খরচ",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    com.imono.bashacare.ui.components.BashaCareTakaAmount(
+                        amountText = FormatUtils.formatTaka(ticket.totalCost, lang),
+                        color = MaterialTheme.colorScheme.primary,
+                        style = com.imono.bashacare.ui.theme.TabularMonospace
+                    )
+                }
+            }
+
+            // Intended Approach Soft Sage Action Tile Button: "View details >"
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable { onClick() }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (lang == Language.EN) "View details" else "বিস্তারিত দেখুন",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun ResidentRepairsScreen(
     viewModel: MainViewModel,
     onBackClick: () -> Unit,
@@ -1006,22 +1047,22 @@ fun ResidentRepairsScreen(
         openRepairsCount = activeCount,
         onNavigateToHome = { onNavigateToTab?.invoke(0) },
         onNavigateToRepairs = {},
-        onNavigateToBills = { onNavigateToTab?.invoke(2) },
-        onNavigateToNotices = {},
+        onNavigateToBills = { onNavigateToTab?.invoke(1) },
+        onNavigateToNotices = { onNavigateToTab?.invoke(3) },
         onNavigateToMembers = {},
         onNavigateToOperations = {},
         onNavigateToContacts = {},
         onNavigateToQuickGuide = {},
-        onNavigateToSettings = { onNavigateToTab?.invoke(3) },
+        onNavigateToSettings = { onNavigateToTab?.invoke(4) },
         onNavigateToCreateTicket = onCreateTicketClick,
         onSignOut = { viewModel.signOut() }
     ) {
         Scaffold(
             bottomBar = {
                 AppBottomBar(
-                    selectedTab = 1,
+                    selectedTab = 2,
                     onTabSelected = { tab ->
-                        if (tab != 1) onNavigateToTab?.invoke(tab)
+                        if (tab != 2) onNavigateToTab?.invoke(tab)
                     },
                     pendingCount = activeCount
                 )
@@ -1191,7 +1232,7 @@ fun ResidentRepairsScreen(
                 }
             }
         }
-}
+    }
 }
 
 @Composable
@@ -1329,157 +1370,6 @@ fun NoticesScreen(
             viewModel = viewModel,
             onDismiss = { isPostNoticeDialogOpen = false }
         )
-    }
-}
-
-@Composable
-fun TicketItemCard(
-    ticket: Ticket,
-    showOtp: Boolean = false,
-    showCost: Boolean = true,
-    onClick: () -> Unit
-) {
-    val lang = AppLanguageState.currentLanguage
-    val dateFormat = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
-    val formattedDateRaw = remember(ticket.createdAt) { dateFormat.format(Date(ticket.createdAt)) }
-    val formattedDate = remember(formattedDateRaw, lang) { FormatUtils.toLocaleDigits(formattedDateRaw, lang) }
-
-    val flatLabel = if (lang == Language.EN) "Flat ${FormatUtils.toLocaleDigits(ticket.flatId, lang)}" else "ফ্ল্যাট ${FormatUtils.toLocaleDigits(ticket.flatId, lang)}"
-
-    val isClosed = ticket.isLocked || ticket.status == "completed"
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-        shape = RoundedCornerShape(20.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // Header Row: Category on left, Status Chip on right
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = ticket.category,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                if (isClosed) {
-                    com.imono.bashacare.ui.components.BashaCareStatusBadge(
-                        label = if (lang == Language.EN) "Closed" else "বন্ধ",
-                        statusType = com.imono.bashacare.ui.components.BashaCareStatusType.VERIFIED,
-                        icon = Icons.Default.Lock
-                    )
-                } else {
-                    com.imono.bashacare.ui.components.BashaCareStatusBadge(
-                        label = Strings.statusLabel(ticket.status),
-                        statusType = when (ticket.status) {
-                            "awaiting_approval", "awaiting_verification" -> com.imono.bashacare.ui.components.BashaCareStatusType.PENDING
-                            "rejected" -> com.imono.bashacare.ui.components.BashaCareStatusType.URGENT
-                            else -> com.imono.bashacare.ui.components.BashaCareStatusType.INFO
-                        }
-                    )
-                }
-            }
-
-            // Title: "Hallway light repair"
-            Text(
-                text = ticket.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            // Subtitle
-            if (isClosed) {
-                Text(
-                    text = "${flatLabel} • $formattedDate",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                Text(
-                    text = "${if (lang == Language.EN) "Preferred visit" else "পছন্দের সময়"}: ${ticket.preferredSlot}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            // Active Stepper (Only for active tickets)
-            if (!isClosed) {
-                RepairProgressTracker(
-                    status = ticket.status,
-                    isLocked = ticket.isLocked,
-                    isEmergencyOverride = ticket.isEmergencyOverride,
-                    lang = lang
-                )
-            } else {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            }
-
-            // Cost Row (For closed cards or active cards with cost)
-            if (showCost && ticket.totalCost > 0) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (lang == Language.EN) "Repair cost" else "মেরামতের খরচ",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    com.imono.bashacare.ui.components.BashaCareTakaAmount(
-                        amountText = FormatUtils.formatTaka(ticket.totalCost, lang),
-                        color = MaterialTheme.colorScheme.primary,
-                        style = com.imono.bashacare.ui.theme.TabularMonospace
-                    )
-                }
-            }
-
-            // Intended Approach Soft Sage Action Tile Button: "View details >"
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable { onClick() }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (lang == Language.EN) "View details" else "বিস্তারিত দেখুন",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -2800,4 +2690,5 @@ fun CompletedTicketReceiptAuditPreview() {
         }
     }
 }
+
 

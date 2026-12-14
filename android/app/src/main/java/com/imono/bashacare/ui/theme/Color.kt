@@ -43,12 +43,14 @@ val OrganicLightInversePrimary = Color(0xFFA1D2AD)          // Inverse Primary (
 
 val BkashBrandColor = Color(0xFFE2136E)                      // Signature bKash Pink (#E2136E)
 
+val OrganicLightSecondaryText = Color(0xFF526158)           // Secondary Text (#526158)
+
 // Backward Compatibility Light Aliases
 val LightPageBackground = OrganicLightBackground
 val LightCardBackground = OrganicLightSurfaceContainerLowest
 val LightHairlineBorder = OrganicLightOutlineVariant
 val LightTextPrimary = OrganicLightOnBackground
-val LightTextSecondary = OrganicLightOnSurfaceVariant
+val LightTextSecondary = OrganicLightSecondaryText
 
 // Action & Status Ink Colors (Organic Expressive Mapped)
 val PrimaryBlue = OrganicLightPrimary            // Mapped to Forest Green (#144227)

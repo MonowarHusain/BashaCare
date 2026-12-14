@@ -6,10 +6,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Message
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
@@ -36,7 +37,6 @@ import com.imono.bashacare.ui.i18n.Language
 import com.imono.bashacare.ui.i18n.Strings
 import com.imono.bashacare.ui.theme.ColorDanger
 import com.imono.bashacare.ui.theme.LocalEasyMode
-import com.imono.bashacare.ui.theme.PrimaryBlue
 
 @Composable
 fun AppBottomBar(
@@ -44,6 +44,8 @@ fun AppBottomBar(
     onTabSelected: (Int) -> Unit,
     pendingCount: Int = 0,
     billsBadgeCount: Int = 0,
+    noticesBadgeCount: Int = 0,
+    messagesBadgeCount: Int = 0,
     isManager: Boolean = false,
     modifier: Modifier = Modifier,
     overrideLang: Language? = null
@@ -52,12 +54,13 @@ fun AppBottomBar(
     val isEasy = LocalEasyMode.current
     val haptic = LocalHapticFeedback.current
     val minItemHeight = if (isEasy) 68.dp else 64.dp
-    val labelFontSize = if (isEasy) 14.sp else 13.sp
+    val labelFontSize = if (isEasy) 13.sp else 12.sp
 
     val tab0Label = Strings.tabHome(lang)
-    val tab1Label = Strings.tabTicketsShort(lang)
-    val tab2Label = Strings.tabBillsShort(lang)
-    val tab3Label = Strings.tabAccountShort(lang)
+    val tab1Label = Strings.tabBillsShort(lang)
+    val tab2Label = Strings.tabTicketsShort(lang)
+    val tab3Label = Strings.tabNoticesShort(lang)
+    val tab4Label = Strings.tabMessagesShort(lang)
 
     Surface(
         modifier = modifier
@@ -109,7 +112,7 @@ fun AppBottomBar(
                     )
                 )
 
-                // Tab 1: Tickets / টিকেট
+                // Tab 1: Bills / বিল
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = {
@@ -119,7 +122,7 @@ fun AppBottomBar(
                     alwaysShowLabel = true,
                     modifier = Modifier.defaultMinSize(minHeight = minItemHeight),
                     icon = {
-                        if (pendingCount > 0) {
+                        if (billsBadgeCount > 0) {
                             BadgedBox(
                                 badge = {
                                     Badge(
@@ -127,21 +130,21 @@ fun AppBottomBar(
                                         contentColor = Color.White
                                     ) {
                                         Text(
-                                            text = "$pendingCount",
+                                            text = "$billsBadgeCount",
                                             style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                         )
                                     }
                                 }
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Build,
+                                    imageVector = Icons.Rounded.AccountBalanceWallet,
                                     contentDescription = tab1Label,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
                         } else {
                             Icon(
-                                imageVector = Icons.Rounded.Build,
+                                imageVector = Icons.Rounded.AccountBalanceWallet,
                                 contentDescription = tab1Label,
                                 modifier = Modifier.size(24.dp)
                             )
@@ -168,7 +171,7 @@ fun AppBottomBar(
                     )
                 )
 
-                // Tab 2: Bills / বিল
+                // Tab 2: Repairs / মেরামত (Tickets)
                 NavigationBarItem(
                     selected = selectedTab == 2,
                     onClick = {
@@ -178,7 +181,7 @@ fun AppBottomBar(
                     alwaysShowLabel = true,
                     modifier = Modifier.defaultMinSize(minHeight = minItemHeight),
                     icon = {
-                        if (billsBadgeCount > 0) {
+                        if (pendingCount > 0) {
                             BadgedBox(
                                 badge = {
                                     Badge(
@@ -186,21 +189,21 @@ fun AppBottomBar(
                                         contentColor = Color.White
                                     ) {
                                         Text(
-                                            text = "$billsBadgeCount",
+                                            text = "$pendingCount",
                                             style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                         )
                                     }
                                 }
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.AccountBalanceWallet,
+                                    imageVector = Icons.Rounded.Build,
                                     contentDescription = tab2Label,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
                         } else {
                             Icon(
-                                imageVector = Icons.Rounded.AccountBalanceWallet,
+                                imageVector = Icons.Rounded.Build,
                                 contentDescription = tab2Label,
                                 modifier = Modifier.size(24.dp)
                             )
@@ -227,7 +230,7 @@ fun AppBottomBar(
                     )
                 )
 
-                // Tab 3: Account / অ্যাকাউন্ট
+                // Tab 3: Notices / নোটিশ
                 NavigationBarItem(
                     selected = selectedTab == 3,
                     onClick = {
@@ -237,11 +240,33 @@ fun AppBottomBar(
                     alwaysShowLabel = true,
                     modifier = Modifier.defaultMinSize(minHeight = minItemHeight),
                     icon = {
-                        Icon(
-                            imageVector = Icons.Rounded.AccountCircle,
-                            contentDescription = tab3Label,
-                            modifier = Modifier.size(24.dp)
-                        )
+                        if (noticesBadgeCount > 0) {
+                            BadgedBox(
+                                badge = {
+                                    Badge(
+                                        containerColor = ColorDanger,
+                                        contentColor = Color.White
+                                    ) {
+                                        Text(
+                                            text = "$noticesBadgeCount",
+                                            style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        )
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Notifications,
+                                    contentDescription = tab3Label,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Notifications,
+                                contentDescription = tab3Label,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
                     },
                     label = {
                         Text(
@@ -249,6 +274,65 @@ fun AppBottomBar(
                             style = TextStyle(
                                 fontSize = labelFontSize,
                                 fontWeight = if (selectedTab == 3) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                )
+
+                // Tab 4: Messages / বার্তা
+                NavigationBarItem(
+                    selected = selectedTab == 4,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onTabSelected(4)
+                    },
+                    alwaysShowLabel = true,
+                    modifier = Modifier.defaultMinSize(minHeight = minItemHeight),
+                    icon = {
+                        if (messagesBadgeCount > 0) {
+                            BadgedBox(
+                                badge = {
+                                    Badge(
+                                        containerColor = ColorDanger,
+                                        contentColor = Color.White
+                                    ) {
+                                        Text(
+                                            text = "$messagesBadgeCount",
+                                            style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        )
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Message,
+                                    contentDescription = tab4Label,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        } else {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Message,
+                                contentDescription = tab4Label,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    },
+                    label = {
+                        Text(
+                            text = tab4Label,
+                            style = TextStyle(
+                                fontSize = labelFontSize,
+                                fontWeight = if (selectedTab == 4) FontWeight.Bold else FontWeight.Medium
                             ),
                             maxLines = 1,
                             softWrap = false,

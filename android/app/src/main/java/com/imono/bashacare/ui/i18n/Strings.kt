@@ -746,6 +746,16 @@ object Strings {
         Language.BN -> "বিল"
     }
 
+    fun tabNoticesShort(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Notices"
+        Language.BN -> "নোটিশ"
+    }
+
+    fun tabMessagesShort(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Messages"
+        Language.BN -> "বার্তা"
+    }
+
     fun tabAccountShort(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
         Language.EN -> "Account"
         Language.BN -> "অ্যাকাউন্ট"

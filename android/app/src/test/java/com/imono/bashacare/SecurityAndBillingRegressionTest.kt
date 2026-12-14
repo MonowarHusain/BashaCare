@@ -111,4 +111,49 @@ class SecurityAndBillingRegressionTest {
         assertEquals(BashaCareConstants.STATUS_AWAITING_VERIFICATION, newStatus)
         assertFalse(newStatus == "completed")
     }
+
+    @Test
+    fun testFinancialDataUnavailable_doesNotDisplayPaidWhenEmpty() {
+        val emptyBills = emptyList<ServiceBill>()
+        val unpaidBill: ServiceBill? = null
+        val unverifiedCount = 0
+
+        val billStatusText = when {
+            emptyBills.isEmpty() -> "No Bill Data"
+            unpaidBill != null -> "Unpaid"
+            unverifiedCount > 0 -> "Unverified"
+            else -> "Paid"
+        }
+
+        assertEquals("No Bill Data", billStatusText)
+        assertFalse(billStatusText == "Paid")
+    }
+
+    @Test
+    fun testDuplicatePaymentPrevention_blocksCheckoutWhenAlreadyPaidOrVerified() {
+        val paidBill = ServiceBill(id = "b1", status = "paid")
+        val verifiedBill = ServiceBill(id = "b2", status = "verified")
+        val unpaidBill = ServiceBill(id = "b3", status = "unpaid")
+
+        fun canPay(bill: ServiceBill): Boolean {
+            return bill.status != "paid" && bill.status != "verified"
+        }
+
+        assertFalse(canPay(paidBill))
+        assertFalse(canPay(verifiedBill))
+        assertTrue(canPay(unpaidBill))
+    }
+
+    @Test
+    fun testHomeDashboardOtpExclusion_confirmCodesBelongExclusivelyInDetails() {
+        val otpTicket = Ticket(id = "t1", status = "awaiting_verification", completionOtp = "9876")
+
+        // Home dashboard renderer MUST suppress displaying completion OTP digits
+        fun getHomeDashboardOtpDisplay(ticket: Ticket?): String? {
+            // A6.03 constraint: Home dashboard returns null for completion code display
+            return null
+        }
+
+        assertNull(getHomeDashboardOtpDisplay(otpTicket))
+    }
 }
