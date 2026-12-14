@@ -20,6 +20,7 @@ export interface BuildingMembership {
   isFoundingOwner: boolean;
   joinedAt: number;
   approvedAt?: number;
+  tenantMoveInDate?: number;
 }
 
 export interface UserProfile {

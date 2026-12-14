@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { collection, onSnapshot, doc, setDoc, query, where } from "firebase/firestore";
+import { collection, onSnapshot, doc, setDoc, updateDoc, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { dateInputToEpochMs, toMillis } from "@/lib/exportUtils";
 import { useAuth } from "@/context/AuthContext";
@@ -229,6 +229,17 @@ export default function FlatsPage() {
       };
 
       await setDoc(doc(db, "flats", docId), payload, { merge: true });
+      const activeTId = modalTenantId.trim();
+      if (activeTId) {
+        try {
+          await updateDoc(doc(db, "users", activeTId), {
+            [`memberships.${bId}.tenantMoveInDate`]: payload.tenantMoveInDate ?? 0,
+            updatedAt: Date.now(),
+          });
+        } catch (syncErr) {
+          console.warn("Could not mirror tenantMoveInDate onto user membership:", syncErr);
+        }
+      }
       setShowModal(false);
     } catch (err: unknown) {
       console.error("Save flat error:", err);

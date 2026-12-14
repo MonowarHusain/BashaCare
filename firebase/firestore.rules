@@ -21,9 +21,10 @@ service cloud.firestore {
     }
 
     function hasMembershipEntry(buildingId) {
-      return hasUserDoc() &&
+      return isAuthenticated() &&
         buildingId is string &&
         buildingId != "" &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
         getUserData().get('memberships', null) is map &&
         buildingId in getUserData().memberships &&
         getUserData().memberships[buildingId] is map;
@@ -42,37 +43,36 @@ service cloud.firestore {
         getMembershipEntry(buildingId).get('status', '').lower() == "approved";
     }
 
+    function membershipRole(m) {
+      return m.get('isFoundingOwner', false) == true
+        ? "admin"
+        : m.get('role', 'tenant').lower();
+    }
+
     function isBuildingAdmin(buildingId) {
       return isApprovedMember(buildingId) &&
-        (getMembershipEntry(buildingId).get('role', '').lower() == "admin" ||
-         getMembershipEntry(buildingId).get('isFoundingOwner', false) == true);
+        membershipRole(getMembershipEntry(buildingId)) == "admin";
     }
 
     function isBuildingManager(buildingId) {
       return isApprovedMember(buildingId) &&
-        !isBuildingAdmin(buildingId) &&
-        getMembershipEntry(buildingId).get('role', '').lower() == "manager";
+        membershipRole(getMembershipEntry(buildingId)) == "manager";
     }
 
     function isBuildingManagerOrAdmin(buildingId) {
-      return isBuildingAdmin(buildingId) || isBuildingManager(buildingId);
+      return isApprovedMember(buildingId) &&
+        membershipRole(getMembershipEntry(buildingId)) in ["admin", "manager"];
     }
 
     function isBuildingOwnerOrAdmin(buildingId) {
       return isApprovedMember(buildingId) &&
-        (getMembershipEntry(buildingId).get('role', '').lower() == "owner" ||
-         isBuildingAdmin(buildingId));
+        membershipRole(getMembershipEntry(buildingId)) in ["admin", "owner"];
     }
 
     function userRoleInBuilding(buildingId) {
       return !isApprovedMember(buildingId)
         ? ""
-        : (
-            (getMembershipEntry(buildingId).get('role', '').lower() == "admin" ||
-             getMembershipEntry(buildingId).get('isFoundingOwner', false) == true)
-              ? "admin"
-              : getMembershipEntry(buildingId).get('role', 'tenant').lower()
-          );
+        : membershipRole(getMembershipEntry(buildingId));
     }
 
     function isBuildingCreatorAfter(buildingId) {
@@ -227,16 +227,41 @@ service cloud.firestore {
         : [];
     }
 
-    function isCallerFlatInBuilding(buildingId, flatVal) {
-      return isApprovedMember(buildingId) &&
-        flatVal is string &&
+    function membershipMatchesFlat(m, flatVal) {
+      return flatVal is string &&
         flatVal != "" &&
         (
-          getMembershipEntry(buildingId).get('flatId', '') == flatVal ||
-          getMembershipEntry(buildingId).get('flatId', '').upper() == flatVal.upper() ||
-          flatVal in callerFlatsInBuilding(buildingId) ||
-          flatVal.upper() in callerFlatsInBuilding(buildingId)
+          m.get('flatId', '') == flatVal ||
+          m.get('flatId', '').upper() == flatVal.upper() ||
+          (m.get('flatIds', null) is list && (
+            flatVal in m.get('flatIds', []) ||
+            flatVal.upper() in m.get('flatIds', [])
+          ))
         );
+    }
+
+    function isCallerFlatInBuilding(buildingId, flatVal) {
+      return isApprovedMember(buildingId) &&
+        membershipMatchesFlat(getMembershipEntry(buildingId), flatVal);
+    }
+
+    function canReadTicket(data) {
+      let bId = data.buildingId;
+      let user = getUserData();
+      let hasM = isAuthenticated() && bId is string && bId != "" &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        'memberships' in user && user.memberships is map && bId in user.memberships && user.memberships[bId] is map;
+      let m = user.memberships[bId];
+      let approved = hasM && m.get('status', '').lower() == 'approved';
+      let role = approved ? membershipRole(m) : '';
+      let flatMatch = membershipMatchesFlat(m, data.get('flatId', ''));
+      return approved && (
+        role in ['admin', 'manager'] ||
+        data.get('scope', '') == 'common' ||
+        data.get('flatId', '') == 'COMMON' ||
+        (flatMatch && role == 'owner') ||
+        (flatMatch && data.get('createdAt', 0) >= m.get('tenantMoveInDate', 0))
+      );
     }
 
     function canAppendIssuePhotos(oldData, newData) {
@@ -371,7 +396,7 @@ service cloud.firestore {
 
     // 6. Maintenance Tickets (Real locked bills strictly immutable, pettyCashCost capped at 500)
     match /tickets/{ticketId} {
-      allow read: if isApprovedMember(resource.data.buildingId);
+      allow read: if canReadTicket(resource.data);
       allow create: if (
         ticketId.matches('demo_.*') &&
         isBuildingAdmin(request.resource.data.buildingId)

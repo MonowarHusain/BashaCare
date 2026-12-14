@@ -12,6 +12,7 @@ import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth, getAssignedFlats } from "@/context/AuthContext";
 import { getRoleFlags } from "@/lib/rbac";
+import { subscribeScopedTickets } from "@/lib/scopedQueries";
 import {
   AdjustmentNoteRecord,
   filterTicketsForTenantPrivacy,
@@ -193,44 +194,17 @@ export function WorkspaceDataProvider({ children }: { children: React.ReactNode 
     [user?.uid, activeBuildingId]
   );
 
-  // Live Firestore subscriptions for tickets, notices, adjustments, pending members
+  // Live Firestore subscriptions for notices, adjustments, pending members
   useEffect(() => {
     if (!isWorkspaceReady || !activeBuildingId) {
-      setRawTickets([]);
       setNotices([]);
       setAdjustments([]);
       setPendingJrUids(new Set());
       setPendingUserUids(new Set());
-      setDataLoading(false);
       return;
     }
 
-    setDataLoading(true);
     setQueryError(null);
-
-    const ticketsQuery = query(
-      collection(db, "tickets"),
-      where("buildingId", "==", activeBuildingId)
-    );
-    const unsubTickets = onSnapshot(
-      ticketsQuery,
-      (snapshot) => {
-        const list: TicketRecord[] = [];
-        snapshot.forEach((d) => {
-          list.push(mapFirestoreTicket(d.id, d.data()));
-        });
-        list.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
-        setRawTickets(list);
-        setDataLoading(false);
-      },
-      (err) => {
-        console.error("Workspace tickets subscription error:", err);
-        setQueryError((prev) =>
-          prev ? `${prev} | Tickets: ${err.message}` : `Failed to load tickets: ${err.message}`
-        );
-        setDataLoading(false);
-      }
-    );
 
     const noticesQuery = query(
       collection(db, "notices"),
@@ -336,7 +310,6 @@ export function WorkspaceDataProvider({ children }: { children: React.ReactNode 
     }
 
     return () => {
-      unsubTickets();
       unsubNotices();
       unsubAdj();
       unsubJr?.();
@@ -351,13 +324,19 @@ export function WorkspaceDataProvider({ children }: { children: React.ReactNode 
       return;
     }
 
-    const fallbackMoveMs = toMillis(profile?.tenantMoveInDate);
+    const fallbackMoveMs = Math.max(
+      Number(activeMembership?.tenantMoveInDate) || 0,
+      toMillis(profile?.tenantMoveInDate)
+    );
     const unsubs = assignedFlats.map((flat) =>
       onSnapshot(
         doc(db, "flats", `${activeBuildingId}_${flat}`),
         (snap) => {
           const moveMs = snap.exists()
-            ? toMillis(snap.data().tenantMoveInDate || profile?.tenantMoveInDate)
+            ? Math.max(
+                toMillis(snap.data().tenantMoveInDate || profile?.tenantMoveInDate),
+                fallbackMoveMs
+              )
             : fallbackMoveMs;
           setTenantMoveInByFlat((prev) => ({ ...prev, [flat]: moveMs }));
         },
@@ -370,7 +349,78 @@ export function WorkspaceDataProvider({ children }: { children: React.ReactNode 
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [isWorkspaceReady, isTenant, activeBuildingId, assignedFlats, profile?.tenantMoveInDate]);
+  }, [
+    isWorkspaceReady,
+    isTenant,
+    activeBuildingId,
+    assignedFlats,
+    activeMembership?.tenantMoveInDate,
+    profile?.tenantMoveInDate,
+  ]);
+
+  const tenantCutoffsResolved =
+    !isTenant ||
+    assignedFlats.length === 0 ||
+    assignedFlats.every((flat) => flat in tenantMoveInByFlat);
+
+  // Role-scoped Firestore tickets subscription
+  useEffect(() => {
+    if (!isWorkspaceReady || !activeBuildingId) {
+      setRawTickets([]);
+      setDataLoading(false);
+      return;
+    }
+    if (!tenantCutoffsResolved) {
+      setDataLoading(true);
+      return;
+    }
+
+    setDataLoading(true);
+    const membershipMoveInMs = Math.max(
+      Number(activeMembership?.tenantMoveInDate) || 0,
+      toMillis(profile?.tenantMoveInDate)
+    );
+
+    const unsubTickets = subscribeScopedTickets({
+      db,
+      buildingId: activeBuildingId,
+      isManagerOrAdmin,
+      isTenant,
+      assignedFlats,
+      membershipMoveInMs,
+      tenantMoveInByFlat,
+      onDocs: (docs) => {
+        const list: TicketRecord[] = [];
+        docs.forEach((d) => {
+          list.push(mapFirestoreTicket(d.id, d.data()));
+        });
+        list.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+        setRawTickets(list);
+        setDataLoading(false);
+      },
+      onError: (err) => {
+        console.error("Workspace tickets subscription error:", err);
+        setQueryError((prev) =>
+          prev ? `${prev} | Tickets: ${err.message}` : `Failed to load tickets: ${err.message}`
+        );
+        setDataLoading(false);
+      },
+    });
+
+    return () => {
+      unsubTickets();
+    };
+  }, [
+    isWorkspaceReady,
+    activeBuildingId,
+    isManagerOrAdmin,
+    isTenant,
+    assignedFlats,
+    tenantCutoffsResolved,
+    tenantMoveInByFlat,
+    activeMembership?.tenantMoveInDate,
+    profile?.tenantMoveInDate,
+  ]);
 
   const tenantMoveInMs = useMemo(() => {
     const vals = Object.values(tenantMoveInByFlat).filter((v) => v > 0);

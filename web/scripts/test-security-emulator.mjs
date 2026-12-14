@@ -248,6 +248,17 @@ async function seedBaselineFixtures() {
       createdBy: "mgr_uid",
       createdAt: BEFORE_MOVE_IN_MS,
     });
+    await setDoc(doc(db, "tickets", "tk_3b"), {
+      id: "tk_3b",
+      buildingId: B_ALPHA,
+      flatId: "3B",
+      scope: "flat",
+      title: "Flat 3B synthetic issue",
+      status: "open",
+      isLocked: false,
+      createdBy: "owner_b_uid",
+      createdAt: AFTER_MOVE_IN_MS,
+    });
 
     await setDoc(doc(db, "building_expenses", "exp_1"), {
       id: "exp_1",
@@ -466,6 +477,60 @@ test("cross-flat service_bills reads and unscoped resident queries are denied", 
     )
   );
   assert.equal(mgrRes.size, 2);
+});
+
+test("tenant ticket history honors move-in cutoff and blocks foreign flats", async () => {
+  const tenantDb = testEnv.authenticatedContext("tenant_uid").firestore();
+  const ownerADb = testEnv.authenticatedContext("owner_a_uid").firestore();
+
+  // Owner sees full history of Flat 2A and common tickets, but not Flat 3B
+  await assertSucceeds(getDoc(doc(ownerADb, "tickets", "tk_2a_old")));
+  await assertSucceeds(getDoc(doc(ownerADb, "tickets", "tk_2a_new")));
+  await assertSucceeds(getDoc(doc(ownerADb, "tickets", "tk_common")));
+  await assertFails(getDoc(doc(ownerADb, "tickets", "tk_3b")));
+
+  // Tenant sees active 2A & common tickets, denied pre-move-in 2A & foreign 3B
+  await assertFails(getDoc(doc(tenantDb, "tickets", "tk_2a_old")));
+  await assertSucceeds(getDoc(doc(tenantDb, "tickets", "tk_2a_new")));
+  await assertSucceeds(getDoc(doc(tenantDb, "tickets", "tk_common")));
+  await assertFails(getDoc(doc(tenantDb, "tickets", "tk_3b")));
+
+  // Tenant query without createdAt >= MOVE_IN_MS must fail
+  await assertFails(
+    getDocs(
+      query(
+        collection(tenantDb, "tickets"),
+        where("buildingId", "==", B_ALPHA),
+        where("flatId", "==", "2A")
+      )
+    )
+  );
+
+  // Scoped flat + move-in cutoff query returns only post-move-in ticket
+  const flatSnap = await assertSucceeds(
+    getDocs(
+      query(
+        collection(tenantDb, "tickets"),
+        where("buildingId", "==", B_ALPHA),
+        where("flatId", "==", "2A"),
+        where("createdAt", ">=", MOVE_IN_MS)
+      )
+    )
+  );
+  assert.equal(flatSnap.size, 1);
+  assert.equal(flatSnap.docs[0].id, "tk_2a_new");
+
+  // Common-area query succeeds for tenants
+  const commonSnap = await assertSucceeds(
+    getDocs(
+      query(
+        collection(tenantDb, "tickets"),
+        where("buildingId", "==", B_ALPHA),
+        where("scope", "==", "common")
+      )
+    )
+  );
+  assert.equal(commonSnap.size, 1);
 });
 
 test("authorized owner/manager/admin queries execute cleanly on scoped collections", async () => {

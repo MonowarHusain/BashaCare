@@ -371,6 +371,12 @@ function MembersPageContent() {
           isFoundingOwner: false,
           joinedAt: request.createdAt,
           approvedAt: now,
+          ...(request.role === "tenant"
+            ? {
+                tenantMoveInDate:
+                  dateInputToEpochMs(request.tenantMoveInDate) || now,
+              }
+            : {}),
         };
 
         await updateDoc(userRef, {
