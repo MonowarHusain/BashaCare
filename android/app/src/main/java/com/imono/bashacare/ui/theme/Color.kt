@@ -69,30 +69,67 @@ val OnAmberContainerLight = Color(0xFFB45309)
 val RedContainerLight = Color(0xFFFFDAD6)
 val OnRedContainerLight = Color(0xFF93000B)
 
-// Dark Mode Senior OLED-Safe Palette
-val DarkPageBackground = Color(0xFF0B0B0D)      // OLED Canvas (#0B0B0D)
-val DarkCardBackground = Color(0xFF16181D)      // Card Surface (#16181D)
-val DarkHairlineBorder = Color(0xFF2E3440)      // Border (#2E3440)
-val DarkTextPrimary = Color(0xFFF9FAFB)         // Primary text (#F9FAFB)
-val DarkTextSecondary = Color(0xFFD1D5DB)       // Secondary text (#D1D5DB)
+// Organic Expressive v2.0 Dark Palette Tokens
+val OrganicDarkPrimary = Color(0xFFA1D2AD)                   // Soft Mint (#A1D2AD)
+val OrganicDarkOnPrimary = Color(0xFF07381E)                 // On Primary (#07381E)
+val OrganicDarkPrimaryContainer = Color(0xFF244D34)          // Primary Container (#244D34)
+val OrganicDarkOnPrimaryContainer = Color(0xFFD6F2DC)        // On Primary Container (#D6F2DC)
 
-val DarkAccentBlue = Color(0xFF3B82F6)          // Primary action blue dark (#3B82F6)
+val OrganicDarkSecondary = Color(0xFFB4D6BC)                 // Soft Sage (#B4D6BC)
+val OrganicDarkOnSecondary = Color(0xFF12301D)               // On Secondary (#12301D)
+val OrganicDarkSecondaryContainer = Color(0xFF24382A)        // Secondary Container (#24382A)
+val OrganicDarkOnSecondaryContainer = Color(0xFFD3EBDA)      // On Secondary Container (#D3EBDA)
+
+val OrganicDarkTertiary = Color(0xFFF6C2A1)                  // Soft Peach (#F6C2A1)
+val OrganicDarkOnTertiary = Color(0xFF4A2007)                // On Tertiary (#4A2007)
+val OrganicDarkTertiaryContainer = Color(0xFF4F2B16)         // Tertiary Container (#4F2B16)
+val OrganicDarkOnTertiaryContainer = Color(0xFFFFE4D1)       // On Tertiary Container (#FFE4D1)
+
+val OrganicDarkBackground = Color(0xFF15130E)                // Warm Dark Canvas (#15130E)
+val OrganicDarkOnBackground = Color(0xFFE8E2D9)              // On Background (#E8E2D9)
+
+val OrganicDarkSurface = Color(0xFF15130E)                   // Surface Canvas (#15130E)
+val OrganicDarkSurfaceDim = Color(0xFF15130E)                // Surface Dim (#15130E)
+val OrganicDarkSurfaceBright = Color(0xFF3C3933)             // Surface Bright (#3C3933)
+val OrganicDarkSurfaceContainerLowest = Color(0xFF100E09)    // Dark Card Surface (#100E09)
+val OrganicDarkSurfaceContainerLow = Color(0xFF1E1B16)       // Container Low (#1E1B16)
+val OrganicDarkSurfaceContainer = Color(0xFF24211B)          // Container Base (#24211B)
+val OrganicDarkSurfaceContainerHigh = Color(0xFF2E2A23)      // Container High (#2E2A23)
+val OrganicDarkSurfaceContainerHighest = Color(0xFF38342D)   // Container Highest (#38342D)
+val OrganicDarkOnSurface = Color(0xFFE8E2D9)                 // On Surface (#E8E2D9)
+val OrganicDarkSurfaceVariant = Color(0xFF24382A)            // Surface Variant (#24382A)
+val OrganicDarkOnSurfaceVariant = Color(0xFFC7D2C7)          // On Surface Variant (#C7D2C7)
+
+val OrganicDarkOutline = Color(0xFF8B938B)                   // Outline (#8B938B)
+val OrganicDarkOutlineVariant = Color(0xFF3D453E)            // Outline Variant (#3D453E)
+val OrganicDarkInverseSurface = Color(0xFFE8E2D9)            // Inverse Surface (#E8E2D9)
+val OrganicDarkInverseOnSurface = Color(0xFF33302A)         // Inverse On Surface (#33302A)
+val OrganicDarkInversePrimary = Color(0xFF144227)           // Inverse Primary (#144227)
+
+// Backward Compatibility Dark Aliases
+val DarkPageBackground = OrganicDarkBackground
+val DarkCardBackground = OrganicDarkSurfaceContainerLowest
+val DarkHairlineBorder = OrganicDarkOutlineVariant
+val DarkTextPrimary = OrganicDarkOnBackground
+val DarkTextSecondary = OrganicDarkOnSurfaceVariant
+
+val DarkAccentBlue = Color(0xFF3B82F6)          // Legacy Primary action blue dark (#3B82F6)
 val DarkColorSuccess = Color(0xFF34D399)        // Emerald dark (#34D399)
 val DarkColorWarning = Color(0xFFFBBF24)        // Amber dark (#FBBF24)
-val DarkColorDanger = Color(0xFFF87171)         // Red dark (#F87171)
+val DarkColorDanger = Color(0xFFFFB4AB)         // Red dark (#FFB4AB)
 
 // Tonal Container Colors - Dark
-val PrimaryContainerDark = Color(0xFF1E293B)
-val OnPrimaryContainerDark = Color(0xFFF9FAFB)
+val PrimaryContainerDark = OrganicDarkPrimaryContainer
+val OnPrimaryContainerDark = OrganicDarkOnPrimaryContainer
 
 val EmeraldContainerDark = Color(0xFF064E3B)
-val OnEmeraldContainerDark = Color(0xFF34D399)
+val OnEmeraldContainerDark = Color(0xFFA7F3D0)
 
-val AmberContainerDark = Color(0xFF451A03)
-val OnAmberContainerDark = Color(0xFFFBBF24)
+val AmberContainerDark = Color(0xFF78350F)
+val OnAmberContainerDark = Color(0xFFFDE68A)
 
-val RedContainerDark = Color(0xFF450A0A)
-val OnRedContainerDark = Color(0xFFF87171)
+val RedContainerDark = Color(0xFF93000B)
+val OnRedContainerDark = Color(0xFFFFDAD6)
 
 // Semantic BashaCare Custom Colors Local
 @Immutable
