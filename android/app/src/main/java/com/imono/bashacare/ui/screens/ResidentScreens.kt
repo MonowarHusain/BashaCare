@@ -22,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
+import com.imono.bashacare.ui.theme.LocalBashaCareColors
 import com.imono.bashacare.ui.theme.LocalEasyMode
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.activity.result.PickVisualMediaRequest
@@ -334,12 +335,16 @@ fun ResidentTileHubScreen(
                         horizontalArrangement = Arrangement.Start,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Dynamic Sync Status Pill
+                        // Dynamic Sync Status Pill (Theme Aware)
                         val isSynced = pendingSyncCount == 0
+                        val bashaColors = LocalBashaCareColors.current
+                        val containerBg = if (isSynced) bashaColors.statusVerifiedContainer else bashaColors.statusPendingContainer
+                        val contentColor = if (isSynced) bashaColors.statusVerifiedText else bashaColors.statusPendingText
+
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = if (isSynced) ColorSuccess.copy(alpha = 0.14f) else ColorWarning.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, if (isSynced) ColorSuccess else ColorWarning)
+                            color = containerBg,
+                            border = BorderStroke(1.dp, contentColor.copy(alpha = 0.4f))
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -348,7 +353,7 @@ fun ResidentTileHubScreen(
                                 Icon(
                                     imageVector = if (isSynced) Icons.Default.CheckCircle else Icons.Default.CloudUpload,
                                     contentDescription = null,
-                                    tint = if (isSynced) ColorSuccess else ColorWarning,
+                                    tint = contentColor,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -357,7 +362,7 @@ fun ResidentTileHubScreen(
                                     style = TextStyle(
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isSynced) ColorSuccess else ColorWarning
+                                        color = contentColor
                                     )
                                 )
                             }

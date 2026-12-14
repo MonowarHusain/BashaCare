@@ -208,7 +208,7 @@ fun HomeHeaderCard(
                     if (onReadSummaryClick != null) {
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
                             modifier = Modifier.size(36.dp)
                         ) {
                             IconButton(

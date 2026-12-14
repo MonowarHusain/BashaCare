@@ -64,3 +64,4 @@
 | HOTFIX-9 | Resolve remaining legacy palette inconsistencies | `app/src/main/java/com/imono/bashacare/ui/`, `IMPLEMENTATION-LOG.md` | Audited codebase: verified zero hardcoded hex blues remain across screens & components | `df687d6` | Pushed | None |
 | HOTFIX-10 | Verify light and dark color contrast | `IMPLEMENTATION-LOG.md` | Verified assembleDebug & 47 unit tests pass; calculated contrast ratios (14.2:1, 11.4:1, 11.8:1) | `eb6d8da` | Pushed | None |
 | HOTFIX-11 | Document Organic Expressive color hotfix | `validation/COLOR-MIGRATION-HOTFIX.md`, `IMPLEMENTATION-LOG.md` | Documented root cause analysis, corrections, contrast ratios & build verification | `1956e6f` | Pushed | None |
+| TASK-3.01 | Resolve remaining dark mode semantic color failures | `AppTopBar.kt`, `ResidentScreens.kt`, `IMPLEMENTATION-LOG.md` | Fixed dark mode status pill, audio button tint & verified assembleDebug & 47 unit tests | Pending | Pending | None |
