@@ -480,7 +480,7 @@ fun ResidentTileHubScreen(
                     }
                 }
 
-                // Stitch Screen Component 2: Monthly Service Bill Card
+                // Stitch Screen Component 2: Monthly Service Bill Feature Card
                 val billStatusText = when {
                     unpaidBill != null -> if (lang == Language.EN) "Due" else "বকেয়া"
                     unverifiedReceiptCount > 0 -> if (lang == Language.EN) "Unverified" else "যাচাইহীন"
@@ -493,7 +493,7 @@ fun ResidentTileHubScreen(
                 }
 
                 BashaCareCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -507,7 +507,7 @@ fun ResidentTileHubScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = if (lang == Language.EN) "December 2026" else "ডিসেম্বর ২০২৬",
+                                    text = if (lang == Language.EN) "Current Billing Period" else "চলতি বিলিং সময়সীমা",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -521,13 +521,20 @@ fun ResidentTileHubScreen(
 
                         com.imono.bashacare.ui.components.BashaCareTakaAmount(
                             amountText = FormatUtils.formatTaka(unpaidBill?.totalDue ?: 0.0, lang),
-                            style = com.imono.bashacare.ui.theme.TabularTakaAmount.copy(fontSize = 32.sp, lineHeight = 38.sp)
+                            style = com.imono.bashacare.ui.theme.TabularTakaAmount.copy(fontSize = 34.sp, lineHeight = 40.sp)
                         )
 
-                        com.imono.bashacare.ui.components.BashaCareSecondaryButton(
-                            text = Strings.viewBillPaymentInfo(lang),
-                            onClick = { showBillInfoSheet = true }
-                        )
+                        if (unpaidBill != null) {
+                            com.imono.bashacare.ui.components.BashaCareBkashButton(
+                                amountText = FormatUtils.formatTaka(unpaidBill.totalDue, lang),
+                                onClick = { showBillInfoSheet = true }
+                            )
+                        } else {
+                            com.imono.bashacare.ui.components.BashaCareSecondaryButton(
+                                text = if (lang == Language.EN) "View Bill Ledger" else "বিল লেজার দেখুন",
+                                onClick = onNavigateToBillsLedger
+                            )
+                        }
                     }
                 }
 
