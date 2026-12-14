@@ -43,28 +43,87 @@ import com.imono.bashacare.ui.i18n.Strings
 import com.imono.bashacare.ui.theme.LocalBashaCareColors
 
 /**
- * Standard BashaCare Card following DESIGN.md
- * Flat surface, shadowElevation = 0.dp, 1.5.dp outlineVariant border, RoundedCornerShape(16.dp).
+ * Standard Organic Expressive Card Surface
+ * Flat surface, shadowElevation = 0.dp, 1.5.dp outlineVariant border, RoundedCornerShape(20.dp).
  */
 @Composable
 fun BashaCareCard(
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
     borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
     containerColor: Color = MaterialTheme.colorScheme.surface,
-    padding: Dp = 16.dp,
+    padding: Dp = 20.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(1.5.dp, borderColor),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(padding),
-            content = content
-        )
+    if (onClick != null) {
+        Card(
+            onClick = onClick,
+            modifier = modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = containerColor),
+            border = BorderStroke(1.5.dp, borderColor),
+            shape = RoundedCornerShape(20.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(padding),
+                content = content
+            )
+        }
+    } else {
+        Card(
+            modifier = modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = containerColor),
+            border = BorderStroke(1.5.dp, borderColor),
+            shape = RoundedCornerShape(20.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(padding),
+                content = content
+            )
+        }
+    }
+}
+
+/**
+ * Large Organic Expressive Feature Card Surface (24dp radius for hero banners)
+ */
+@Composable
+fun BashaCareFeatureCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
+    containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    padding: Dp = 24.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    if (onClick != null) {
+        Card(
+            onClick = onClick,
+            modifier = modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = containerColor),
+            border = BorderStroke(1.5.dp, borderColor),
+            shape = RoundedCornerShape(24.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(padding),
+                content = content
+            )
+        }
+    } else {
+        Card(
+            modifier = modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = containerColor),
+            border = BorderStroke(1.5.dp, borderColor),
+            shape = RoundedCornerShape(24.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(padding),
+                content = content
+            )
+        }
     }
 }
 
