@@ -14,6 +14,7 @@ import com.imono.bashacare.ui.components.ReceiptAuditCard
 import com.imono.bashacare.ui.components.HealthSummaryCard
 import com.imono.bashacare.ui.components.AppNavigationDrawer
 import com.imono.bashacare.ui.components.AppBottomBar
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CloudUpload
 import com.imono.bashacare.data.model.toTicketSafe
@@ -191,6 +192,7 @@ fun ResidentTileHubScreen(
     onNavigateToBilling: () -> Unit = {},
     onNavigateToOperations: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
+    onNavigateToFeedback: () -> Unit = {},
     onNavigateToTab: ((Int) -> Unit)? = null
 ) {
     val lang = AppLanguageState.currentLanguage
@@ -625,6 +627,69 @@ fun ResidentTileHubScreen(
                                     style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)
                                 )
                             }
+                        }
+                    }
+                }
+
+                // Stitch Component 4: Feedback & Management Chat Tile Card
+                val unreadFeedbackCount by viewModel.unreadFeedbackCount.collectAsState()
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onNavigateToFeedback() },
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = PrimaryBlue.copy(alpha = 0.12f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Chat,
+                                    contentDescription = null,
+                                    tint = PrimaryBlue,
+                                    modifier = Modifier.padding(10.dp).size(24.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = Strings.feedbackAndChat(lang),
+                                    style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                )
+                                Text(
+                                    text = if (lang == Language.EN) "Chat with building management" else "বিল্ডিং ম্যানেজমেন্টের সাথে কথা বলুন",
+                                    style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                )
+                            }
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (unreadFeedbackCount > 0) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = PrimaryBlue
+                                ) {
+                                    Text(
+                                        text = unreadFeedbackCount.toString(),
+                                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
+                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

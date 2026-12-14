@@ -303,6 +303,7 @@ fun BashaCareMainApp(
                             onNavigateToTicketDetail = { ticketId -> navController.navigate("ticket_detail/$ticketId") },
                             onNavigateToNotices = { navController.navigate("notices") },
                             onNavigateToOperations = { navController.navigate("operations") },
+                            onNavigateToFeedback = { navController.navigate("feedback_list") },
                             onNavigateToTab = { tab -> navigateToTab(tab) }
                         )
                     } else if (effectiveRole == "manager") {
@@ -316,6 +317,7 @@ fun BashaCareMainApp(
                             onNavigateToBilling = { navController.navigate("service_billing") },
                             onNavigateToOperations = { navController.navigate("operations") },
                             onNavigateToSettings = { navigateToTab(3) },
+                            onNavigateToFeedback = { navController.navigate("feedback_list") },
                             onNavigateToTab = { tab -> navigateToTab(tab) }
                         )
                     } else {
@@ -328,6 +330,7 @@ fun BashaCareMainApp(
                             onNavigateToBilling = { navController.navigate("service_billing") },
                             onNavigateToOperations = { navController.navigate("operations") },
                             onNavigateToSettings = { navigateToTab(3) },
+                            onNavigateToFeedback = { navController.navigate("feedback_list") },
                             onNavigateToTab = { tab -> navigateToTab(tab) }
                         )
                     }
@@ -353,6 +356,7 @@ fun BashaCareMainApp(
                             onNavigateToTicketDetail = { ticketId -> navController.navigate("ticket_detail/$ticketId") },
                             onNavigateToNotices = { navController.navigate("notices") },
                             onNavigateToOperations = { navController.navigate("operations") },
+                            onNavigateToFeedback = { navController.navigate("feedback_list") },
                             onNavigateToTab = { tab -> navigateToTab(tab) }
                         )
                     } else {
@@ -366,6 +370,7 @@ fun BashaCareMainApp(
                             onNavigateToBilling = { navController.navigate("service_billing") },
                             onNavigateToOperations = { navController.navigate("operations") },
                             onNavigateToSettings = { navigateToTab(3) },
+                            onNavigateToFeedback = { navController.navigate("feedback_list") },
                             onNavigateToTab = { tab -> navigateToTab(tab) }
                         )
                     }
@@ -494,6 +499,24 @@ fun BashaCareMainApp(
                         ticketId = ticketId,
                         viewModel = viewModel,
                         onBackClick = { navController.popBackStack() }
+                    )
+                }
+                composable("feedback_list") {
+                    com.imono.bashacare.ui.screens.FeedbackListScreen(
+                        viewModel = viewModel,
+                        onNavigateBack = { navController.popBackStack() },
+                        onNavigateToChat = { threadId -> navController.navigate("feedback_chat/$threadId") }
+                    )
+                }
+                composable(
+                    route = "feedback_chat/{threadId}",
+                    arguments = listOf(navArgument("threadId") { type = NavType.StringType })
+                ) { backStackEntry ->
+                    val threadId = backStackEntry.arguments?.getString("threadId") ?: ""
+                    com.imono.bashacare.ui.screens.FeedbackChatScreen(
+                        threadId = threadId,
+                        viewModel = viewModel,
+                        onNavigateBack = { navController.popBackStack() }
                     )
                 }
             }

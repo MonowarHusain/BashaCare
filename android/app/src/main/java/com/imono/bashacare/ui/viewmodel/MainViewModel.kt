@@ -17,6 +17,8 @@ import com.imono.bashacare.data.model.DigestLog
 import com.imono.bashacare.data.model.Flat
 import com.imono.bashacare.data.model.MaintenanceSchedule
 import com.imono.bashacare.data.model.Membership
+import com.imono.bashacare.data.model.FeedbackMessage
+import com.imono.bashacare.data.model.FeedbackThread
 import com.imono.bashacare.data.model.Notice
 import com.imono.bashacare.data.model.ServiceBill
 import com.imono.bashacare.data.model.Ticket
@@ -25,6 +27,7 @@ import com.imono.bashacare.data.model.getAssignedFlats
 import com.imono.bashacare.data.repository.AccountingRepository
 import com.imono.bashacare.data.repository.AuthRepository
 import com.imono.bashacare.data.repository.BuildingRepository
+import com.imono.bashacare.data.repository.FeedbackRepository
 import com.imono.bashacare.data.repository.InviteRepository
 import com.imono.bashacare.data.repository.InviteResult
 import com.imono.bashacare.data.repository.NoticeRepository
@@ -77,6 +80,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val noticeRepo = NoticeRepository(application)
     private val accountingRepo = AccountingRepository()
     private val ticketMediaRepo = TicketMediaRepository()
+    private val feedbackRepo = FeedbackRepository()
     private val pendingMediaQueue = PendingMediaQueue.getInstance(application)
 
     val pendingMediaJobs: StateFlow<List<PendingMediaJob>> = pendingMediaQueue.jobs
@@ -458,6 +462,145 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isApproved = true
         ) { err -> reportSyncError("digest_logs", err) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val feedbackThreads: StateFlow<List<FeedbackThread>> = userDoc.flatMapLatest { u ->
+        val bId = resolveActiveBuildingId(u)
+        if (bId.isBlank() || u == null) flowOf(emptyList())
+        else {
+            val role = resolveApprovedRole(u, bId)
+            val isMgmt = role == BashaCareConstants.ROLE_ADMIN || role == BashaCareConstants.ROLE_MANAGER
+            feedbackRepo.observeThreads(bId, u.uid, isMgmt)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _activeFeedbackThreadId = MutableStateFlow<String?>(null)
+    val activeFeedbackThreadId: StateFlow<String?> = _activeFeedbackThreadId.asStateFlow()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val activeFeedbackMessages: StateFlow<List<FeedbackMessage>> = _activeFeedbackThreadId.flatMapLatest { threadId ->
+        if (threadId.isNullOrBlank()) flowOf(emptyList())
+        else feedbackRepo.observeMessages(threadId)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val unreadFeedbackCount: StateFlow<Int> = combine(feedbackThreads, userDoc) { threads, u ->
+        if (u == null) 0
+        else {
+            val bId = resolveActiveBuildingId(u)
+            val role = resolveApprovedRole(u, bId)
+            val isMgmt = role == BashaCareConstants.ROLE_ADMIN || role == BashaCareConstants.ROLE_MANAGER
+            if (isMgmt) {
+                threads.count { it.unreadByAdmin }
+            } else {
+                threads.count { it.unreadByResident }
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    fun openFeedbackThread(threadId: String) {
+        _activeFeedbackThreadId.value = threadId
+        viewModelScope.launch {
+            val u = userDoc.value ?: return@launch
+            val bId = resolveActiveBuildingId(u)
+            val role = resolveApprovedRole(u, bId)
+            val isMgmt = role == BashaCareConstants.ROLE_ADMIN || role == BashaCareConstants.ROLE_MANAGER
+            feedbackRepo.markThreadRead(threadId, isMgmt)
+        }
+    }
+
+    fun closeFeedbackThread() {
+        _activeFeedbackThreadId.value = null
+    }
+
+    fun createFeedbackThread(
+        category: String,
+        subject: String,
+        initialMessage: String,
+        onSuccess: (String) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val u = userDoc.value ?: run {
+            onError("User not authenticated")
+            return
+        }
+        val bId = resolveActiveBuildingId(u)
+        if (bId.isBlank()) {
+            onError("No active building")
+            return
+        }
+        val m = u.memberships[bId]
+        val flatNo = (getAssignedFlats(m).firstOrNull() ?: m?.flatId.orEmpty()).trim()
+        val name = u.fullName.ifBlank { u.email }
+        val role = resolveApprovedRole(u, bId)
+
+        viewModelScope.launch {
+            val result = feedbackRepo.createThread(
+                buildingId = bId,
+                flatNumber = flatNo,
+                uid = u.uid,
+                name = name,
+                role = role,
+                category = category,
+                subject = subject,
+                initialMessage = initialMessage
+            )
+            result.onSuccess { threadId ->
+                openFeedbackThread(threadId)
+                onSuccess(threadId)
+            }.onFailure { e ->
+                onError(e.localizedMessage ?: "Failed to create feedback thread")
+            }
+        }
+    }
+
+    fun sendFeedbackMessage(
+        threadId: String,
+        text: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val u = userDoc.value ?: run {
+            onError("User not authenticated")
+            return
+        }
+        val bId = resolveActiveBuildingId(u)
+        val name = u.fullName.ifBlank { u.email }
+        val role = resolveApprovedRole(u, bId)
+        val isMgmt = role == BashaCareConstants.ROLE_ADMIN || role == BashaCareConstants.ROLE_MANAGER
+
+        viewModelScope.launch {
+            val result = feedbackRepo.sendMessage(
+                threadId = threadId,
+                senderUid = u.uid,
+                senderName = name,
+                senderRole = role,
+                isManagement = isMgmt,
+                text = text
+            )
+            result.onSuccess {
+                onSuccess()
+            }.onFailure { e ->
+                onError(e.localizedMessage ?: "Failed to send message")
+            }
+        }
+    }
+
+    fun toggleFeedbackStatus(
+        threadId: String,
+        currentStatus: String,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        val newStatus = if (currentStatus == "open") "resolved" else "open"
+        viewModelScope.launch {
+            val result = feedbackRepo.updateThreadStatus(threadId, newStatus)
+            result.onSuccess {
+                onSuccess()
+            }.onFailure { e ->
+                onError(e.localizedMessage ?: "Failed to update status")
+            }
+        }
+    }
 
     private val _actionState = MutableStateFlow<String?>(null)
     val actionState: StateFlow<String?> = _actionState.asStateFlow()

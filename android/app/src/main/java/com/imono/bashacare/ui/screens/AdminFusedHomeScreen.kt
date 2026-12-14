@@ -32,6 +32,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Payment
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
@@ -119,6 +121,7 @@ fun AdminFusedHomeScreen(
     onNavigateToTicketDetail: (String) -> Unit,
     onNavigateToNotices: (() -> Unit)? = null,
     onNavigateToOperations: (() -> Unit)? = null,
+    onNavigateToFeedback: () -> Unit = {},
     onNavigateToTab: ((Int) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -435,6 +438,33 @@ fun AdminFusedHomeScreen(
                             label = if (isBn) "বিল সেটিংস" else "Bill Settings",
                             modifier = Modifier.weight(1f),
                             onClick = onNavigateToBuildingSettings
+                        )
+                    }
+
+                    val unreadFeedbackCount by viewModel.unreadFeedbackCount.collectAsState()
+                    val feedbackLabel = if (unreadFeedbackCount > 0) {
+                        "${Strings.feedbackAndChat(lang)} ($unreadFeedbackCount)"
+                    } else {
+                        Strings.feedbackAndChat(lang)
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        QuickActionTile(
+                            icon = Icons.AutoMirrored.Filled.Chat,
+                            label = feedbackLabel,
+                            modifier = Modifier.weight(1f),
+                            onClick = onNavigateToFeedback
+                        )
+
+                        QuickActionTile(
+                            icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                            label = if (isBn) "হিসাব ও লেজার" else "Ledger & Accounts",
+                            modifier = Modifier.weight(1f),
+                            onClick = onNavigateToBillsLedger
                         )
                     }
                 }

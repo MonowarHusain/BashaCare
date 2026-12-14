@@ -1247,4 +1247,99 @@ object Strings {
         Language.EN -> "Ticket locked — photos cannot be deleted"
         Language.BN -> "টিকিট লক করা — ছবি মোছা সম্ভব নয়"
     }
+
+    fun feedbackAndChat(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Feedback & Chat"
+        Language.BN -> "মতামত ও চ্যাট"
+    }
+
+    fun newFeedbackBtn(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "+ New Feedback / Future Issue"
+        Language.BN -> "+ নতুন মতামত / সমস্যা"
+    }
+
+    fun filterAll(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "All"
+        Language.BN -> "সব"
+    }
+
+    fun filterOpen(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Open"
+        Language.BN -> "খোলা"
+    }
+
+    fun filterResolved(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Resolved"
+        Language.BN -> "মীমাংসিত"
+    }
+
+    fun categoryFutureIssue(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Future Issue"
+        Language.BN -> "ভবিষ্যৎ সমস্যা"
+    }
+
+    fun categorySuggestion(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Suggestion"
+        Language.BN -> "পরামর্শ"
+    }
+
+    fun categoryBilling(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Billing Query"
+        Language.BN -> "বিলিং প্রশ্ন"
+    }
+
+    fun categoryGeneral(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "General"
+        Language.BN -> "সাধারণ"
+    }
+
+    fun subjectLabel(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Subject"
+        Language.BN -> "বিষয়"
+    }
+
+    fun subjectPlaceholder(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Short summary of topic..."
+        Language.BN -> "বিষয় সংক্ষেপে লিখুন..."
+    }
+
+    fun messageLabel(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Message"
+        Language.BN -> "বার্তা"
+    }
+
+    fun messagePlaceholder(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Write details..."
+        Language.BN -> "বিস্তারিত বিবরণ লিখুন..."
+    }
+
+    fun writeMessagePlaceholder(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Write a message..."
+        Language.BN -> "বার্তা লিখুন..."
+    }
+
+    fun markResolved(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Mark Resolved"
+        Language.BN -> "মীমাংসিত করুন"
+    }
+
+    fun reopenThread(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Reopen"
+        Language.BN -> "পুনরায় খুলুন"
+    }
+
+    fun noFeedbackThreads(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "No feedback or messages yet."
+        Language.BN -> "এখনও কোন মতামত বা বার্তা নেই।"
+    }
+
+    fun createFeedbackTitle(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "New Feedback / Request"
+        Language.BN -> "নতুন মতামত / অনুরোধ"
+    }
+
+    fun sendButton(lang: Language = AppLanguageState.currentLanguage) = when (lang) {
+        Language.EN -> "Send"
+        Language.BN -> "পাঠান"
+    }
 }

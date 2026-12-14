@@ -75,6 +75,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.automirrored.filled.Announcement
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
@@ -184,6 +186,7 @@ fun ManagerTileHubScreen(
     onNavigateToBilling: () -> Unit = {},
     onNavigateToOperations: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
+    onNavigateToFeedback: () -> Unit = {},
     onNavigateToTab: ((Int) -> Unit)? = null
 ) {
     val user by viewModel.userDoc.collectAsState()
@@ -813,6 +816,32 @@ fun ManagerTileHubScreen(
                     accentColor = PrimaryBlue,
                     badgeCount = 0,
                     onClick = { showContactsSheet = true },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            val unreadFeedbackCount by viewModel.unreadFeedbackCount.collectAsState()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                BentoHubTile(
+                    label = Strings.feedbackAndChat(lang),
+                    subtitle = if (lang == Language.EN) "Resident queries & chat" else "বাসিন্দাদের মতামত ও চ্যাট",
+                    icon = Icons.AutoMirrored.Filled.Chat,
+                    accentColor = PrimaryBlue,
+                    badgeCount = unreadFeedbackCount,
+                    onClick = onNavigateToFeedback,
+                    modifier = Modifier.weight(1f)
+                )
+
+                BentoHubTile(
+                    label = if (lang == Language.EN) "Quick Guide" else "ব্যবহার নির্দেশিকা",
+                    subtitle = if (lang == Language.EN) "App features guide" else "অ্যাপ ব্যবহারের নিয়ম",
+                    icon = Icons.AutoMirrored.Filled.HelpOutline,
+                    accentColor = PrimaryBlue,
+                    badgeCount = 0,
+                    onClick = { showQuickGuideDialog = true },
                     modifier = Modifier.weight(1f)
                 )
             }
