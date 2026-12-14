@@ -156,6 +156,12 @@ class TicketRepository(
 
     fun getTicketsForBuildingFlow(
         buildingId: String,
+        assignedFlats: List<String> = emptyList(),
+        isTenant: Boolean = false,
+        isOwner: Boolean = false,
+        isAdmin: Boolean = false,
+        isPureManager: Boolean = false,
+        tenantMoveInDate: Long = 0L,
         onError: ((String) -> Unit)? = null
     ): Flow<List<Ticket>> = callbackFlow {
         if (buildingId.isBlank()) {
@@ -164,26 +170,67 @@ class TicketRepository(
             return@callbackFlow
         }
 
+        val isManagerOrAdmin = isAdmin || isPureManager
+        val formattedFlats = assignedFlats.map { it.trim().uppercase() }.filter { it.isNotEmpty() }
+
+        if (!isManagerOrAdmin && formattedFlats.isEmpty()) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+
         val cacheJob = launch(Dispatchers.IO) {
             cacheDao.getTicketsForBuildingFlow(buildingId).collect { entities ->
-                trySend(entities.map { it.toDomain() }.sortedByDescending { it.createdAt })
+                val domains = entities.map { it.toDomain() }
+                val filtered = if (!isManagerOrAdmin) {
+                    domains.filter { ticket ->
+                        val tkFlat = ticket.flatId.trim().uppercase()
+                        val isCommon = ticket.scope == "common" || tkFlat == "COMMON"
+                        val isMyFlat = formattedFlats.any { f -> f.equals(tkFlat, ignoreCase = true) }
+                        val isMoveInValid = if (isTenant && !isCommon && tenantMoveInDate > 0L) ticket.createdAt >= tenantMoveInDate else true
+                        (isCommon || isMyFlat) && isMoveInValid
+                    }
+                } else {
+                    domains
+                }
+                trySend(filtered.sortedByDescending { it.createdAt })
             }
         }
 
-        val listener = db.collection("tickets")
-            .whereEqualTo("buildingId", buildingId)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    Log.e("TicketRepository", "Tickets snapshot error: ${error.message}", error)
-                    onError?.invoke("(tickets) ${error.localizedMessage ?: "Failed to sync tickets."}")
-                    return@addSnapshotListener
+        val listener = if (isManagerOrAdmin) {
+            db.collection("tickets").whereEqualTo("buildingId", buildingId)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        Log.e("TicketRepository", "Tickets snapshot error: ${error.message}", error)
+                        onError?.invoke("(tickets) ${error.localizedMessage ?: "Failed to sync tickets."}")
+                        return@addSnapshotListener
+                    }
+                    if (snapshot == null) return@addSnapshotListener
+                    val list = snapshot.documents.mapNotNull { it.toTicketSafe() }
+                    CoroutineScope(Dispatchers.IO).launch {
+                        cacheDao.reconcileRemoteTickets(buildingId, list.map { it.toEntity(isSynced = true) })
+                    }
                 }
-                if (snapshot == null) return@addSnapshotListener
-                val list = snapshot.documents.mapNotNull { it.toTicketSafe() }
-                CoroutineScope(Dispatchers.IO).launch {
-                    cacheDao.reconcileRemoteTickets(buildingId, list.map { it.toEntity(isSynced = true) })
+        } else {
+            db.collection("tickets")
+                .whereEqualTo("buildingId", buildingId)
+                .whereIn("flatId", formattedFlats)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        Log.e("TicketRepository", "Tickets snapshot error: ${error.message}", error)
+                        onError?.invoke("(tickets) ${error.localizedMessage ?: "Failed to sync tickets."}")
+                        return@addSnapshotListener
+                    }
+                    if (snapshot == null) return@addSnapshotListener
+                    val list = snapshot.documents.mapNotNull { it.toTicketSafe() }
+                    val validList = if (isTenant && tenantMoveInDate > 0L) {
+                        list.filter { it.createdAt >= tenantMoveInDate }
+                    } else list
+                    CoroutineScope(Dispatchers.IO).launch {
+                        cacheDao.reconcileRemoteTickets(buildingId, validList.map { it.toEntity(isSynced = true) })
+                    }
                 }
-            }
+        }
 
         awaitClose {
             listener.remove()

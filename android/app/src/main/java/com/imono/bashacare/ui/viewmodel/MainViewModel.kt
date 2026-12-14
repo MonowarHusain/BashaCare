@@ -319,8 +319,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val buildingTickets: StateFlow<List<Ticket>> = userDoc.flatMapLatest { u ->
         val bId = resolveActiveBuildingId(u)
         val role = resolveApprovedRole(u, bId)
-        if (bId.isBlank() || role.isBlank()) flowOf(emptyList())
-        else ticketRepo.getTicketsForBuildingFlow(bId) { err -> reportSyncError("tickets", err) }
+        val m = u?.memberships?.get(bId)
+        val isAdmin = m?.isAdminRole() == true
+        val isPureManager = m?.isPureManagerRole() == true
+        val isOwner = m?.isOwnerRole() == true
+        val isTenant = m?.isTenantRole() == true
+        val assigned = if (m != null) getAssignedFlats(m) else emptyList()
+        val primaryFlat = assigned.firstOrNull().orEmpty()
+        val moveInDate = flatMoveInDates.value[primaryFlat] ?: 0L
+
+        if (bId.isBlank() || role.isBlank() || m == null || !m.status.equals("approved", ignoreCase = true)) {
+            flowOf(emptyList())
+        } else {
+            ticketRepo.getTicketsForBuildingFlow(
+                buildingId = bId,
+                assignedFlats = assigned,
+                isTenant = isTenant,
+                isOwner = isOwner,
+                isAdmin = isAdmin,
+                isPureManager = isPureManager,
+                tenantMoveInDate = moveInDate
+            ) { err -> reportSyncError("tickets", err) }
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
