@@ -50,8 +50,8 @@ val LightHairlineBorder = OrganicLightOutlineVariant
 val LightTextPrimary = OrganicLightOnBackground
 val LightTextSecondary = OrganicLightOnSurfaceVariant
 
-// Action & Status Ink Colors
-val PrimaryBlue = Color(0xFF0066CC)              // Legacy Primary Action Blue (#0066CC)
+// Action & Status Ink Colors (Organic Expressive Mapped)
+val PrimaryBlue = OrganicLightPrimary            // Mapped to Forest Green (#144227)
 val ColorSuccess = Color(0xFF047857)             // Emerald - Verified / Paid (#047857)
 val ColorWarning = Color(0xFFB45309)             // Amber - Pending / Due (#B45309)
 val ColorDanger = Color(0xFFB91C1C)              // Red - Urgent / Error (#B91C1C)
@@ -61,7 +61,7 @@ val PrimaryContainerLight = OrganicLightPrimaryContainer
 val OnPrimaryContainerLight = OrganicLightOnPrimaryContainer
 
 val EmeraldContainerLight = Color(0xFFECFDF5)
-val OnEmeraldContainerLight = Color(0xFF064E3B)
+val OnEmeraldContainerLight = Color(0xFF047857)
 
 val AmberContainerLight = Color(0xFFFFFBEB)
 val OnAmberContainerLight = Color(0xFFB45309)
@@ -113,7 +113,7 @@ val DarkHairlineBorder = OrganicDarkOutlineVariant
 val DarkTextPrimary = OrganicDarkOnBackground
 val DarkTextSecondary = OrganicDarkOnSurfaceVariant
 
-val DarkAccentBlue = Color(0xFF3B82F6)          // Legacy Primary action blue dark (#3B82F6)
+val DarkAccentBlue = OrganicDarkPrimary          // Mapped to Soft Mint (#A1D2AD)
 val DarkColorSuccess = Color(0xFF34D399)        // Emerald dark (#34D399)
 val DarkColorWarning = Color(0xFFFBBF24)        // Amber dark (#FBBF24)
 val DarkColorDanger = Color(0xFFFFB4AB)         // Red dark (#FFB4AB)
@@ -184,14 +184,14 @@ val DarkBashaCareColors = BashaCareColors(
 val LocalBashaCareColors = staticCompositionLocalOf { LightBashaCareColors }
 
 // Status Pill Colors (Senior High-Contrast System)
-val StatusOpenContainer = PrimaryContainerLight
-val StatusOpenText = PrimaryBlue
+val StatusOpenContainer = OrganicLightPrimaryContainer
+val StatusOpenText = OrganicLightOnPrimaryContainer
 
 val StatusPendingContainer = AmberContainerLight
 val StatusPendingText = ColorWarning
 
-val StatusInProgressContainer = PrimaryContainerLight
-val StatusInProgressText = PrimaryBlue
+val StatusInProgressContainer = OrganicLightPrimaryContainer
+val StatusInProgressText = OrganicLightOnPrimaryContainer
 
 val StatusCompletedContainer = EmeraldContainerLight
 val StatusCompletedText = ColorSuccess
