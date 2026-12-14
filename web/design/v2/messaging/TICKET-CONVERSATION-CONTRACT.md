@@ -75,3 +75,8 @@
 - **Unread Computation:** Unread for `uid` when `lastMessageAt > 0 && lastSenderUid !== uid` AND `(readAtByUid[uid] ? lastMessageAt > readAtByUid[uid] : fallbackRoleFlag)`.
 - **Push & Notifications:** BashaCare currently operates in-app live Firestore listeners without an active FCM server push dispatcher (`F1-W` delivers real-time in-app unread badges and thread state without paid services; optional FCM push notification payload MUST contain only generic alert text with zero message text or OTP codes).
 - **Production Safety Gate (`isTicketConversationsEnabled`):** Enabled in development/staging (`NODE_ENV !== "production"` or `NEXT_PUBLIC_ENABLE_TICKET_CHAT === "true"`), keeping production `main` auto-deploys gated until coordinated `firestore.rules` deployment.
+
+## Notifications & Privacy Boundaries
+- Web Phase `F1-W` does NOT subscribe to web push notifications; unread counts are delivered strictly in-app via scoped Firestore listeners (`AppShell` sidebar badge, `TicketsView` per-ticket unread indicator, `TicketDrawer` conversation card, and `/feedback` inbox).
+- Per-user read timestamps (`readAtByUid[callerUid]`) ensure that an Admin or Manager opening a thread clears only their own unread badge without clearing peer management badges.
+- Future cross-platform push notifications (e.g., Android `F1-A` FCM) MUST NEVER expose repair `completionOtp` codes, cost overrides, or sensitive private text in lock-screen payloads (send only redacted generic ticket alerts).

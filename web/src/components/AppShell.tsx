@@ -3,7 +3,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth, BuildingMembership, getAssignedFlats } from "@/context/AuthContext";
 import { usePreferences } from "@/context/PreferencesContext";
@@ -11,6 +10,9 @@ import { useSeniorPreferences } from "@/context/SeniorPreferencesContext";
 import { useWorkspaceData } from "@/context/WorkspaceDataContext";
 import { useToast } from "@/components/ToastProvider";
 import { getRoleFlags } from "@/lib/rbac";
+import { isTicketConversationsEnabled } from "@/lib/featureFlags";
+import { subscribeScopedFeedbackThreads } from "@/lib/ticketConversationClient";
+import { isFeedbackThreadUnreadForUser } from "@/lib/ticketConversationPolicy";
 import { subscribeScopedServiceBills } from "@/lib/scopedQueries";
 import { formatNumber } from "@/lib/formatters";
 import CommandPalette from "@/components/CommandPalette";
@@ -114,7 +116,7 @@ export default function AppShell({
     return () => unsub();
   }, [activeMembership, isManagerOrAdmin]);
 
-  // Live sidebar badge count for unread Feedback & Chat threads
+  // Live sidebar badge count for unread Feedback & Ticket Conversations (per-user readAtByUid isolated)
   useEffect(() => {
     const bId = activeMembership?.buildingId;
     if (!bId || !user?.uid || activeMembership?.status !== "approved") {
@@ -122,34 +124,27 @@ export default function AppShell({
       return;
     }
 
-    const q = isManagerOrAdmin
-      ? query(
-          collection(db, "feedback_threads"),
-          where("buildingId", "==", bId)
-        )
-      : query(
-          collection(db, "feedback_threads"),
-          where("buildingId", "==", bId),
-          where("createdByUid", "==", user.uid)
-        );
-
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
+    const ticketChatsEnabled = isTicketConversationsEnabled();
+    return subscribeScopedFeedbackThreads({
+      db,
+      buildingId: bId,
+      uid: user.uid,
+      isManagerOrAdmin,
+      membership: activeMembership,
+      onThreads: (threads) => {
         let count = 0;
-        snap.forEach((d) => {
-          const data = d.data();
-          const unread = isManagerOrAdmin
-            ? Boolean(data.unreadByAdmin)
-            : Boolean(data.unreadByResident);
-          if (unread) count += 1;
-        });
+        for (const thread of threads) {
+          if (!ticketChatsEnabled && thread.conversationType === "ticket") {
+            continue;
+          }
+          if (isFeedbackThreadUnreadForUser(thread, user.uid, isManagerOrAdmin)) {
+            count += 1;
+          }
+        }
         setFeedbackUnreadCount(count);
       },
-      () => setFeedbackUnreadCount(0)
-    );
-
-    return () => unsub();
+      onError: () => setFeedbackUnreadCount(0),
+    });
   }, [activeMembership, user?.uid, isManagerOrAdmin]);
 
   // Global Cmd+K / Ctrl+K shortcut

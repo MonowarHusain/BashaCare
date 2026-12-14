@@ -5,7 +5,12 @@ import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { usePreferences } from "@/context/PreferencesContext";
 import { useWorkspaceData } from "@/context/WorkspaceDataContext";
+import { db } from "@/lib/firebase";
 import { getRoleFlags } from "@/lib/rbac";
+import { isTicketConversationsEnabled } from "@/lib/featureFlags";
+import { getTicketConversationCopy } from "@/lib/ticketConversationCopy";
+import { subscribeScopedFeedbackThreads } from "@/lib/ticketConversationClient";
+import { isFeedbackThreadUnreadForUser } from "@/lib/ticketConversationPolicy";
 import { formatNumber, formatShortDate, formatTaka } from "@/lib/formatters";
 import { exportLedgerToExcel, exportLedgerToPdf, toMillis } from "@/lib/exportUtils";
 import { StatusBadge, getTicketStepIndex } from "@/components/TicketDrawer";
@@ -16,6 +21,7 @@ import {
   FileSpreadsheet,
   KeyRound,
   Loader2,
+  MessageCircle,
   Plus,
   Search,
   Wrench,
@@ -34,7 +40,7 @@ type CategoryFilter = "ALL" | "Plumbing" | "Electrical" | "Lift" | "General";
 
 export default function TicketsView() {
   const searchParams = useSearchParams();
-  const { profile, activeMembership } = useAuth();
+  const { user, profile, activeBuildingId, activeMembership } = useAuth();
   const { lang } = usePreferences();
   const {
     visibleTickets,
@@ -44,10 +50,46 @@ export default function TicketsView() {
     openCreateTicketModal,
   } = useWorkspaceData();
 
-  const { isAdmin, isManager, isOwner, isTenant } = getRoleFlags(
+  const { isAdmin, isManager, isOwner, isTenant, isManagerOrAdmin } = getRoleFlags(
     activeMembership?.role || profile?.role,
     activeMembership?.isFoundingOwner
   );
+  const chatCopy = useMemo(() => getTicketConversationCopy(lang), [lang]);
+  const [unreadTicketIds, setUnreadTicketIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (
+      !isTicketConversationsEnabled() ||
+      !activeBuildingId ||
+      !user?.uid ||
+      activeMembership?.status !== "approved"
+    ) {
+      setUnreadTicketIds(new Set());
+      return;
+    }
+
+    return subscribeScopedFeedbackThreads({
+      db,
+      buildingId: activeBuildingId,
+      uid: user.uid,
+      isManagerOrAdmin,
+      membership: activeMembership,
+      onThreads: (threads) => {
+        const next = new Set<string>();
+        for (const thread of threads) {
+          if (
+            thread.conversationType === "ticket" &&
+            thread.ticketId &&
+            isFeedbackThreadUnreadForUser(thread, user.uid, isManagerOrAdmin)
+          ) {
+            next.add(thread.ticketId);
+          }
+        }
+        setUnreadTicketIds(next);
+      },
+      onError: () => setUnreadTicketIds(new Set()),
+    });
+  }, [activeBuildingId, user?.uid, isManagerOrAdmin, activeMembership]);
   const { isTransitioning, runWithTransition } = useTabTransition(220);
 
   const initialStatus = (searchParams.get("status") as StatusFilter) || "all";
@@ -360,6 +402,12 @@ export default function TicketsView() {
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#007AFF]/10 text-[#007AFF] text-[10px] font-mono font-bold">
                               <KeyRound className="w-2.5 h-2.5" />
                               OTP Ready
+                            </span>
+                          )}
+                          {unreadTicketIds.has(tk.id) && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-pill bg-primary-container text-on-primary-container text-[10px] font-semibold">
+                              <MessageCircle className="w-2.5 h-2.5" />
+                              {chatCopy.unreadLabel}
                             </span>
                           )}
                           {(Boolean(tk.receiptPhotoUrls?.length) || Boolean(tk.receiptPhotoUrl)) &&
