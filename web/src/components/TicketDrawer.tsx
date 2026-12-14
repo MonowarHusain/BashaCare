@@ -13,6 +13,7 @@ import { useToast } from "@/components/ToastProvider";
 import ConfirmModal from "@/components/ConfirmModal";
 import IMonoAttribution from "@/components/IMonoAttribution";
 import { StatusBadge as SharedStatusBadge } from "@/components/Badges";
+import TicketConversationPanel from "@/components/messaging/TicketConversationPanel";
 import { isTicketConversationsEnabled } from "@/lib/featureFlags";
 import { getTicketConversationCopy } from "@/lib/ticketConversationCopy";
 import { isFeedbackThreadUnreadForUser } from "@/lib/ticketConversationPolicy";
@@ -1762,10 +1763,20 @@ export default function TicketDrawer() {
                   </Link>
                 </div>
 
-                {chatPanelOpen && (
-                  <div className="pt-2 border-t border-outline-variant text-xs text-on-surface-variant">
-                    {chatCopy.loadingConversation}
-                  </div>
+                {chatPanelOpen && user?.uid && (
+                  <TicketConversationPanel
+                    messages={ticketChat.messages}
+                    currentUid={user.uid}
+                    lang={lang}
+                    easyMode={easyMode}
+                    loading={ticketChat.loading}
+                    loadingOlder={ticketChat.loadingOlder}
+                    hasMore={ticketChat.hasMore}
+                    error={ticketChat.error}
+                    onSend={ticketChat.sendMessage}
+                    onRetry={ticketChat.retryMessage}
+                    onLoadOlder={ticketChat.loadOlderMessages}
+                  />
                 )}
               </div>
             )}
