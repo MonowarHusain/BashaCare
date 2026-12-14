@@ -1100,6 +1100,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val uid = firebaseUser.value?.uid ?: return@launch
             try {
                 _adminPreviewResidentMode.value = false
+                withContext(Dispatchers.IO) {
+                    ticketRepo.clearLocalCache()
+                }
                 buildingRepo.setActiveBuilding(uid, buildingId)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
