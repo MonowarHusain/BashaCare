@@ -404,12 +404,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val serviceBills: StateFlow<List<ServiceBill>> = userDoc.flatMapLatest { u ->
         val bId = resolveActiveBuildingId(u)
         val role = resolveApprovedRole(u, bId)
-        if (bId.isBlank() || role.isBlank()) flowOf(emptyList())
-        else accountingRepo.getServiceBillsFlow(
-            buildingId = bId,
-            activeRole = role,
-            isApproved = true
-        ) { err -> reportSyncError("service_bills", err) }
+        val m = u?.memberships?.get(bId)
+        val isAdmin = m?.isAdminRole() == true
+        val isPureManager = m?.isPureManagerRole() == true
+        val isOwner = m?.isOwnerRole() == true
+        val isTenant = m?.isTenantRole() == true
+        val assigned = if (m != null) getAssignedFlats(m) else emptyList()
+
+        if (bId.isBlank() || role.isBlank() || m == null || !m.status.equals("approved", ignoreCase = true)) {
+            flowOf(emptyList())
+        } else {
+            accountingRepo.getServiceBillsFlow(
+                buildingId = bId,
+                activeRole = role,
+                isApproved = true,
+                assignedFlats = assigned,
+                isTenant = isTenant,
+                isOwner = isOwner,
+                isAdmin = isAdmin,
+                isPureManager = isPureManager
+            ) { err -> reportSyncError("service_bills", err) }
+        }
     }.combine(userDoc) { bills, u ->
         val bId = resolveActiveBuildingId(u)
         val m = u?.memberships?.get(bId)

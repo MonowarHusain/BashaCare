@@ -42,6 +42,9 @@ class AccountingRepository(
         isApproved: Boolean = false,
         assignedFlats: List<String> = emptyList(),
         isTenant: Boolean = false,
+        isOwner: Boolean = false,
+        isAdmin: Boolean = false,
+        isPureManager: Boolean = false,
         onError: ((String) -> Unit)? = null
     ): Flow<List<ServiceBill>> = callbackFlow {
         if (buildingId.isBlank() || !isApproved || activeRole.isBlank()) {
@@ -49,9 +52,19 @@ class AccountingRepository(
             close()
             return@callbackFlow
         }
+
+        val isManagerOrAdmin = isAdmin || isPureManager || activeRole == "admin" || activeRole == "manager"
+        val formattedFlats = assignedFlats.map { it.trim().uppercase() }.filter { it.isNotEmpty() }
+
+        if (!isManagerOrAdmin && formattedFlats.isEmpty()) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+
         val baseQuery = db.collection("service_bills").whereEqualTo("buildingId", buildingId)
-        val query = if (isTenant && assignedFlats.isNotEmpty()) {
-            baseQuery.whereIn("flatNumber", assignedFlats.map { it.uppercase() })
+        val query = if (!isManagerOrAdmin && formattedFlats.isNotEmpty()) {
+            baseQuery.whereIn("flatNumber", formattedFlats)
         } else {
             baseQuery
         }
