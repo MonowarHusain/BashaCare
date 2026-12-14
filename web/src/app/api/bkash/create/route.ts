@@ -5,6 +5,7 @@ import {
   BkashGatewayError,
   clearBkashTokenCache,
   createBkashPayment,
+  getBkashConfig,
   grantBkashToken,
   isBkashForceSimulator,
   isBkashSandboxMode,
@@ -169,7 +170,22 @@ export async function POST(request: NextRequest) {
   const origin = resolvePublicOrigin(request);
   const callbackURL = `${origin}/api/bkash/callback`;
   const buildingName = String(membership.buildingName || "").trim();
-  const isSandbox = isBkashSandboxMode();
+
+  // Validate environment consistency upfront even before token grant
+  let isSandbox = false;
+  try {
+    const cfg = getBkashConfig();
+    isSandbox = cfg.isSandbox && isBkashSandboxMode();
+  } catch (envErr) {
+    if (envErr instanceof BkashConfigError) {
+      // Allow sandbox simulator fallback checks if credentials are unset ONLY in sandbox mode
+      isSandbox = isBkashSandboxMode();
+      if (!isSandbox) {
+        return jsonError(503, "BKASH_NOT_CONFIGURED", envErr.message);
+      }
+    }
+  }
+
   let useSimulator =
     isSandbox && (isBkashForceSimulator() || body.forceSimulator === true);
   let fallbackReason = "";

@@ -13,6 +13,7 @@ import {
   timingSafeNonceEqual,
 } from "@/lib/bkash";
 import { getAdminDb } from "@/lib/firebaseAdmin";
+import { validateSettledBkashPayment } from "@/lib/bkashPolicy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -438,6 +439,39 @@ export async function GET(request: NextRequest) {
     }
 
     currentStep = "firestore_write";
+    const expectedInvoice =
+      typeof session.merchantInvoiceNumber === "string"
+        ? session.merchantInvoiceNumber
+        : "";
+    const integrity = validateSettledBkashPayment({
+      expectedAmount: amount > 0 ? amount : Number(paymentResult.amount || 0),
+      expectedInvoice,
+      gatewayAmountRaw: paymentResult.amount,
+      gatewayInvoiceRaw: paymentResult.merchantInvoiceNumber,
+    });
+
+    if (!integrity.ok) {
+      console.error("[bKash Callback] Settlement integrity rejected:", {
+        paymentID,
+        code: integrity.code,
+        reason: integrity.reason,
+      });
+      await sessionRef.set(
+        {
+          status: "failed",
+          errorCode: integrity.code,
+          errorMessage: integrity.reason,
+          updatedAt: Date.now(),
+        },
+        { merge: true }
+      );
+      return redirectResult(origin, source, "failed", {
+        billId,
+        flat: flatNumber,
+        message: "Gateway payment amount or invoice verification failed.",
+      });
+    }
+
     const trxID = String(paymentResult.trxID || "").trim();
     const settledAmount =
       amount > 0 ? amount : Number(paymentResult.amount || 0) || 0;
@@ -453,7 +487,9 @@ export async function GET(request: NextRequest) {
       payerName,
       amount: settledAmount,
       verifiedByUid: "bkash_gateway",
-      verifiedByName: "bKash Gateway (Sandbox)",
+      verifiedByName: config.isSandbox
+        ? "bKash Gateway (Sandbox)"
+        : "bKash Tokenized Checkout",
       statusCode: paymentResult.statusCode || "0000",
       transactionStatus: paymentResult.transactionStatus || "Completed",
     });

@@ -1,5 +1,11 @@
 import crypto from "crypto";
 import type { NextRequest } from "next/server";
+import {
+  BkashEnvironmentError,
+  resolveBkashEnvironment,
+} from "@/lib/bkashPolicy";
+
+export { BkashEnvironmentError };
 
 export function timingSafeNonceEqual(a: string, b: string): boolean {
   if (!a || !b) return false;
@@ -9,8 +15,6 @@ export function timingSafeNonceEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-const DEFAULT_BKASH_SANDBOX_BASE_URL =
-  "https://tokenized.sandbox.bka.sh/v1.2.0-beta";
 const BKASH_TIMEOUT_MS = 8_000;
 const BKASH_TOKEN_CACHE_TTL_MS = 50 * 60 * 1000; // 50 minutes (bKash id_token lifetime is 60 min)
 
@@ -24,25 +28,28 @@ export function clearBkashTokenCache(): void {
   cachedTokenEntry = null;
 }
 
-function getResolvedBkashBaseUrl(): string {
-  const rawBase = (
-    process.env.BKASH_BASE_URL || DEFAULT_BKASH_SANDBOX_BASE_URL
-  )
-    .trim()
-    .replace(/\/+$/, "")
-    .replace(/\/tokenized$/i, "");
-  return rawBase || DEFAULT_BKASH_SANDBOX_BASE_URL;
+function getCurrentBkashEnv() {
+  return resolveBkashEnvironment({
+    BKASH_BASE_URL: process.env.BKASH_BASE_URL,
+    BKASH_ENVIRONMENT: process.env.BKASH_ENVIRONMENT,
+    BKASH_FORCE_SIMULATOR: process.env.BKASH_FORCE_SIMULATOR,
+  });
 }
 
 export function isBkashSandboxMode(): boolean {
-  return getResolvedBkashBaseUrl().toLowerCase().includes("sandbox");
+  try {
+    return getCurrentBkashEnv().allowSandboxSimulator;
+  } catch {
+    return false;
+  }
 }
 
 export function isBkashForceSimulator(): boolean {
-  return (
-    isBkashSandboxMode() &&
-    (process.env.BKASH_FORCE_SIMULATOR || "").trim().toLowerCase() === "true"
-  );
+  try {
+    return getCurrentBkashEnv().forceSimulator;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -215,7 +222,15 @@ export function formatBkashAmount(amount: number): string {
 }
 
 export function getBkashConfig(): BkashConfig {
-  const baseUrl = getResolvedBkashBaseUrl();
+  let envState;
+  try {
+    envState = getCurrentBkashEnv();
+  } catch (err) {
+    throw new BkashConfigError(
+      err instanceof Error ? err.message : "Invalid bKash gateway configuration."
+    );
+  }
+  const baseUrl = envState.baseUrl;
 
   const username = (process.env.BKASH_USERNAME || "").trim();
   const password = (process.env.BKASH_PASSWORD || "").trim();
@@ -224,7 +239,7 @@ export function getBkashConfig(): BkashConfig {
 
   if (!username || !password || !appKey || !appSecret) {
     throw new BkashConfigError(
-      "Missing bKash sandbox credentials (BKASH_USERNAME, BKASH_PASSWORD, BKASH_APP_KEY, BKASH_APP_SECRET)."
+      "Missing bKash credentials (BKASH_USERNAME, BKASH_PASSWORD, BKASH_APP_KEY, BKASH_APP_SECRET)."
     );
   }
 
@@ -234,7 +249,7 @@ export function getBkashConfig(): BkashConfig {
     password,
     appKey,
     appSecret,
-    isSandbox: baseUrl.toLowerCase().includes("sandbox"),
+    isSandbox: envState.isSandbox,
   };
 }
 
