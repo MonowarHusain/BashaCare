@@ -35,7 +35,6 @@ import com.imono.bashacare.ui.i18n.Language
 import com.imono.bashacare.ui.theme.ColorDanger
 import com.imono.bashacare.ui.theme.ColorSuccess
 import com.imono.bashacare.ui.theme.ColorWarning
-import com.imono.bashacare.ui.theme.PrimaryBlue
 
 @Composable
 fun RepairProgressTracker(
@@ -51,6 +50,8 @@ fun RepairProgressTracker(
         listOf("রিপোর্ট", "অনুমোদিত", "চলমান", "লকড")
     }
 
+    val primaryAccent = MaterialTheme.colorScheme.primary
+
     val (currentStepIndex, captionText, statusColor) = when {
         isLocked || status == "completed" -> Triple(
             3,
@@ -60,12 +61,12 @@ fun RepairProgressTracker(
         status == "awaiting_verification" -> Triple(
             3,
             if (lang == Language.EN) "Ready for 4-digit OTP lock" else "৪-সংখ্যার ওটিপি লকের জন্য প্রস্তুত",
-            PrimaryBlue
+            primaryAccent
         )
         status == "in_progress" -> Triple(
             2,
             if (lang == Language.EN) "Technician working on repair" else "মিস্ত্রি কাজ করছেন",
-            PrimaryBlue
+            primaryAccent
         )
         status == "awaiting_approval" -> Triple(
             1,
@@ -88,7 +89,7 @@ fun RepairProgressTracker(
                 Triple(
                     0,
                     if (lang == Language.EN) "Submitted — waiting for manager" else "জমা হয়েছে — ম্যানেজারের অপেক্ষায়",
-                    PrimaryBlue
+                    primaryAccent
                 )
             }
         }
