@@ -1815,8 +1815,8 @@ export default function TicketDrawer() {
                           ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
                       }}
                       className={`w-full ${
-                        easyMode ? "min-h-[64px]" : "min-h-[52px]"
-                      } px-4 rounded-xl bg-primary hover:bg-primary-hover text-on-primary text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring`}
+                        easyMode ? "min-h-[72px] text-base" : "min-h-[56px] text-sm"
+                      } px-4 rounded-xl bg-primary hover:bg-primary-hover text-on-primary font-semibold inline-flex items-center justify-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring`}
                     >
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
                       <span>{chatCopy.problemResolvedCta}</span>
@@ -1833,8 +1833,8 @@ export default function TicketDrawer() {
                           ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
                       }}
                       className={`w-full ${
-                        easyMode ? "min-h-[64px]" : "min-h-[52px]"
-                      } px-4 rounded-xl border border-warning/40 bg-warning-container hover:opacity-90 text-on-warning-container text-sm font-semibold inline-flex items-center justify-center gap-2 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring`}
+                        easyMode ? "min-h-[72px] text-base" : "min-h-[56px] text-sm"
+                      } px-4 rounded-xl border border-warning/40 bg-warning-container hover:opacity-90 text-on-warning-container font-semibold inline-flex items-center justify-center gap-2 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring`}
                     >
                       <AlertTriangle className="w-4 h-4 shrink-0" />
                       <span>{chatCopy.problemNotFixedCta}</span>

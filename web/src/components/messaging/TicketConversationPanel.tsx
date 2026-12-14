@@ -12,6 +12,7 @@ import {
   Send,
 } from "lucide-react";
 import type { Language } from "@/lib/i18n";
+import { toLocaleDigits } from "@/lib/formatters";
 import { MAX_FEEDBACK_MESSAGE_LENGTH } from "@/lib/ticketConversationPolicy";
 import { getTicketConversationCopy } from "@/lib/ticketConversationCopy";
 import type { FeedbackMessage } from "@/types/feedback";
@@ -56,19 +57,21 @@ function formatDayLabel(ms: number, lang: Language): string {
   const diffDays = Math.round((todayStart - targetStart) / 86_400_000);
   if (diffDays === 0) return copy.todayLabel;
   if (diffDays === 1) return copy.yesterdayLabel;
-  return new Intl.DateTimeFormat(lang === "bn" ? "bn-BD" : "en-US", {
+  const formatted = new Intl.DateTimeFormat(lang === "bn" ? "bn-BD" : "en-US", {
     day: "numeric",
     month: "short",
     year: target.getFullYear() !== now.getFullYear() ? "numeric" : undefined,
   }).format(target);
+  return toLocaleDigits(formatted, lang);
 }
 
 function formatMessageTime(ms: number, lang: Language): string {
   if (!ms) return "";
-  return new Intl.DateTimeFormat(lang === "bn" ? "bn-BD" : "en-US", {
+  const formatted = new Intl.DateTimeFormat(lang === "bn" ? "bn-BD" : "en-US", {
     hour: "numeric",
     minute: "2-digit",
   }).format(new Date(ms));
+  return toLocaleDigits(formatted, lang);
 }
 
 export default function TicketConversationPanel({
@@ -248,16 +251,22 @@ export default function TicketConversationPanel({
                     </div>
                   )}
 
-                  <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
+                  <p
+                    className={`${
+                      easyMode ? "text-base" : "text-sm"
+                    } leading-relaxed whitespace-pre-wrap break-words`}
+                  >
                     {msg.text}
                   </p>
 
                   <div
-                    className={`flex items-center justify-end gap-2 text-[11px] tabular-nums ${
+                    className={`flex items-center justify-end gap-2 ${
+                      easyMode ? "text-xs" : "text-[11px]"
+                    } tabular-nums ${
                       isMine
                         ? isFailed
                           ? "text-on-danger-container"
-                          : "opacity-85"
+                          : "opacity-90"
                         : "text-on-surface-variant"
                     }`}
                   >
@@ -339,8 +348,8 @@ export default function TicketConversationPanel({
               }
             }}
             placeholder={copy.writeMessagePlaceholder}
-            className={`w-full resize-none rounded-xl border border-outline-variant bg-background px-3.5 py-2.5 text-sm text-on-surface placeholder:text-on-surface-variant/75 focus:outline-none focus:ring-2 focus:ring-focus-ring ${
-              easyMode ? "min-h-[56px]" : "min-h-[48px]"
+            className={`w-full resize-none rounded-xl border border-outline-variant bg-background px-3.5 py-2.5 text-on-surface placeholder:text-on-surface-variant/80 focus:outline-none focus:ring-2 focus:ring-focus-ring ${
+              easyMode ? "min-h-[56px] text-base" : "min-h-[48px] text-sm"
             }`}
           />
           {draft.length >= MAX_FEEDBACK_MESSAGE_LENGTH - 300 && (

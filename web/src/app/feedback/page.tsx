@@ -788,8 +788,10 @@ function FeedbackInboxContent() {
                         router.replace("/feedback");
                       }
                     }}
-                    className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-outline-variant bg-surface-container-low text-on-surface shrink-0"
-                    aria-label="Back to conversations"
+                    className="lg:hidden min-h-[48px] min-w-[48px] flex items-center justify-center rounded-xl border border-outline-variant bg-surface-container-low text-on-surface shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                    aria-label={
+                      lang === "bn" ? "কথোপকথনের তালিকায় ফিরুন" : "Back to conversations"
+                    }
                   >
                     <ArrowLeft className="w-4 h-4" />
                   </button>
@@ -859,7 +861,7 @@ function FeedbackInboxContent() {
                       type="button"
                       onClick={handleToggleThreadStatus}
                       disabled={updatingStatus}
-                      className="min-h-[44px] px-3.5 rounded-xl border border-outline-variant bg-surface-container-low hover:bg-secondary-container text-on-surface text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                      className="min-h-[48px] px-3.5 rounded-xl border border-outline-variant bg-surface-container-low hover:bg-secondary-container text-on-surface text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                     >
                       {updatingStatus ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -950,8 +952,8 @@ function FeedbackInboxContent() {
               <button
                 type="button"
                 onClick={() => setShowNewModal(false)}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-on-surface-variant hover:text-on-surface"
-                aria-label="Close modal"
+                className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-xl text-on-surface-variant hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                aria-label={lang === "bn" ? "বন্ধ করুন" : "Close modal"}
               >
                 <X className="w-5 h-5" />
               </button>
