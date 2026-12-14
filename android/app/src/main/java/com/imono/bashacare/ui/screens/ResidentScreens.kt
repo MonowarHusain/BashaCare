@@ -247,7 +247,20 @@ fun ResidentTileHubScreen(
     }
 
     val otpReadyTicket = remember(myTickets) {
-        myTickets.find { it.status == "awaiting_verification" && it.completionOtp.isNotBlank() }
+        myTickets.find { it.status == "awaiting_verification" }
+    }
+
+    var homeOtpFetched by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(otpReadyTicket?.id, user?.uid) {
+        homeOtpFetched = null
+        val tk = otpReadyTicket
+        if (tk != null && bId.isNotBlank()) {
+            viewModel.fetchTicketOtp(bId, tk.id) { fetched ->
+                if (!fetched.isNullOrBlank()) {
+                    homeOtpFetched = fetched
+                }
+            }
+        }
     }
 
     val latestTicket = myTickets.maxByOrNull { it.createdAt }
@@ -385,7 +398,12 @@ fun ResidentTileHubScreen(
             ) {
                 // Stitch Screen Component 1: Needs Your Action OTP Card
                 if (otpReadyTicket != null) {
-                    val formattedOtp = otpReadyTicket.completionOtp?.chunked(1)?.joinToString("   ") ?: ""
+                    val activeHomeOtp = homeOtpFetched
+                    val formattedOtp = if (!activeHomeOtp.isNullOrBlank()) {
+                        activeHomeOtp.chunked(1).joinToString("   ")
+                    } else {
+                        "•   •   •   •"
+                    }
                     val isSpeakingOtp = speechHelper.currentlySpeakingId == "otp_${otpReadyTicket.id}"
 
                     Card(
@@ -446,8 +464,11 @@ fun ResidentTileHubScreen(
                             // Solid 56.dp CTA Button
                             Button(
                                 onClick = {
-                                    speechHelper.speakOtp("otp_${otpReadyTicket.id}", otpReadyTicket.completionOtp, targetLang = lang)
+                                    if (!activeHomeOtp.isNullOrBlank()) {
+                                        speechHelper.speakOtp("otp_${otpReadyTicket.id}", activeHomeOtp, targetLang = lang)
+                                    }
                                 },
+                                enabled = !activeHomeOtp.isNullOrBlank(),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 56.dp),
