@@ -229,7 +229,7 @@ export default function Navbar() {
         )}
 
         {/* Right side controls */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
           <div
             className="inline-flex items-center p-0.5 rounded-button border border-outline-variant bg-surface-container"
             role="group"

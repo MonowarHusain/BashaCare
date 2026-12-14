@@ -516,7 +516,7 @@ export default function AppShell({
           </div>
 
           {/* Accessibility & Utility Controls */}
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
             {headerActions}
 
             {/* A- | A | A+ Text Scaler */}

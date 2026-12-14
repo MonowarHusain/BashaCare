@@ -210,7 +210,7 @@ export default function DevThemePreviewClient() {
                     <p className="text-sm font-semibold text-fg-muted">
                       {lang === "bn" ? "ডিসেম্বর সার্ভিস বিল" : "December service bill"}
                     </p>
-                    <div className="mt-1 text-4xl font-bold font-mono tabular-nums text-fg">
+                    <div className="mt-1 text-3xl sm:text-4xl font-bold font-mono tabular-nums text-fg whitespace-nowrap">
                       {formatTaka(3550, lang)}
                     </div>
                   </div>
