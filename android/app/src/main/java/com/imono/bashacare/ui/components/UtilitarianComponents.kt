@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.imono.bashacare.ui.theme.LocalBashaCareColors
 import com.imono.bashacare.util.BashaCareConstants
 
 @Immutable
@@ -135,6 +136,7 @@ fun UtilitarianRoleBadge(
     isBn: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val bashaColors = LocalBashaCareColors.current
     val style = when (role) {
         BashaCareConstants.ROLE_ADMIN -> UtilitarianPillStyle(
             label = if (isBn) "অ্যাডমিন" else "Admin",
@@ -144,21 +146,21 @@ fun UtilitarianRoleBadge(
         )
         BashaCareConstants.ROLE_MANAGER -> UtilitarianPillStyle(
             label = if (isBn) "ম্যানেজার" else "Manager",
-            containerColor = Color(0xFF007AFF).copy(alpha = 0.12f),
-            contentColor = Color(0xFF007AFF),
-            borderColor = Color(0xFF007AFF).copy(alpha = 0.35f)
+            containerColor = bashaColors.statusInfoContainer,
+            contentColor = bashaColors.statusInfoText,
+            borderColor = bashaColors.statusInfoText.copy(alpha = 0.35f)
         )
         BashaCareConstants.ROLE_OWNER -> UtilitarianPillStyle(
             label = if (isBn) "মালিক" else "Owner",
-            containerColor = Color(0xFF10B981).copy(alpha = 0.12f),
-            contentColor = Color(0xFF059669),
-            borderColor = Color(0xFF10B981).copy(alpha = 0.35f)
+            containerColor = bashaColors.statusVerifiedContainer,
+            contentColor = bashaColors.statusVerifiedText,
+            borderColor = bashaColors.statusVerifiedText.copy(alpha = 0.35f)
         )
         else -> UtilitarianPillStyle(
             label = if (isBn) "ভাড়াটে" else "Tenant",
-            containerColor = Color(0xFFF59E0B).copy(alpha = 0.12f),
-            contentColor = Color(0xFFD97706),
-            borderColor = Color(0xFFF59E0B).copy(alpha = 0.35f)
+            containerColor = bashaColors.statusPendingContainer,
+            contentColor = bashaColors.statusPendingText,
+            borderColor = bashaColors.statusPendingText.copy(alpha = 0.35f)
         )
     }
     UtilitarianStatusPill(style = style, modifier = modifier)
@@ -170,43 +172,44 @@ fun UtilitarianTicketStatusBadge(
     isBn: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val bashaColors = LocalBashaCareColors.current
     val style = when (status) {
         BashaCareConstants.STATUS_OPEN -> UtilitarianPillStyle(
             label = if (isBn) "খোলা" else "Open",
-            containerColor = Color(0xFF007AFF).copy(alpha = 0.12f),
-            contentColor = Color(0xFF007AFF),
-            borderColor = Color(0xFF007AFF).copy(alpha = 0.35f)
+            containerColor = bashaColors.statusInfoContainer,
+            contentColor = bashaColors.statusInfoText,
+            borderColor = bashaColors.statusInfoText.copy(alpha = 0.35f)
         )
         BashaCareConstants.STATUS_AWAITING_APPROVAL,
         BashaCareConstants.STATUS_PENDING_APPROVAL -> UtilitarianPillStyle(
             label = if (isBn) "অনুমোদন বাকি" else "Awaiting Approval",
-            containerColor = Color(0xFFF59E0B).copy(alpha = 0.12f),
-            contentColor = Color(0xFFD97706),
-            borderColor = Color(0xFFF59E0B).copy(alpha = 0.35f)
+            containerColor = bashaColors.statusPendingContainer,
+            contentColor = bashaColors.statusPendingText,
+            borderColor = bashaColors.statusPendingText.copy(alpha = 0.35f)
         )
         BashaCareConstants.STATUS_IN_PROGRESS -> UtilitarianPillStyle(
             label = if (isBn) "কাজ চলছে" else "In Progress",
-            containerColor = Color(0xFF6366F1).copy(alpha = 0.12f),
-            contentColor = Color(0xFF4F46E5),
-            borderColor = Color(0xFF6366F1).copy(alpha = 0.35f)
+            containerColor = bashaColors.statusInfoContainer,
+            contentColor = bashaColors.statusInfoText,
+            borderColor = bashaColors.statusInfoText.copy(alpha = 0.35f)
         )
         BashaCareConstants.STATUS_AWAITING_VERIFICATION -> UtilitarianPillStyle(
             label = if (isBn) "যাচাই বাকি" else "Awaiting Verification",
-            containerColor = Color(0xFFF59E0B).copy(alpha = 0.12f),
-            contentColor = Color(0xFFD97706),
-            borderColor = Color(0xFFF59E0B).copy(alpha = 0.35f)
+            containerColor = bashaColors.statusPendingContainer,
+            contentColor = bashaColors.statusPendingText,
+            borderColor = bashaColors.statusPendingText.copy(alpha = 0.35f)
         )
         BashaCareConstants.STATUS_COMPLETED -> UtilitarianPillStyle(
             label = if (isBn) "সম্পন্ন" else "Completed",
-            containerColor = Color(0xFF10B981).copy(alpha = 0.12f),
-            contentColor = Color(0xFF059669),
-            borderColor = Color(0xFF10B981).copy(alpha = 0.35f)
+            containerColor = bashaColors.statusVerifiedContainer,
+            contentColor = bashaColors.statusVerifiedText,
+            borderColor = bashaColors.statusVerifiedText.copy(alpha = 0.35f)
         )
         else -> UtilitarianPillStyle(
             label = if (isBn) "বন্ধ" else "Closed",
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            borderColor = MaterialTheme.colorScheme.outlineVariant
+            containerColor = bashaColors.statusVerifiedContainer,
+            contentColor = bashaColors.statusVerifiedText,
+            borderColor = bashaColors.statusVerifiedText.copy(alpha = 0.35f)
         )
     }
     UtilitarianStatusPill(style = style, modifier = modifier)
@@ -218,24 +221,25 @@ fun UtilitarianBillStatusBadge(
     isBn: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val bashaColors = LocalBashaCareColors.current
     val style = when (status) {
         BashaCareConstants.BILL_STATUS_PAID -> UtilitarianPillStyle(
             label = if (isBn) "পরিশোধিত" else "Paid",
-            containerColor = Color(0xFF10B981).copy(alpha = 0.12f),
-            contentColor = Color(0xFF059669),
-            borderColor = Color(0xFF10B981).copy(alpha = 0.35f)
+            containerColor = bashaColors.statusVerifiedContainer,
+            contentColor = bashaColors.statusVerifiedText,
+            borderColor = bashaColors.statusVerifiedText.copy(alpha = 0.35f)
         )
         BashaCareConstants.BILL_STATUS_SUBMITTED -> UtilitarianPillStyle(
             label = if (isBn) "যাচাই বাকি" else "Pending Verification",
-            containerColor = Color(0xFFF59E0B).copy(alpha = 0.12f),
-            contentColor = Color(0xFFD97706),
-            borderColor = Color(0xFFF59E0B).copy(alpha = 0.35f)
+            containerColor = bashaColors.statusPendingContainer,
+            contentColor = bashaColors.statusPendingText,
+            borderColor = bashaColors.statusPendingText.copy(alpha = 0.35f)
         )
         else -> UtilitarianPillStyle(
             label = if (isBn) "অপরিশোধিত" else "Unpaid",
-            containerColor = Color(0xFFEF4444).copy(alpha = 0.12f),
-            contentColor = Color(0xFFDC2626),
-            borderColor = Color(0xFFEF4444).copy(alpha = 0.35f)
+            containerColor = bashaColors.statusUrgentContainer,
+            contentColor = bashaColors.statusUrgentText,
+            borderColor = bashaColors.statusUrgentText.copy(alpha = 0.35f)
         )
     }
     UtilitarianStatusPill(style = style, modifier = modifier)
