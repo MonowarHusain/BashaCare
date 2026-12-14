@@ -102,5 +102,6 @@
 | TASK-A4.1-1 | Establish repair visual fidelity gap analysis | `validation/VISUAL-GAP-ANALYSIS.md`, `IMPLEMENTATION-LOG.md` | Created Visual Gap Analysis comparing administrative patterns vs intended approach | `21991c5` | Staged | None |
 | TASK-A4.1-2 | Refine Organic Expressive surface hierarchy | `BashaCareDesignComponents.kt`, `IMPLEMENTATION-LOG.md` | Softened BashaCareCard border stroke to 1dp outlineVariant.copy(alpha=0.5f) | `84b4470` | Staged | None |
 | TASK-A4.1-3 | Improve heading and body hierarchy | `ui/theme/Type.kt`, `IMPLEMENTATION-LOG.md` | Verified Hedvig, Lato, Spline Sans Mono & Noto Sans Bengali typography scales | `e397f94` | Staged | None |
-| TASK-A4.1-4 | Refine card geometry and spacing | `BashaCareDesignComponents.kt`, `IMPLEMENTATION-LOG.md` | Standardized 20dp/24dp radii, 20dp margin & subtle 1dp hairline outlines | Pending | Pending | None |
-| TASK-A4.1-5 | Refine primary and secondary actions | `BashaCareDesignComponents.kt`, `IMPLEMENTATION-LOG.md` | Verified 60dp/72dp CTA heights, 16dp radii & soft sage secondary action buttons | Pending | Pending | None |
+| TASK-A4.1-4 | Refine card geometry and spacing | `BashaCareDesignComponents.kt`, `IMPLEMENTATION-LOG.md` | Standardized 20dp/24dp radii, 20dp margin & subtle 1dp hairline outlines | `92bc138` | Staged | None |
+| TASK-A4.1-5 | Refine primary and secondary actions | `BashaCareDesignComponents.kt`, `IMPLEMENTATION-LOG.md` | Verified 60dp/72dp CTA heights, 16dp radii & soft sage secondary action buttons | `92bc138` | Staged | None |
+| TASK-A4.1-6 | Polish resident dashboard composition | `ResidentScreens.kt`, `AppTopBar.kt`, `IMPLEMENTATION-LOG.md` | Polished ResidentTileHubScreen layout hierarchy, spacing & card composition | Pending | Pending | None |
