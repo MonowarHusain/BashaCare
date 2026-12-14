@@ -549,3 +549,90 @@ test("F1-W.03.5 Legacy general feedback threads remain backward compatible for r
     })
   );
 });
+
+test("F1-W.03.6 Closed ticket chat allows follow-up messages & resolution toggles without mutating locked repair ticket; invalid payloads denied", async () => {
+  const owner2aDb = testEnv.authenticatedContext("owner_2a_uid").firestore();
+  const mgrDb = testEnv.authenticatedContext("mgr_uid").firestore();
+  const adminDb = testEnv.authenticatedContext("admin_uid").firestore();
+
+  // Owner and Admin can exchange post-closure messages on locked ticket_tk_2a_before
+  await assertSucceeds(
+    setDoc(
+      doc(owner2aDb, "feedback_threads", "ticket_tk_2a_before", "messages", "post_lock_1"),
+      {
+        id: "post_lock_1",
+        senderUid: "owner_2a_uid",
+        senderName: "Owner 2A",
+        senderRole: "owner",
+        text: "Follow-up after closure: drip returned slightly.",
+        createdAt: AFTER_MOVE_IN_MS + 6000,
+      }
+    )
+  );
+  await assertSucceeds(
+    setDoc(
+      doc(adminDb, "feedback_threads", "ticket_tk_2a_before", "messages", "post_lock_2"),
+      {
+        id: "post_lock_2",
+        senderUid: "admin_uid",
+        senderName: "Admin User",
+        senderRole: "admin",
+        text: "Acknowledged. Plumber will inspect under warranty.",
+        createdAt: AFTER_MOVE_IN_MS + 7000,
+      }
+    )
+  );
+
+  // Empty or oversized (>2000 chars) messages denied by rules
+  await assertFails(
+    setDoc(
+      doc(owner2aDb, "feedback_threads", "ticket_tk_2a_before", "messages", "empty_msg"),
+      {
+        id: "empty_msg",
+        senderUid: "owner_2a_uid",
+        senderName: "Owner 2A",
+        senderRole: "owner",
+        text: "",
+        createdAt: AFTER_MOVE_IN_MS + 8000,
+      }
+    )
+  );
+  await assertFails(
+    setDoc(
+      doc(owner2aDb, "feedback_threads", "ticket_tk_2a_before", "messages", "huge_msg"),
+      {
+        id: "huge_msg",
+        senderUid: "owner_2a_uid",
+        senderName: "Owner 2A",
+        senderRole: "owner",
+        text: "a".repeat(2001),
+        createdAt: AFTER_MOVE_IN_MS + 8001,
+      }
+    )
+  );
+
+  // Resident cannot resolve thread directly; Manager can toggle open/resolved cleanly; immutable fields protected
+  await assertFails(
+    updateDoc(doc(owner2aDb, "feedback_threads", "ticket_tk_2a_before"), {
+      status: "resolved",
+      updatedAt: AFTER_MOVE_IN_MS + 9000,
+    })
+  );
+  await assertSucceeds(
+    updateDoc(doc(mgrDb, "feedback_threads", "ticket_tk_2a_before"), {
+      status: "resolved",
+      updatedAt: AFTER_MOVE_IN_MS + 9100,
+    })
+  );
+  await assertFails(
+    updateDoc(doc(mgrDb, "feedback_threads", "ticket_tk_2a_before"), {
+      ticketId: "tampered_ticket",
+      updatedAt: AFTER_MOVE_IN_MS + 9200,
+    })
+  );
+
+  // Locked ticket remains 100% immutable
+  const ticketSnap = await getDoc(doc(adminDb, "tickets", "tk_2a_before"));
+  assert.equal(ticketSnap.data()?.isLocked, true);
+  assert.equal(ticketSnap.data()?.status, "completed");
+});

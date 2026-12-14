@@ -222,7 +222,7 @@ export function canAccessTicketConversation(
     ticketFlatUpper && assignedFlats.includes(ticketFlatUpper)
   );
 
-  if (!ownsOrRentsFlat && !isCreatorOrExplicitParticipant) {
+  if (ticketFlatUpper ? !ownsOrRentsFlat : !isCreatorOrExplicitParticipant) {
     return {
       allowed: false,
       code: "FORBIDDEN_CROSS_FLAT_CONVERSATION",
