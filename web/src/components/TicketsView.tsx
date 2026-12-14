@@ -85,6 +85,14 @@ export default function TicketsView() {
     }
   }, [searchParams]);
 
+  useEffect(() => {
+    const deepLinkTicketId = searchParams.get("ticketId")?.trim();
+    if (!deepLinkTicketId || visibleTickets.length === 0) return;
+    if (visibleTickets.some((tk) => tk.id === deepLinkTicketId)) {
+      openTicketDrawer(deepLinkTicketId);
+    }
+  }, [searchParams, visibleTickets, openTicketDrawer]);
+
   const statusCounts = useMemo(
     () => ({
       all: visibleTickets.length,

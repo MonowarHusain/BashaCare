@@ -1,16 +1,22 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { arrayRemove, arrayUnion, doc, onSnapshot, updateDoc } from "firebase/firestore";
 import jsPDF from "jspdf";
 import { auth, db } from "@/lib/firebase";
 import { useAuth, getAssignedFlats } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
+import { usePreferences } from "@/context/PreferencesContext";
 import { useWorkspaceData } from "@/context/WorkspaceDataContext";
 import { useToast } from "@/components/ToastProvider";
 import ConfirmModal from "@/components/ConfirmModal";
 import IMonoAttribution from "@/components/IMonoAttribution";
 import { StatusBadge as SharedStatusBadge } from "@/components/Badges";
+import { isTicketConversationsEnabled } from "@/lib/featureFlags";
+import { getTicketConversationCopy } from "@/lib/ticketConversationCopy";
+import { isFeedbackThreadUnreadForUser } from "@/lib/ticketConversationPolicy";
+import { useTicketConversation } from "@/hooks/useTicketConversation";
 import {
   APPROVAL_THRESHOLD_BDT,
   MAX_ISSUE_PHOTOS_PER_TICKET,
@@ -179,9 +185,12 @@ function downloadSingleTicketReceiptPdf(ticket: TicketRecord, buildingName: stri
 export default function TicketDrawer() {
   const { user, profile, activeBuildingId, activeMembership } = useAuth();
   const { lang, t } = useI18n();
+  const { easyMode } = usePreferences();
   const { selectedTicket, closeTicketDrawer } = useWorkspaceData();
   const { toast } = useToast();
   const speech = useWebSpeech(lang);
+  const chatCopy = useMemo(() => getTicketConversationCopy(lang), [lang]);
+  const chatFeatureEnabled = isTicketConversationsEnabled();
 
   const issueFileInputRef = useRef<HTMLInputElement | null>(null);
   const proofFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -230,6 +239,7 @@ export default function TicketDrawer() {
   const [formError, setFormError] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [rejectConfirmOpen, setRejectConfirmOpen] = useState(false);
+  const [chatPanelOpen, setChatPanelOpen] = useState(false);
 
   // Live Firestore document subscription + immediate local photo sync
   const [liveTicket, setLiveTicket] = useState<TicketRecord | null>(null);
@@ -288,6 +298,7 @@ export default function TicketDrawer() {
     setUploadStage(null);
     setVerifyingReceipt(false);
     setLightboxUrl(null);
+    setChatPanelOpen(false);
     setLiveTicket(selectedTicket);
     setLocalAddedPhotos({ issue: [], proof: [], receipt: [] });
     setLocalRemovedPhotos([]);
@@ -330,6 +341,21 @@ export default function TicketDrawer() {
     !isFinalized &&
     !isManager &&
     (isCommon ? isAdmin : (isOwner || isTenant || isAdmin) && isMyFlat);
+
+  const canParticipateInTicketChat = Boolean(
+    activeTicket &&
+      user?.uid &&
+      (isManagerOrAdmin ||
+        (isCommon
+          ? activeTicket.createdBy === user.uid
+          : isMyFlat || activeTicket.createdBy === user.uid))
+  );
+
+  const ticketChat = useTicketConversation({
+    ticketId: activeTicket?.id || null,
+    enabled: chatFeatureEnabled && canParticipateInTicketChat,
+    isOpen: chatPanelOpen,
+  });
 
   const isVerificationStage =
     activeTicket?.status === "awaiting_verification" ||
@@ -1665,6 +1691,82 @@ export default function TicketDrawer() {
             {formError && (
               <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-xs font-medium">
                 {formError}
+              </div>
+            )}
+
+            {/* Repair Conversation Entry Card (Accessible across Open, Approved, In Progress, Work Done & Locked states) */}
+            {chatFeatureEnabled && canParticipateInTicketChat && (
+              <div
+                id="repair-conversation-section"
+                className="p-4 rounded-2xl border border-outline-variant bg-surface-container-low space-y-3"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold text-on-surface flex items-center gap-1.5">
+                        <MessageCircle className="w-4 h-4 text-primary shrink-0" />
+                        <span>{chatCopy.repairConversationTitle}</span>
+                      </span>
+                      {ticketChat.thread &&
+                        user?.uid &&
+                        isFeedbackThreadUnreadForUser(
+                          ticketChat.thread,
+                          user.uid,
+                          isManagerOrAdmin
+                        ) && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-pill bg-primary-container text-on-primary-container text-xs font-semibold">
+                            {chatCopy.unreadLabel}
+                          </span>
+                        )}
+                    </div>
+                    <p className="text-xs text-on-surface-variant line-clamp-2 leading-relaxed">
+                      {ticketChat.thread?.lastMessage
+                        ? ticketChat.thread.lastMessage
+                        : chatCopy.emptyTicketChatHint}
+                    </p>
+                  </div>
+                </div>
+
+                {isFinalized && (
+                  <p className="text-xs text-on-surface-variant bg-surface-container-lowest border border-outline-variant rounded-xl px-3 py-2 leading-relaxed">
+                    {chatCopy.lockedRecordChatNotice}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setChatPanelOpen((prev) => !prev)}
+                    className={`flex-1 ${
+                      easyMode ? "min-h-[56px]" : "min-h-[48px]"
+                    } px-4 rounded-xl bg-primary hover:bg-primary-hover text-on-primary text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring`}
+                  >
+                    <MessageCircle className="w-4 h-4 shrink-0" />
+                    <span>
+                      {chatPanelOpen
+                        ? chatCopy.hideConversationCta
+                        : ticketChat.thread
+                        ? chatCopy.openConversationCta
+                        : chatCopy.messageManagementCta}
+                    </span>
+                  </button>
+
+                  <Link
+                    href={`/feedback?ticketId=${encodeURIComponent(ticket.id)}`}
+                    onClick={() => closeTicketDrawer()}
+                    className={`${
+                      easyMode ? "min-h-[56px]" : "min-h-[48px]"
+                    } px-3.5 rounded-xl border border-outline-variant bg-surface-container-lowest hover:bg-secondary-container text-on-surface text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring`}
+                  >
+                    <span>{chatCopy.openInInboxCta}</span>
+                  </Link>
+                </div>
+
+                {chatPanelOpen && (
+                  <div className="pt-2 border-t border-outline-variant text-xs text-on-surface-variant">
+                    {chatCopy.loadingConversation}
+                  </div>
+                )}
               </div>
             )}
 
