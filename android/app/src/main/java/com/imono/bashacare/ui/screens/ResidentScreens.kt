@@ -1792,19 +1792,13 @@ fun CreateTicketScreen(
             }
 
             // STEP 4: How urgent is this?
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+            BashaCareCard {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         text = Strings.stepUrgencyLevel(lang),
-                        style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     // Urgency Choice Cards
@@ -1816,8 +1810,8 @@ fun CreateTicketScreen(
                             onClick = { isEmergencyOverride = false },
                             modifier = Modifier.weight(1f).heightIn(min = 54.dp),
                             shape = RoundedCornerShape(12.dp),
-                            color = if (!isEmergencyOverride) PrimaryBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.5.dp, if (!isEmergencyOverride) PrimaryBlue else MaterialTheme.colorScheme.outline)
+                            color = if (!isEmergencyOverride) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.5.dp, if (!isEmergencyOverride) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp),
@@ -1827,7 +1821,9 @@ fun CreateTicketScreen(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = Strings.urgencyStandardVisit(lang),
-                                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (!isEmergencyOverride) PrimaryBlue else MaterialTheme.colorScheme.onSurface)
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (!isEmergencyOverride) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
@@ -1836,8 +1832,8 @@ fun CreateTicketScreen(
                             onClick = { isEmergencyOverride = true },
                             modifier = Modifier.weight(1f).heightIn(min = 54.dp),
                             shape = RoundedCornerShape(12.dp),
-                            color = if (isEmergencyOverride) ColorDanger.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.5.dp, if (isEmergencyOverride) ColorDanger else MaterialTheme.colorScheme.outline)
+                            color = if (isEmergencyOverride) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.5.dp, if (isEmergencyOverride) ColorDanger else MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp),
@@ -1847,7 +1843,9 @@ fun CreateTicketScreen(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = Strings.urgencyUrgentHelpNeeded(lang),
-                                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (isEmergencyOverride) ColorDanger else MaterialTheme.colorScheme.onSurface)
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isEmergencyOverride) ColorDanger else MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
@@ -1856,16 +1854,18 @@ fun CreateTicketScreen(
                     // Slot Picker
                     Text(
                         text = Strings.preferredSlot(lang),
-                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         slots.forEach { (slotKey, slotLabel) ->
                             val isSelected = preferredSlot == slotKey
                             Surface(
                                 onClick = { preferredSlot = slotKey },
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isSelected) PrimaryBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.5.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             ) {
                                 Row(
@@ -1876,7 +1876,9 @@ fun CreateTicketScreen(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = slotLabel,
-                                        style = TextStyle(fontSize = 14.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface)
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
@@ -1887,12 +1889,15 @@ fun CreateTicketScreen(
                         Text(
                             text = err,
                             color = ColorDanger,
-                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium
                         )
                     }
 
-                    // Full Width Solid 56.dp Submit CTA
-                    Button(
+                    // Full Width Solid 60.dp Primary CTA
+                    com.imono.bashacare.ui.components.BashaCarePrimaryButton(
+                        text = Strings.submitTicket(lang),
+                        enabled = actionState == null,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             val resolvedFlat = if (scope == "common") "COMMON" else selectedFlatId.ifBlank { assignedFlats.firstOrNull().orEmpty() }
@@ -1931,23 +1936,8 @@ fun CreateTicketScreen(
                                     }
                                 }
                             }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        enabled = actionState == null,
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
-                    ) {
-                        if (actionState != null) {
-                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(28.dp))
-                        } else {
-                            Text(
-                                text = Strings.sendRepairRequest(lang),
-                                style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                            )
                         }
-                    }
+                    )
                 }
             }
         }
