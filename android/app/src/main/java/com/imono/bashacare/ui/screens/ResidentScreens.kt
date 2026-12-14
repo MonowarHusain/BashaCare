@@ -1190,16 +1190,27 @@ fun TicketItemCard(
             .fillMaxWidth()
             .clickable { onClick() },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         shape = RoundedCornerShape(20.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Top Subtitle Row: "Plumbing • In progress"
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Text(
+                    text = "${ticket.category} • ${Strings.statusLabel(ticket.status)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
                 if (ticket.flatId.isNotBlank()) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -1210,28 +1221,13 @@ fun TicketItemCard(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
-                } else {
-                    Spacer(modifier = Modifier.width(1.dp))
                 }
-
-                val statusType = when (ticket.status) {
-                    "completed" -> com.imono.bashacare.ui.components.BashaCareStatusType.VERIFIED
-                    "awaiting_approval", "awaiting_verification" -> com.imono.bashacare.ui.components.BashaCareStatusType.PENDING
-                    "rejected" -> com.imono.bashacare.ui.components.BashaCareStatusType.URGENT
-                    else -> com.imono.bashacare.ui.components.BashaCareStatusType.INFO
-                }
-
-                com.imono.bashacare.ui.components.BashaCareStatusBadge(
-                    label = Strings.statusLabel(ticket.status),
-                    statusType = statusType
-                )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
+            // Title: "Kitchen sink leak"
             Text(
                 text = ticket.title,
                 style = MaterialTheme.typography.titleMedium,
@@ -1241,8 +1237,14 @@ fun TicketItemCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            // Subtitle: "Preferred visit: Afternoon • 13 Dec"
+            Text(
+                text = "${if (lang == Language.EN) "Preferred visit" else "পছন্দের সময়"}: ${ticket.preferredSlot} • $formattedDate",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
+            // 5-Stage Stepper Bar
             RepairProgressTracker(
                 status = ticket.status,
                 isLocked = ticket.isLocked,
@@ -1250,31 +1252,11 @@ fun TicketItemCard(
                 lang = lang
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = "${ticket.category} • ${ticket.preferredSlot} • $formattedDate",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            if (ticket.description.isNotBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = ticket.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
             if (showCost && (ticket.vendorName.isNotBlank() || ticket.totalCost > 0)) {
-                Spacer(modifier = Modifier.height(8.dp))
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -1295,6 +1277,37 @@ fun TicketItemCard(
                             style = com.imono.bashacare.ui.theme.TabularMonospace
                         )
                     }
+                }
+            }
+
+            // Intended Approach Soft Sage Action Tile Button: "View details >"
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable { onClick() }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (lang == Language.EN) "View details" else "বিস্তারিত দেখুন",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
 
