@@ -131,7 +131,7 @@ val OnAmberContainerDark = Color(0xFFFDE68A)
 val RedContainerDark = Color(0xFF93000B)
 val OnRedContainerDark = Color(0xFFFFDAD6)
 
-// Semantic BashaCare Custom Colors Local
+// Semantic BashaCare Custom Colors Local Architecture
 @Immutable
 data class BashaCareColors(
     val statusVerifiedContainer: Color,
@@ -140,22 +140,48 @@ data class BashaCareColors(
     val statusPendingText: Color,
     val statusUrgentContainer: Color,
     val statusUrgentText: Color,
+    val statusInfoContainer: Color,
+    val statusInfoText: Color,
+    val statusOfflineContainer: Color,
+    val statusOfflineText: Color,
+    val bKashBrand: Color,
     val elevatedSurface: Color,
     val border: Color
 )
 
-val LocalBashaCareColors = staticCompositionLocalOf {
-    BashaCareColors(
-        statusVerifiedContainer = EmeraldContainerLight,
-        statusVerifiedText = ColorSuccess,
-        statusPendingContainer = AmberContainerLight,
-        statusPendingText = ColorWarning,
-        statusUrgentContainer = RedContainerLight,
-        statusUrgentText = ColorDanger,
-        elevatedSurface = Color(0xFFF1F5F9),
-        border = LightHairlineBorder
-    )
-}
+val LightBashaCareColors = BashaCareColors(
+    statusVerifiedContainer = EmeraldContainerLight,
+    statusVerifiedText = ColorSuccess,
+    statusPendingContainer = AmberContainerLight,
+    statusPendingText = ColorWarning,
+    statusUrgentContainer = RedContainerLight,
+    statusUrgentText = ColorDanger,
+    statusInfoContainer = OrganicLightPrimaryContainer,
+    statusInfoText = OrganicLightOnPrimaryContainer,
+    statusOfflineContainer = Color(0xFFFEF3C7),
+    statusOfflineText = Color(0xFF92400E),
+    bKashBrand = BkashBrandColor,
+    elevatedSurface = Color(0xFFF9F3EA),
+    border = OrganicLightOutlineVariant
+)
+
+val DarkBashaCareColors = BashaCareColors(
+    statusVerifiedContainer = EmeraldContainerDark,
+    statusVerifiedText = DarkColorSuccess,
+    statusPendingContainer = AmberContainerDark,
+    statusPendingText = DarkColorWarning,
+    statusUrgentContainer = RedContainerDark,
+    statusUrgentText = DarkColorDanger,
+    statusInfoContainer = OrganicDarkPrimaryContainer,
+    statusInfoText = OrganicDarkOnPrimaryContainer,
+    statusOfflineContainer = Color(0xFF78350F),
+    statusOfflineText = Color(0xFFFDE68A),
+    bKashBrand = BkashBrandColor,
+    elevatedSurface = Color(0xFF1E1B16),
+    border = OrganicDarkOutlineVariant
+)
+
+val LocalBashaCareColors = staticCompositionLocalOf { LightBashaCareColors }
 
 // Status Pill Colors (Senior High-Contrast System)
 val StatusOpenContainer = PrimaryContainerLight

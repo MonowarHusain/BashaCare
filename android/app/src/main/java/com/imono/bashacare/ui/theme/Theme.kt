@@ -136,29 +136,7 @@ fun BashaCareTheme(
     )
 
     val colorScheme = if (darkTheme) bashacareDarkColorScheme else bashacareLightColorScheme
-    val customColors = if (darkTheme) {
-        BashaCareColors(
-            statusVerifiedContainer = EmeraldContainerDark,
-            statusVerifiedText = DarkColorSuccess,
-            statusPendingContainer = AmberContainerDark,
-            statusPendingText = DarkColorWarning,
-            statusUrgentContainer = RedContainerDark,
-            statusUrgentText = DarkColorDanger,
-            elevatedSurface = Color(0xFF1F232B),
-            border = DarkHairlineBorder
-        )
-    } else {
-        BashaCareColors(
-            statusVerifiedContainer = EmeraldContainerLight,
-            statusVerifiedText = ColorSuccess,
-            statusPendingContainer = AmberContainerLight,
-            statusPendingText = ColorWarning,
-            statusUrgentContainer = RedContainerLight,
-            statusUrgentText = ColorDanger,
-            elevatedSurface = Color(0xFFF1F5F9),
-            border = LightHairlineBorder
-        )
-    }
+    val customColors = if (darkTheme) DarkBashaCareColors else LightBashaCareColors
 
     val view = LocalView.current
     if (!view.isInEditMode) {
