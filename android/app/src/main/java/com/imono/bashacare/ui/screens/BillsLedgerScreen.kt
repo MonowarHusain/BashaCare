@@ -253,15 +253,6 @@ fun BillsLedgerScreen(
         onSignOut = { viewModel.signOut() }
     ) {
         Scaffold(
-            topBar = {
-                SubScreenTopBar(
-                    title = if (isBn) "বিল ও হিসাব লেজার" else "Bills & Financial Ledger",
-                    onMenuClick = { scope.launch { drawerState.open() } },
-                    onDarkThemeToggle = { viewModel.setDarkTheme(!darkTheme) },
-                    darkTheme = darkTheme,
-                    isLoading = isLoading
-                )
-            },
             bottomBar = {
                 AppBottomBar(
                     selectedTab = 2,
@@ -273,372 +264,401 @@ fun BillsLedgerScreen(
             },
             containerColor = MaterialTheme.colorScheme.background
         ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(16.dp)
-        ) {
-            if (isOwner && !isAdmin) {
-                TabRow(
-                    selectedTabIndex = ownerTabIndex,
-                    containerColor = MaterialTheme.colorScheme.surface
-                ) {
-                    Tab(
-                        selected = ownerTabIndex == 0,
-                        onClick = { ownerTabIndex = 0 },
-                        text = {
-                            Text(
-                                text = if (isBn) "আমার ফ্ল্যাট ($flatsLabel)" else "My Flat ($flatsLabel)",
-                                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            )
-                        }
-                    )
-                    Tab(
-                        selected = ownerTabIndex == 1,
-                        onClick = { ownerTabIndex = 1 },
-                        text = {
-                            Text(
-                                text = if (isBn) "কমন ফান্ড" else "Common Fund",
-                                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            )
-                        }
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Item 1: Top Bar Header & Title (Scrolls away)
+                item(key = "bills_header") {
+                    SubScreenTopBar(
+                        title = if (isBn) "বিল ও হিসাব লেজার" else "Bills & Financial Ledger",
+                        onMenuClick = { scope.launch { drawerState.open() } },
+                        onDarkThemeToggle = { viewModel.setDarkTheme(!darkTheme) },
+                        darkTheme = darkTheme,
+                        isLoading = isLoading
                     )
                 }
-                Spacer(modifier = Modifier.height(14.dp))
-            }
 
-            if (!canViewFinancialLedger) {
-                // Strict Tenant Isolation: tenants see only their flat's Service Billing / Payment info, never committee financials or repair ledger.
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = if (isBn) "আমার মাসিক সার্ভিস চার্জ" else "My Monthly Service Charges",
-                            style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        )
-                        Text(
-                            text = if (isBn)
-                                "আপনার ফ্ল্যাটের মাসিক সার্ভিস বিল দেখুন, TrxID জমা দিন এবং পেমেন্ট তথ্য পান।"
-                            else
-                                "View your flat's monthly service charge bills, submit bKash/Nagad TrxID, and check payment details.",
-                            style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        )
-                        if (onNavigateToBilling != null) {
-                            Button(
-                                onClick = onNavigateToBilling,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 56.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary
-                                )
+                // Item 2: Owner Tabs (My Flat vs Common Fund)
+                if (isOwner && !isAdmin) {
+                    item(key = "owner_tabs") {
+                        Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            TabRow(
+                                selectedTabIndex = ownerTabIndex,
+                                containerColor = MaterialTheme.colorScheme.surface
                             ) {
-                                Text(
-                                    text = if (isBn) "আমার সার্ভিস বিল দেখুন" else "Open My Service Bills",
-                                    style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
+                                Tab(
+                                    selected = ownerTabIndex == 0,
+                                    onClick = { ownerTabIndex = 0 },
+                                    text = {
+                                        Text(
+                                            text = if (isBn) "আমার ফ্ল্যাট ($flatsLabel)" else "My Flat ($flatsLabel)",
+                                            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                        )
+                                    }
+                                )
+                                Tab(
+                                    selected = ownerTabIndex == 1,
+                                    onClick = { ownerTabIndex = 1 },
+                                    text = {
+                                        Text(
+                                            text = if (isBn) "কমন ফান্ড" else "Common Fund",
+                                            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                        )
+                                    }
                                 )
                             }
                         }
-                        OutlinedButton(
-                            onClick = { showBillPaymentInfoSheet = true },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                        ) {
-                            Icon(Icons.Default.Payment, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (isBn) "পেমেন্ট নির্দেশিকা ও বিবরণ" else "How to Pay / Payment Info",
-                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            )
-                        }
                     }
                 }
-            } else {
-            // Committee Cashflow Statement Summary Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text(
-                        text = if (isBn) "কমিটি ক্যাশফ্লো স্টেটমেন্ট (${FormatUtils.toLocaleDigits(if (selectedMonthFilter == "All") currentMonthKey else selectedMonthFilter, lang)})"
-                        else "Committee Cashflow Statement (${FormatUtils.toLocaleDigits(if (selectedMonthFilter == "All") currentMonthKey else selectedMonthFilter, lang)})",
-                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
 
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(if (isBn) "সার্ভিস চার্জ সংগ্রহ (+):" else "Service Charge Collected (+):", style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
-                        Text(FormatUtils.formatTaka(monthServiceCollected, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum", color = ColorSuccess))
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(if (isBn) "লকড মেরামত খরচ (−):" else "Locked Repairs (−):", style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
-                        Text(FormatUtils.formatTaka(lockedSpendSum, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"))
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(if (isBn) "জেনারেটর ডিজেল (−):" else "Generator Diesel (−):", style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
-                        Text(FormatUtils.formatTaka(monthDieselExpense, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"))
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(if (isBn) "স্টাফ বেতন ও খরচ (−):" else "Staff & Overheads (−):", style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
-                        Text(FormatUtils.formatTaka(monthPayrollExpense, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"))
-                    }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (isBn) "মাসিক নিট ক্যাশ ব্যালেন্স:" else "Net Monthly Balance:",
-                            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        )
-                        Text(
-                            text = FormatUtils.formatTaka(monthNetBalance, lang),
-                            style = TextStyle(
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontFamily = FontFamily.Monospace,
-                                fontFeatureSettings = "tnum",
-                                color = if (monthNetBalance >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                            )
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedButton(
-                        onClick = { showBillPaymentInfoSheet = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 52.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                    ) {
-                        Icon(Icons.Default.Payment, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (isBn) "পেমেন্ট নির্দেশিকা ও বিবরণ" else "How to Pay / Payment Info",
-                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        )
-                    }
-
-                    if (onNavigateToBilling != null || onNavigateToOperations != null) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (onNavigateToBilling != null) {
-                                OutlinedButton(
-                                    onClick = onNavigateToBilling,
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(8.dp)
+                // Item 3: Cashflow Statement Card / Tenant Information Card
+                item(key = "cashflow_summary") {
+                    Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                        if (!canViewFinancialLedger) {
+                            // Tenant Service Charges Card
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                                shape = RoundedCornerShape(20.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(20.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Text(if (isBn) "সার্ভিস চার্জ" else "Billing", fontSize = 12.sp)
+                                    Text(
+                                        text = if (isBn) "আমার মাসিক সার্ভিস চার্জ" else "My Monthly Service Charges",
+                                        style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                    )
+                                    Text(
+                                        text = if (isBn)
+                                            "আপনার ফ্ল্যাটের মাসিক সার্ভিস বিল দেখুন, TrxID জমা দিন এবং পেমেন্ট তথ্য পান।"
+                                        else
+                                            "View your flat's monthly service charge bills, submit bKash/Nagad TrxID, and check payment details.",
+                                        style = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    )
+                                    if (onNavigateToBilling != null) {
+                                        Button(
+                                            onClick = onNavigateToBilling,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 56.dp),
+                                            shape = RoundedCornerShape(16.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                            )
+                                        ) {
+                                            Text(
+                                                text = if (isBn) "আমার সার্ভিস বিল দেখুন" else "Open My Service Bills",
+                                                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
+                                            )
+                                        }
+                                    }
+                                    OutlinedButton(
+                                        onClick = { showBillPaymentInfoSheet = true },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 52.dp),
+                                        shape = RoundedCornerShape(16.dp),
+                                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                    ) {
+                                        Icon(Icons.Default.Payment, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (isBn) "পেমেন্ট নির্দেশিকা ও বিবরণ" else "How to Pay / Payment Info",
+                                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                        )
+                                    }
                                 }
                             }
-                            if (onNavigateToOperations != null) {
-                                OutlinedButton(
-                                    onClick = onNavigateToOperations,
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Text(if (isBn) "ভবন পরিচালনা" else "Operations", fontSize = 12.sp)
+                        } else {
+                            // Committee Cashflow Statement Card
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                                shape = RoundedCornerShape(20.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(20.dp)) {
+                                    Text(
+                                        text = if (isBn) "কমিটি ক্যাশফ্লো স্টেটমেন্ট (${FormatUtils.toLocaleDigits(if (selectedMonthFilter == "All") currentMonthKey else selectedMonthFilter, lang)})"
+                                        else "Committee Cashflow Statement (${FormatUtils.toLocaleDigits(if (selectedMonthFilter == "All") currentMonthKey else selectedMonthFilter, lang)})",
+                                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(if (isBn) "সার্ভিস চার্জ সংগ্রহ (+):" else "Service Charge Collected (+):", style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
+                                        Text(FormatUtils.formatTaka(monthServiceCollected, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum", color = ColorSuccess))
+                                    }
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(if (isBn) "লকড মেরামত খরচ (−):" else "Locked Repairs (−):", style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
+                                        Text(FormatUtils.formatTaka(lockedSpendSum, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"))
+                                    }
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(if (isBn) "জেনারেটর ডিজেল (−):" else "Generator Diesel (−):", style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
+                                        Text(FormatUtils.formatTaka(monthDieselExpense, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"))
+                                    }
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(if (isBn) "স্টাফ বেতন ও খরচ (−):" else "Staff & Overheads (−):", style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
+                                        Text(FormatUtils.formatTaka(monthPayrollExpense, lang), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"))
+                                    }
+
+                                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (isBn) "মাসিক নিট ক্যাশ ব্যালেন্স:" else "Net Monthly Balance:",
+                                            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                        )
+                                        Text(
+                                            text = FormatUtils.formatTaka(monthNetBalance, lang),
+                                            style = TextStyle(
+                                                fontSize = 22.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontFeatureSettings = "tnum",
+                                                color = if (monthNetBalance >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                            )
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    OutlinedButton(
+                                        onClick = { showBillPaymentInfoSheet = true },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 52.dp),
+                                        shape = RoundedCornerShape(16.dp),
+                                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                    ) {
+                                        Icon(Icons.Default.Payment, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (isBn) "পেমেন্ট নির্দেশিকা ও বিবরণ" else "How to Pay / Payment Info",
+                                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                        )
+                                    }
+
+                                    if (onNavigateToBilling != null || onNavigateToOperations != null) {
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (onNavigateToBilling != null) {
+                                                OutlinedButton(
+                                                    onClick = onNavigateToBilling,
+                                                    modifier = Modifier.weight(1f),
+                                                    shape = RoundedCornerShape(8.dp)
+                                                ) {
+                                                    Text(if (isBn) "সার্ভিস চার্জ" else "Billing", fontSize = 12.sp)
+                                                }
+                                            }
+                                            if (onNavigateToOperations != null) {
+                                                OutlinedButton(
+                                                    onClick = onNavigateToOperations,
+                                                    modifier = Modifier.weight(1f),
+                                                    shape = RoundedCornerShape(8.dp)
+                                                ) {
+                                                    Text(if (isBn) "ভবন পরিচালনা" else "Operations", fontSize = 12.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if (isPureManager || isAdmin) {
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = if (isBn) "ম্যানেজার পেটি ক্যাশ পাওনা:" else "Manager Petty Cash Due:",
+                                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                            )
+                                            Text(
+                                                text = FormatUtils.formatTaka(managerPettyCashDueSum, lang),
+                                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum", color = ColorWarning)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-
-                    if (isPureManager || isAdmin) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (isBn) "ম্যানেজার পেটি ক্যাশ পাওনা:" else "Manager Petty Cash Due:",
-                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            )
-                            Text(
-                                text = FormatUtils.formatTaka(managerPettyCashDueSum, lang),
-                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum", color = ColorWarning)
-                            )
-                        }
-                    }
                 }
-            }
 
-            // Admin-Only NRB Monthly Email Digest Card
-            if (isAdmin) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, PrimaryBlue.copy(alpha = 0.3f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isBn) "প্রবাসী (NRB) মাসিক ডাইজেস্ট" else "NRB Monthly Email Digest",
-                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            )
-                            if (latestDigestDateStr != null) {
-                                Text(
-                                    text = if (isBn) "সর্বশেষ পাঠানো হয়েছে: ${FormatUtils.toLocaleDigits(latestDigestDateStr, lang)}"
-                                    else "Last Sent: $latestDigestDateStr",
-                                    style = TextStyle(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                )
+                // Admin-Only NRB Monthly Email Digest Card
+                if (isAdmin) {
+                    item(key = "nrb_digest_card") {
+                        Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, PrimaryBlue.copy(alpha = 0.3f))
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (isBn) "প্রবাসী (NRB) মাসিক ডাইজেস্ট" else "NRB Monthly Email Digest",
+                                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                        )
+                                        if (latestDigestDateStr != null) {
+                                            Text(
+                                                text = if (isBn) "সর্বশেষ পাঠানো হয়েছে: ${FormatUtils.toLocaleDigits(latestDigestDateStr, lang)}"
+                                                else "Last Sent: $latestDigestDateStr",
+                                                style = TextStyle(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            )
+                                        }
+                                    }
+
+                                    Button(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            showNrbDigestSheet = true
+                                        },
+                                        shape = RoundedCornerShape(8.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                                    ) {
+                                        Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(if (isBn) "ডাইজেস্ট দিন" else "Send Digest", fontSize = 12.sp)
+                                    }
+                                }
                             }
                         }
+                    }
+                }
 
-                        Button(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                showNrbDigestSheet = true
-                            },
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                // Item 4: Month Filters & Unverified Receipts Strip
+                if (canViewFinancialLedger) {
+                    item(key = "month_filters_strip") {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(horizontal = 20.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (isBn) "ডাইজেস্ট দিন" else "Send Digest", fontSize = 12.sp)
+                            items(
+                                items = availableMonths,
+                                key = { it },
+                                contentType = { "month_chip" }
+                            ) { monthName ->
+                                val isSelected = selectedMonthFilter == monthName
+                                val displayLabel = if (monthName == "All") (if (isBn) "সব মাস" else "All Months") else monthName
+
+                                Surface(
+                                    onClick = { selectedMonthFilter = monthName },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.5.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.heightIn(min = 40.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = displayLabel,
+                                            style = TextStyle(
+                                                fontSize = 13.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                            item {
+                                val unverifiedLabel = if (isBn) "যাচাইহীন রসিদ ($unverifiedCount)" else "Unverified Receipts ($unverifiedCount)"
+                                Surface(
+                                    onClick = { showUnverifiedOnly = !showUnverifiedOnly },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (showUnverifiedOnly) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.5.dp, if (showUnverifiedOnly) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.heightIn(min = 40.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = unverifiedLabel,
+                                            style = TextStyle(
+                                                fontSize = 13.sp,
+                                                fontWeight = if (showUnverifiedOnly) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (showUnverifiedOnly) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(
-                    items = availableMonths,
-                    key = { it },
-                    contentType = { "month_chip" }
-                ) { monthName ->
-                    val isSelected = selectedMonthFilter == monthName
-                    val displayLabel = if (monthName == "All") (if (isBn) "সব মাস" else "All Months") else monthName
-
-                    Surface(
-                        onClick = { selectedMonthFilter = monthName },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
-                        modifier = Modifier.heightIn(min = 40.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = displayLabel,
-                                style = TextStyle(
-                                    fontSize = 13.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
-                                )
+                // Item 5: Financial Records / Empty State
+                if (displayTickets.isEmpty() && canViewFinancialLedger) {
+                    item(key = "ledger_empty_state") {
+                        Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            EmptyStateCard(
+                                icon = Icons.Default.Receipt,
+                                title = if (isBn) "কোনো বিল নথিভুক্ত নেই" else "No Bills Recorded",
+                                subtitle = if (isBn) "এই ফিল্টারে কোনো খরচের হিসাব পাওয়া যায়নি" else "No maintenance bills found for this selection"
                             )
                         }
                     }
-                }
-                item {
-                    val unverifiedLabel = if (isBn) "যাচাইহীন রসিদ ($unverifiedCount)" else "Unverified Receipts ($unverifiedCount)"
-                    Surface(
-                        onClick = { showUnverifiedOnly = !showUnverifiedOnly },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (showUnverifiedOnly) PrimaryBlue else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.5.dp, if (showUnverifiedOnly) PrimaryBlue else MaterialTheme.colorScheme.outline),
-                        modifier = Modifier.heightIn(min = 40.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = unverifiedLabel,
-                                style = TextStyle(
-                                    fontSize = 13.sp,
-                                    fontWeight = if (showUnverifiedOnly) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (showUnverifiedOnly) Color.White else MaterialTheme.colorScheme.onSurface
-                                )
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            if (displayTickets.isEmpty()) {
-                EmptyStateCard(
-                    icon = Icons.Default.Receipt,
-                    title = if (isBn) "কোনো বিল নথিভুক্ত নেই" else "No Bills Recorded",
-                    subtitle = if (isBn) "এই ফিল্টারে কোনো খরচের হিসাব পাওয়া যায়নি" else "No maintenance bills found for this selection"
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                } else if (canViewFinancialLedger) {
                     items(
                         items = displayTickets,
                         key = { it.id },
                         contentType = { "bill_card" }
                     ) { ticket ->
-                        val userRole = membership?.role ?: "tenant"
-                        val bId = activeBuilding?.buildingId ?: ""
-                        val canShareOtp = isAdmin || (isOwner && assignedFlats.any { ticket.flatId.trim().equals(it, ignoreCase = true) })
-                        LedgerBillCard(
-                            ticket = ticket,
-                            userRole = userRole,
-                            lang = lang,
-                            includeOtpOnShare = canShareOtp,
-                            onOpenReceipt = { onOpenReceipt(ticket.id) },
-                            onPrintPdf = {
-                                ReceiptPdfHelper.printOrSavePdf(
-                                    context = context,
-                                    ticket = ticket,
-                                    buildingName = activeBuilding?.name ?: "Apartment",
-                                    lang = lang
-                                )
-                            },
-                            onVerifyClick = {
-                                viewModel.verifyTicketReceipt(
-                                    buildingId = bId,
-                                    ticketId = ticket.id,
-                                    onSuccess = { Toast.makeText(context, "Receipt Verified!", Toast.LENGTH_SHORT).show() },
-                                    onError = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
-                                )
-                            },
-                            onPhotoClick = { selectedLightboxPhoto = DisplayPhoto(it, false) }
-                        )
+                        Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            val userRole = membership?.role ?: "tenant"
+                            val bId = activeBuilding?.buildingId ?: ""
+                            val canShareOtp = isAdmin || (isOwner && assignedFlats.any { ticket.flatId.trim().equals(it, ignoreCase = true) })
+                            LedgerBillCard(
+                                ticket = ticket,
+                                userRole = userRole,
+                                lang = lang,
+                                includeOtpOnShare = canShareOtp,
+                                onOpenReceipt = { onOpenReceipt(ticket.id) },
+                                onPrintPdf = {
+                                    ReceiptPdfHelper.printOrSavePdf(
+                                        context = context,
+                                        ticket = ticket,
+                                        buildingName = activeBuilding?.name ?: "Apartment",
+                                        lang = lang
+                                    )
+                                },
+                                onVerifyClick = {
+                                    viewModel.verifyTicketReceipt(
+                                        buildingId = bId,
+                                        ticketId = ticket.id,
+                                        onSuccess = { Toast.makeText(context, "Receipt Verified!", Toast.LENGTH_SHORT).show() },
+                                        onError = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+                                    )
+                                },
+                                onPhotoClick = { selectedLightboxPhoto = DisplayPhoto(it, false) }
+                            )
+                        }
                     }
                 }
-            }
             }
         }
     }
@@ -683,7 +703,6 @@ fun BillsLedgerScreen(
     if (showQuickGuideDialog) {
         com.imono.bashacare.ui.components.QuickGuideDialog(onDismiss = { showQuickGuideDialog = false })
     }
-}
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
