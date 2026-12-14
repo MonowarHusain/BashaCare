@@ -1,17 +1,116 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   BkashConfigError,
   BkashGatewayError,
   type BkashPaymentStatusResult,
+  clearBkashTokenCache,
   executeBkashPayment,
   grantBkashToken,
+  isBkashSandboxMode,
   queryBkashPayment,
   resolvePublicOrigin,
+  timingSafeNonceEqual,
 } from "@/lib/bkash";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+async function settleBillAndSession(params: {
+  adminDb: FirebaseFirestore.Firestore;
+  sessionRef: FirebaseFirestore.DocumentReference;
+  billId: string;
+  monthKey: string;
+  flatNumber: string;
+  trxID: string;
+  uid: string;
+  payerName: string;
+  amount: number;
+  verifiedByUid: string;
+  verifiedByName: string;
+  statusCode: string;
+  transactionStatus: string;
+}): Promise<string> {
+  const {
+    adminDb,
+    sessionRef,
+    billId,
+    monthKey,
+    flatNumber,
+    trxID,
+    uid,
+    payerName,
+    amount,
+    verifiedByUid,
+    verifiedByName,
+    statusCode,
+    transactionStatus,
+  } = params;
+
+  const now = Date.now();
+  const cleanMonth = monthKey.replace(/[^A-Za-z0-9]/g, "") || "BILL";
+  const cleanFlat =
+    flatNumber.replace(/[^A-Za-z0-9]/g, "").toUpperCase() || "UNIT";
+  const trxSuffix = (trxID.slice(-4) || "0000").toUpperCase();
+  const fallbackReceipt = `BC-BKASH-${cleanMonth}-${cleanFlat}-${trxSuffix}`;
+
+  let receiptNumber = fallbackReceipt;
+  if (billId) {
+    const billRef = adminDb.collection("service_bills").doc(billId);
+    receiptNumber = await adminDb.runTransaction(async (tx) => {
+      const billSnap = await tx.get(billRef);
+      if (!billSnap.exists) {
+        return fallbackReceipt;
+      }
+      const existingData = (billSnap.data() || {}) as Record<string, unknown>;
+      const existingReceipt =
+        typeof existingData.receiptNumber === "string" &&
+        existingData.receiptNumber.trim()
+          ? existingData.receiptNumber.trim()
+          : fallbackReceipt;
+
+      if (existingData.status === "paid" && existingData.trxId) {
+        return existingReceipt;
+      }
+
+      tx.set(
+        billRef,
+        {
+          status: "paid",
+          paymentMethod: "bKash",
+          trxId: trxID,
+          paidByUid: uid || "",
+          paidByName: payerName || "Resident",
+          submittedAt: now,
+          verifiedByUid,
+          verifiedByName,
+          verifiedAt: now,
+          receiptNumber: existingReceipt,
+        },
+        { merge: true }
+      );
+
+      return existingReceipt;
+    });
+  }
+
+  await sessionRef.set(
+    {
+      status: "completed",
+      trxId: trxID,
+      receiptNumber,
+      amount: Number(amount) || 0,
+      statusCode: statusCode || "0000",
+      transactionStatus: transactionStatus || "Completed",
+      completedAt: now,
+      updatedAt: now,
+    },
+    { merge: true }
+  );
+
+  return receiptNumber;
+}
 
 function redirectResult(
   origin: string,
@@ -154,9 +253,51 @@ export async function GET(request: NextRequest) {
     });
   }
 
+  // Server-verified Sandbox Fallback Simulator completion branch
+  if (session.mode === "simulator" || paymentID.startsWith("SIM-")) {
+    const providedNonce = (sp.get("simNonce") || "").trim();
+    const expectedNonce = String(session.simNonce || "").trim();
+
+    if (
+      !isBkashSandboxMode() ||
+      session.mode !== "simulator" ||
+      !timingSafeNonceEqual(providedNonce, expectedNonce)
+    ) {
+      return redirectResult(origin, source, "failed", {
+        billId,
+        flat: flatNumber,
+        message: "Invalid or unauthorized sandbox simulator callback token.",
+      });
+    }
+
+    const trxID = `SIM${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+    await settleBillAndSession({
+      adminDb,
+      sessionRef,
+      billId,
+      monthKey,
+      flatNumber,
+      trxID,
+      uid,
+      payerName,
+      amount,
+      verifiedByUid: "bkash_sandbox_simulator",
+      verifiedByName: "bKash Sandbox (Fallback)",
+      statusCode: "0000",
+      transactionStatus: "Completed",
+    });
+
+    return redirectResult(origin, source, "success", {
+      trxId: trxID,
+      amount: amount > 0 ? String(amount) : "",
+      flat: flatNumber,
+      billId,
+    });
+  }
+
   let currentStep = "grant_token";
   try {
-    const { idToken, config } = await grantBkashToken();
+    let { idToken, config } = await grantBkashToken();
 
     currentStep = "execute";
     let paymentResult: BkashPaymentStatusResult | null = null;
@@ -168,6 +309,17 @@ export async function GET(request: NextRequest) {
         config,
         paymentID,
       });
+      if (paymentResult.httpStatus === 401) {
+        clearBkashTokenCache();
+        const refreshed = await grantBkashToken(true);
+        idToken = refreshed.idToken;
+        config = refreshed.config;
+        paymentResult = await executeBkashPayment({
+          idToken,
+          config,
+          paymentID,
+        });
+      }
     } catch (execErr) {
       executeErrMessage =
         execErr instanceof BkashGatewayError
@@ -286,67 +438,25 @@ export async function GET(request: NextRequest) {
     }
 
     currentStep = "firestore_write";
-    const now = Date.now();
     const trxID = String(paymentResult.trxID || "").trim();
-    const cleanMonth = monthKey.replace(/[^A-Za-z0-9]/g, "") || "BILL";
-    const cleanFlat =
-      flatNumber.replace(/[^A-Za-z0-9]/g, "").toUpperCase() || "UNIT";
-    const trxSuffix = (trxID.slice(-4) || "0000").toUpperCase();
-    const fallbackReceipt = `BC-BKASH-${cleanMonth}-${cleanFlat}-${trxSuffix}`;
+    const settledAmount =
+      amount > 0 ? amount : Number(paymentResult.amount || 0) || 0;
 
-    let receiptNumber = fallbackReceipt;
-    if (billId) {
-      const billRef = adminDb.collection("service_bills").doc(billId);
-      receiptNumber = await adminDb.runTransaction(async (tx) => {
-        const billSnap = await tx.get(billRef);
-        if (!billSnap.exists) {
-          return fallbackReceipt;
-        }
-        const existingData = (billSnap.data() || {}) as Record<string, unknown>;
-        const existingReceipt =
-          typeof existingData.receiptNumber === "string" &&
-          existingData.receiptNumber.trim()
-            ? existingData.receiptNumber.trim()
-            : fallbackReceipt;
-
-        if (existingData.status === "paid" && existingData.trxId) {
-          return existingReceipt;
-        }
-
-        tx.set(
-          billRef,
-          {
-            status: "paid",
-            paymentMethod: "bKash",
-            trxId: trxID,
-            paidByUid: uid || "",
-            paidByName: payerName || "Resident",
-            submittedAt: now,
-            verifiedByUid: "bkash_gateway",
-            verifiedByName: "bKash Gateway (Sandbox)",
-            verifiedAt: now,
-            receiptNumber: existingReceipt,
-          },
-          { merge: true }
-        );
-
-        return existingReceipt;
-      });
-    }
-
-    await sessionRef.set(
-      {
-        status: "completed",
-        trxId: trxID,
-        receiptNumber,
-        amount: amount > 0 ? amount : Number(paymentResult.amount || 0) || 0,
-        statusCode: paymentResult.statusCode || "0000",
-        transactionStatus: paymentResult.transactionStatus || "Completed",
-        completedAt: now,
-        updatedAt: now,
-      },
-      { merge: true }
-    );
+    await settleBillAndSession({
+      adminDb,
+      sessionRef,
+      billId,
+      monthKey,
+      flatNumber,
+      trxID,
+      uid,
+      payerName,
+      amount: settledAmount,
+      verifiedByUid: "bkash_gateway",
+      verifiedByName: "bKash Gateway (Sandbox)",
+      statusCode: paymentResult.statusCode || "0000",
+      transactionStatus: paymentResult.transactionStatus || "Completed",
+    });
 
     return redirectResult(origin, source, "success", {
       trxId: trxID,

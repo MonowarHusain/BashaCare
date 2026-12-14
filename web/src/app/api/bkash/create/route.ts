@@ -1,9 +1,14 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   BkashConfigError,
   BkashGatewayError,
+  clearBkashTokenCache,
   createBkashPayment,
   grantBkashToken,
+  isBkashForceSimulator,
+  isBkashSandboxMode,
+  isBkashUpstreamFailure,
   resolvePublicOrigin,
 } from "@/lib/bkash";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
@@ -16,6 +21,7 @@ export const dynamic = "force-dynamic";
 interface CreateBkashBody {
   billId?: unknown;
   source?: unknown;
+  forceSimulator?: unknown;
 }
 
 export async function POST(request: NextRequest) {
@@ -160,71 +166,165 @@ export async function POST(request: NextRequest) {
     45
   );
 
-  const callbackURL = `${resolvePublicOrigin(request)}/api/bkash/callback`;
+  const origin = resolvePublicOrigin(request);
+  const callbackURL = `${origin}/api/bkash/callback`;
+  const buildingName = String(membership.buildingName || "").trim();
+  const isSandbox = isBkashSandboxMode();
+  let useSimulator =
+    isSandbox && (isBkashForceSimulator() || body.forceSimulator === true);
+  let fallbackReason = "";
 
-  try {
-    const { idToken: bkashToken, config } = await grantBkashToken();
-    const created = await createBkashPayment({
-      idToken: bkashToken,
-      config,
-      amount: totalDue,
-      merchantInvoiceNumber,
-      payerReference,
-      callbackURL,
-    });
+  if (!useSimulator) {
+    try {
+      let { idToken: bkashToken, config } = await grantBkashToken();
+      let created;
+      try {
+        created = await createBkashPayment({
+          idToken: bkashToken,
+          config,
+          amount: totalDue,
+          merchantInvoiceNumber,
+          payerReference,
+          callbackURL,
+        });
+      } catch (firstCreateErr) {
+        if (
+          firstCreateErr instanceof BkashGatewayError &&
+          firstCreateErr.httpStatus === 401
+        ) {
+          clearBkashTokenCache();
+          const refreshed = await grantBkashToken(true);
+          bkashToken = refreshed.idToken;
+          config = refreshed.config;
+          created = await createBkashPayment({
+            idToken: bkashToken,
+            config,
+            amount: totalDue,
+            merchantInvoiceNumber,
+            payerReference,
+            callbackURL,
+          });
+        } else {
+          throw firstCreateErr;
+        }
+      }
 
-    await adminDb
-      .collection("bkash_payment_sessions")
-      .doc(created.paymentID)
-      .set(
+      await adminDb
+        .collection("bkash_payment_sessions")
+        .doc(created.paymentID)
+        .set(
+          {
+            paymentID: created.paymentID,
+            billId: billId || "",
+            buildingId: buildingId || "",
+            buildingName: buildingName || "",
+            flatNumber: flatNumber || "",
+            monthKey: monthKey || "",
+            amount: Number(totalDue) || 0,
+            uid: callerUid || "",
+            payerName: payerName || "Resident",
+            source: source === "android" ? "android" : "web",
+            merchantInvoiceNumber,
+            mode: "live",
+            status: "initiated",
+            callbackURL,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          },
+          { merge: true }
+        );
+
+      return NextResponse.json(
         {
           paymentID: created.paymentID,
-          billId: billId || "",
-          buildingId: buildingId || "",
-          flatNumber: flatNumber || "",
-          monthKey: monthKey || "",
-          amount: Number(totalDue) || 0,
-          uid: callerUid || "",
-          payerName: payerName || "Resident",
-          source: source === "android" ? "android" : "web",
-          merchantInvoiceNumber,
-          status: "initiated",
-          callbackURL,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
+          bkashURL: created.bkashURL,
+          sandbox: config.isSandbox,
+          mode: "live",
         },
-        { merge: true }
+        { headers: { "Cache-Control": "no-store" } }
       );
-
-    return NextResponse.json(
-      {
-        paymentID: created.paymentID,
-        bkashURL: created.bkashURL,
-        sandbox: config.isSandbox,
-      },
-      { headers: { "Cache-Control": "no-store" } }
-    );
-  } catch (err: unknown) {
-    if (err instanceof BkashConfigError) {
-      return jsonError(503, "BKASH_NOT_CONFIGURED", err.message);
+    } catch (err: unknown) {
+      if (isSandbox && isBkashUpstreamFailure(err)) {
+        useSimulator = true;
+        fallbackReason =
+          err instanceof Error
+            ? err.message
+            : "bKash sandbox upstream unreachable";
+        console.warn("[bKash Create] Auto-falling back to sandbox simulator:", {
+          billId,
+          fallbackReason,
+        });
+      } else {
+        if (err instanceof BkashConfigError) {
+          return jsonError(503, "BKASH_NOT_CONFIGURED", err.message);
+        }
+        if (err instanceof BkashGatewayError) {
+          console.error("[bKash Create]", {
+            billId,
+            httpStatus: err.httpStatus,
+            statusCode: err.statusCode,
+            statusMessage: err.statusMessage,
+          });
+          const detail = err.statusCode
+            ? `${err.statusMessage} (code ${err.statusCode})`
+            : err.statusMessage;
+          return jsonError(502, "BKASH_GATEWAY_ERROR", detail);
+        }
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Failed to initiate bKash checkout.";
+        console.error("[bKash Create Error]", { billId, msg });
+        return jsonError(502, "BKASH_GATEWAY_ERROR", msg);
+      }
     }
-    if (err instanceof BkashGatewayError) {
-      console.error("[bKash Create]", {
-        billId,
-        httpStatus: err.httpStatus,
-        statusCode: err.statusCode,
-        statusMessage: err.statusMessage,
-      });
-      const detail = err.statusCode
-        ? `${err.statusMessage} (code ${err.statusCode})`
-        : err.statusMessage;
-      return jsonError(502, "BKASH_GATEWAY_ERROR", detail);
-    }
-    const msg =
-      err instanceof Error
-        ? err.message
-        : "Failed to initiate bKash checkout.";
-    console.error("[bKash Create Error]", { billId, msg });
-    return jsonError(502, "BKASH_GATEWAY_ERROR", msg);
   }
+
+  // Server-backed Sandbox Fallback Checkout (for locked wallets / upstream timeouts)
+  const paymentID =
+    "SIM-" + crypto.randomUUID().replace(/-/g, "").slice(0, 16).toUpperCase();
+  const simNonce = crypto.randomBytes(16).toString("hex");
+  const now = Date.now();
+
+  await adminDb
+    .collection("bkash_payment_sessions")
+    .doc(paymentID)
+    .set(
+      {
+        paymentID,
+        billId: billId || "",
+        buildingId: buildingId || "",
+        buildingName: buildingName || "",
+        flatNumber: flatNumber || "",
+        monthKey: monthKey || "",
+        amount: Number(totalDue) || 0,
+        uid: callerUid || "",
+        payerName: payerName || "Resident",
+        source: source === "android" ? "android" : "web",
+        merchantInvoiceNumber,
+        mode: "simulator",
+        simNonce,
+        fallbackReason: fallbackReason || "",
+        status: "initiated",
+        callbackURL,
+        createdAt: now,
+        updatedAt: now,
+      },
+      { merge: true }
+    );
+
+  const bkashURL = `${origin}/bkash-sandbox-checkout?paymentID=${encodeURIComponent(
+    paymentID
+  )}&simNonce=${encodeURIComponent(simNonce)}`;
+
+  return NextResponse.json(
+    {
+      paymentID,
+      bkashURL,
+      sandbox: true,
+      mode: "simulator",
+      fallbackReason: fallbackReason || undefined,
+    },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }

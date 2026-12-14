@@ -84,6 +84,7 @@ function BillingPageContent() {
     trxId?: string;
     amount?: string;
     flat?: string;
+    billId?: string;
     message?: string;
   } | null>(null);
 
@@ -108,6 +109,7 @@ function BillingPageContent() {
     const trxId = searchParams.get("trxId") || undefined;
     const amount = searchParams.get("amount") || undefined;
     const flat = searchParams.get("flat") || undefined;
+    const billId = searchParams.get("billId") || undefined;
     const message = searchParams.get("message") || undefined;
 
     setBkashBanner({
@@ -115,6 +117,7 @@ function BillingPageContent() {
       trxId,
       amount,
       flat,
+      billId,
       message,
     });
 
@@ -391,11 +394,11 @@ function BillingPageContent() {
     }
   };
 
-  const handlePayWithBkash = async (bill: ServiceBill) => {
-    if (!user || bill.status === "paid" || payingBkashBillId) return;
+  const startBkashCheckout = async (billId: string, forceSimulator = false) => {
+    if (!user || payingBkashBillId) return;
 
     try {
-      setPayingBkashBillId(bill.id);
+      setPayingBkashBillId(billId);
       const token = await user.getIdToken();
       const res = await fetch("/api/bkash/create", {
         method: "POST",
@@ -404,8 +407,9 @@ function BillingPageContent() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          billId: bill.id,
+          billId,
           source: "web",
+          forceSimulator,
         }),
       });
 
@@ -421,6 +425,11 @@ function BillingPageContent() {
       toast.error(err instanceof Error ? err.message : "Network error starting bKash checkout.");
       setPayingBkashBillId(null);
     }
+  };
+
+  const handlePayWithBkash = async (bill: ServiceBill) => {
+    if (bill.status === "paid") return;
+    await startBkashCheckout(bill.id, false);
   };
 
   if (
@@ -499,7 +508,29 @@ function BillingPageContent() {
                       )}
                     </>
                   ) : (
-                    bkashBanner.message || "You can retry payment with bKash or submit a manual TrxID."
+                    <div className="space-y-2">
+                      <div>
+                        {bkashBanner.message ||
+                          "You can retry payment with bKash or submit a manual TrxID."}
+                      </div>
+                      {bkashBanner.billId && (
+                        <button
+                          type="button"
+                          disabled={payingBkashBillId === bkashBanner.billId}
+                          onClick={() => void startBkashCheckout(bkashBanner.billId!, true)}
+                          className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-lg bg-[#E2136E] hover:bg-[#C90E60] disabled:opacity-60 text-white text-[11px] font-semibold transition-colors"
+                        >
+                          {payingBkashBillId === bkashBanner.billId && (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          )}
+                          <span>
+                            {lang === "bn"
+                              ? "স্যান্ডবক্স ফলব্যাক দিয়ে আবার চেষ্টা করুন"
+                              : "Retry with Sandbox Fallback Checkout"}
+                          </span>
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>

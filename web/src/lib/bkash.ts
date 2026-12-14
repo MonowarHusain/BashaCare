@@ -1,8 +1,101 @@
+import crypto from "crypto";
 import type { NextRequest } from "next/server";
+
+export function timingSafeNonceEqual(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 const DEFAULT_BKASH_SANDBOX_BASE_URL =
   "https://tokenized.sandbox.bka.sh/v1.2.0-beta";
-const BKASH_TIMEOUT_MS = 20_000;
+const BKASH_TIMEOUT_MS = 8_000;
+const BKASH_TOKEN_CACHE_TTL_MS = 50 * 60 * 1000; // 50 minutes (bKash id_token lifetime is 60 min)
+
+let cachedTokenEntry: {
+  idToken: string;
+  cacheKey: string;
+  expiresAt: number;
+} | null = null;
+
+export function clearBkashTokenCache(): void {
+  cachedTokenEntry = null;
+}
+
+function getResolvedBkashBaseUrl(): string {
+  const rawBase = (
+    process.env.BKASH_BASE_URL || DEFAULT_BKASH_SANDBOX_BASE_URL
+  )
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\/tokenized$/i, "");
+  return rawBase || DEFAULT_BKASH_SANDBOX_BASE_URL;
+}
+
+export function isBkashSandboxMode(): boolean {
+  return getResolvedBkashBaseUrl().toLowerCase().includes("sandbox");
+}
+
+export function isBkashForceSimulator(): boolean {
+  return (
+    isBkashSandboxMode() &&
+    (process.env.BKASH_FORCE_SIMULATOR || "").trim().toLowerCase() === "true"
+  );
+}
+
+/**
+ * Detects transient upstream outages/timeouts from bKash's gateway (e.g., Envoy
+ * connection timeouts or 502/503/504 responses) so sandbox mode can fall back
+ * gracefully to the hosted simulator checkout.
+ */
+export function isBkashUpstreamFailure(err: unknown): boolean {
+  if (!err) return false;
+
+  if (err instanceof BkashGatewayError) {
+    if ([408, 500, 502, 503, 504].includes(err.httpStatus)) {
+      return true;
+    }
+  }
+
+  const parts: string[] = [];
+  if (err instanceof Error) {
+    if (err.name === "AbortError" || err.name === "TimeoutError") return true;
+    parts.push(err.name, err.message);
+    const cause = (err as Error & { cause?: unknown }).cause;
+    if (cause instanceof Error) {
+      parts.push(cause.name, cause.message);
+      const code = (cause as Error & { code?: unknown }).code;
+      if (typeof code === "string") parts.push(code);
+    } else if (cause && typeof cause === "object" && "code" in cause) {
+      parts.push(String((cause as { code: unknown }).code));
+    }
+    const errCode = (err as Error & { code?: unknown }).code;
+    if (typeof errCode === "string") parts.push(errCode);
+  } else {
+    parts.push(String(err));
+  }
+
+  const combined = parts.join(" ").toLowerCase();
+  return (
+    combined.includes("timeouterror") ||
+    combined.includes("aborterror") ||
+    combined.includes("aborted") ||
+    combined.includes("timed out") ||
+    combined.includes("connection timeout") ||
+    combined.includes("upstream connect error") ||
+    combined.includes("reset before headers") ||
+    combined.includes("fetch failed") ||
+    combined.includes("econnreset") ||
+    combined.includes("etimedout") ||
+    combined.includes("econnrefused") ||
+    combined.includes("enotfound") ||
+    combined.includes("und_err_connect_timeout") ||
+    /\bhttp\s*(502|503|504)\b/.test(combined) ||
+    /\b(502|503|504)\b/.test(combined)
+  );
+}
 
 export interface BkashConfig {
   baseUrl: string;
@@ -122,12 +215,7 @@ export function formatBkashAmount(amount: number): string {
 }
 
 export function getBkashConfig(): BkashConfig {
-  const rawBase = (
-    process.env.BKASH_BASE_URL || DEFAULT_BKASH_SANDBOX_BASE_URL
-  )
-    .trim()
-    .replace(/\/+$/, "")
-    .replace(/\/tokenized$/i, "");
+  const baseUrl = getResolvedBkashBaseUrl();
 
   const username = (process.env.BKASH_USERNAME || "").trim();
   const password = (process.env.BKASH_PASSWORD || "").trim();
@@ -141,13 +229,24 @@ export function getBkashConfig(): BkashConfig {
   }
 
   return {
-    baseUrl: rawBase || DEFAULT_BKASH_SANDBOX_BASE_URL,
+    baseUrl,
     username,
     password,
     appKey,
     appSecret,
-    isSandbox: rawBase.toLowerCase().includes("sandbox"),
+    isSandbox: baseUrl.toLowerCase().includes("sandbox"),
   };
+}
+
+function isTokenExpiredResponse(
+  status: number,
+  data: Record<string, unknown>,
+  rawText: string
+): boolean {
+  if (status === 401) return true;
+  const msg = String(data.message || data.msg || data.statusMessage || rawText || "")
+    .toLowerCase();
+  return msg.includes("incoming token has expired") || msg.includes("unauthorized");
 }
 
 async function postBkashJson(
@@ -155,39 +254,58 @@ async function postBkashJson(
   headers: Record<string, string>,
   payload: Record<string, unknown>
 ): Promise<{ status: number; data: Record<string, unknown>; rawText: string }> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), BKASH_TIMEOUT_MS);
+  const maxAttempts = 2; // Initial request + 1 fast retry on network/5xx errors
+  let lastError: unknown = null;
 
-  try {
-    const res = await fetch(url, {
-      method: "POST",
-      cache: "no-store",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        ...headers,
-      },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    });
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        cache: "no-store",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          ...headers,
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(BKASH_TIMEOUT_MS),
+      });
 
-    const rawText = await res.text().catch(() => "");
-    let data: Record<string, unknown> = {};
-    if (rawText) {
-      try {
-        const parsed = JSON.parse(rawText);
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          data = parsed as Record<string, unknown>;
+      const rawText = await res.text().catch(() => "");
+      let data: Record<string, unknown> = {};
+      if (rawText) {
+        try {
+          const parsed = JSON.parse(rawText);
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            data = parsed as Record<string, unknown>;
+          }
+        } catch {
+          data = {};
         }
-      } catch {
-        data = {};
+      }
+
+      if (isTokenExpiredResponse(res.status, data, rawText)) {
+        clearBkashTokenCache();
+      }
+
+      if (res.status >= 500 && attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 250));
+        continue;
+      }
+
+      return { status: res.status, data, rawText };
+    } catch (err) {
+      lastError = err;
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 250));
+        continue;
       }
     }
-
-    return { status: res.status, data, rawText };
-  } finally {
-    clearTimeout(timer);
   }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("bKash HTTP request failed after retry.");
 }
 
 function readBkashError(
@@ -211,13 +329,24 @@ function readBkashError(
 }
 
 /**
- * Grants a short-lived bKash tokenized checkout `id_token`.
+ * Grants a bKash tokenized checkout `id_token` using the 50-minute module cache.
  */
-export async function grantBkashToken(): Promise<{
+export async function grantBkashToken(forceRefresh = false): Promise<{
   idToken: string;
   config: BkashConfig;
 }> {
   const config = getBkashConfig();
+  const cacheKey = `${config.baseUrl}::${config.appKey}::${config.username}`;
+
+  if (
+    !forceRefresh &&
+    cachedTokenEntry &&
+    cachedTokenEntry.cacheKey === cacheKey &&
+    Date.now() < cachedTokenEntry.expiresAt
+  ) {
+    return { idToken: cachedTokenEntry.idToken, config };
+  }
+
   const { status, data, rawText } = await postBkashJson(
     `${config.baseUrl}/tokenized/checkout/token/grant`,
     {
@@ -242,6 +371,7 @@ export async function grantBkashToken(): Promise<{
   );
 
   if (status < 200 || status >= 300 || !idToken) {
+    clearBkashTokenCache();
     throw new BkashGatewayError({
       message: statusMessage,
       httpStatus: status,
@@ -250,6 +380,12 @@ export async function grantBkashToken(): Promise<{
       raw: data,
     });
   }
+
+  cachedTokenEntry = {
+    idToken,
+    cacheKey,
+    expiresAt: Date.now() + BKASH_TOKEN_CACHE_TTL_MS,
+  };
 
   return { idToken, config };
 }
