@@ -58,7 +58,7 @@ import com.imono.bashacare.ui.theme.TabularTakaAmount
 fun BashaCareCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
     containerColor: Color = MaterialTheme.colorScheme.surface,
     padding: Dp = 20.dp,
     content: @Composable ColumnScope.() -> Unit
@@ -68,7 +68,7 @@ fun BashaCareCard(
             onClick = onClick,
             modifier = modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = containerColor),
-            border = BorderStroke(1.5.dp, borderColor),
+            border = BorderStroke(1.dp, borderColor),
             shape = RoundedCornerShape(20.dp),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
@@ -81,7 +81,7 @@ fun BashaCareCard(
         Card(
             modifier = modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = containerColor),
-            border = BorderStroke(1.5.dp, borderColor),
+            border = BorderStroke(1.dp, borderColor),
             shape = RoundedCornerShape(20.dp),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
