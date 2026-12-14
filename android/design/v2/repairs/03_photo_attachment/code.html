@@ -1,0 +1,304 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BashaCare — 03 Photo Attachment</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#144227',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#2D5A3D',
+        'light-on-primary-container': '#E8F5EB',
+        'light-secondary': '#2E543B',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E4EDE5',
+        'light-on-secondary-container': '#183623',
+        'light-tertiary': '#6E3211',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FFE4D1',
+        'light-on-tertiary-container': '#4D2007',
+        'light-success': '#047857',
+        'light-on-success': '#FFFFFF',
+        'light-success-container': '#ECFDF5',
+        'light-on-success-container': '#064E3B',
+        'light-warning': '#B45309',
+        'light-on-warning': '#FFFFFF',
+        'light-warning-container': '#FFFBEB',
+        'light-on-warning-container': '#78350F',
+        'light-error': '#B91C1C',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000B',
+        'light-background': '#FFF8F0',
+        'light-on-background': '#1E1B16',
+        'light-surface': '#FFF8F0',
+        'light-surface-dim': '#DFD9D0',
+        'light-surface-bright': '#FFF8F0',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F9F3EA',
+        'light-surface-container': '#F4EDE4',
+        'light-surface-container-high': '#EEE7DE',
+        'light-surface-container-highest': '#E8E2D9',
+        'light-on-surface': '#1E1B16',
+        'light-surface-variant': '#E4EDE5',
+        'light-on-surface-variant': '#3D453E',
+        'light-outline': '#6D756D',
+        'light-outline-variant': '#C1C9C0',
+        'light-inverse-surface': '#33302A',
+        'light-inverse-on-surface': '#F6F0E7',
+        'light-inverse-primary': '#A1D2AD',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#A1D2AD',
+        'dark-on-primary': '#07381E',
+        'dark-primary-container': '#244D34',
+        'dark-on-primary-container': '#D6F2DC',
+        'dark-secondary': '#B4D6BC',
+        'dark-on-secondary': '#12301D',
+        'dark-secondary-container': '#24382A',
+        'dark-on-secondary-container': '#D3EBDA',
+        'dark-tertiary': '#F6C2A1',
+        'dark-on-tertiary': '#4A2007',
+        'dark-tertiary-container': '#4F2B16',
+        'dark-on-tertiary-container': '#FFE4D1',
+        'dark-success': '#34D399',
+        'dark-on-success': '#022C22',
+        'dark-success-container': '#064E3B',
+        'dark-on-success-container': '#A7F3D0',
+        'dark-warning': '#FBBF24',
+        'dark-on-warning': '#451A03',
+        'dark-warning-container': '#78350F',
+        'dark-on-warning-container': '#FDE68A',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000B',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#15130E',
+        'dark-on-background': '#E8E2D9',
+        'dark-surface': '#15130E',
+        'dark-surface-dim': '#15130E',
+        'dark-surface-bright': '#3C3933',
+        'dark-surface-container-lowest': '#100E09',
+        'dark-surface-container-low': '#1E1B16',
+        'dark-surface-container': '#24211B',
+        'dark-surface-container-high': '#2E2A23',
+        'dark-surface-container-highest': '#38342D',
+        'dark-on-surface': '#E8E2D9',
+        'dark-surface-variant': '#24382A',
+        'dark-on-surface-variant': '#C7D2C7',
+        'dark-outline': '#8B938B',
+        'dark-outline-variant': '#3D453E',
+        'dark-inverse-surface': '#E8E2D9',
+        'dark-inverse-on-surface': '#33302A',
+        'dark-inverse-primary': '#144227',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '12px',
+        'DEFAULT': '16px',
+        'md': '20px',
+        'lg': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '20px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '20px',
+        'touch-min': '48px',
+        'touch-primary': '60px',
+        'touch-easy': '72px',
+      },
+      fontFamily: {
+        'display': ['"Spline Sans Mono"', 'sans-serif'],
+        'headline': ['"Hedvig Letters Sans"', 'sans-serif'],
+        'title': ['"Lato"', 'sans-serif'],
+        'body': ['"Lato"', 'sans-serif'],
+        'label': ['"Lato"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['26px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-md': ['22px', { lineHeight: '28px', fontWeight: '400' }],
+        'title-lg': ['20px', { lineHeight: '28px', fontWeight: '700' }],
+        'title-md': ['18px', { lineHeight: '24px', fontWeight: '700' }],
+        'body-lg': ['18px', { lineHeight: '27px', fontWeight: '400' }],
+        'body-md': ['17px', { lineHeight: '25px', fontWeight: '400' }],
+        'label-lg': ['17px', { lineHeight: '22px', fontWeight: '700' }],
+        'label-md': ['15px', { lineHeight: '20px', fontWeight: '700' }],
+        'label-sm': ['13px', { lineHeight: '18px', fontWeight: '700' }],
+        'mono-tabular': ['20px', { lineHeight: '26px', fontWeight: '700' }],
+        'bangla-headline': ['24px', { lineHeight: '34px', fontWeight: '700' }],
+        'bangla-body': ['17px', { lineHeight: '26px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '140ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Hedvig+Letters+Sans&amp;family=Lato:wght@400;700&amp;family=Noto+Sans+Bengali:wght@400;600;700&amp;family=Spline+Sans+Mono:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    body { font-family: 'Lato', 'Noto Sans Bengali', sans-serif; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto flex flex-col pb-gutter-xl" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Header -->
+    <header class="px-page-margin pt-gutter-lg pb-gutter-md flex items-center justify-between gap-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <div class="flex items-center gap-gutter-sm">
+        <button type="button" class="min-h-touch-min px-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-md flex items-center gap-gutter-xs border border-light-outline-variant dark:border-dark-outline-variant">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+          <span data-design-text-token="label-md">Back</span>
+        </button>
+        <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">Issue Photos</h1>
+      </div>
+      <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="label-md">3 / 3</span>
+    </header>
+
+    <main class="px-page-margin pt-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- Camera & Gallery Actions (Disabled at 3/3 maximum capacity) -->
+      <div class="grid grid-cols-2 gap-gutter-md">
+        <button type="button" disabled aria-disabled="true" class="min-h-touch-primary rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant opacity-60 cursor-not-allowed font-label text-label-md flex items-center justify-center gap-gutter-xs border border-light-outline-variant dark:border-dark-outline-variant">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">photo_camera</span>
+          <span data-design-text-token="label-md">Take photo</span>
+        </button>
+        <button type="button" disabled aria-disabled="true" class="min-h-touch-primary rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant opacity-60 cursor-not-allowed font-label text-label-md flex items-center justify-center gap-gutter-xs border border-light-outline-variant dark:border-dark-outline-variant">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">photo_library</span>
+          <span data-design-text-token="label-md">From gallery</span>
+        </button>
+      </div>
+
+      <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">
+        Maximum 3 photos reached for this bucket. Tap any photo to inspect.
+      </p>
+
+      <!-- Photo 1: Saved (Read-only on server, no unsupported deletion) -->
+      <article class="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-md flex flex-col gap-gutter-sm border border-light-outline-variant dark:border-dark-outline-variant">
+        <div class="flex items-center gap-gutter-md">
+          <button type="button" onclick="openZoom()" class="w-20 h-20 rounded-sm overflow-hidden shrink-0 border border-light-outline-variant" aria-label="Inspect Kitchen Tap photo">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAagYisusDeBLSZZTRrGZFG9iYCkREz1IyDxrD-aAG2FFkqenABgbOyKuGVGvieVU-b4ZkJuzwKu8fppGidOeXX-9tbQiU5DKCBM5lq3_5EuAC685ZEk0PgdLXtBRwLrQSFn6YffTv1bbMqclPplJZuNox-MliZ5kFum2vxTOTustENZHcXItoD-NbKpdM3XSoTD1t8fxq8kGIoaPMDWor1w_1Eb2CRHrI8YBBad-y2BruSDG1X2Jh1Kg" alt="Dripping kitchen sink tap" class="w-full h-full object-cover">
+          </button>
+          <div class="flex flex-col gap-gutter-xs flex-1">
+            <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Photo 1 · Kitchen Tap</span>
+            <span class="inline-flex items-center gap-gutter-xs self-start px-gutter-sm py-gutter-xs rounded-full bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-label text-label-sm">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">cloud_done</span>
+              <span data-design-text-token="label-sm">Saved</span>
+            </span>
+          </div>
+        </div>
+        <button type="button" onclick="openZoom()" class="w-full min-h-touch-min rounded bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-primary dark:text-dark-primary font-label text-label-md flex items-center justify-center gap-gutter-xs border border-light-outline-variant dark:border-dark-outline-variant">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">zoom_in</span>
+          <span data-design-text-token="label-md">Inspect photo</span>
+        </button>
+      </article>
+
+      <!-- Photo 2: Uploading (Indeterminate — no fabricated percentage) -->
+      <article class="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-md flex flex-col gap-gutter-sm border border-light-outline-variant dark:border-dark-outline-variant">
+        <div class="flex items-center gap-gutter-md">
+          <div class="w-20 h-20 rounded-sm overflow-hidden shrink-0 border border-light-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAagYisusDeBLSZZTRrGZFG9iYCkREz1IyDxrD-aAG2FFkqenABgbOyKuGVGvieVU-b4ZkJuzwKu8fppGidOeXX-9tbQiU5DKCBM5lq3_5EuAC685ZEk0PgdLXtBRwLrQSFn6YffTv1bbMqclPplJZuNox-MliZ5kFum2vxTOTustENZHcXItoD-NbKpdM3XSoTD1t8fxq8kGIoaPMDWor1w_1Eb2CRHrI8YBBad-y2BruSDG1X2Jh1Kg" alt="Under-sink pipe" class="w-full h-full object-cover opacity-80">
+          </div>
+          <div class="flex flex-col gap-gutter-xs flex-1">
+            <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Photo 2 · Under Sink</span>
+            <span class="inline-flex items-center gap-gutter-xs self-start px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container font-label text-label-sm">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">cloud_upload</span>
+              <span data-design-text-token="label-sm">Uploading</span>
+            </span>
+            <span class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">Sending photo to building server…</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- Photo 3: Failed Upload (Distinguished from Locally Selected & Queued) -->
+      <article class="rounded-md bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container p-gutter-md flex flex-col gap-gutter-sm border border-light-outline-variant dark:border-dark-outline-variant">
+        <div class="flex items-center gap-gutter-md">
+          <div class="w-20 h-20 rounded-sm overflow-hidden shrink-0 border border-light-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAagYisusDeBLSZZTRrGZFG9iYCkREz1IyDxrD-aAG2FFkqenABgbOyKuGVGvieVU-b4ZkJuzwKu8fppGidOeXX-9tbQiU5DKCBM5lq3_5EuAC685ZEk0PgdLXtBRwLrQSFn6YffTv1bbMqclPplJZuNox-MliZ5kFum2vxTOTustENZHcXItoD-NbKpdM3XSoTD1t8fxq8kGIoaPMDWor1w_1Eb2CRHrI8YBBad-y2BruSDG1X2Jh1Kg" alt="Sink counter" class="w-full h-full object-cover">
+          </div>
+          <div class="flex flex-col gap-gutter-xs flex-1">
+            <span class="font-title text-title-md" data-design-text-token="title-md">Photo 3 · Counter</span>
+            <span class="inline-flex items-center gap-gutter-xs self-start px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-error dark:text-dark-error font-label text-label-sm">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">error</span>
+              <span data-design-text-token="label-sm">Upload failed</span>
+            </span>
+          </div>
+        </div>
+        <button type="button" class="w-full min-h-touch-min rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-error dark:text-dark-error font-label text-label-md flex items-center justify-center gap-gutter-xs border border-light-outline-variant dark:border-dark-outline-variant">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">refresh</span>
+          <span data-design-text-token="label-md">Retry upload</span>
+        </button>
+      </article>
+
+      <!-- Upload State Distinction Note -->
+      <div class="rounded bg-light-surface-container-low dark:bg-dark-surface-container-low p-gutter-md border border-light-outline-variant dark:border-dark-outline-variant">
+        <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">
+          Photo states: Selected on phone → Queued (waiting for internet) → Uploading → Saved or Failed.
+        </span>
+      </div>
+
+      <button type="button" class="w-full min-h-touch-primary rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg" data-design-text-token="label-lg">Done with photos</button>
+
+    </main>
+
+    <!-- Full-Screen Photo Inspection Overlay (with Accessible Zoom Controls) -->
+    <div id="zoom-modal" hidden role="dialog" aria-modal="true" aria-label="Full-screen photo inspection" class="fixed inset-0 bg-light-inverse-surface text-light-inverse-on-surface flex flex-col justify-between p-gutter-lg z-50">
+      <div class="flex items-center justify-between">
+        <span class="font-title text-title-md" data-design-text-token="title-md">Photo 1 · Kitchen Tap</span>
+        <button type="button" onclick="closeZoom()" class="min-h-touch-min px-gutter-md rounded bg-light-surface-container-lowest text-light-on-surface font-label text-label-md flex items-center gap-gutter-xs">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+          <span data-design-text-token="label-md">Close</span>
+        </button>
+      </div>
+      <div class="flex-1 flex items-center justify-center overflow-hidden py-gutter-md">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAagYisusDeBLSZZTRrGZFG9iYCkREz1IyDxrD-aAG2FFkqenABgbOyKuGVGvieVU-b4ZkJuzwKu8fppGidOeXX-9tbQiU5DKCBM5lq3_5EuAC685ZEk0PgdLXtBRwLrQSFn6YffTv1bbMqclPplJZuNox-MliZ5kFum2vxTOTustENZHcXItoD-NbKpdM3XSoTD1t8fxq8kGIoaPMDWor1w_1Eb2CRHrI8YBBad-y2BruSDG1X2Jh1Kg" alt="Full screen kitchen tap" class="max-w-full max-h-full rounded-md object-contain">
+      </div>
+      <div class="flex items-center justify-center gap-gutter-md">
+        <button type="button" class="min-h-touch-min px-gutter-md rounded bg-light-surface-container-lowest text-light-on-surface font-label text-label-md flex items-center gap-gutter-xs">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">zoom_out</span>
+          <span data-design-text-token="label-md">Zoom out</span>
+        </button>
+        <button type="button" class="min-h-touch-min px-gutter-md rounded bg-light-surface-container-lowest text-light-on-surface font-label text-label-md flex items-center gap-gutter-xs">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">zoom_in</span>
+          <span data-design-text-token="label-md">Zoom in</span>
+        </button>
+      </div>
+    </div>
+
+  </div>
+  <script>
+    function openZoom() { document.getElementById('zoom-modal').hidden = false; }
+    function closeZoom() { document.getElementById('zoom-modal').hidden = true; }
+  </script>
+
+
+</body></html>
