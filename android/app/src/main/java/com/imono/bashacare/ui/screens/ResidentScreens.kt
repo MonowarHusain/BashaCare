@@ -890,57 +890,42 @@ fun ResidentRepairsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(16.dp)
+                .padding(20.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Card(
-                    modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                BashaCareCard(modifier = Modifier.weight(1f)) {
+                    Column {
                         Text(
                             text = if (lang == Language.EN) "Active Repairs" else "চলতি কাজ",
-                            style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = FormatUtils.toLocaleDigits(activeCount, lang),
-                            style = TextStyle(
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
-                                color = PrimaryBlue
-                            )
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
 
                 if (!isTenant) {
-                    Card(
-                        modifier = Modifier.weight(1f),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
+                    BashaCareCard(modifier = Modifier.weight(1f)) {
+                        Column {
                             Text(
                                 text = if (lang == Language.EN) "Total Spend" else "মোট ব্যয়",
-                                style = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = FormatUtils.formatTaka(totalCostSum, lang),
-                                style = TextStyle(
-                                    fontSize = 24.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                            com.imono.bashacare.ui.components.BashaCareTakaAmount(
+                                amountText = FormatUtils.formatTaka(totalCostSum, lang),
+                                style = MaterialTheme.typography.titleLarge
                             )
                         }
                     }
@@ -952,7 +937,6 @@ fun ResidentRepairsScreen(
             // Status Filter Pills Strip
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 items(
@@ -981,8 +965,8 @@ fun ResidentRepairsScreen(
                     Surface(
                         onClick = { selectedStatusFilter = statusKey },
                         shape = RoundedCornerShape(12.dp),
-                        color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
+                        color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.5.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.heightIn(min = 40.dp)
                     ) {
                         Box(
@@ -991,11 +975,9 @@ fun ResidentRepairsScreen(
                         ) {
                             Text(
                                 text = displayText,
-                                style = TextStyle(
-                                    fontSize = 13.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
-                                )
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -1004,21 +986,11 @@ fun ResidentRepairsScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            Button(
-                onClick = onCreateTicketClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = Strings.createTicketButton(),
-                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                )
-            }
+            com.imono.bashacare.ui.components.BashaCarePrimaryButton(
+                text = Strings.createTicketButton(),
+                icon = Icons.Default.Add,
+                onClick = onCreateTicketClick
+            )
 
             Spacer(modifier = Modifier.height(14.dp))
 
