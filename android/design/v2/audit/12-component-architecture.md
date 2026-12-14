@@ -19,12 +19,15 @@ To avoid UI fragmentation and code duplication, Phase 1 & 2 of the Organic Expre
    - `Lato` for Titles, Labels, Body (`title-lg`, `body-lg`, `body-md`, `label-lg`)
    - `Spline Sans Mono` for Numeric Display (`mono-tabular`)
    - `Noto Sans Bengali` for Bangla Text (`bangla-headline`, `bangla-body`)
-3. **Geometry & Touch Targets (`Theme.kt`):**
+3. **Geometry & Touch Targets (`Theme.kt` & `Shape.kt`):**
    - `touch-min` = 48dp
    - `touch-primary` = 60dp
    - `touch-easy` = 72dp
-   - Card radius = 16dp (`DEFAULT`)
-   - Button radius = 16dp / Pill (`full`)
+   - Icon container radius = 12dp (`sm`)
+   - Standard button radius = 16dp
+   - Standard card radius = 20dp (`md`)
+   - Large feature card radius = 24dp (`lg`)
+   - Status chips & payment CTAs = Fully rounded (`full` / 9999dp)
 
 ---
 

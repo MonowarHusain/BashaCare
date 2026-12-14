@@ -10,12 +10,13 @@ BashaCare's primary target demographic includes senior citizens in Bangladesh. T
 
 ---
 
-### 1.2 Font Scaling & Dynamic Density Guard
+### 1.2 Font Scaling & Accessibility Objective
+- **Accessibility Objective:** Supports Android system font scaling up to 200% without clipping, double scaling, or overriding system accessibility settings.
 - **Font Scaling Options (`AppThemeState`):**
   - `NORMAL` (1.0x)
   - `LARGE` (1.15x)
   - `EXTRA_LARGE` (1.3x)
-- **Density Wrapper (`LocalDensity`):** Caps system font scaling at a maximum scale of `1.8f` to prevent line wrapping distortion and layout overflow on small devices.
+- **Staged Density Cap Removal:** The legacy `1.8f` cap in `LocalDensity` is maintained temporarily during screen-level migration to prevent unmigrated screen line overflow, with a staged plan to remove the cap completely as composables adopt flexible non-fixed heights.
 - **Base Body Text:** 17sp–18sp (`body-md` / `body-lg`).
 
 ---
@@ -42,4 +43,4 @@ BashaCare's primary target demographic includes senior citizens in Bangladesh. T
 - **Text-to-Speech Engine (`SpeechHelper.kt`):**
   - On-device Google TTS integration supporting English (`en-US`) and Bengali (`bn-BD`).
   - Reads home summaries, bill totals, and notice announcements.
-  - **Privacy Rule:** Prohibits reading 4-digit repair completion codes or passwords aloud.
+  - **Privacy Rule:** Prohibits reading repair completion codes or passwords in general audio summaries. Intentional "Listen to Code" playback is preserved exclusively for authorized residents inside detail views.

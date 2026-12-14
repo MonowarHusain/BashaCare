@@ -56,16 +56,17 @@ The current UI relies on cool blue accents, high-contrast white/black surfaces, 
 
 | Token | Current Implementation | Approved Organic Expressive v2.0 | Action Required |
 |---|---|---|---|
-| Card Radius | 16dp (`BashaCareCard`) | 16dp (`DEFAULT` radius) | Maintain 16dp card radius |
-| Button Radius | 14dp (`BashaCarePrimaryButton`) | 16dp / Full Pill (for payment CTAs) | Update button radius to 16dp / Pill |
-| Corner Radius `sm` | 12dp | 12dp | Standardize sm radius |
-| Corner Radius `md` | 20dp | 20dp | Standardize md radius |
-| Corner Radius `lg` | 24dp | 24dp | Standardize lg radius |
+| Card Radius (Standard) | 16dp (`BashaCareCard`) | 20dp (`md` card radius) | Update standard card radius from 16dp to 20dp |
+| Large Feature Card | 16dp / variable | 24dp (`lg` card radius) | Update feature cards to 24dp radius |
+| Button Radius | 14dp (`BashaCarePrimaryButton`) | 16dp / Full Pill (`full` for payment CTAs) | Update button radius to 16dp / Pill |
+| Icon Container Radius | 12dp / variable | 12dp (`sm` container radius) | Standardize icon container radius to 12dp |
+| Status Chips & Payment CTAs | Variable | Fully Rounded (`full` / 9999dp) | Standardize chips and payment CTAs to pill shape |
 | Primary CTA Height | 56dp (`BashaCarePrimaryButton`) | 60dp (`touch-primary`) | Increase primary CTA height from 56dp to 60dp |
 | Easy View Height | 64dp (variable) | 72dp (`touch-easy`) | Increase Easy View CTA height to 72dp |
 | Minimum Touch Target | 48dp | 48dp (`touch-min`) | Enforce min 48dp for all interactive elements |
 | Page Padding | 16dp | 20dp (`page-margin` / `gutter-lg`) | Update screen page padding from 16dp to 20dp |
 | Section Spacing | 16dp / 24dp | 24dp (`section`) | Standardize section spacing to 24dp |
+| Accessibility Scaling | 1.8x temporary cap | System scaling up to 200% | Support 200% system font scaling with staged cap removal |
 
 ---
 

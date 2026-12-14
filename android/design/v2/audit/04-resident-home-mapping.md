@@ -37,7 +37,7 @@ The approved Organic Expressive Resident Home design bundle includes 4 HTML visu
   - Active notices alert badge.
 
 ### 3.2 Monthly Bill Summary Card
-- **Visual Design:** Elevated surface card (`surface-container-lowest`), 16dp rounded corners, 1.5dp outline border.
+- **Visual Design:** Elevated surface card (`surface-container-lowest`), 20dp rounded corners (`md` card shape), 1.5dp outline border.
 - **Data Binding:** Binds to latest unpaid `Bill` from `bills` StateFlow.
 - **Elements:**
   - Due amount formatted in tabular numerals (`Spline Sans Mono`, e.g., `৳ 4,500`).
@@ -69,4 +69,4 @@ The approved Organic Expressive Resident Home design bundle includes 4 HTML visu
 ## 5. Prototype Functional Corrections & Discrepancies
 1. **Caretaker Call Button:** Prototype Easy View includes a direct caretaker call button. This is unverified in repository backend -> Omit or fallback to `ContactsBottomSheet` emergency call helper.
 2. **Prototype Hardcoded Mock Data:** Prototype displays static dates and amounts. Android implementation must bind dynamically to live Room/Firestore StateFlow models.
-3. **Audio Assistance (TTS):** Prototype demo JavaScript uses fake speech toggles. Android must use native `SpeechHelper` / `TextToSpeech` engine and strictly prohibit speaking 4-digit repair confirmation codes or auth secrets.
+3. **Audio Assistance (TTS):** Native `SpeechHelper` reads home summaries, bill totals, and notices. Never include repair confirmation codes or auth secrets in general audio summaries. Completion codes are never displayed on the resident home dashboard. Intentional "Listen to Code" action remains preserved exclusively inside authorized resident ticket detail views.

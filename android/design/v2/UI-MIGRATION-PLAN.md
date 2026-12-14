@@ -18,7 +18,7 @@ The design specification is backed by 28 approved Google Stitch HTML reference s
 - **Offline & Storage Stack:** Room SQLite (`AppDatabase` v6, `CacheDao`, `PendingSyncDao`), WorkManager (`SyncWorker`, `MediaClosureSyncWorker`), `PendingMediaQueue`
 - **Theme Baseline:** `BashaCareTheme`, `AppThemeState` (SharedPreferences `bashacare_mac_prefs`), `LocalEasyMode`, `LocalBashaCareColors`, `LocalDensity` (1.8x font scale cap)
 
-Detailed Audit Document: [01-architecture-inventory.md](file:///Users/monowarhusain/Development/BashaCare/android/design/v2/audit/01-architecture-inventory.md)
+Detailed Audit Document: [01-architecture-inventory.md](design/v2/audit/01-architecture-inventory.md)
 
 ---
 
@@ -32,7 +32,7 @@ The application uses Jetpack Navigation Compose (`NavHost`) with 23 registered r
 - **Workflow Routes:** `"create_ticket"`, `"log_proxy_ticket"`, `"ticket_detail/{ticketId}"`, `"complete_job/{ticketId}"`, `"receipt/{ticketId}"`, `"service_billing"`, `"operations"`, `"notices"`, `"member_requests"`, `"feedback_list"`, `"feedback_chat/{threadId}"`
 - **Admin Overlays:** `ResidentsDirectoryScreen`, `BuildingSettingsScreen`
 
-Detailed Audit Document: [02-screen-navigation-inventory.md](file:///Users/monowarhusain/Development/BashaCare/android/design/v2/audit/02-screen-navigation-inventory.md)
+Detailed Audit Document: [02-screen-navigation-inventory.md](design/v2/audit/02-screen-navigation-inventory.md)
 
 ---
 
@@ -72,7 +72,7 @@ Detailed Audit Document: [02-screen-navigation-inventory.md](file:///Users/monow
 - `11_my_bills_dark_mode` -> `BillsLedgerScreen` (Dark theme)
 - `12_billing_system_states` -> `EmptyStateCard` / System Cards (All Paid state, Overdue banner, Stale cache)
 
-Detailed Audit Documents: [04-resident-home-mapping.md](file:///Users/monowarhusain/Development/BashaCare/android/design/v2/audit/04-resident-home-mapping.md), [05-repair-workflow-mapping.md](file:///Users/monowarhusain/Development/BashaCare/android/design/v2/audit/05-repair-workflow-mapping.md), [06-billing-workflow-mapping.md](file:///Users/monowarhusain/Development/BashaCare/android/design/v2/audit/06-billing-workflow-mapping.md)
+Detailed Audit Documents: [04-resident-home-mapping.md](design/v2/audit/04-resident-home-mapping.md), [05-repair-workflow-mapping.md](design/v2/audit/05-repair-workflow-mapping.md), [06-billing-workflow-mapping.md](design/v2/audit/06-billing-workflow-mapping.md)
 
 ---
 
@@ -92,18 +92,20 @@ Detailed Audit Documents: [04-resident-home-mapping.md](file:///Users/monowarhus
 - **Geometry & Touch Targets:**
   - `touch-min` = 48dp, `touch-primary` = 60dp, `touch-easy` = 72dp
   - Page margin = 20dp (`gutter-lg`), Section spacing = 24dp (`section`)
-  - Card corner radius = 16dp (`DEFAULT`), Button radius = 16dp / Pill (`full`)
+  - Icon container radius = 12dp (`sm`), Standard button radius = 16dp
+  - Standard card radius = 20dp (`md`), Large feature card radius = 24dp (`lg`)
+  - Status chips & payment CTAs = Fully rounded (`full` / 9999dp)
 
-Detailed Audit Document: [03-design-system-gap-analysis.md](file:///Users/monowarhusain/Development/BashaCare/android/design/v2/audit/03-design-system-gap-analysis.md)
+Detailed Audit Document: [03-design-system-gap-analysis.md](design/v2/audit/03-design-system-gap-analysis.md)
 
 ---
 
 ## 6. Reusable Component Inventory
 Centralized in `com.imono.bashacare.ui.components.BashaCareDesignComponents.kt`:
-- `BashaCareCard` (Standard 16dp radius, 1.5dp outline border, flat elevation)
-- `BashaCarePrimaryButton` (60dp primary solid action CTA)
-- `BashaCareSecondaryButton` (60dp outlined CTA)
-- `BashaCareBkashButton` (60dp bKash brand pink `#E2136E` CTA)
+- `BashaCareCard` (Standard 20dp radius, 1.5dp outline border, flat elevation)
+- `BashaCarePrimaryButton` (60dp primary solid action CTA, 16dp shape)
+- `BashaCareSecondaryButton` (60dp outlined CTA, 16dp shape)
+- `BashaCareBkashButton` (60dp bKash brand pink `#E2136E` CTA, fully rounded pill)
 - `BashaCareStatusBadge` (Multi-modal WCAG AA pill with text + icon + color)
 - `BashaCareHeaderCard` (Top bar header with resident avatar, building name & TTS)
 - `BashaCareSyncStatusPill` (Dynamic top bar sync status pill: `CheckCircle` vs `CloudUpload`)
@@ -112,15 +114,15 @@ Centralized in `com.imono.bashacare.ui.components.BashaCareDesignComponents.kt`:
 - `BillPaymentInfoSheet` (bKash & manual payment modal)
 - `EmptyStateCard` (Standard empty/loading/error/offline state card)
 
-Detailed Audit Document: [12-component-architecture.md](file:///Users/monowarhusain/Development/BashaCare/android/design/v2/audit/12-component-architecture.md)
+Detailed Audit Document: [12-component-architecture.md](design/v2/audit/12-component-architecture.md)
 
 ---
 
 ## 7. Functional & Security Preservation Requirements
 
-### 7.1 Security Preservation
+### 7.1 Security & Confirmation Code Accessibility Preservation
 1. **Firestore Authorization:** UI styling MUST NOT replace Firestore Security Rules.
-2. **OTP Secrecy:** 4-digit repair completion OTP (`completionOtp`) MUST remain hidden from managers/mistris and MUST NEVER be read over TTS.
+2. **OTP Secrecy & Accessibility:** 4-digit repair completion code (`completionOtp`) is visible strictly to authorized resident ticket owners and building admins inside authorized detail views. Intentional "Listen to Code" playback is preserved for authorized residents. It MUST NEVER be exposed to manager or mistri accounts, rendered on the resident home dashboard, or included in general home audio summaries.
 3. **Password Profile Lockout:** Users with `mustChangePassword == true` MUST be strictly blocked from home/ledger routes.
 
 ### 7.2 Financial & Payment Preservation
@@ -129,7 +131,7 @@ Detailed Audit Document: [12-component-architecture.md](file:///Users/monowarhus
 3. **Petty Cash BDT 500 Limit:** Petty cash disbursements are capped at BDT 500 without prior admin approval. Total repair cost has no 500 taka limit.
 4. **Immutable Ticket Locking:** Closed tickets are permanently locked against edits, photo deletion, or status modification.
 
-Detailed Audit Documents: [07-authentication-security-audit.md](file:///Users/monowarhusain/Development/BashaCare/android/design/v2/audit/07-authentication-security-audit.md), [09-repair-integrity-audit.md](file:///Users/monowarhusain/Development/BashaCare/android/design/v2/audit/09-repair-integrity-audit.md), [10-payment-integrity-audit.md](file:///Users/monowarhusain/Development/BashaCare/android/design/v2/audit/10-payment-integrity-audit.md)
+Detailed Audit Documents: [07-authentication-security-audit.md](design/v2/audit/07-authentication-security-audit.md), [09-repair-integrity-audit.md](design/v2/audit/09-repair-integrity-audit.md), [10-payment-integrity-audit.md](design/v2/audit/10-payment-integrity-audit.md)
 
 ---
 

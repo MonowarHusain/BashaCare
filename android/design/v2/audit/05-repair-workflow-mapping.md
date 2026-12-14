@@ -40,6 +40,6 @@ The application supports a strict 5-stage backend lifecycle in `Ticket.kt`:
 
 ## 3. Prototype Functional Corrections & Security Boundaries
 1. **Petty Cash Limit vs Total Cost Label:** Prototype 06 mislabeled total repair cost with a BDT 500 limit. **Correction:** Total repair cost is unlimited; petty cash expense reimbursement limit is BDT 500 without prior admin approval.
-2. **Confirmation Code Privacy:** The 4-digit completion code (`completionOtp`) MUST only be displayed to the resident ticket owner and building admin. It MUST NEVER be exposed to managers, mistris, or spoken via Text-to-Speech (`SpeechHelper`).
+2. **Confirmation Code Accessibility & Privacy:** The 4-digit completion code (`completionOtp`) is visible strictly to authorized resident ticket owners and building admins inside authorized detail views. Intentional "Listen to Code" playback is preserved for authorized residents. It MUST NEVER be exposed to manager or mistri accounts, rendered on the resident home dashboard, or included in general home audio summaries.
 3. **Immutable Ticket Locking:** Once status is `closed`, the ticket becomes permanently immutable. No photo deletion, edits, or status changes are permitted in the UI.
 4. **Offline vs Online Submission Distinction:** Upon ticket creation, the UI MUST distinguish between a server-confirmed submission (`isSynced == true`) and a locally queued offline ticket (`pendingSyncCount > 0`).

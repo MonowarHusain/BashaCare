@@ -12,7 +12,8 @@
 ## 2. Confirmation Code & Admin Override Rules
 - **4-Digit Resident Completion Code (`completionOtp`):**
   - Generated securely when ticket is created.
-  - Visible ONLY on the resident ticket owner's Home/Detail screen.
+  - Visible ONLY on authorized resident ticket detail views (hidden from manager accounts and never rendered on resident home dashboard).
+  - Intentional "Listen to Code" playback is preserved for authorized residents (never included in general audio summaries).
   - Required to confirm closure in `DualGateClosurePanel`.
 - **Admin Override Closure:**
   - Building Admins can bypass OTP closure if resident is absent or unresponsive.
