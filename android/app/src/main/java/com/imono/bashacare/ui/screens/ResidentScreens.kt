@@ -322,44 +322,41 @@ fun ResidentTileHubScreen(
                         onReadSummaryClick = { speechHelper.speak("home_summary", summaryText, lang) }
                     )
 
-                    // Top Bar Extension: Dedicated Dynamic Sync Status Pill
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.Start,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Dynamic Sync Status Pill (Theme Aware)
-                        val isSynced = pendingSyncCount == 0
-                        val bashaColors = LocalBashaCareColors.current
-                        val containerBg = if (isSynced) bashaColors.statusVerifiedContainer else bashaColors.statusPendingContainer
-                        val contentColor = if (isSynced) bashaColors.statusVerifiedText else bashaColors.statusPendingText
-
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = containerBg,
-                            border = BorderStroke(1.dp, contentColor.copy(alpha = 0.4f))
+                    // Top Bar Extension: Dynamic Sync Status Pill (Shown ONLY when pendingSyncCount > 0)
+                    if (pendingSyncCount > 0) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.Start,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            val bashaColors = LocalBashaCareColors.current
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = bashaColors.statusPendingContainer,
+                                border = BorderStroke(1.dp, bashaColors.statusPendingText.copy(alpha = 0.4f))
                             ) {
-                                Icon(
-                                    imageVector = if (isSynced) Icons.Default.CheckCircle else Icons.Default.CloudUpload,
-                                    contentDescription = null,
-                                    tint = contentColor,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (isSynced) Strings.statusSaved(lang) else Strings.statusPendingSync(pendingSyncCount, lang),
-                                    style = TextStyle(
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = contentColor
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CloudUpload,
+                                        contentDescription = null,
+                                        tint = bashaColors.statusPendingText,
+                                        modifier = Modifier.size(16.dp)
                                     )
-                                )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = Strings.statusPendingSync(pendingSyncCount, lang),
+                                        style = TextStyle(
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = bashaColors.statusPendingText
+                                        )
+                                    )
+                                }
                             }
                         }
                     }
@@ -480,9 +477,9 @@ fun ResidentTileHubScreen(
                     }
                 }
 
-                // Stitch Screen Component 2: Monthly Service Bill Feature Card
+                // Stitch Screen Component 2: Monthly Service Bill Feature Card (Approved Reference)
                 val billStatusText = when {
-                    unpaidBill != null -> if (lang == Language.EN) "Due" else "বকেয়া"
+                    unpaidBill != null -> if (lang == Language.EN) "Unpaid" else "অপরিশোধিত"
                     unverifiedReceiptCount > 0 -> if (lang == Language.EN) "Unverified" else "যাচাইহীন"
                     else -> if (lang == Language.EN) "Paid" else "পরিশোধিত"
                 }
@@ -499,19 +496,12 @@ fun ResidentTileHubScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
-                                Text(
-                                    text = if (lang == Language.EN) "Monthly Service Bill" else "মাসিক সার্ভিস বিল",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (lang == Language.EN) "Current Billing Period" else "চলতি বিলিং সময়সীমা",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Text(
+                                text = if (lang == Language.EN) "Monthly service bill" else "মাসিক সার্ভিস বিল",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
 
                             com.imono.bashacare.ui.components.BashaCareStatusBadge(
                                 label = billStatusText,
@@ -524,103 +514,249 @@ fun ResidentTileHubScreen(
                             style = com.imono.bashacare.ui.theme.TabularTakaAmount.copy(fontSize = 34.sp, lineHeight = 40.sp)
                         )
 
+                        // Soft Sage "View bill breakdown >" Tile Button
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable { showBillInfoSheet = true }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (lang == Language.EN) "View bill breakdown" else "বিল বিবরণ দেখুন",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
                         if (unpaidBill != null) {
                             com.imono.bashacare.ui.components.BashaCareBkashButton(
                                 amountText = FormatUtils.formatTaka(unpaidBill.totalDue, lang),
                                 onClick = { showBillInfoSheet = true }
                             )
-                        } else {
-                            com.imono.bashacare.ui.components.BashaCareSecondaryButton(
-                                text = if (lang == Language.EN) "View Bill Ledger" else "বিল লেজার দেখুন",
-                                onClick = onNavigateToBillsLedger
+                        }
+                    }
+                }
+
+                // Stitch Component 3: Two Side-by-Side Tonal Action Tiles (Approved Reference)
+                val unreadFeedbackCount by viewModel.unreadFeedbackCount.collectAsState()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Left: Report a problem (Soft Sage Tile)
+                    Surface(
+                        onClick = onNavigateToCreateTicket,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Build,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = Strings.reportProblemButton(lang),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+
+                    // Right: Message management (Soft Peach Tile)
+                    Surface(
+                        onClick = onNavigateToFeedback,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(20.dp),
+                        color = com.imono.bashacare.ui.theme.OrganicLightTertiaryContainer
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = com.imono.bashacare.ui.theme.OrganicLightTertiary,
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Chat,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+
+                                if (unreadFeedbackCount > 0) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primary
+                                    ) {
+                                        Text(
+                                            text = unreadFeedbackCount.toString(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Text(
+                                text = if (lang == Language.EN) "Message management" else "বার্তা পাঠান",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = com.imono.bashacare.ui.theme.OrganicLightOnTertiaryContainer
                             )
                         }
                     }
                 }
 
-                // Stitch Screen Component 3: Open Repairs & Primary Action Card
-                BashaCareCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(
-                                    text = if (lang == Language.EN) "Open Repairs" else "চলমান মেরামত",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (openRepairBadgeCount == 0)
-                                        (if (lang == Language.EN) "No active repair requests" else "কোনো সক্রিয় কাজ নেই")
-                                    else
-                                        "${FormatUtils.toLocaleDigits(openRepairBadgeCount, lang)} ${if (lang == Language.EN) "active tickets" else "টি সমস্যা সক্রিয়"}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            TextButton(onClick = onNavigateToRepairs) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = if (lang == Language.EN) "View All" else "সব দেখুন",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                }
-                            }
-                        }
-
-                        com.imono.bashacare.ui.components.BashaCarePrimaryButton(
-                            text = Strings.reportProblemButton(lang),
-                            icon = Icons.Default.Add,
-                            onClick = onNavigateToCreateTicket
-                        )
-                    }
-                }
-
-                // Stitch Component 4: Feedback & Management Chat Tile Card
-                val unreadFeedbackCount by viewModel.unreadFeedbackCount.collectAsState()
-                com.imono.bashacare.ui.components.BashaCareActionTile(
-                    title = Strings.feedbackAndChat(lang),
-                    subtitle = if (lang == Language.EN) "Chat with building management" else "বিল্ডিং ম্যানেজমেন্টের সাথে কথা বলুন",
-                    icon = Icons.AutoMirrored.Filled.Chat,
-                    badgeCount = unreadFeedbackCount,
-                    onClick = onNavigateToFeedback
-                )
-
-                // Recent Maintenance Section
+                // Stitch Component 4: Active Repairs Summary (Approved Reference)
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = Strings.recentMaintenanceTickets(lang),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    if (latestTicket == null) {
-                        BashaCareCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (lang == Language.EN) "Active repairs" else "চলমান মেরামত",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        TextButton(onClick = onNavigateToRepairs) {
                             Text(
-                                text = if (lang == Language.EN) "No repair history yet" else "এখনো কোনো মেরামতের তথ্য নেই",
+                                text = if (lang == Language.EN) "View all" else "সব দেখুন",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    BashaCareCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = FormatUtils.toLocaleDigits(openRepairBadgeCount, lang),
+                                style = MaterialTheme.typography.displayMedium.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = if (openRepairBadgeCount == 0)
+                                    (if (lang == Language.EN) "No active repair requests" else "কোনো সক্রিয় কাজ নেই")
+                                else
+                                    (if (lang == Language.EN) "Active repair requests" else "টি সমস্যা সক্রিয়"),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+
+                            // Soft Sage "View my repairs >" Tile Button
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clickable { onNavigateToRepairs() }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (lang == Language.EN) "View my repairs" else "আমার মেরামত দেখুন",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                         }
-                    } else {
-                        TicketItemCard(ticket = latestTicket, onClick = onNavigateToRepairs)
                     }
                 }
 
-                // Stitch Component 5: Building Notices Section
-                if (latestNotice != null) {
+                // Stitch Component 5: Building Notices Section (Approved Reference)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (lang == Language.EN) "Building notices" else "ভবনের নোটিশ",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        TextButton(onClick = onNavigateToNotices) {
+                            Text(
+                                text = if (lang == Language.EN) "View all" else "সব দেখুন",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
                     BashaCareCard(onClick = onNavigateToNotices) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -629,45 +765,38 @@ fun ResidentTileHubScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
                                     modifier = Modifier.size(40.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.Announcement,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
                                 Column {
                                     Text(
-                                        text = if (lang == Language.EN) "Latest Notice" else "সর্বশেষ নোটিশ",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = latestNotice.title,
+                                        text = latestNotice?.title ?: (if (lang == Language.EN) "Latest building notices" else "সর্বশেষ ভবনের নোটিশ"),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    Text(
+                                        text = if (lang == Language.EN) "Read updates from management" else "ব্যবস্থাপনা কমিটির নতুন নোটিশ পড়ুন",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                            }
-
-                            if (unreadNoticeCount > 0) {
-                                com.imono.bashacare.ui.components.BashaCareStatusBadge(
-                                    label = if (lang == Language.EN) "New" else "নতুন",
-                                    statusType = com.imono.bashacare.ui.components.BashaCareStatusType.URGENT
-                                )
                             }
                         }
                     }
