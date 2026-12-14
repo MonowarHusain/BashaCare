@@ -16,4 +16,4 @@
 | TASK-0.12 | Assess accessibility and bilingual UI requirements | `design/v2/audit/11-accessibility-audit.md`, `IMPLEMENTATION-LOG.md` | Audited touch targets (60dp/72dp), font scale (1.8x cap), TTS & BN font | `c279477` | Pushed | None |
 | TASK-0.13 | Propose reusable Compose design system architecture | `design/v2/audit/12-component-architecture.md`, `IMPLEMENTATION-LOG.md` | Proposed centralized tokens, 60dp buttons & BashaCareDesignComponents | `9c723bd` | Pushed | None |
 | TASK-0.14 | Define accessibility and functional regression tests | `design/v2/audit/13-testing-strategy.md`, `IMPLEMENTATION-LOG.md` | Verified unit tests pass, mapped Compose previews, TalkBack & sync tests | `cf0905d` | Pushed | None |
-| TASK-0.15 | Finalize Organic Expressive UI migration roadmap | `design/v2/UI-MIGRATION-PLAN.md`, `IMPLEMENTATION-LOG.md` | Created master migration plan consolidating all 15 audit tasks & phases | Pending | Pending | None |
+| TASK-0.15 | Finalize Organic Expressive UI migration roadmap | `design/v2/UI-MIGRATION-PLAN.md`, `IMPLEMENTATION-LOG.md` | Created master migration plan consolidating all 15 audit tasks & phases | `dc87195` | Pushed | None |
