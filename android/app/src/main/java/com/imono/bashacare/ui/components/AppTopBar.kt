@@ -151,11 +151,9 @@ fun HomeHeaderCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = activeBuilding?.name ?: Strings.appTitle(),
-                            style = TextStyle(
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -170,11 +168,9 @@ fun HomeHeaderCard(
                     }
                     Text(
                         text = subtitleText,
-                        style = TextStyle(
-                            fontSize = 13.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
