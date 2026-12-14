@@ -3,7 +3,6 @@ package com.imono.bashacare.ui.screens
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -126,7 +125,7 @@ fun ServiceBillingScreen(
     }
     val isBn = lang == Language.BN
 
-    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
@@ -560,7 +559,6 @@ fun ServiceBillingScreen(
             lang = lang,
             onDismiss = { billToVerifyCash = null },
             onConfirm = { payerName ->
-                val bId = bill.buildingId
                 viewModel.verifyBillPayment(
                     billId = bill.id,
                     paymentMethod = "Cash",
