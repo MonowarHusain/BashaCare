@@ -458,10 +458,10 @@ fun BashaCareStatusBadge(
 }
 
 /**
- * Standard Top Offline Sync Status Banner Strip
+ * Standalone Dynamic Sync Status Pill Component
  */
 @Composable
-fun BashaCareSyncBanner(
+fun BashaCareSyncStatusPill(
     pendingSyncCount: Int,
     lang: Language = AppLanguageState.currentLanguage,
     modifier: Modifier = Modifier
@@ -472,6 +472,42 @@ fun BashaCareSyncBanner(
     val containerBg = if (isSynced) bashaColors.statusVerifiedContainer else bashaColors.statusPendingContainer
     val contentColor = if (isSynced) bashaColors.statusVerifiedText else bashaColors.statusPendingText
 
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(9999.dp),
+        color = containerBg,
+        border = BorderStroke(1.dp, contentColor.copy(alpha = 0.4f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (isSynced) Icons.Default.CheckCircle else Icons.Default.CloudUpload,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (isSynced) Strings.statusSaved(lang) else Strings.statusPendingSync(pendingSyncCount, lang),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = contentColor
+            )
+        }
+    }
+}
+
+/**
+ * Standard Top Offline Sync Status Banner Strip
+ */
+@Composable
+fun BashaCareSyncBanner(
+    pendingSyncCount: Int,
+    lang: Language = AppLanguageState.currentLanguage,
+    modifier: Modifier = Modifier
+) {
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -480,32 +516,10 @@ fun BashaCareSyncBanner(
             horizontalArrangement = Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = containerBg,
-                border = BorderStroke(1.dp, contentColor.copy(alpha = 0.4f))
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (isSynced) Icons.Default.CheckCircle else Icons.Default.CloudUpload,
-                        contentDescription = null,
-                        tint = contentColor,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (isSynced) Strings.statusSaved(lang) else Strings.statusPendingSync(pendingSyncCount, lang),
-                        style = TextStyle(
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = contentColor
-                        )
-                    )
-                }
-            }
+            BashaCareSyncStatusPill(
+                pendingSyncCount = pendingSyncCount,
+                lang = lang
+            )
         }
         HorizontalDivider(thickness = 1.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
     }
