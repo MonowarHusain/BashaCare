@@ -1638,8 +1638,8 @@ fun CreateTicketScreen(
                                     category = catKey
                                 },
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (isSelected) PrimaryBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.5.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
+                                color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.5.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 52.dp)
@@ -1651,7 +1651,7 @@ fun CreateTicketScreen(
                                     Icon(
                                         imageVector = catIcon,
                                         contentDescription = null,
-                                        tint = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(24.dp)
                                     )
                                     Spacer(modifier = Modifier.width(12.dp))
@@ -1660,7 +1660,7 @@ fun CreateTicketScreen(
                                         style = TextStyle(
                                             fontSize = 16.sp,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.onSurface
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                         )
                                     )
                                 }
@@ -1688,13 +1688,13 @@ fun CreateTicketScreen(
                             },
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             shape = RoundedCornerShape(10.dp),
-                            color = if (scope == "flat") PrimaryBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, if (scope == "flat") PrimaryBlue else MaterialTheme.colorScheme.outline)
+                            color = if (scope == "flat") MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.5.dp, if (scope == "flat") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = Strings.scopeInsideFlat(lang),
-                                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (scope == "flat") PrimaryBlue else MaterialTheme.colorScheme.onSurface)
+                                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (scope == "flat") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                                 )
                             }
                         }
@@ -1706,13 +1706,13 @@ fun CreateTicketScreen(
                             },
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             shape = RoundedCornerShape(10.dp),
-                            color = if (scope == "common") PrimaryBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, if (scope == "common") PrimaryBlue else MaterialTheme.colorScheme.outline)
+                            color = if (scope == "common") MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.5.dp, if (scope == "common") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = Strings.scopeCommonArea(lang),
-                                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (scope == "common") PrimaryBlue else MaterialTheme.colorScheme.onSurface)
+                                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (scope == "common") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                                 )
                             }
                         }
@@ -1736,8 +1736,8 @@ fun CreateTicketScreen(
                                         selectedFlatId = flatOpt
                                     },
                                     shape = RoundedCornerShape(10.dp),
-                                    color = if (isSelected) PrimaryBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(1.5.dp, if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline),
+                                    color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.5.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                                     modifier = Modifier.heightIn(min = 44.dp)
                                 ) {
                                     Box(
@@ -1749,7 +1749,7 @@ fun CreateTicketScreen(
                                             style = TextStyle(
                                                 fontSize = 14.sp,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.onSurface
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                             )
                                         )
                                     }
