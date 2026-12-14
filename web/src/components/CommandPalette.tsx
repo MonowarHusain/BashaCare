@@ -211,7 +211,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
         group: "Quick Actions",
         title: lang === "bn" ? "+ নতুন মেরামত টিকিট" : "+ New Repair Ticket",
         subtitle: "Report an issue inside flat or common area",
-        icon: <Plus className="w-4 h-4 text-[#007AFF]" />,
+        icon: <Plus className="w-4 h-4 text-primary" />,
         onSelect: () => {
           onClose();
           openCreateTicketModal();
@@ -224,7 +224,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
               group: "Quick Actions" as const,
               title: lang === "bn" ? "মাসিক বিল তৈরি (Generate Bills)" : "Generate Monthly Bills",
               subtitle: "Create service charge bills for building flats",
-              icon: <CreditCard className="w-4 h-4 text-[#007AFF]" />,
+              icon: <CreditCard className="w-4 h-4 text-primary" />,
               onSelect: () => {
                 onClose();
                 triggerRouteLoading();
@@ -236,7 +236,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
               group: "Quick Actions" as const,
               title: lang === "bn" ? "ডিজেল রিফিল লগ (Log Diesel Refill)" : "Log Diesel Refill",
               subtitle: "Record generator diesel liters, cost & hour-meter",
-              icon: <Fuel className="w-4 h-4 text-[#007AFF]" />,
+              icon: <Fuel className="w-4 h-4 text-primary" />,
               onSelect: () => {
                 onClose();
                 triggerRouteLoading();
@@ -248,7 +248,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
               group: "Quick Actions" as const,
               title: lang === "bn" ? "সদস্য আমন্ত্রণ (Invite Member)" : "Invite Member",
               subtitle: "Send email invite or merge existing flat",
-              icon: <UserPlus className="w-4 h-4 text-[#007AFF]" />,
+              icon: <UserPlus className="w-4 h-4 text-primary" />,
               onSelect: () => {
                 onClose();
                 triggerRouteLoading();
@@ -264,7 +264,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
               group: "Quick Actions" as const,
               title: lang === "bn" ? "NRB মাসিক ডাইজেস্ট পাঠান" : "Send NRB Monthly Digest",
               subtitle: "Preview and email monthly statements to flat owners",
-              icon: <Mail className="w-4 h-4 text-[#007AFF]" />,
+              icon: <Mail className="w-4 h-4 text-primary" />,
               onSelect: () => {
                 onClose();
                 triggerRouteLoading();
@@ -318,7 +318,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
           title: tk.title,
           subtitle: `Flat ${tk.flatId} • ${tk.category}${tk.vendorName ? ` • ${tk.vendorName}` : ""}`,
           badge: cost > 0 ? `${tk.status} • ${formatTaka(cost, lang)}` : tk.status,
-          icon: <Wrench className="w-4 h-4 text-slate-500 dark:text-zinc-400" />,
+          icon: <Wrench className="w-4 h-4 text-fg-muted" />,
           onSelect: () => {
             onClose();
             openTicketDrawer(tk.id);
@@ -391,28 +391,35 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
   return (
     <div
-      className="fixed inset-0 z-[80] bg-black/45 flex items-start justify-center pt-[12vh] px-4 no-print"
+      className="fixed inset-0 z-[80] bg-black/50 flex items-start justify-center pt-[12vh] px-4 no-print"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] shadow-2xl overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label={lang === "bn" ? "দ্রুত অনুসন্ধান" : "Quick Search"}
+        className="w-full max-w-xl oe-card bg-surface-container-lowest border-outline-variant shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Search Header */}
-        <div className="flex items-center gap-2.5 px-4 h-12 border-b border-slate-200 dark:border-[#26262c]">
-          <Search className="w-4 h-4 text-slate-400 dark:text-zinc-500 shrink-0" />
+        <div className="flex items-center gap-2.5 px-4 min-h-[52px] border-b border-outline-variant">
+          <Search className="w-4 h-4 text-fg-muted shrink-0" />
           <input
             ref={inputRef}
             type="text"
             value={queryText}
             onChange={(e) => setQueryText(e.target.value)}
-            placeholder="Search tickets, flats (e.g. 5B), pages, or actions..."
-            className="flex-1 bg-transparent text-sm text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none"
+            placeholder={
+              lang === "bn"
+                ? "টিকিট, ফ্ল্যাট (যেমন 4B), পাতা বা কাজ খুঁজুন..."
+                : "Search tickets, flats (e.g. 5B), pages, or actions..."
+            }
+            className="flex-1 bg-transparent text-sm text-fg placeholder:text-fg-muted focus:outline-none"
           />
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-icon text-fg-muted hover:text-fg hover:bg-surface-container transition-colors"
             aria-label="Close command palette"
           >
             <X className="w-4 h-4" />
@@ -422,7 +429,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
         {/* Results */}
         <div className="max-h-[60vh] overflow-y-auto p-2 space-y-2">
           {items.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-500 dark:text-zinc-400">
+            <div className="py-10 text-center text-xs text-fg-muted">
               No matching tickets, pages, or actions.
             </div>
           ) : (
@@ -431,7 +438,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
               if (groupItems.length === 0) return null;
               return (
                 <div key={groupName}>
-                  <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                  <div className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
                     {groupName}
                   </div>
                   <div className="space-y-0.5">
@@ -444,10 +451,10 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
                           type="button"
                           onMouseEnter={() => setActiveIndex(flatIdx)}
                           onClick={item.onSelect}
-                          className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-left transition-colors ${
+                          className={`w-full min-h-touch flex items-center justify-between gap-3 px-3 py-2 rounded-button text-left transition-colors ${
                             isSelected
-                              ? "bg-[#007AFF]/10 text-slate-900 dark:text-zinc-100"
-                              : "text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-[#1c1c21]"
+                              ? "bg-secondary-container text-on-secondary-container"
+                              : "text-fg hover:bg-surface-container"
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -455,7 +462,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
                             <div className="min-w-0">
                               <div className="text-xs font-semibold truncate">{item.title}</div>
                               {item.subtitle && (
-                                <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
+                                <div className="text-[11px] text-fg-muted truncate">
                                   {item.subtitle}
                                 </div>
                               )}
@@ -463,12 +470,12 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
                             {item.badge && (
-                              <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c1c21] border border-slate-200 dark:border-[#26262c] text-[10px] font-mono text-slate-600 dark:text-zinc-300 tabular-nums">
+                              <span className="px-2 py-0.5 rounded-pill bg-surface-container border border-outline-variant text-[11px] font-mono text-fg-muted tabular-nums">
                                 {item.badge}
                               </span>
                             )}
                             {isSelected && (
-                              <CornerDownLeft className="w-3.5 h-3.5 text-[#007AFF]" />
+                              <CornerDownLeft className="w-3.5 h-3.5 text-primary" />
                             )}
                           </div>
                         </button>
@@ -482,7 +489,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
         </div>
 
         {/* Footer hints */}
-        <div className="px-4 py-2 border-t border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#111114] flex items-center justify-between text-[11px] text-slate-500 dark:text-zinc-400">
+        <div className="px-4 py-2.5 border-t border-outline-variant bg-surface-container-low flex items-center justify-between text-xs text-fg-muted">
           <div className="flex items-center gap-3">
             <span>↑↓ Navigate</span>
             <span>↵ Open</span>

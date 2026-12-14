@@ -1,7 +1,20 @@
 "use client";
 
 import React from "react";
-import { CheckCircle2, Clock, Lock, Shield, ShieldCheck, Unlock } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  CircleDot,
+  Clock,
+  KeyRound,
+  Lock,
+  Shield,
+  ShieldCheck,
+  Unlock,
+  Wrench,
+  XCircle,
+} from "lucide-react";
+import { usePreferences } from "@/context/PreferencesContext";
 
 interface RoleBadgeProps {
   role: string;
@@ -10,24 +23,42 @@ interface RoleBadgeProps {
 }
 
 export function RoleBadge({ role, label, showIcon = true }: RoleBadgeProps) {
+  const { lang } = usePreferences();
   const normalized = (role || "tenant").toLowerCase();
 
   const colorClass =
     normalized === "admin"
-      ? "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/20"
+      ? "bg-tertiary-container text-on-tertiary-container border-tertiary/25"
       : normalized === "manager"
-      ? "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20"
+      ? "bg-warning-container text-on-warning-container border-warning/25"
       : normalized === "owner"
-      ? "bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF] border-[#007AFF]/20"
-      : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20";
+      ? "bg-secondary-container text-on-secondary-container border-outline-variant"
+      : "bg-success-container text-on-success-container border-success/25";
+
+  const localizedRole =
+    normalized === "admin"
+      ? lang === "bn"
+        ? "এডমিন"
+        : "Admin"
+      : normalized === "manager"
+      ? lang === "bn"
+        ? "ম্যানেজার"
+        : "Manager"
+      : normalized === "owner"
+      ? lang === "bn"
+        ? "মালিক"
+        : "Owner"
+      : lang === "bn"
+      ? "ভাড়াটিয়া"
+      : "Tenant";
 
   return (
     <span
-      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-medium capitalize ${colorClass}`}
+      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-pill border text-xs font-semibold ${colorClass}`}
     >
-      {showIcon && normalized === "admin" && <Shield className="w-3 h-3" />}
-      {showIcon && normalized === "manager" && <ShieldCheck className="w-3 h-3" />}
-      <span>{label || normalized}</span>
+      {showIcon && normalized === "admin" && <Shield className="w-3.5 h-3.5 shrink-0" />}
+      {showIcon && normalized === "manager" && <ShieldCheck className="w-3.5 h-3.5 shrink-0" />}
+      <span>{label || localizedRole}</span>
     </span>
   );
 }
@@ -39,84 +70,116 @@ interface StatusBadgeProps {
 }
 
 export function StatusBadge({ status, isLocked, label }: StatusBadgeProps) {
+  const { lang } = usePreferences();
+  const baseClass =
+    "inline-flex items-center gap-1.5 px-3 py-1 rounded-pill border text-xs font-semibold whitespace-nowrap";
+
   if (isLocked || status === "completed" || status === "closed") {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold">
-        <Lock className="w-3 h-3" />
-        <span>{label || "Locked"}</span>
+      <span
+        className={`${baseClass} bg-success-container border-success/25 text-on-success-container`}
+      >
+        <Lock className="w-3.5 h-3.5 shrink-0" />
+        <span>{label || (lang === "bn" ? "লকড্" : "Locked")}</span>
       </span>
     );
   }
   if (status === "work_done") {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-900 text-[#007AFF] text-[11px] font-semibold">
-        <Clock className="w-3 h-3" />
-        <span>{label || "Work Done"}</span>
+      <span
+        className={`${baseClass} bg-secondary-container border-outline-variant text-on-secondary-container`}
+      >
+        <Clock className="w-3.5 h-3.5 shrink-0" />
+        <span>{label || (lang === "bn" ? "কাজ সম্পন্ন" : "Work Done")}</span>
       </span>
     );
   }
   if (status === "paid") {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-        <CheckCircle2 className="w-3 h-3" />
-        <span>{label || "Paid"}</span>
+      <span
+        className={`${baseClass} bg-success-container border-success/25 text-on-success-container`}
+      >
+        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+        <span>{label || (lang === "bn" ? "পরিশোধিত" : "Paid")}</span>
       </span>
     );
   }
   if (status === "submitted") {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
-        <Clock className="w-3 h-3" />
-        <span>{label || "Verification Pending"}</span>
+      <span
+        className={`${baseClass} bg-warning-container border-warning/25 text-on-warning-container`}
+      >
+        <Clock className="w-3.5 h-3.5 shrink-0" />
+        <span>{label || (lang === "bn" ? "যাচাই বাকি" : "Verification Pending")}</span>
       </span>
     );
   }
   if (status === "unpaid") {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-red-500/10 text-red-700 dark:text-red-300 border border-red-500/20">
-        <span>{label || "Unpaid"}</span>
+      <span
+        className={`${baseClass} bg-surface-container-low border-danger/45 text-danger`}
+      >
+        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+        <span>{label || (lang === "bn" ? "বকেয়া" : "Unpaid")}</span>
       </span>
     );
   }
   if (status === "active") {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-        <Unlock className="w-2.5 h-2.5" />
-        <span>{label || "Active"}</span>
+      <span
+        className={`${baseClass} bg-warning-container border-warning/25 text-on-warning-container`}
+      >
+        <Unlock className="w-3.5 h-3.5 shrink-0" />
+        <span>{label || (lang === "bn" ? "সক্রিয়" : "Active")}</span>
       </span>
     );
   }
   if (status === "awaiting_approval" || status === "pending_approval") {
     return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-900 text-amber-700 dark:text-amber-300 text-[11px] font-semibold">
-        {label || "Needs Approval"}
+      <span
+        className={`${baseClass} bg-warning-container border-warning/25 text-on-warning-container`}
+      >
+        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+        <span>{label || (lang === "bn" ? "অনুমোদন বাকি" : "Needs Approval")}</span>
       </span>
     );
   }
   if (status === "awaiting_verification") {
     return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-900 text-[#007AFF] text-[11px] font-semibold">
-        {label || "Verify OTP"}
+      <span
+        className={`${baseClass} bg-tertiary-container border-tertiary/25 text-on-tertiary-container`}
+      >
+        <KeyRound className="w-3.5 h-3.5 shrink-0" />
+        <span>{label || (lang === "bn" ? "ওটিপি যাচাই" : "Verify OTP")}</span>
       </span>
     );
   }
   if (status === "in_progress") {
     return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 text-blue-700 dark:text-blue-300 text-[11px] font-semibold">
-        {label || "Working"}
+      <span
+        className={`${baseClass} bg-secondary-container border-outline-variant text-on-secondary-container`}
+      >
+        <Wrench className="w-3.5 h-3.5 shrink-0" />
+        <span>{label || (lang === "bn" ? "কাজ চলছে" : "Working")}</span>
       </span>
     );
   }
   if (status === "rejected") {
     return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-[11px] font-semibold">
-        {label || "Rejected"}
+      <span
+        className={`${baseClass} bg-surface-container-low border-danger/45 text-danger`}
+      >
+        <XCircle className="w-3.5 h-3.5 shrink-0" />
+        <span>{label || (lang === "bn" ? "বাতিল" : "Rejected")}</span>
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 text-[11px] font-semibold">
-      {label || "Open"}
+    <span
+      className={`${baseClass} bg-surface-container border-outline-variant text-on-surface-variant`}
+    >
+      <CircleDot className="w-3.5 h-3.5 shrink-0" />
+      <span>{label || (lang === "bn" ? "খোলা" : "Open")}</span>
     </span>
   );
 }
