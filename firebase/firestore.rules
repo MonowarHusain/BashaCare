@@ -608,45 +608,196 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // 16. Resident Feedback & Management Chat (Private per thread + Admin/Manager)
-    function feedbackParentThreadAfter(threadId) {
-      return exists(/databases/$(database)/documents/feedback_threads/$(threadId))
-        ? get(/databases/$(database)/documents/feedback_threads/$(threadId)).data
-        : getAfter(/databases/$(database)/documents/feedback_threads/$(threadId)).data;
+    // 16. Resident Feedback & Private Repair Ticket Conversations
+    function isTicketFeedbackThread(threadData) {
+      return threadData.get('conversationType', '') == 'ticket' ||
+        threadData.get('category', '') == 'repair_ticket' ||
+        (threadData.get('ticketId', '') is string && threadData.get('ticketId', '') != '');
     }
 
     function feedbackParentThread(threadId) {
       return get(/databases/$(database)/documents/feedback_threads/$(threadId)).data;
     }
 
+    function canAccessTicketThreadData(threadData) {
+      let bId = threadData.get('buildingId', '');
+      let m = hasMembershipEntry(bId) ? getMembershipEntry(bId) : {};
+      let approved = m.get('status', '').lower() == 'approved';
+      let role = approved ? membershipRole(m) : '';
+      let flatVal = threadData.get('flatNumber', '') is string ? threadData.get('flatNumber', '') : '';
+      let isCommon = threadData.get('ticketScope', '') == 'common' ||
+        flatVal.upper() in ['COMMON', 'COMMON AREA'];
+      let pList = threadData.get('participantUids', []) is list ? threadData.get('participantUids', []) : [];
+      let isExplicitParticipant =
+        threadData.get('createdByUid', '') == request.auth.uid ||
+        threadData.get('residentUid', '') == request.auth.uid ||
+        request.auth.uid in pList;
+
+      return approved && (
+        role in ['admin', 'manager'] ||
+        (
+          isCommon
+            ? isExplicitParticipant
+            : (
+                membershipMatchesFlat(m, flatVal) &&
+                (
+                  role != 'tenant' ||
+                  (
+                    (threadData.get('ticketCreatedAt', 0) is int || threadData.get('ticketCreatedAt', 0) is float)
+                      ? threadData.get('ticketCreatedAt', 0) : 0
+                  ) >= (
+                    (m.get('tenantMoveInDate', 0) is int || m.get('tenantMoveInDate', 0) is float)
+                      ? m.get('tenantMoveInDate', 0) : 0
+                  )
+                )
+              )
+        )
+      );
+    }
+
     function canReadFeedbackThread(threadData) {
-      return isApprovedMember(threadData.buildingId) && (
-        isBuildingManagerOrAdmin(threadData.buildingId) ||
-        threadData.createdByUid == request.auth.uid
+      let bId = threadData.get('buildingId', '');
+      return isTicketFeedbackThread(threadData)
+        ? canAccessTicketThreadData(threadData)
+        : (
+            isApprovedMember(bId) && (
+              isBuildingManagerOrAdmin(bId) ||
+              threadData.createdByUid == request.auth.uid
+            )
+          );
+    }
+
+    function canCreateTicketThreadDetails(tId, threadData) {
+      let tData = get(/databases/$(database)/documents/tickets/$(tId)).data;
+      let bId = threadData.get('buildingId', '');
+      let m = hasMembershipEntry(bId) ? getMembershipEntry(bId) : {};
+      let approved = m.get('status', '').lower() == 'approved';
+      let role = approved ? membershipRole(m) : '';
+      let tFlat = tData.get('flatId', '') is string ? tData.get('flatId', '') : '';
+      let isCommonTicket = tData.get('scope', '') == 'common' ||
+        tFlat.upper() in ['COMMON', 'COMMON AREA'];
+      let tCreatedAt = (tData.get('createdAt', 0) is int || tData.get('createdAt', 0) is float)
+        ? tData.get('createdAt', 0) : 0;
+      let reqFlat = threadData.get('flatNumber', '') is string ? threadData.get('flatNumber', '') : '';
+
+      return approved &&
+        bId == tData.get('buildingId', '') &&
+        threadData.get('conversationType', '') == 'ticket' &&
+        threadData.get('category', '') == 'repair_ticket' &&
+        threadData.status == 'open' &&
+        threadData.get('ticketCreatedAt', -1) == tCreatedAt &&
+        (
+          isCommonTicket
+            ? reqFlat.upper() in ['COMMON', 'COMMON AREA']
+            : reqFlat.upper() == tFlat.upper()
+        ) &&
+        (
+          role in ['admin', 'manager'] ||
+          (
+            threadData.createdByUid == request.auth.uid &&
+            (isCommonTicket
+              ? (tData.get('createdBy', '') == request.auth.uid || tData.get('createdByUid', '') == request.auth.uid)
+              : (
+                  membershipMatchesFlat(m, tFlat) &&
+                  (
+                    role != 'tenant' ||
+                    tCreatedAt >= (
+                      (m.get('tenantMoveInDate', 0) is int || m.get('tenantMoveInDate', 0) is float)
+                        ? m.get('tenantMoveInDate', 0) : 0
+                    )
+                  )
+                )
+            )
+          )
+        );
+    }
+
+    function canCreateTicketThread(threadId, threadData) {
+      let tId = threadData.get('ticketId', '');
+      return tId is string &&
+        tId != '' &&
+        threadId == ('ticket_' + tId) &&
+        exists(/databases/$(database)/documents/tickets/$(tId)) &&
+        canCreateTicketThreadDetails(tId, threadData);
+    }
+
+    function readAtMapOnlySelfChanged(oldData, newData) {
+      return !('readAtByUid' in newData.diff(oldData).affectedKeys()) ||
+        (
+          newData.get('readAtByUid', null) is map &&
+          (
+            !(oldData.get('readAtByUid', null) is map)
+              ? newData.readAtByUid.keys().hasOnly([request.auth.uid])
+              : newData.readAtByUid.diff(oldData.readAtByUid).affectedKeys().hasOnly([request.auth.uid])
+          )
+        );
+    }
+
+    function canCreateFeedbackMessageWithParent(parentData) {
+      let bId = parentData.get('buildingId', '');
+      return canReadFeedbackThread(parentData) &&
+        request.resource.data.senderUid == request.auth.uid &&
+        request.resource.data.senderRole == userRoleInBuilding(bId) &&
+        request.resource.data.text is string &&
+        request.resource.data.text.size() > 0 &&
+        request.resource.data.text.size() <= 2000;
+    }
+
+    function canCreateFeedbackMessage(threadId) {
+      return (
+        exists(/databases/$(database)/documents/feedback_threads/$(threadId)) &&
+        canCreateFeedbackMessageWithParent(feedbackParentThread(threadId))
+      ) || (
+        existsAfter(/databases/$(database)/documents/feedback_threads/$(threadId)) &&
+        canCreateFeedbackMessageWithParent(
+          getAfter(/databases/$(database)/documents/feedback_threads/$(threadId)).data
+        )
       );
     }
 
     match /feedback_threads/{threadId} {
-      allow read: if canReadFeedbackThread(resource.data);
+      allow get: if canReadFeedbackThread(resource.data);
 
-      allow create: if isApprovedMember(request.resource.data.buildingId) &&
-        userRoleInBuilding(request.resource.data.buildingId) in ["owner", "tenant", "admin", "manager"] &&
-        request.resource.data.createdByUid == request.auth.uid &&
-        request.resource.data.status == "open" &&
-        request.resource.data.get('subject', '') is string &&
-        request.resource.data.get('subject', '').size() > 0 &&
-        request.resource.data.get('category', '') in ["future_issue", "feedback", "billing", "general"];
+      allow list: if isApprovedMember(resource.data.buildingId) &&
+        isBuildingManagerOrAdmin(resource.data.buildingId);
 
-      allow update: if isApprovedMember(resource.data.buildingId) &&
+      allow list: if isApprovedMember(resource.data.buildingId) &&
+        resource.data.createdByUid == request.auth.uid;
+
+      allow list: if isApprovedMember(resource.data.buildingId) &&
+        request.auth.uid in resource.data.participantUids;
+
+      allow create: if isTicketFeedbackThread(request.resource.data)
+        ? canCreateTicketThread(threadId, request.resource.data)
+        : (
+            isApprovedMember(request.resource.data.buildingId) &&
+            userRoleInBuilding(request.resource.data.buildingId) in ["owner", "tenant", "admin", "manager"] &&
+            request.resource.data.createdByUid == request.auth.uid &&
+            request.resource.data.status == "open" &&
+            request.resource.data.get('subject', '') is string &&
+            request.resource.data.get('subject', '').size() > 0 &&
+            request.resource.data.get('category', '') in ["future_issue", "feedback", "billing", "general"] &&
+            !threadId.matches('^ticket_.+')
+          );
+
+      allow update: if canReadFeedbackThread(resource.data) &&
         request.resource.data.buildingId == resource.data.buildingId &&
         request.resource.data.createdByUid == resource.data.createdByUid &&
+        request.resource.data.get('conversationType', '') == resource.data.get('conversationType', '') &&
+        request.resource.data.get('ticketId', null) == resource.data.get('ticketId', null) &&
+        request.resource.data.get('flatNumber', '') == resource.data.get('flatNumber', '') &&
+        request.resource.data.get('ticketScope', null) == resource.data.get('ticketScope', null) &&
+        request.resource.data.get('ticketCreatedAt', null) == resource.data.get('ticketCreatedAt', null) &&
+        readAtMapOnlySelfChanged(resource.data, request.resource.data) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'status',
           'lastMessage',
           'lastMessageAt',
+          'lastSenderUid',
           'lastSenderRole',
           'unreadByAdmin',
           'unreadByResident',
+          'readAtByUid',
           'updatedAt'
         ]) &&
         (
@@ -655,7 +806,7 @@ service cloud.firestore {
             request.resource.data.status in ["open", "resolved"]
           ) ||
           (
-            resource.data.createdByUid == request.auth.uid &&
+            !isBuildingManagerOrAdmin(resource.data.buildingId) &&
             (
               request.resource.data.status == resource.data.status ||
               request.resource.data.status == "open"
@@ -669,14 +820,7 @@ service cloud.firestore {
         allow read: if exists(/databases/$(database)/documents/feedback_threads/$(threadId)) &&
           canReadFeedbackThread(feedbackParentThread(threadId));
 
-        allow create: if (
-            exists(/databases/$(database)/documents/feedback_threads/$(threadId)) ||
-            existsAfter(/databases/$(database)/documents/feedback_threads/$(threadId))
-          ) &&
-          canReadFeedbackThread(feedbackParentThreadAfter(threadId)) &&
-          request.resource.data.senderUid == request.auth.uid &&
-          request.resource.data.text is string &&
-          request.resource.data.text.size() > 0;
+        allow create: if canCreateFeedbackMessage(threadId);
 
         allow update, delete: if false;
       }
