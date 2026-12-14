@@ -1,44 +1,59 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   collection,
   doc,
-  onSnapshot,
-  query,
   setDoc,
-  updateDoc,
-  where,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { getAssignedFlats, useAuth } from "@/context/AuthContext";
 import { usePreferences } from "@/context/PreferencesContext";
 import { useToast } from "@/components/ToastProvider";
+import AppShell from "@/components/AppShell";
+import { StatusBadge } from "@/components/Badges";
+import TicketConversationPanel from "@/components/messaging/TicketConversationPanel";
+import { useTicketConversation } from "@/hooks/useTicketConversation";
 import { getRoleFlags } from "@/lib/rbac";
 import { toLocaleDigits } from "@/lib/formatters";
-import AppShell from "@/components/AppShell";
+import { isTicketConversationsEnabled } from "@/lib/featureFlags";
+import { getTicketConversationCopy } from "@/lib/ticketConversationCopy";
+import {
+  DEFAULT_CHAT_PAGE_SIZE,
+  getTicketConversationId,
+  isFeedbackThreadUnreadForUser,
+  normalizeFeedbackRole,
+} from "@/lib/ticketConversationPolicy";
+import {
+  ensureTicketConversation,
+  markGeneralThreadRead,
+  subscribeConversationMessages,
+  subscribeScopedFeedbackThreads,
+  updateThreadResolutionStatus,
+} from "@/lib/ticketConversationClient";
 import type {
   FeedbackCategory,
   FeedbackMessage,
-  FeedbackRole,
   FeedbackThread,
   FeedbackThreadStatus,
 } from "@/types/feedback";
 import {
   ArrowLeft,
   CheckCircle2,
+  ExternalLink,
   Loader2,
   MessageSquarePlus,
   MessagesSquare,
   RotateCcw,
-  Send,
+  Search,
   X,
 } from "lucide-react";
 
-type ThreadFilter = "all" | "open" | "resolved";
+type ThreadFilter = "all" | "ticket" | "general" | "open" | "resolved";
 
-const CATEGORY_OPTIONS: Array<{
+const GENERAL_CATEGORY_OPTIONS: Array<{
   value: FeedbackCategory;
   labelEn: string;
   labelBn: string;
@@ -49,52 +64,36 @@ const CATEGORY_OPTIONS: Array<{
     labelEn: "Future Issue",
     labelBn: "সম্ভাব্য সমস্যা",
     badgeClass:
-      "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25",
+      "bg-warning-container text-on-warning-container border-warning/25",
   },
   {
     value: "feedback",
     labelEn: "Feedback / Suggestion",
     labelBn: "মতামত / পরামর্শ",
     badgeClass:
-      "bg-[#007AFF]/12 text-[#007AFF] dark:text-[#4DA3FF] border-[#007AFF]/25",
+      "bg-primary-container text-on-primary-container border-primary/25",
   },
   {
     value: "billing",
     labelEn: "Billing Question",
     labelBn: "বিল সংক্রান্ত প্রশ্ন",
     badgeClass:
-      "bg-purple-500/12 text-purple-700 dark:text-purple-300 border-purple-500/25",
+      "bg-tertiary-container text-on-tertiary-container border-tertiary/25",
   },
   {
     value: "general",
     labelEn: "General",
     labelBn: "সাধারণ",
     badgeClass:
-      "bg-slate-500/12 text-slate-700 dark:text-zinc-300 border-slate-500/25",
+      "bg-surface-container-low text-on-surface-variant border-outline-variant",
   },
 ];
 
 function getCategoryMeta(category: FeedbackCategory) {
   return (
-    CATEGORY_OPTIONS.find((item) => item.value === category) ||
-    CATEGORY_OPTIONS[3]
+    GENERAL_CATEGORY_OPTIONS.find((item) => item.value === category) ||
+    GENERAL_CATEGORY_OPTIONS[3]
   );
-}
-
-function getRoleBadgeLabel(role: string, lang: "en" | "bn"): string {
-  const clean = (role || "resident").toLowerCase();
-  if (lang === "bn") {
-    if (clean === "admin") return "অ্যাডমিন";
-    if (clean === "manager") return "ম্যানেজার";
-    if (clean === "owner") return "মালিক";
-    if (clean === "tenant") return "ভাড়াটিয়া";
-    return "সদস্য";
-  }
-  if (clean === "admin") return "Admin";
-  if (clean === "manager") return "Manager";
-  if (clean === "owner") return "Owner";
-  if (clean === "tenant") return "Tenant";
-  return "Resident";
 }
 
 function formatChatTimestamp(ms: number, lang: "en" | "bn"): string {
@@ -112,23 +111,31 @@ function formatChatTimestamp(ms: number, lang: "en" | "bn"): string {
     : d.toLocaleDateString(locale, {
         day: "numeric",
         month: "short",
-      }) +
-      ", " +
-      d.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
+      });
 
   return toLocaleDigits(raw, lang);
 }
 
-function normalizeFeedbackRole(role: string): FeedbackRole {
-  const r = role.toLowerCase();
-  if (r === "admin" || r === "manager" || r === "owner" || r === "tenant") {
-    return r;
-  }
-  return "tenant";
+function formatUnitChip(
+  thread: FeedbackThread,
+  commonLabel: string,
+  lang: "en" | "bn"
+): string {
+  const flat = thread.flatNumber?.trim();
+  const isCommon =
+    thread.ticketScope === "common" ||
+    flat?.toUpperCase() === "COMMON" ||
+    flat?.toUpperCase() === "COMMON AREA";
+  if (isCommon) return commonLabel;
+  if (!flat) return "";
+  return lang === "bn" ? `ফ্ল্যাট ${flat}` : `Flat ${flat}`;
 }
 
-export default function FeedbackPage() {
+function FeedbackInboxContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const deepLinkTicketId = searchParams.get("ticketId")?.trim() || "";
+
   const {
     user,
     profile,
@@ -137,8 +144,10 @@ export default function FeedbackPage() {
     loading: authLoading,
     isEmailVerified,
   } = useAuth();
-  const { lang } = usePreferences();
+  const { lang, easyMode } = usePreferences();
   const { toast } = useToast();
+  const copy = useMemo(() => getTicketConversationCopy(lang), [lang]);
+  const ticketChatEnabled = isTicketConversationsEnabled();
 
   const { isManagerOrAdmin, normalizedRole } = getRoleFlags(
     activeMembership?.role || profile?.role,
@@ -158,17 +167,18 @@ export default function FeedbackPage() {
   const [threads, setThreads] = useState<FeedbackThread[]>([]);
   const [threadsLoading, setThreadsLoading] = useState(true);
   const [filter, setFilter] = useState<ThreadFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
 
-  const [messages, setMessages] = useState<FeedbackMessage[]>([]);
-  const [messagesLoading, setMessagesLoading] = useState(false);
-
-  // Composer state
-  const [replyText, setReplyText] = useState("");
-  const [sendingReply, setSendingReply] = useState(false);
+  // Legacy general-thread message stream state
+  const [generalMessages, setGeneralMessages] = useState<FeedbackMessage[]>([]);
+  const [generalLoading, setGeneralLoading] = useState(false);
+  const [generalHasMore, setGeneralHasMore] = useState(false);
+  const [generalPageSize, setGeneralPageSize] = useState(DEFAULT_CHAT_PAGE_SIZE);
+  const [generalError, setGeneralError] = useState<string | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
-  // New feedback modal/form state
+  // New general feedback modal state
   const [showNewModal, setShowNewModal] = useState(false);
   const [newCategory, setNewCategory] =
     useState<FeedbackCategory>("future_issue");
@@ -177,7 +187,7 @@ export default function FeedbackPage() {
   const [newFirstMessage, setNewFirstMessage] = useState("");
   const [creatingThread, setCreatingThread] = useState(false);
 
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const ensuredDeepLinkRef = useRef<string>("");
 
   useEffect(() => {
     if (!authLoading) {
@@ -197,14 +207,12 @@ export default function FeedbackPage() {
     router,
   ]);
 
-  // Default flat selection when modal opens
   useEffect(() => {
     if (showNewModal) {
       setNewFlat(assignedFlats[0] || "General");
     }
   }, [showNewModal, assignedFlats]);
 
-  // Close new feedback modal on Escape
   useEffect(() => {
     if (!showNewModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -214,7 +222,7 @@ export default function FeedbackPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [showNewModal]);
 
-  // Live subscription for building feedback threads (role-scoped so no composite index is required)
+  // Scoped real-time thread inbox subscription
   useEffect(() => {
     if (
       !user ||
@@ -228,57 +236,29 @@ export default function FeedbackPage() {
     }
 
     setThreadsLoading(true);
-    const q = isManagerOrAdmin
-      ? query(
-          collection(db, "feedback_threads"),
-          where("buildingId", "==", activeBuildingId)
-        )
-      : query(
-          collection(db, "feedback_threads"),
-          where("buildingId", "==", activeBuildingId),
-          where("createdByUid", "==", user.uid)
-        );
-
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const list: FeedbackThread[] = snap.docs.map((d) => {
-          const data = d.data() || {};
-          return {
-            id: String(data.id || d.id),
-            buildingId: String(data.buildingId || activeBuildingId),
-            flatNumber: String(data.flatNumber || ""),
-            createdByUid: String(data.createdByUid || ""),
-            createdByName: String(data.createdByName || "Resident"),
-            createdByRole: normalizeFeedbackRole(
-              String(data.createdByRole || "tenant")
-            ),
-            category: (data.category as FeedbackCategory) || "general",
-            subject: String(data.subject || ""),
-            status: (data.status as FeedbackThreadStatus) || "open",
-            lastMessage: String(data.lastMessage || ""),
-            lastMessageAt: Number(data.lastMessageAt || data.createdAt || 0),
-            lastSenderRole: String(data.lastSenderRole || ""),
-            unreadByAdmin: Boolean(data.unreadByAdmin),
-            unreadByResident: Boolean(data.unreadByResident),
-            createdAt: Number(data.createdAt || 0),
-            updatedAt: Number(data.updatedAt || 0),
-          };
-        });
-        list.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
-        setThreads(list);
+    const unsub = subscribeScopedFeedbackThreads({
+      db,
+      buildingId: activeBuildingId,
+      uid: user.uid,
+      isManagerOrAdmin,
+      membership: activeMembership,
+      onThreads: (list) => {
+        const visible = ticketChatEnabled
+          ? list
+          : list.filter((t) => t.conversationType !== "ticket");
+        setThreads(visible);
         setThreadsLoading(false);
       },
-      (err) => {
+      onError: (err) => {
         console.error("[Feedback] Thread listener failed:", err);
         setThreadsLoading(false);
         toast.error(
           lang === "bn"
-            ? "মতামত থ্রেড লোড করা যায়নি।"
-            : "Could not load feedback threads."
+            ? "কথোপকথনের তালিকা লোড করা যায়নি।"
+            : "Could not load conversations."
         );
-      }
-    );
+      },
+    });
 
     return () => unsub();
   }, [
@@ -286,109 +266,137 @@ export default function FeedbackPage() {
     activeBuildingId,
     activeMembership,
     isManagerOrAdmin,
+    ticketChatEnabled,
     lang,
     toast,
   ]);
+
+  // Deep-link `/feedback?ticketId=<id>` support: select & initialize ticket thread on demand
+  useEffect(() => {
+    if (!ticketChatEnabled || !deepLinkTicketId || !user) return;
+    const expectedId = getTicketConversationId(deepLinkTicketId);
+    setSelectedThreadId(expectedId);
+
+    if (ensuredDeepLinkRef.current === deepLinkTicketId) return;
+    ensuredDeepLinkRef.current = deepLinkTicketId;
+
+    user
+      .getIdToken()
+      .then((token) => ensureTicketConversation(token, deepLinkTicketId))
+      .catch((err) => {
+        console.warn("[Feedback] Could not pre-open ticket thread:", err);
+      });
+  }, [ticketChatEnabled, deepLinkTicketId, user]);
 
   const selectedThread = useMemo(
     () => threads.find((t) => t.id === selectedThreadId) || null,
     [threads, selectedThreadId]
   );
 
-  // Live subscription for messages inside the active thread
+  const isSelectedTicketThread =
+    selectedThread?.conversationType === "ticket" &&
+    Boolean(selectedThread.ticketId);
+
+  const activeTicketIdForHook = isSelectedTicketThread
+    ? selectedThread?.ticketId || null
+    : ticketChatEnabled && deepLinkTicketId && selectedThreadId === getTicketConversationId(deepLinkTicketId)
+    ? deepLinkTicketId
+    : null;
+
+  const ticketChat = useTicketConversation({
+    ticketId: activeTicketIdForHook,
+    enabled: ticketChatEnabled && Boolean(activeTicketIdForHook),
+    isOpen: Boolean(activeTicketIdForHook),
+  });
+
+  // General thread real-time message subscription + read sync
   useEffect(() => {
-    if (!selectedThread?.id) {
-      setMessages([]);
-      setMessagesLoading(false);
+    if (!selectedThread?.id || isSelectedTicketThread) {
+      setGeneralMessages([]);
+      setGeneralLoading(false);
+      setGeneralHasMore(false);
+      setGeneralError(null);
       return;
     }
 
-    setMessagesLoading(true);
-    const msgsQuery = collection(
+    setGeneralLoading(true);
+    setGeneralPageSize(DEFAULT_CHAT_PAGE_SIZE);
+    return undefined;
+  }, [selectedThread?.id, isSelectedTicketThread]);
+
+  useEffect(() => {
+    if (!selectedThread?.id || isSelectedTicketThread) return;
+    const unsub = subscribeConversationMessages({
       db,
-      "feedback_threads",
-      selectedThread.id,
-      "messages"
-    );
-
-    const unsub = onSnapshot(
-      msgsQuery,
-      (snap) => {
-        const list: FeedbackMessage[] = snap.docs
-          .map((d) => {
-            const data = d.data() || {};
-            return {
-              id: String(data.id || d.id),
-              senderUid: String(data.senderUid || ""),
-              senderName: String(data.senderName || "User"),
-              senderRole: String(data.senderRole || ""),
-              text: String(data.text || ""),
-              createdAt: Number(data.createdAt || 0),
-            };
-          })
-          .sort((a, b) => a.createdAt - b.createdAt);
-        setMessages(list);
-        setMessagesLoading(false);
+      threadId: selectedThread.id,
+      pageSize: generalPageSize,
+      onMessages: (msgs) => {
+        setGeneralMessages(msgs);
+        setGeneralLoading(false);
       },
-      (err) => {
-        console.error("[Feedback] Messages listener failed:", err);
-        setMessagesLoading(false);
-      }
-    );
-
+      onHasMore: (more) => setGeneralHasMore(more),
+      onError: (err) => {
+        setGeneralError(err.message);
+        setGeneralLoading(false);
+      },
+    });
     return () => unsub();
-  }, [selectedThread?.id]);
+  }, [selectedThread?.id, isSelectedTicketThread, generalPageSize]);
 
-  // Clear unread indicator when thread is open
   useEffect(() => {
-    if (!selectedThread?.id) return;
-    const shouldClearAdmin = isManagerOrAdmin && selectedThread.unreadByAdmin;
-    const shouldClearResident =
-      !isManagerOrAdmin && selectedThread.unreadByResident;
-
-    if (!shouldClearAdmin && !shouldClearResident) return;
-
-    const patch: Record<string, unknown> = { updatedAt: Date.now() };
-    if (shouldClearAdmin) patch.unreadByAdmin = false;
-    if (shouldClearResident) patch.unreadByResident = false;
-
-    updateDoc(doc(db, "feedback_threads", selectedThread.id), patch).catch(
-      (err) => {
-        console.error("[Feedback] Failed to clear unread flag:", err);
-      }
-    );
-  }, [
-    selectedThread?.id,
-    selectedThread?.unreadByAdmin,
-    selectedThread?.unreadByResident,
-    isManagerOrAdmin,
-  ]);
-
-  // Auto-scroll to newest message
-  useEffect(() => {
-    if (messages.length > 0) {
-      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (!selectedThread?.id || isSelectedTicketThread || !user?.uid) return;
+    if (!isFeedbackThreadUnreadForUser(selectedThread, user.uid, isManagerOrAdmin)) {
+      return;
     }
-  }, [messages.length, selectedThread?.id]);
+    markGeneralThreadRead({
+      db,
+      threadId: selectedThread.id,
+      uid: user.uid,
+      isManagerOrAdmin,
+    }).catch((err) => {
+      console.error("[Feedback] Failed to mark general thread read:", err);
+    });
+  }, [selectedThread, isSelectedTicketThread, user?.uid, isManagerOrAdmin]);
 
   const counts = useMemo(() => {
+    let ticket = 0;
+    let general = 0;
     let open = 0;
     let resolved = 0;
     let unread = 0;
+
     for (const t of threads) {
+      if (t.conversationType === "ticket") ticket += 1;
+      else general += 1;
       if (t.status === "open") open += 1;
       else resolved += 1;
-      if (isManagerOrAdmin ? t.unreadByAdmin : t.unreadByResident) unread += 1;
+      if (user?.uid && isFeedbackThreadUnreadForUser(t, user.uid, isManagerOrAdmin)) {
+        unread += 1;
+      }
     }
-    return { all: threads.length, open, resolved, unread };
-  }, [threads, isManagerOrAdmin]);
+    return {
+      all: threads.length,
+      ticket,
+      general,
+      open,
+      resolved,
+      unread,
+    };
+  }, [threads, user?.uid, isManagerOrAdmin]);
 
   const filteredThreads = useMemo(() => {
-    if (filter === "open") return threads.filter((t) => t.status === "open");
-    if (filter === "resolved")
-      return threads.filter((t) => t.status === "resolved");
-    return threads;
-  }, [threads, filter]);
+    const q = searchQuery.trim().toLowerCase();
+    return threads.filter((t) => {
+      if (filter === "ticket" && t.conversationType !== "ticket") return false;
+      if (filter === "general" && t.conversationType === "ticket") return false;
+      if (filter === "open" && t.status !== "open") return false;
+      if (filter === "resolved" && t.status !== "resolved") return false;
+
+      if (!q) return true;
+      const haystack = `${t.subject} ${t.ticketTitle || ""} ${t.flatNumber} ${t.lastMessage} ${t.createdByName}`.toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [threads, filter, searchQuery]);
 
   const callerDisplayName =
     profile?.fullName ||
@@ -397,7 +405,7 @@ export default function FeedbackPage() {
     user?.email ||
     "Resident";
 
-  const handleCreateThread = async (e: React.FormEvent) => {
+  const handleCreateGeneralThread = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || !activeBuildingId) return;
 
@@ -427,6 +435,7 @@ export default function FeedbackPage() {
       const threadPayload: FeedbackThread = {
         id: threadRef.id,
         buildingId: activeBuildingId,
+        conversationType: "general",
         flatNumber: flatLabel,
         createdByUid: user.uid,
         createdByName: callerDisplayName,
@@ -436,9 +445,11 @@ export default function FeedbackPage() {
         status: "open",
         lastMessage: cleanText,
         lastMessageAt: now,
+        lastSenderUid: user.uid,
         lastSenderRole: senderRole,
         unreadByAdmin: !isManagerOrAdmin,
         unreadByResident: false,
+        readAtByUid: { [user.uid]: now },
         createdAt: now,
         updatedAt: now,
       };
@@ -461,73 +472,61 @@ export default function FeedbackPage() {
       setNewCategory("future_issue");
       setSelectedThreadId(threadRef.id);
       toast.success(
-        lang === "bn"
-          ? "আপনার মতামত পাঠানো হয়েছে।"
-          : "Feedback thread started."
+        lang === "bn" ? "আপনার বার্তা পাঠানো হয়েছে।" : "Conversation started."
       );
     } catch (err) {
       console.error("[Feedback] Create thread failed:", err);
       toast.error(
         lang === "bn"
-          ? "মতামত পাঠানো যায়নি। আবার চেষ্টা করুন।"
-          : "Failed to start feedback thread."
+          ? "বার্তা পাঠানো যায়নি। আবার চেষ্টা করুন।"
+          : "Failed to start conversation."
       );
     } finally {
       setCreatingThread(false);
     }
   };
 
-  const handleSendMessage = async () => {
-    if (!user || !selectedThread || sendingReply) return;
-    const cleanText = replyText.trim();
-    if (!cleanText) return;
+  const handleSendGeneralMessage = useCallback(
+    async (text: string) => {
+      if (!user || !selectedThread || isSelectedTicketThread) return;
+      const cleanText = text.trim();
+      if (!cleanText) return;
 
-    setSendingReply(true);
-    try {
       const now = Date.now();
       const senderRole = normalizeFeedbackRole(normalizedRole);
       const msgRef = doc(
         collection(db, "feedback_threads", selectedThread.id, "messages")
       );
 
-      const msgPayload: FeedbackMessage = {
+      await setDoc(msgRef, {
         id: msgRef.id,
         senderUid: user.uid,
         senderName: callerDisplayName,
         senderRole,
         text: cleanText,
         createdAt: now,
-      };
-
-      await setDoc(msgRef, msgPayload);
+      });
 
       const nextStatus: FeedbackThreadStatus =
         !isManagerOrAdmin && selectedThread.status === "resolved"
           ? "open"
           : selectedThread.status;
 
+      const { updateDoc } = await import("firebase/firestore");
       await updateDoc(doc(db, "feedback_threads", selectedThread.id), {
         status: nextStatus,
-        lastMessage: cleanText,
+        lastMessage: cleanText.slice(0, 180),
         lastMessageAt: now,
+        lastSenderUid: user.uid,
         lastSenderRole: senderRole,
         unreadByAdmin: !isManagerOrAdmin,
         unreadByResident: isManagerOrAdmin,
+        [`readAtByUid.${user.uid}`]: now,
         updatedAt: now,
       });
-
-      setReplyText("");
-    } catch (err) {
-      console.error("[Feedback] Send message failed:", err);
-      toast.error(
-        lang === "bn"
-          ? "বার্তা পাঠানো যায়নি।"
-          : "Failed to send message."
-      );
-    } finally {
-      setSendingReply(false);
-    }
-  };
+    },
+    [user, selectedThread, isSelectedTicketThread, normalizedRole, callerDisplayName, isManagerOrAdmin]
+  );
 
   const handleToggleThreadStatus = async () => {
     if (!selectedThread || !isManagerOrAdmin || updatingStatus) return;
@@ -536,105 +535,104 @@ export default function FeedbackPage() {
 
     setUpdatingStatus(true);
     try {
-      await updateDoc(doc(db, "feedback_threads", selectedThread.id), {
+      await updateThreadResolutionStatus({
+        db,
+        threadId: selectedThread.id,
         status: nextStatus,
-        updatedAt: Date.now(),
       });
       toast.success(
         nextStatus === "resolved"
           ? lang === "bn"
             ? "সমাধান হিসেবে চিহ্নিত হয়েছে।"
-            : "Thread marked as resolved."
+            : "Conversation marked resolved."
           : lang === "bn"
-          ? "থ্রেড পুনরায় খোলা হয়েছে।"
-          : "Thread reopened."
+          ? "কথোপকথন আবার খোলা হয়েছে।"
+          : "Conversation reopened."
       );
     } catch (err) {
       console.error("[Feedback] Update status failed:", err);
       toast.error(
         lang === "bn"
           ? "স্ট্যাটাস পরিবর্তন করা যায়নি।"
-          : "Could not update thread status."
+          : "Could not update conversation status."
       );
     } finally {
       setUpdatingStatus(false);
     }
   };
 
-  const handleComposerKeyDown = (
-    e: React.KeyboardEvent<HTMLTextAreaElement>
-  ) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      void handleSendMessage();
-    }
-  };
+  const showConversationPane = Boolean(selectedThread || activeTicketIdForHook);
 
   return (
     <AppShell
-      title={lang === "bn" ? "মতামত ও চ্যাট" : "Feedback & Chat"}
-      subtitle={
-        lang === "bn"
-          ? "ভবন ব্যবস্থাপনা ও বাসিন্দাদের ব্যক্তিগত যোগাযোগ"
-          : "Private threaded chat between residents and building management"
-      }
+      title={copy.inboxTitle}
+      subtitle={copy.inboxSubtitle}
       headerActions={
         canStartNewFeedback ? (
           <button
             type="button"
             onClick={() => setShowNewModal(true)}
-            className="min-h-[44px] inline-flex items-center gap-2 px-3.5 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold transition-colors"
+            className={`${
+              easyMode ? "min-h-[52px]" : "min-h-[44px]"
+            } inline-flex items-center gap-2 px-4 rounded-xl bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring`}
           >
             <MessageSquarePlus className="w-4 h-4" />
-            <span>
-              {lang === "bn" ? "+ নতুন মতামত" : "+ New Feedback / Issue"}
-            </span>
+            <span>{copy.newGeneralMessageCta}</span>
           </button>
         ) : undefined
       }
     >
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-[calc(100vh-148px)] min-h-[540px]">
-        {/* Left Panel: Thread List */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:h-[calc(100vh-160px)] lg:min-h-[580px]">
+        {/* Left Panel: Conversation Directory */}
         <section
           className={`${
-            selectedThread ? "hidden lg:flex" : "flex"
-          } lg:col-span-5 xl:col-span-4 flex-col rounded-2xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#FBFBFD] dark:bg-[#0B0B0D] overflow-hidden`}
+            showConversationPane ? "hidden lg:flex" : "flex"
+          } lg:col-span-5 xl:col-span-4 flex-col rounded-2xl border border-outline-variant bg-surface-container-low overflow-hidden`}
         >
-          {/* Filter Header */}
-          <div className="p-3.5 border-b border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] space-y-3">
+          {/* Inbox Header + Search + Filter Chips */}
+          <div className="p-4 border-b border-outline-variant bg-surface-container-lowest space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <MessagesSquare className="w-4 h-4 text-[#007AFF]" />
-                <h2 className="text-sm font-bold text-[#111114] dark:text-[#F2F2F7]">
-                  {lang === "bn" ? "বার্তার তালিকা" : "Conversations"}
+              <div className="flex items-center gap-2 min-w-0">
+                <MessagesSquare className="w-4 h-4 text-primary shrink-0" />
+                <h2 className="text-base font-bold text-on-surface truncate">
+                  {copy.repairConversationTitle}
                 </h2>
               </div>
               {counts.unread > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#007AFF]/12 text-[#007AFF] tabular-nums">
-                  {toLocaleDigits(counts.unread, lang)}{" "}
-                  {lang === "bn" ? "অপঠিত" : "unread"}
+                <span className="px-2.5 py-0.5 rounded-pill text-xs font-semibold bg-primary-container text-on-primary-container tabular-nums shrink-0">
+                  {copy.unreadBadge(counts.unread)}
                 </span>
               )}
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="relative">
+              <Search className="w-4 h-4 text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={copy.searchPlaceholder}
+                aria-label={copy.searchPlaceholder}
+                className="w-full min-h-[44px] pl-9 pr-3 rounded-xl border border-outline-variant bg-background text-sm text-on-surface placeholder:text-on-surface-variant/75 focus:outline-none focus:ring-2 focus:ring-focus-ring"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  {
-                    key: "all",
-                    label: lang === "bn" ? "সব" : "All",
-                    count: counts.all,
-                  },
-                  {
-                    key: "open",
-                    label: lang === "bn" ? "খোলা" : "Open",
-                    count: counts.open,
-                  },
-                  {
-                    key: "resolved",
-                    label: lang === "bn" ? "সমাধান" : "Resolved",
-                    count: counts.resolved,
-                  },
+                  { key: "all", label: copy.filterAll, count: counts.all },
+                  ...(ticketChatEnabled
+                    ? [
+                        {
+                          key: "ticket" as const,
+                          label: copy.filterTicketChats,
+                          count: counts.ticket,
+                        },
+                      ]
+                    : []),
+                  { key: "general", label: copy.filterGeneral, count: counts.general },
+                  { key: "open", label: copy.filterOpen, count: counts.open },
+                  { key: "resolved", label: copy.filterResolved, count: counts.resolved },
                 ] as const
               ).map((chip) => {
                 const active = filter === chip.key;
@@ -643,152 +641,118 @@ export default function FeedbackPage() {
                     key={chip.key}
                     type="button"
                     onClick={() => setFilter(chip.key)}
-                    className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 ${
+                    className={`min-h-[38px] px-3 rounded-pill text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
                       active
-                        ? "bg-[#007AFF] border-[#007AFF] text-white"
-                        : "bg-[#F2F2F7] dark:bg-[#141417] border-[#D1D1D6] dark:border-[#2C2C2E] text-[#3A3A3C] dark:text-[#AEAEB2] hover:text-[#111114] dark:hover:text-white"
+                        ? "bg-primary border-primary text-on-primary"
+                        : "bg-surface-container-low border-outline-variant text-on-surface-variant hover:text-on-surface"
                     }`}
                   >
                     <span>{chip.label}</span>
-                    <span
-                      className={`text-[10px] font-mono tabular-nums ${
-                        active ? "text-white/90" : "opacity-75"
-                      }`}
-                    >
+                    <span className="text-[11px] font-mono tabular-nums opacity-85">
                       {toLocaleDigits(chip.count, lang)}
                     </span>
                   </button>
                 );
               })}
             </div>
-
-            {canStartNewFeedback && (
-              <button
-                type="button"
-                onClick={() => setShowNewModal(true)}
-                className="sm:hidden w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-3 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold transition-colors"
-              >
-                <MessageSquarePlus className="w-4 h-4" />
-                <span>
-                  {lang === "bn"
-                    ? "+ নতুন মতামত / সমস্যা"
-                    : "+ New Feedback / Issue"}
-                </span>
-              </button>
-            )}
           </div>
 
           {/* Thread Rows */}
-          <div className="flex-1 overflow-y-auto divide-y divide-[#E5E5EA] dark:divide-[#2C2C2E]">
+          <div className="flex-1 overflow-y-auto p-3 space-y-2">
             {threadsLoading ? (
-              <div className="p-8 flex flex-col items-center justify-center gap-2 text-xs text-[#48484A] dark:text-[#AEAEB2]">
-                <Loader2 className="w-5 h-5 animate-spin text-[#007AFF]" />
-                <span>
-                  {lang === "bn"
-                    ? "বার্তা লোড হচ্ছে..."
-                    : "Loading conversations..."}
-                </span>
+              <div className="space-y-2.5 py-2" aria-busy="true">
+                {[1, 2, 3].map((i) => (
+                  <div
+                    key={i}
+                    className="h-20 rounded-xl border border-outline-variant bg-surface-container-lowest animate-pulse"
+                  />
+                ))}
               </div>
             ) : filteredThreads.length === 0 ? (
-              <div className="p-8 text-center space-y-2">
-                <MessagesSquare className="w-8 h-8 mx-auto text-[#8E8E93]" />
-                <p className="text-sm font-semibold text-[#111114] dark:text-[#F2F2F7]">
-                  {lang === "bn"
-                    ? "কোনো বার্তা পাওয়া যায়নি"
-                    : "No conversations yet"}
-                </p>
-                <p className="text-xs text-[#48484A] dark:text-[#AEAEB2] max-w-xs mx-auto">
-                  {canStartNewFeedback
-                    ? lang === "bn"
-                      ? "সম্ভাব্য সমস্যা, পরামর্শ বা বিল সংক্রান্ত প্রশ্ন জানাতে '+ নতুন মতামত' চাপুন।"
-                      : "Start a private thread with building management for suggestions, future issues, or billing questions."
-                    : lang === "bn"
-                    ? "বাসিন্দারা কোনো মতামত বা বার্তা পাঠালে এখানে দেখা যাবে।"
-                    : "Resident feedback and private inquiries will appear here in real time."}
+              <div className="py-10 px-4 text-center space-y-2.5">
+                <MessagesSquare className="w-8 h-8 mx-auto text-on-surface-variant" />
+                <p className="text-sm font-semibold text-on-surface">
+                  {copy.noThreadsMatch}
                 </p>
               </div>
             ) : (
               filteredThreads.map((thread) => {
                 const isSelected = thread.id === selectedThreadId;
-                const isUnread = isManagerOrAdmin
-                  ? thread.unreadByAdmin
-                  : thread.unreadByResident;
-                const catMeta = getCategoryMeta(thread.category);
+                const isUnread = Boolean(
+                  user?.uid &&
+                    isFeedbackThreadUnreadForUser(thread, user.uid, isManagerOrAdmin)
+                );
+                const unitLabel = formatUnitChip(thread, copy.commonAreaLabel, lang);
+                const isTicket = thread.conversationType === "ticket";
 
                 return (
                   <button
                     key={thread.id}
                     type="button"
                     onClick={() => setSelectedThreadId(thread.id)}
-                    className={`w-full text-left p-3.5 transition-colors flex flex-col gap-1.5 ${
+                    className={`w-full text-left p-3.5 rounded-xl border transition-colors flex flex-col gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
                       isSelected
-                        ? "bg-[#007AFF]/10 dark:bg-[#007AFF]/15"
-                        : "hover:bg-white dark:hover:bg-[#141417]"
+                        ? "bg-secondary-container border-primary/30 text-on-secondary-container"
+                        : "bg-surface-container-lowest border-outline-variant hover:bg-surface-container-low text-on-surface"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
                         {isUnread && (
                           <span
-                            className="w-2.5 h-2.5 rounded-full bg-[#007AFF] shrink-0"
-                            aria-label="Unread"
+                            className="w-2.5 h-2.5 rounded-full bg-primary shrink-0"
+                            aria-label={copy.unreadLabel}
                           />
                         )}
                         <span
                           className={`text-sm truncate ${
-                            isUnread
-                              ? "font-bold text-[#111114] dark:text-white"
-                              : "font-semibold text-[#1C1C1E] dark:text-[#F2F2F7]"
+                            isUnread ? "font-bold" : "font-semibold"
                           }`}
                         >
-                          {thread.subject}
+                          {thread.ticketTitle || thread.subject}
                         </span>
                       </div>
-                      <span className="text-[11px] font-mono tabular-nums text-[#48484A] dark:text-[#AEAEB2] shrink-0">
-                        {formatChatTimestamp(thread.lastMessageAt, lang)}
+                      <span className="text-[11px] font-mono tabular-nums text-on-surface-variant shrink-0">
+                        {formatChatTimestamp(
+                          thread.lastMessageAt || thread.createdAt,
+                          lang
+                        )}
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold ${catMeta.badgeClass}`}
-                      >
-                        {lang === "bn" ? catMeta.labelBn : catMeta.labelEn}
-                      </span>
-
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold ${
-                          thread.status === "open"
-                            ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
-                            : "bg-slate-500/12 text-slate-600 dark:text-zinc-400 border-slate-500/25"
-                        }`}
-                      >
-                        {thread.status === "open"
-                          ? lang === "bn"
-                            ? "খোলা"
-                            : "Open"
-                          : lang === "bn"
-                          ? "সমাধান"
-                          : "Resolved"}
-                      </span>
-
-                      {thread.flatNumber && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] text-[10px] font-mono font-semibold text-[#3A3A3C] dark:text-[#AEAEB2]">
-                          {thread.flatNumber}
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      {unitLabel && (
+                        <span className="font-medium text-on-surface-variant">
+                          {unitLabel}
                         </span>
                       )}
-
-                      {isManagerOrAdmin && (
-                        <span className="text-[11px] text-[#48484A] dark:text-[#AEAEB2] truncate">
-                          {thread.createdByName} (
-                          {getRoleBadgeLabel(thread.createdByRole, lang)})
+                      {isTicket && thread.ticketStatus && (
+                        <StatusBadge
+                          status={thread.ticketStatus}
+                          isLocked={
+                            thread.ticketStatus === "completed" ||
+                            thread.ticketStatus === "closed"
+                          }
+                        />
+                      )}
+                      {!isTicket && (
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-pill border text-[11px] font-semibold ${
+                            getCategoryMeta(thread.category).badgeClass
+                          }`}
+                        >
+                          {lang === "bn"
+                            ? getCategoryMeta(thread.category).labelBn
+                            : getCategoryMeta(thread.category).labelEn}
                         </span>
                       )}
                     </div>
 
-                    <p className="text-xs text-[#48484A] dark:text-[#AEAEB2] line-clamp-1">
-                      {thread.lastMessage}
-                    </p>
+                    {thread.lastMessage && (
+                      <p className="text-xs text-on-surface-variant line-clamp-1">
+                        {thread.lastMessage}
+                      </p>
+                    )}
                   </button>
                 );
               })
@@ -796,277 +760,206 @@ export default function FeedbackPage() {
           </div>
         </section>
 
-        {/* Right Panel: Active Chat Thread */}
+        {/* Right Panel: Active Thread Header + Chat Timeline */}
         <section
           className={`${
-            selectedThread ? "flex" : "hidden lg:flex"
-          } lg:col-span-7 xl:col-span-8 flex-col rounded-2xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] overflow-hidden`}
+            showConversationPane ? "flex" : "hidden lg:flex"
+          } lg:col-span-7 xl:col-span-8 flex-col rounded-2xl border border-outline-variant bg-surface-container-lowest overflow-hidden`}
         >
-          {!selectedThread ? (
-            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3 bg-[#FBFBFD] dark:bg-[#0B0B0D]">
-              <div className="w-12 h-12 rounded-2xl bg-[#007AFF]/12 text-[#007AFF] flex items-center justify-center">
+          {!showConversationPane ? (
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3 bg-background">
+              <div className="w-12 h-12 rounded-2xl bg-secondary-container text-primary flex items-center justify-center">
                 <MessagesSquare className="w-6 h-6" />
               </div>
-              <div className="space-y-1 max-w-sm">
-                <h3 className="text-base font-bold text-[#111114] dark:text-[#F2F2F7]">
-                  {lang === "bn"
-                    ? "একটি কথোপকথন নির্বাচন করুন"
-                    : "Select a conversation"}
-                </h3>
-                <p className="text-xs text-[#48484A] dark:text-[#AEAEB2] leading-relaxed">
-                  {canStartNewFeedback
-                    ? lang === "bn"
-                      ? "বাম তালিকা থেকে কোনো থ্রেড খুলুন অথবা নতুন মতামত / সম্ভাব্য সমস্যা পাঠান।"
-                      : "Pick a thread from the left panel or start a new feedback thread with building management."
-                    : lang === "bn"
-                    ? "বাসিন্দাদের বার্তা পড়তে ও উত্তর দিতে বাম তালিকা থেকে একটি থ্রেড বেছে নিন।"
-                    : "Select a resident thread on the left to read messages, reply, or mark it resolved."}
-                </p>
-              </div>
-              {canStartNewFeedback && (
-                <button
-                  type="button"
-                  onClick={() => setShowNewModal(true)}
-                  className="min-h-[44px] inline-flex items-center gap-2 px-4 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold transition-colors"
-                >
-                  <MessageSquarePlus className="w-4 h-4" />
-                  <span>
-                    {lang === "bn"
-                      ? "+ নতুন মতামত / সমস্যা"
-                      : "+ New Feedback / Issue"}
-                  </span>
-                </button>
-              )}
+              <p className="text-sm text-on-surface-variant max-w-sm leading-relaxed">
+                {copy.selectConversationPrompt}
+              </p>
             </div>
           ) : (
             <>
               {/* Active Thread Header */}
-              <div className="p-3.5 sm:p-4 border-b border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#FBFBFD] dark:bg-[#0B0B0D] flex flex-wrap items-center justify-between gap-3">
+              <div className="p-4 border-b border-outline-variant bg-surface-container-lowest flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-start gap-2.5 min-w-0 flex-1">
                   <button
                     type="button"
-                    onClick={() => setSelectedThreadId(null)}
-                    className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] text-[#111114] dark:text-[#F2F2F7] shrink-0"
-                    aria-label="Back to threads"
+                    onClick={() => {
+                      setSelectedThreadId(null);
+                      if (deepLinkTicketId) {
+                        router.replace("/feedback");
+                      }
+                    }}
+                    className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-outline-variant bg-surface-container-low text-on-surface shrink-0"
+                    aria-label="Back to conversations"
                   >
                     <ArrowLeft className="w-4 h-4" />
                   </button>
                   <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm sm:text-base font-bold text-[#111114] dark:text-[#F2F2F7] truncate">
-                        {selectedThread.subject}
-                      </h3>
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold ${
-                          getCategoryMeta(selectedThread.category).badgeClass
-                        }`}
-                      >
-                        {lang === "bn"
-                          ? getCategoryMeta(selectedThread.category).labelBn
-                          : getCategoryMeta(selectedThread.category).labelEn}
-                      </span>
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold ${
-                          selectedThread.status === "open"
-                            ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
-                            : "bg-slate-500/12 text-slate-600 dark:text-zinc-400 border-slate-500/25"
-                        }`}
-                      >
-                        {selectedThread.status === "open"
-                          ? lang === "bn"
-                            ? "খোলা (Open)"
-                            : "Open"
-                          : lang === "bn"
-                          ? "সমাধান (Resolved)"
-                          : "Resolved"}
-                      </span>
-                    </div>
-                    <div className="text-xs text-[#48484A] dark:text-[#AEAEB2] flex flex-wrap items-center gap-2">
-                      <span className="font-medium text-[#111114] dark:text-[#F2F2F7]">
-                        {selectedThread.createdByName}
-                      </span>
-                      <span>•</span>
-                      <span>
-                        {getRoleBadgeLabel(selectedThread.createdByRole, lang)}
-                      </span>
-                      {selectedThread.flatNumber && (
+                    <h3 className="text-base font-bold text-on-surface truncate">
+                      {selectedThread?.ticketTitle ||
+                        selectedThread?.subject ||
+                        ticketChat.thread?.ticketTitle ||
+                        copy.repairConversationTitle}
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-on-surface-variant">
+                      {selectedThread && (
                         <>
-                          <span>•</span>
-                          <span className="font-mono font-semibold">
-                            {lang === "bn" ? "ফ্ল্যাট" : "Flat"}{" "}
-                            {selectedThread.flatNumber}
-                          </span>
+                          {formatUnitChip(
+                            selectedThread,
+                            copy.commonAreaLabel,
+                            lang
+                          ) && (
+                            <span className="font-medium">
+                              {formatUnitChip(
+                                selectedThread,
+                                copy.commonAreaLabel,
+                                lang
+                              )}
+                            </span>
+                          )}
+                          {selectedThread.ticketId && (
+                            <>
+                              <span aria-hidden="true">•</span>
+                              <span className="font-mono tabular-nums">
+                                {copy.ticketRefLabel(
+                                  selectedThread.ticketId.slice(0, 8)
+                                )}
+                              </span>
+                            </>
+                          )}
+                          {selectedThread.ticketStatus && (
+                            <StatusBadge
+                              status={selectedThread.ticketStatus}
+                              isLocked={
+                                selectedThread.ticketStatus === "completed" ||
+                                selectedThread.ticketStatus === "closed"
+                              }
+                            />
+                          )}
                         </>
                       )}
                     </div>
                   </div>
                 </div>
 
-                {isManagerOrAdmin && (
-                  <button
-                    type="button"
-                    onClick={handleToggleThreadStatus}
-                    disabled={updatingStatus}
-                    className={`min-h-[44px] inline-flex items-center gap-1.5 px-3.5 rounded-xl border text-xs font-semibold transition-colors shrink-0 ${
-                      selectedThread.status === "open"
-                        ? "border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                        : "border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E] text-[#111114] dark:text-[#F2F2F7]"
-                    }`}
-                  >
-                    {updatingStatus ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : selectedThread.status === "open" ? (
-                      <CheckCircle2 className="w-4 h-4" />
-                    ) : (
-                      <RotateCcw className="w-4 h-4" />
-                    )}
-                    <span>
-                      {selectedThread.status === "open"
-                        ? lang === "bn"
-                          ? "সমাধান চিহ্নিত করুন"
-                          : "Mark Resolved"
-                        : lang === "bn"
-                        ? "পুনরায় খুলুন"
-                        : "Reopen"}
-                    </span>
-                  </button>
-                )}
-              </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {(selectedThread?.ticketId || activeTicketIdForHook) && (
+                    <Link
+                      href={`/tickets?ticketId=${encodeURIComponent(
+                        selectedThread?.ticketId || activeTicketIdForHook || ""
+                      )}`}
+                      className="min-h-[44px] px-3.5 rounded-xl border border-outline-variant bg-surface-container-low hover:bg-secondary-container text-primary text-xs font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                    >
+                      <span>{copy.viewRepairCta}</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </Link>
+                  )}
 
-              {/* Messages Stream */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#FBFBFD] dark:bg-[#0B0B0D]">
-                {messagesLoading ? (
-                  <div className="h-full flex items-center justify-center gap-2 text-xs text-[#48484A] dark:text-[#AEAEB2]">
-                    <Loader2 className="w-4 h-4 animate-spin text-[#007AFF]" />
-                    <span>
-                      {lang === "bn" ? "লোড হচ্ছে..." : "Loading messages..."}
-                    </span>
-                  </div>
-                ) : messages.length === 0 ? (
-                  <div className="h-full flex items-center justify-center text-xs text-[#48484A] dark:text-[#AEAEB2]">
-                    {lang === "bn"
-                      ? "এখনো কোনো বার্তা নেই।"
-                      : "No messages in this thread yet."}
-                  </div>
-                ) : (
-                  messages.map((msg) => {
-                    const isMine = msg.senderUid === user?.uid;
-                    return (
-                      <div
-                        key={msg.id}
-                        className={`flex flex-col ${
-                          isMine ? "items-end" : "items-start"
-                        }`}
-                      >
-                        <div className="flex items-center gap-1.5 mb-1 px-1 text-[11px] text-[#48484A] dark:text-[#AEAEB2]">
-                          <span className="font-semibold text-[#1C1C1E] dark:text-[#E5E5EA]">
-                            {isMine
-                              ? lang === "bn"
-                                ? "আপনি"
-                                : "You"
-                              : msg.senderName}
-                          </span>
-                          <span className="px-1.5 py-0.5 rounded bg-black/[0.05] dark:bg-white/[0.08] text-[10px] font-semibold">
-                            {getRoleBadgeLabel(msg.senderRole, lang)}
-                          </span>
-                          <span className="font-mono tabular-nums text-[10px]">
-                            {formatChatTimestamp(msg.createdAt, lang)}
-                          </span>
-                        </div>
-                        <div
-                          className={`max-w-[85%] sm:max-w-[72%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words ${
-                            isMine
-                              ? "bg-[#007AFF] text-white rounded-br-md"
-                              : "bg-white dark:bg-[#1C1C1E] border border-[#D1D1D6] dark:border-[#2C2C2E] text-[#111114] dark:text-[#F2F2F7] rounded-bl-md"
-                          }`}
-                        >
-                          {msg.text}
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-                <div ref={messagesEndRef} />
-              </div>
-
-              {/* Message Composer */}
-              <div className="p-3 sm:p-4 border-t border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E]">
-                {selectedThread.status === "resolved" && !isManagerOrAdmin && (
-                  <p className="text-[11px] text-[#48484A] dark:text-[#AEAEB2] mb-2">
-                    {lang === "bn"
-                      ? "এই থ্রেডটি সমাধান করা হয়েছে। নতুন বার্তা পাঠালে এটি পুনরায় খোলা হবে।"
-                      : "This thread is marked resolved. Sending a reply will reopen it."}
-                  </p>
-                )}
-                <div className="flex items-end gap-2">
-                  <textarea
-                    value={replyText}
-                    onChange={(e) => setReplyText(e.target.value)}
-                    onKeyDown={handleComposerKeyDown}
-                    rows={2}
-                    placeholder={
-                      lang === "bn"
-                        ? "বার্তা লিখুন... (পাঠাতে Enter চাপুন, নতুন লাইনে Shift+Enter)"
-                        : "Write a message... (Enter to send, Shift+Enter for newline)"
-                    }
-                    className="flex-1 min-h-[48px] max-h-32 resize-y rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#FBFBFD] dark:bg-[#0B0B0D] px-3.5 py-2.5 text-sm text-[#111114] dark:text-[#F2F2F7] placeholder:text-[#8E8E93] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40 focus:border-[#007AFF]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void handleSendMessage()}
-                    disabled={sendingReply || !replyText.trim()}
-                    className="min-h-[48px] px-4 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0"
-                  >
-                    {sendingReply ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Send className="w-4 h-4" />
-                    )}
-                    <span>{lang === "bn" ? "পাঠান" : "Send"}</span>
-                  </button>
+                  {isManagerOrAdmin && selectedThread && (
+                    <button
+                      type="button"
+                      onClick={handleToggleThreadStatus}
+                      disabled={updatingStatus}
+                      className="min-h-[44px] px-3.5 rounded-xl border border-outline-variant bg-surface-container-low hover:bg-secondary-container text-on-surface text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                    >
+                      {updatingStatus ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : selectedThread.status === "open" ? (
+                        <CheckCircle2 className="w-4 h-4 text-primary" />
+                      ) : (
+                        <RotateCcw className="w-4 h-4" />
+                      )}
+                      <span>
+                        {selectedThread.status === "open"
+                          ? copy.markResolvedCta
+                          : copy.reopenCta}
+                      </span>
+                    </button>
+                  )}
                 </div>
+              </div>
+
+              {selectedThread?.status === "resolved" && (
+                <div className="px-4 py-2 bg-surface-container-low border-b border-outline-variant text-xs text-on-surface-variant">
+                  {copy.resolvedThreadBanner}
+                </div>
+              )}
+
+              {/* Embedded Organic Expressive Chat Timeline & Composer */}
+              <div className="flex-1 p-3 sm:p-4 flex flex-col min-h-0">
+                {user?.uid &&
+                  (activeTicketIdForHook ? (
+                    <TicketConversationPanel
+                      messages={ticketChat.messages}
+                      currentUid={user.uid}
+                      lang={lang}
+                      easyMode={easyMode}
+                      loading={ticketChat.loading || ticketChat.ensuring}
+                      loadingOlder={ticketChat.loadingOlder}
+                      hasMore={ticketChat.hasMore}
+                      error={ticketChat.error}
+                      maxHeightClass="h-full min-h-[360px]"
+                      onSend={ticketChat.sendMessage}
+                      onRetry={ticketChat.retryMessage}
+                      onLoadOlder={ticketChat.loadOlderMessages}
+                    />
+                  ) : (
+                    <TicketConversationPanel
+                      messages={generalMessages}
+                      currentUid={user.uid}
+                      lang={lang}
+                      easyMode={easyMode}
+                      loading={generalLoading}
+                      hasMore={generalHasMore}
+                      error={generalError}
+                      maxHeightClass="h-full min-h-[360px]"
+                      onSend={handleSendGeneralMessage}
+                      onLoadOlder={() =>
+                        setGeneralPageSize((prev) =>
+                          Math.min(200, prev + DEFAULT_CHAT_PAGE_SIZE)
+                        )
+                      }
+                    />
+                  ))}
               </div>
             </>
           )}
         </section>
       </div>
 
-      {/* New Feedback / Issue Modal */}
+      {/* New General Feedback / Issue Modal */}
       {showNewModal && (
         <div
           className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
           onClick={() => setShowNewModal(false)}
         >
           <div
-            className="w-full max-w-lg rounded-2xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#FBFBFD] dark:bg-[#0B0B0D] shadow-2xl overflow-hidden"
+            className="w-full max-w-lg rounded-2xl border border-outline-variant bg-background shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] flex items-center justify-between">
+            <div className="px-5 py-4 border-b border-outline-variant bg-surface-container-lowest flex items-center justify-between">
               <div>
-                <h3 className="text-base font-bold text-[#111114] dark:text-[#F2F2F7]">
-                  {lang === "bn"
-                    ? "নতুন মতামত বা সম্ভাব্য সমস্যা"
-                    : "New Feedback / Issue"}
+                <h3 className="text-base font-bold text-on-surface">
+                  {copy.newGeneralMessageCta}
                 </h3>
-                <p className="text-xs text-[#48484A] dark:text-[#AEAEB2]">
+                <p className="text-xs text-on-surface-variant">
                   {lang === "bn"
-                    ? "সরাসরি ভবন অ্যাডমিন ও ম্যানেজারের সাথে ব্যক্তিগতভাবে আলোচনা করুন"
+                    ? "ভবন অ্যাডমিন ও ম্যানেজারের সাথে ব্যক্তিগতভাবে আলোচনা করুন"
                     : "Start a private conversation with building management"}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowNewModal(false)}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#48484A] hover:text-[#111114] dark:text-[#AEAEB2] dark:hover:text-white"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-on-surface-variant hover:text-on-surface"
                 aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateThread} className="p-5 space-y-4">
+            <form onSubmit={handleCreateGeneralThread} className="p-5 space-y-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#111114] dark:text-[#F2F2F7]">
+                <label className="block text-xs font-semibold text-on-surface">
                   {lang === "bn" ? "ধরন নির্বাচন করুন" : "Category"}
                 </label>
                 <select
@@ -1074,9 +967,9 @@ export default function FeedbackPage() {
                   onChange={(e) =>
                     setNewCategory(e.target.value as FeedbackCategory)
                   }
-                  className="w-full min-h-[44px] rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] px-3.5 text-sm text-[#111114] dark:text-[#F2F2F7] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40 focus:border-[#007AFF]"
+                  className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-lowest px-3.5 text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-focus-ring"
                 >
-                  {CATEGORY_OPTIONS.map((opt) => (
+                  {GENERAL_CATEGORY_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {lang === "bn" ? opt.labelBn : opt.labelEn}
                     </option>
@@ -1086,13 +979,13 @@ export default function FeedbackPage() {
 
               {assignedFlats.length > 1 && (
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-[#111114] dark:text-[#F2F2F7]">
+                  <label className="block text-xs font-semibold text-on-surface">
                     {lang === "bn" ? "ফ্ল্যাট" : "Flat"}
                   </label>
                   <select
                     value={newFlat}
                     onChange={(e) => setNewFlat(e.target.value)}
-                    className="w-full min-h-[44px] rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] px-3.5 text-sm text-[#111114] dark:text-[#F2F2F7] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40 focus:border-[#007AFF]"
+                    className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-lowest px-3.5 text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-focus-ring"
                   >
                     {assignedFlats.map((flat) => (
                       <option key={flat} value={flat}>
@@ -1104,7 +997,7 @@ export default function FeedbackPage() {
               )}
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#111114] dark:text-[#F2F2F7]">
+                <label className="block text-xs font-semibold text-on-surface">
                   {lang === "bn" ? "বিষয় *" : "Subject *"}
                 </label>
                 <input
@@ -1118,12 +1011,12 @@ export default function FeedbackPage() {
                       ? "যেমন: গ্যারেজ গেটে আলো কম বা জেনারেটর সময়সূচি"
                       : "e.g., Underground parking lighting or service bill query"
                   }
-                  className="w-full min-h-[44px] rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] px-3.5 text-sm text-[#111114] dark:text-[#F2F2F7] placeholder:text-[#8E8E93] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40 focus:border-[#007AFF]"
+                  className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-lowest px-3.5 text-sm text-on-surface placeholder:text-on-surface-variant/75 focus:outline-none focus:ring-2 focus:ring-focus-ring"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#111114] dark:text-[#F2F2F7]">
+                <label className="block text-xs font-semibold text-on-surface">
                   {lang === "bn" ? "বিস্তারিত বার্তা *" : "First Message *"}
                 </label>
                 <textarea
@@ -1133,10 +1026,10 @@ export default function FeedbackPage() {
                   onChange={(e) => setNewFirstMessage(e.target.value)}
                   placeholder={
                     lang === "bn"
-                      ? "আপনার মতামত বা সম্ভাব্য সমস্যার বিস্তারিত লিখুন..."
+                      ? "আপনার মতামত বা প্রশ্নের বিস্তারিত লিখুন..."
                       : "Describe your suggestion, upcoming issue, or question..."
                   }
-                  className="w-full rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] px-3.5 py-2.5 text-sm text-[#111114] dark:text-[#F2F2F7] placeholder:text-[#8E8E93] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40 focus:border-[#007AFF]"
+                  className="w-full rounded-xl border border-outline-variant bg-surface-container-lowest px-3.5 py-2.5 text-sm text-on-surface placeholder:text-on-surface-variant/75 focus:outline-none focus:ring-2 focus:ring-focus-ring"
                 />
               </div>
 
@@ -1144,21 +1037,17 @@ export default function FeedbackPage() {
                 <button
                   type="button"
                   onClick={() => setShowNewModal(false)}
-                  className="min-h-[44px] px-4 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] text-xs font-semibold text-[#111114] dark:text-[#F2F2F7]"
+                  className="min-h-[44px] px-4 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs font-semibold text-on-surface"
                 >
                   {lang === "bn" ? "বাতিল" : "Cancel"}
                 </button>
                 <button
                   type="submit"
                   disabled={creatingThread}
-                  className="min-h-[44px] px-4 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+                  className="min-h-[44px] px-4 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-on-primary text-xs font-semibold inline-flex items-center gap-2 transition-colors"
                 >
-                  {creatingThread && (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  )}
-                  <span>
-                    {lang === "bn" ? "আলোচনা শুরু করুন" : "Send Feedback"}
-                  </span>
+                  {creatingThread && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>{lang === "bn" ? "আলোচনা শুরু করুন" : "Start Conversation"}</span>
                 </button>
               </div>
             </form>
@@ -1166,5 +1055,13 @@ export default function FeedbackPage() {
         </div>
       )}
     </AppShell>
+  );
+}
+
+export default function FeedbackPage() {
+  return (
+    <Suspense fallback={null}>
+      <FeedbackInboxContent />
+    </Suspense>
   );
 }
