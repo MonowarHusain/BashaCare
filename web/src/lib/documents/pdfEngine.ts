@@ -152,10 +152,10 @@ export async function renderHtmlToPdfBuffer(params: {
       printBackground: true,
       preferCSSPageSize: true,
       margin: {
-        top: params.paperSize === "a5" ? "9mm" : "12mm",
-        right: params.paperSize === "a5" ? "9mm" : "12mm",
-        bottom: params.paperSize === "a5" ? "11mm" : "13mm",
-        left: params.paperSize === "a5" ? "9mm" : "12mm",
+        top: params.paperSize === "a5" ? "8mm" : "12mm",
+        right: params.paperSize === "a5" ? "8mm" : "12mm",
+        bottom: params.paperSize === "a5" ? "8mm" : "13mm",
+        left: params.paperSize === "a5" ? "8mm" : "12mm",
       },
     });
     return Buffer.from(pdfBytes);
