@@ -17,7 +17,7 @@ Phase A4.2 of the BashaCare Android Migration has been completed successfully. A
 | TASK-A4.2-06 | Implement S1 scoped data access compatibility | `ui/screens/ResidentScreens.kt` | `036d935` |
 | TASK-A4.2-07 | Integrate protected repair confirmation workflow | `ui/screens/ResidentScreens.kt` | `036d935` |
 | TASK-A4.2-08 | Define ticket-specific two-way conversation integration | `audit/16-ticket-messaging-integration-plan.md` | `e5c449b` |
-| TASK-A4.2-09 | Finalize A4.2 unified scrolling and security validation | `validation/PHASE-A4.2-VALIDATION.md`, `PHASE-A4.2-COMPLETION-REPORT.md` | Pending |
+| TASK-A4.2-09 | Finalize A4.2 unified scrolling and security validation | `validation/PHASE-A4.2-VALIDATION.md`, `PHASE-A4.2-COMPLETION-REPORT.md` | `101bbee` |
 
 ---
 
