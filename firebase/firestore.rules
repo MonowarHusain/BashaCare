@@ -227,6 +227,18 @@ service cloud.firestore {
         : [];
     }
 
+    function isCallerFlatInBuilding(buildingId, flatVal) {
+      return isApprovedMember(buildingId) &&
+        flatVal is string &&
+        flatVal != "" &&
+        (
+          getMembershipEntry(buildingId).get('flatId', '') == flatVal ||
+          getMembershipEntry(buildingId).get('flatId', '').upper() == flatVal.upper() ||
+          flatVal in callerFlatsInBuilding(buildingId) ||
+          flatVal.upper() in callerFlatsInBuilding(buildingId)
+        );
+    }
+
     function canAppendIssuePhotos(oldData, newData) {
       return isApprovedMember(oldData.buildingId) &&
         oldData.get('isLocked', false) != true &&
@@ -483,7 +495,13 @@ service cloud.firestore {
 
     // 10. Monthly Service Charge & Payment Bills
     match /service_bills/{billId} {
-      allow read: if isApprovedMember(resource.data.buildingId);
+      allow read: if isBuildingManagerOrAdmin(resource.data.buildingId) || (
+        isApprovedMember(resource.data.buildingId) &&
+        (
+          isCallerFlatInBuilding(resource.data.buildingId, resource.data.get('flatNumber', '')) ||
+          isCallerFlatInBuilding(resource.data.buildingId, resource.data.get('flatId', ''))
+        )
+      );
       allow create: if isBuildingManagerOrAdmin(request.resource.data.buildingId);
       allow update: if request.resource.data.buildingId == resource.data.buildingId && (
         (
@@ -493,7 +511,10 @@ service cloud.firestore {
           isBuildingManagerOrAdmin(resource.data.buildingId) &&
           resource.data.status != 'paid'
         ) || (
-          isApprovedMember(resource.data.buildingId) &&
+          (
+            isCallerFlatInBuilding(resource.data.buildingId, resource.data.get('flatNumber', '')) ||
+            isCallerFlatInBuilding(resource.data.buildingId, resource.data.get('flatId', ''))
+          ) &&
           resource.data.status != 'paid' &&
           request.resource.data.status == 'submitted' &&
           request.resource.data.totalDue == resource.data.totalDue &&

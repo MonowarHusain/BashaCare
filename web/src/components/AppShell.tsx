@@ -11,6 +11,7 @@ import { useSeniorPreferences } from "@/context/SeniorPreferencesContext";
 import { useWorkspaceData } from "@/context/WorkspaceDataContext";
 import { useToast } from "@/components/ToastProvider";
 import { getRoleFlags } from "@/lib/rbac";
+import { subscribeScopedServiceBills } from "@/lib/scopedQueries";
 import { formatNumber } from "@/lib/formatters";
 import CommandPalette from "@/components/CommandPalette";
 import TicketDrawer from "@/components/TicketDrawer";
@@ -86,15 +87,17 @@ export default function AppShell({
       return;
     }
 
-    const assignedUpper = new Set(
-      getAssignedFlats(activeMembership).map((f) => f.trim().toUpperCase())
-    );
+    const assignedList = getAssignedFlats(activeMembership).map((f) => f.trim().toUpperCase());
+    const assignedUpper = new Set(assignedList);
 
-    const unsub = onSnapshot(
-      query(collection(db, "service_bills"), where("buildingId", "==", bId)),
-      (snap) => {
+    const unsub = subscribeScopedServiceBills({
+      db,
+      buildingId: bId,
+      isManagerOrAdmin,
+      assignedFlats: assignedList,
+      onDocs: (docs) => {
         let count = 0;
-        snap.forEach((d) => {
+        docs.forEach((d) => {
           const data = d.data();
           const st = String(data.status || "unpaid");
           if (isManagerOrAdmin) {
@@ -106,8 +109,8 @@ export default function AppShell({
         });
         setBillingBadgeCount(count);
       },
-      () => setBillingBadgeCount(0)
-    );
+      onError: () => setBillingBadgeCount(0),
+    });
     return () => unsub();
   }, [activeMembership, isManagerOrAdmin]);
 

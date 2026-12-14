@@ -10,6 +10,7 @@ import { usePreferences } from "@/context/PreferencesContext";
 import { useSeniorPreferences } from "@/context/SeniorPreferencesContext";
 import { useWorkspaceData } from "@/context/WorkspaceDataContext";
 import { getRoleFlags } from "@/lib/rbac";
+import { subscribeScopedServiceBills } from "@/lib/scopedQueries";
 import { calculateCommitteeCashflow } from "@/lib/domainMath";
 import { formatNumber, formatShortDate, formatTaka } from "@/lib/formatters";
 import AppShell from "@/components/AppShell";
@@ -133,18 +134,21 @@ function LedgerPageContent() {
       return;
     }
 
-    const unsubBills = onSnapshot(
-      query(collection(db, "service_bills"), where("buildingId", "==", activeBuildingId)),
-      (snap) => {
+    const unsubBills = subscribeScopedServiceBills({
+      db,
+      buildingId: activeBuildingId,
+      isManagerOrAdmin,
+      assignedFlats,
+      onDocs: (docs) => {
         const list: ServiceBill[] = [];
-        snap.forEach((d) => {
+        docs.forEach((d) => {
           const data = d.data() as ServiceBill;
           list.push({ ...data, id: d.id, totalDue: Number(data.totalDue) || 0 });
         });
         setServiceBills(list);
       },
-      () => setServiceBills([])
-    );
+      onError: () => setServiceBills([]),
+    });
 
     const unsubExpenses = onSnapshot(
       query(collection(db, "building_expenses"), where("buildingId", "==", activeBuildingId)),
@@ -163,7 +167,7 @@ function LedgerPageContent() {
       unsubBills();
       unsubExpenses();
     };
-  }, [activeBuildingId, user, activeMembership, isTenant]);
+  }, [activeBuildingId, user, activeMembership, isTenant, isManagerOrAdmin, assignedFlats]);
 
   // Strict Tenant Block
   useEffect(() => {

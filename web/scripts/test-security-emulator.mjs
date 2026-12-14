@@ -392,6 +392,16 @@ test("residents cannot self-mark service_bills as paid or alter totalDue", async
       totalDue: 1,
     })
   );
+  await assertFails(
+    updateDoc(doc(ownerADb, "service_bills", "bill_3b"), {
+      status: "submitted",
+      paymentMethod: "bKash",
+      trxId: "TRX999",
+      paidByUid: "owner_a_uid",
+      paidByName: "Owner Flat A",
+      submittedAt: AFTER_MOVE_IN_MS,
+    })
+  );
   await assertSucceeds(
     updateDoc(doc(ownerADb, "service_bills", "bill_2a"), {
       status: "submitted",
@@ -402,6 +412,60 @@ test("residents cannot self-mark service_bills as paid or alter totalDue", async
       submittedAt: AFTER_MOVE_IN_MS,
     })
   );
+});
+
+test("cross-flat service_bills reads and unscoped resident queries are denied", async () => {
+  const ownerADb = testEnv.authenticatedContext("owner_a_uid").firestore();
+  const tenantDb = testEnv.authenticatedContext("tenant_uid").firestore();
+  const mgrDb = testEnv.authenticatedContext("mgr_uid").firestore();
+
+  await assertSucceeds(getDoc(doc(ownerADb, "service_bills", "bill_2a")));
+  await assertSucceeds(getDoc(doc(tenantDb, "service_bills", "bill_2a")));
+  await assertFails(getDoc(doc(ownerADb, "service_bills", "bill_3b")));
+  await assertFails(getDoc(doc(tenantDb, "service_bills", "bill_3b")));
+
+  // Unscoped building-wide query must fail for residents
+  await assertFails(
+    getDocs(
+      query(
+        collection(ownerADb, "service_bills"),
+        where("buildingId", "==", B_ALPHA)
+      )
+    )
+  );
+
+  // Scoped flatNumber `in` query must succeed for residents on own flat and fail on foreign flat
+  const ownRes = await assertSucceeds(
+    getDocs(
+      query(
+        collection(ownerADb, "service_bills"),
+        where("buildingId", "==", B_ALPHA),
+        where("flatNumber", "in", ["2A"])
+      )
+    )
+  );
+  assert.equal(ownRes.size, 1);
+
+  await assertFails(
+    getDocs(
+      query(
+        collection(ownerADb, "service_bills"),
+        where("buildingId", "==", B_ALPHA),
+        where("flatNumber", "in", ["3B"])
+      )
+    )
+  );
+
+  // Managers can still list all building service bills
+  const mgrRes = await assertSucceeds(
+    getDocs(
+      query(
+        collection(mgrDb, "service_bills"),
+        where("buildingId", "==", B_ALPHA)
+      )
+    )
+  );
+  assert.equal(mgrRes.size, 2);
 });
 
 test("authorized owner/manager/admin queries execute cleanly on scoped collections", async () => {

@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { BuildingMembership, getAssignedFlats } from "@/context/AuthContext";
 import { useSeniorPreferences } from "@/context/SeniorPreferencesContext";
@@ -10,6 +9,7 @@ import { NoticeRecord } from "@/context/WorkspaceDataContext";
 import { TicketRecord } from "@/lib/exportUtils";
 import { formatNumber, formatSpacedOtp, formatTaka } from "@/lib/formatters";
 import { getRoleFlags } from "@/lib/rbac";
+import { subscribeScopedServiceBills } from "@/lib/scopedQueries";
 import { useWebSpeech } from "@/lib/webSpeech";
 import { Language } from "@/lib/i18n";
 import { ServiceBill } from "@/types/accounting";
@@ -70,12 +70,14 @@ export default function AppleHealthSummary({
       return;
     }
 
-    const q = query(collection(db, "service_bills"), where("buildingId", "==", bId));
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
+    const unsub = subscribeScopedServiceBills({
+      db,
+      buildingId: bId,
+      isManagerOrAdmin,
+      assignedFlats,
+      onDocs: (docs) => {
         const rows: ServiceBill[] = [];
-        snap.forEach((docSnap) => {
+        docs.forEach((docSnap) => {
           const d = docSnap.data();
           const flatNo = String(d.flatNumber || d.flatId || "")
             .trim()
@@ -111,10 +113,10 @@ export default function AppleHealthSummary({
         rows.sort((a, b) => b.monthKey.localeCompare(a.monthKey));
         setBills(rows);
       },
-      () => {
+      onError: () => {
         setBills([]);
-      }
-    );
+      },
+    });
     return () => unsub();
   }, [activeMembership?.buildingId, activeMembership?.status, isManagerOrAdmin, assignedFlats]);
 

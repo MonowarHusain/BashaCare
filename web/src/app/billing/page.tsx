@@ -9,6 +9,7 @@ import { usePreferences } from "@/context/PreferencesContext";
 import { useToast } from "@/components/ToastProvider";
 import { formatShortDate, formatTaka, toLocaleDigits } from "@/lib/formatters";
 import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
+import { subscribeScopedServiceBills } from "@/lib/scopedQueries";
 import {
   formatMonthKeyLabel,
   getRecentMonthKeys,
@@ -148,23 +149,21 @@ function BillingPageContent() {
     }
   }, [user, profile?.mustChangePassword, authLoading, isEmailVerified, activeMembership, router]);
 
-  // Listen to service_bills for activeBuildingId
+  // Listen to role-scoped service_bills for activeBuildingId
   useEffect(() => {
     if (!activeBuildingId || !user || !activeMembership || activeMembership.status !== "approved") {
       return;
     }
 
     setLoadingBills(true);
-    const billsQuery = query(
-      collection(db, "service_bills"),
-      where("buildingId", "==", activeBuildingId)
-    );
-
-    const unsubBills = onSnapshot(
-      billsQuery,
-      (snap) => {
+    const unsubBills = subscribeScopedServiceBills({
+      db,
+      buildingId: activeBuildingId,
+      isManagerOrAdmin,
+      assignedFlats,
+      onDocs: (docs) => {
         const list: ServiceBill[] = [];
-        snap.forEach((d) => {
+        docs.forEach((d) => {
           const data = d.data() as ServiceBill;
           list.push({
             ...data,
@@ -182,14 +181,14 @@ function BillingPageContent() {
         setBills(list);
         setLoadingBills(false);
       },
-      (err) => {
+      onError: (err) => {
         console.error("Failed to listen to service_bills:", err);
         setLoadingBills(false);
-      }
-    );
+      },
+    });
 
     return () => unsubBills();
-  }, [activeBuildingId, user, activeMembership]);
+  }, [activeBuildingId, user, activeMembership, isManagerOrAdmin, assignedFlats]);
 
   // For Admin/Manager: discover all residential flats from `flats` & `users`
   useEffect(() => {
