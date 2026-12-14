@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from "firebase/app";
 import { getAuth, Auth, GoogleAuthProvider, connectAuthEmulator } from "firebase/auth";
-import { getFirestore, Firestore } from "firebase/firestore";
+import { getFirestore, Firestore, connectFirestoreEmulator } from "firebase/firestore";
 
 function sanitizeEnvValue(raw: string | undefined, fallback: string): string {
   const cleaned = raw?.trim().replace(/^["']|["']$/g, "");
@@ -19,10 +19,23 @@ const firebaseConfig = {
 // Singleton Firebase Client initialization (text & numeric records only)
 const app: FirebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 const auth: Auth = getAuth(app);
-if (typeof window !== "undefined" && process.env.NEXT_PUBLIC_USE_EMULATOR === "true") {
-  connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
-}
 const db: Firestore = getFirestore(app);
+if (typeof window !== "undefined" && process.env.NEXT_PUBLIC_USE_EMULATOR === "true") {
+  try {
+    if (!auth.emulatorConfig) {
+      connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+    }
+  } catch {
+    // Ignore already-initialized auth emulator during Fast Refresh
+  }
+  try {
+    const fsHost = (process.env.NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST || "127.0.0.1").trim();
+    const fsPort = Number(process.env.NEXT_PUBLIC_FIRESTORE_EMULATOR_PORT || 8181);
+    connectFirestoreEmulator(db, fsHost, fsPort);
+  } catch {
+    // Ignore already-initialized firestore emulator during Fast Refresh
+  }
+}
 
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });

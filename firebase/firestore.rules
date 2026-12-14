@@ -756,7 +756,8 @@ service cloud.firestore {
     }
 
     match /feedback_threads/{threadId} {
-      allow get: if canReadFeedbackThread(resource.data);
+      allow get: if (hasUserDoc() && resource == null) ||
+        canReadFeedbackThread(resource.data);
 
       allow list: if isApprovedMember(resource.data.buildingId) &&
         isBuildingManagerOrAdmin(resource.data.buildingId);

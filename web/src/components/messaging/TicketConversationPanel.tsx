@@ -92,23 +92,22 @@ export default function TicketConversationPanel({
   onLoadOlder,
 }: TicketConversationPanelProps) {
   const copy = useMemo(() => getTicketConversationCopy(lang), [lang]);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(prefillText || "");
   const [submitting, setSubmitting] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const bottomAnchorRef = useRef<HTMLDivElement | null>(null);
   const prevCountRef = useRef<number>(0);
+  const appliedFocusNonceRef = useRef<number>(0);
 
   useEffect(() => {
-    if (prefillText && !draft.trim()) {
-      setDraft(prefillText);
-    }
-  }, [prefillText, focusNonce, draft]);
-
-  useEffect(() => {
-    if (focusNonce > 0) {
+    if (focusNonce > 0 && focusNonce !== appliedFocusNonceRef.current) {
+      appliedFocusNonceRef.current = focusNonce;
+      if (prefillText) {
+        setDraft((prev) => (prev.trim() ? prev : prefillText));
+      }
       composerRef.current?.focus();
     }
-  }, [focusNonce]);
+  }, [prefillText, focusNonce]);
 
   useEffect(() => {
     if (messages.length > prevCountRef.current) {

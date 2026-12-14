@@ -85,9 +85,11 @@ export function useTicketConversation(options: UseTicketConversationOptions) {
     return () => unsub();
   }, [enabled, cleanTicketId, user?.uid]);
 
-  // Subscribe to paginated message stream while conversation panel is open
+  const threadExists = Boolean(thread);
+
+  // Subscribe to paginated message stream only after parent thread exists (prevents PERMISSION_DENIED on uncreated threads)
   useEffect(() => {
-    if (!enabled || !isOpen || !threadId || !user?.uid) {
+    if (!enabled || !isOpen || !threadId || !user?.uid || !threadExists) {
       return;
     }
 
@@ -107,7 +109,7 @@ export function useTicketConversation(options: UseTicketConversationOptions) {
     });
 
     return () => unsub();
-  }, [enabled, isOpen, threadId, pageSize, user?.uid]);
+  }, [enabled, isOpen, threadId, pageSize, user?.uid, threadExists]);
 
   // Automatically record per-user read timestamp when conversation is open
   useEffect(() => {
@@ -197,7 +199,11 @@ export function useTicketConversation(options: UseTicketConversationOptions) {
           clientMessageId,
         });
         setLocalMessages((prev) =>
-          prev.filter((m) => (m.clientMessageId || m.id) !== clientMessageId)
+          prev.map((m) =>
+            (m.clientMessageId || m.id) === clientMessageId
+              ? { ...m, localStatus: "sent", createdAt: result.message.createdAt || m.createdAt }
+              : m
+          )
         );
         return result;
       } catch (err) {
