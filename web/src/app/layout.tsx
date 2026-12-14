@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
-import localFont from "next/font/local";
+import {
+  Hedvig_Letters_Sans,
+  Lato,
+  Noto_Sans_Bengali,
+  Spline_Sans_Mono,
+} from "next/font/google";
 import "./globals.css";
 import { PreferencesProvider } from "@/context/PreferencesContext";
 import { SeniorPreferencesProvider } from "@/context/SeniorPreferencesContext";
@@ -9,15 +14,33 @@ import { AuthProvider } from "@/context/AuthContext";
 import { WorkspaceDataProvider } from "@/context/WorkspaceDataContext";
 import { NavigationLoadingProvider } from "@/components/ui/TopNavigationLoader";
 
-const geistSans = localFont({
-  src: "./fonts/GeistVF.woff",
-  variable: "--font-geist-sans",
-  weight: "100 900",
+const hedvigLettersSans = Hedvig_Letters_Sans({
+  weight: "400",
+  subsets: ["latin"],
+  variable: "--font-hedvig-letters-sans",
+  display: "swap",
+  adjustFontFallback: false,
 });
-const geistMono = localFont({
-  src: "./fonts/GeistMonoVF.woff",
-  variable: "--font-geist-mono",
-  weight: "100 900",
+
+const lato = Lato({
+  weight: ["400", "700", "900"],
+  subsets: ["latin"],
+  variable: "--font-lato",
+  display: "swap",
+});
+
+const splineSansMono = Spline_Sans_Mono({
+  weight: ["400", "600", "700"],
+  subsets: ["latin"],
+  variable: "--font-spline-sans-mono",
+  display: "swap",
+});
+
+const notoSansBengali = Noto_Sans_Bengali({
+  weight: ["400", "500", "600", "700"],
+  subsets: ["bengali", "latin"],
+  variable: "--font-noto-sans-bengali",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -32,10 +55,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen bg-[#F2F2F7] dark:bg-black text-[#111114] dark:text-[#F2F2F7]`}
-      >
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${hedvigLettersSans.variable} ${lato.variable} ${splineSansMono.variable} ${notoSansBengali.variable}`}
+    >
+      <body className="antialiased min-h-screen bg-background text-foreground font-sans">
         <SeniorPreferencesProvider>
           <PreferencesProvider>
             <I18nProvider>

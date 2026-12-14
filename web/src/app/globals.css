@@ -165,7 +165,46 @@ body {
   color: rgb(var(--oe-on-background));
   background-color: rgb(var(--oe-background));
   line-height: 1.5;
-  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  overflow-wrap: break-word;
+  font-family:
+    var(--font-lato),
+    var(--font-noto-sans-bengali),
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+}
+
+html[lang="bn"] body {
+  font-family:
+    var(--font-noto-sans-bengali),
+    var(--font-lato),
+    "Noto Sans Bengali",
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  line-height: 1.62;
+}
+
+h1,
+h2,
+.font-headline {
+  font-family:
+    var(--font-hedvig-letters-sans),
+    var(--font-noto-sans-bengali),
+    var(--font-lato),
+    sans-serif;
+}
+
+html[lang="bn"] h1,
+html[lang="bn"] h2,
+html[lang="bn"] .font-headline {
+  font-family:
+    var(--font-noto-sans-bengali),
+    var(--font-hedvig-letters-sans),
+    var(--font-lato),
+    sans-serif;
+  line-height: 1.42;
 }
 
 html[data-easy-mode="true"] body {
@@ -186,6 +225,84 @@ html[data-easy-mode="true"] body {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* Organic Expressive v2.0 Typographic Scale (rem-based to honor zoom & A-/A/A+) */
+.type-display-lg {
+  font-family: var(--font-spline-sans-mono), var(--font-noto-sans-bengali), var(--font-lato), sans-serif;
+  font-size: clamp(1.85rem, 1.65rem + 0.9vw, 2.25rem);
+  line-height: 1.24;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.type-headline-lg {
+  font-family: var(--font-hedvig-letters-sans), var(--font-noto-sans-bengali), var(--font-lato), sans-serif;
+  font-size: 1.625rem;
+  line-height: 1.32;
+  letter-spacing: -0.015em;
+  font-weight: 400;
+}
+
+.type-headline-md {
+  font-family: var(--font-hedvig-letters-sans), var(--font-noto-sans-bengali), var(--font-lato), sans-serif;
+  font-size: 1.375rem;
+  line-height: 1.32;
+  font-weight: 400;
+}
+
+.type-title-lg {
+  font-size: 1.25rem;
+  line-height: 1.4;
+  font-weight: 700;
+}
+
+.type-title-md {
+  font-size: 1.125rem;
+  line-height: 1.38;
+  font-weight: 700;
+}
+
+.type-body-lg {
+  font-size: 1.125rem;
+  line-height: 1.55;
+  font-weight: 400;
+}
+
+.type-body-md {
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  font-weight: 400;
+}
+
+.type-label-lg {
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  font-weight: 700;
+}
+
+.type-label-md {
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  font-weight: 700;
+}
+
+.type-label-sm {
+  font-size: 0.8125rem;
+  line-height: 1.38;
+  font-weight: 700;
+}
+
+.type-mono-tabular {
+  font-family: var(--font-spline-sans-mono), var(--font-noto-sans-bengali), ui-monospace, monospace;
+  font-size: 1.25rem;
+  line-height: 1.35;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
 }
 
 @layer utilities {
