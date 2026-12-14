@@ -20,9 +20,9 @@ Phase A4.1 of the BashaCare Organic Expressive UI Migration has been completed s
 | TASK-A4.1-9 | Polish repair details presentation | `ResidentScreens.kt` | `40acb25` |
 | TASK-A4.1-10 | Refine completed repair review | `UtilitarianComponents.kt` | `40acb25` |
 | TASK-A4.1-11 | Polish confirmation code presentation | `ResidentScreens.kt` | `40acb25` |
-| TASK-A4.1-12 | Resolve remaining dark mode inconsistencies | `Theme.kt`, `Color.kt` | Pending |
-| TASK-A4.1-13 | Validate visual accessibility and screen layouts | `validation/PHASE-4.1-VISUAL-VALIDATION.md` | Pending |
-| TASK-A4.1-14 | Document final visual refinement results | `PHASE-4.1-COMPLETION-REPORT.md` | Pending |
+| TASK-A4.1-12 | Resolve remaining dark mode inconsistencies | `Theme.kt`, `Color.kt` | `f9f29e0` |
+| TASK-A4.1-13 | Validate visual accessibility and screen layouts | `validation/PHASE-4.1-VISUAL-VALIDATION.md` | `f9f29e0` |
+| TASK-A4.1-14 | Document final visual refinement results | `PHASE-4.1-COMPLETION-REPORT.md` | `f9f29e0` |
 
 ---
 
