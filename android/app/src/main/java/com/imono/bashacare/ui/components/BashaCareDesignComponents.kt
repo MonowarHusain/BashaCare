@@ -192,8 +192,62 @@ fun BashaCarePrimaryButton(
 }
 
 /**
- * Standard BashaCare Outlined Action Button (52.dp height)
+ * Organic Expressive Outlined Secondary Action Button
+ * Minimum 60dp height (72dp in Easy View), 16dp corner radius.
  */
+@Composable
+fun BashaCareSecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    isLoading: Boolean = false,
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface
+) {
+    val isEasyView = LocalEasyMode.current
+    val minHeight = if (isEasyView) 72.dp else 60.dp
+
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = minHeight),
+        shape = RoundedCornerShape(16.dp),
+        enabled = enabled && !isLoading,
+        border = BorderStroke(1.5.dp, borderColor),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor)
+    ) {
+        if (isLoading) {
+            CircularProgressIndicator(
+                color = contentColor,
+                modifier = Modifier.size(24.dp),
+                strokeWidth = 2.5.dp
+            )
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (icon != null) {
+                    Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = contentColor)
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = contentColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/** Backward Compatibility Alias for BashaCareSecondaryButton */
 @Composable
 fun BashaCareOutlinedButton(
     text: String,
@@ -202,32 +256,73 @@ fun BashaCareOutlinedButton(
     icon: ImageVector? = null,
     enabled: Boolean = true,
     borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
-    contentColor: Color = MaterialTheme.colorScheme.primary
+    contentColor: Color = MaterialTheme.colorScheme.onSurface
 ) {
-    OutlinedButton(
+    BashaCareSecondaryButton(
+        text = text,
+        onClick = onClick,
+        modifier = modifier,
+        icon = icon,
+        enabled = enabled,
+        borderColor = borderColor,
+        contentColor = contentColor
+    )
+}
+
+/**
+ * Organic Expressive Destructive Action Button
+ * Minimum 60dp height (72dp in Easy View), 16dp corner radius.
+ */
+@Composable
+fun BashaCareDestructiveButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    isLoading: Boolean = false,
+    containerColor: Color = MaterialTheme.colorScheme.errorContainer,
+    contentColor: Color = MaterialTheme.colorScheme.onErrorContainer
+) {
+    val isEasyView = LocalEasyMode.current
+    val minHeight = if (isEasyView) 72.dp else 60.dp
+
+    Button(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp),
-        shape = RoundedCornerShape(14.dp),
-        enabled = enabled,
-        border = BorderStroke(1.5.dp, borderColor),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor)
+            .heightIn(min = minHeight),
+        shape = RoundedCornerShape(16.dp),
+        enabled = enabled && !isLoading,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = containerColor,
+            contentColor = contentColor
+        )
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            if (icon != null) {
-                Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = contentColor)
-                Spacer(modifier = Modifier.width(8.dp))
-            }
-            Text(
-                text = text,
-                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = contentColor),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+        if (isLoading) {
+            CircularProgressIndicator(
+                color = contentColor,
+                modifier = Modifier.size(24.dp),
+                strokeWidth = 2.5.dp
             )
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (icon != null) {
+                    Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = contentColor)
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = contentColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
