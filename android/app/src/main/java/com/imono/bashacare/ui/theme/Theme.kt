@@ -66,60 +66,60 @@ object BashaCareThemeDefaults {
     val MinimumTouchTargetSize = 56.dp
 }
 
-// Senior-Friendly High-Contrast Light Color Scheme
+// Organic Expressive Senior-Friendly High-Contrast Light Color Scheme
 private val bashacareLightColorScheme = lightColorScheme(
-    primary = PrimaryBlue,                           // #0066CC Primary Action
-    onPrimary = Color.White,
-    primaryContainer = PrimaryContainerLight,        // #EFF6FF Soft Blue Container
-    onPrimaryContainer = OnPrimaryContainerLight,    // #111827 Primary Text on container
-    secondary = LightTextSecondary,                  // #374151 Secondary Text
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE2E8F0),
-    onSecondaryContainer = LightTextPrimary,
-    tertiary = ColorWarning,                         // #B45309 Pending / Due Amber
-    onTertiary = Color.White,
-    tertiaryContainer = AmberContainerLight,         // #FFFBEB Soft Amber Container
-    onTertiaryContainer = ColorWarning,              // #B45309
-    background = LightPageBackground,                // #FBFBFD Canvas
-    onBackground = LightTextPrimary,                 // #111827 Primary Text
-    surface = LightCardBackground,                   // #FFFFFF Card Surface
-    onSurface = LightTextPrimary,                    // #111827 Primary Text
-    surfaceVariant = LightPageBackground,            // #FBFBFD Canvas Surface Variant
-    onSurfaceVariant = LightTextSecondary,           // #374151 Secondary Text
-    outline = LightHairlineBorder,                   // #CBD5E1 Border (1.5.dp)
-    outlineVariant = LightHairlineBorder,            // #CBD5E1 Border
+    primary = OrganicLightPrimary,                   // #144227 Forest Green Primary Action
+    onPrimary = OrganicLightOnPrimary,               // #FFFFFF
+    primaryContainer = OrganicLightPrimaryContainer, // #2D5A3D Soft Green Container
+    onPrimaryContainer = OrganicLightOnPrimaryContainer, // #E8F5EB Primary Text on container
+    secondary = OrganicLightSecondary,               // #2E543B Sage Secondary Text / Accent
+    onSecondary = OrganicLightOnSecondary,           // #FFFFFF
+    secondaryContainer = OrganicLightSecondaryContainer, // #E4EDE5 Soft Sage Container
+    onSecondaryContainer = OrganicLightOnSecondaryContainer, // #183623
+    tertiary = OrganicLightTertiary,                 // #6E3211 Warm Peach / Brown Accent
+    onTertiary = OrganicLightOnTertiary,             // #FFFFFF
+    tertiaryContainer = OrganicLightTertiaryContainer, // #FFE4D1 Soft Peach Container
+    onTertiaryContainer = OrganicLightOnTertiaryContainer, // #4D2007
+    background = OrganicLightBackground,            // #FFF8F0 Warm Ivory Canvas
+    onBackground = OrganicLightOnBackground,        // #1E1B16 Primary Text on Canvas
+    surface = OrganicLightSurfaceContainerLowest,   // #FFFFFF White Card Surface
+    onSurface = OrganicLightOnSurface,              // #1E1B16 Primary Text on Surface
+    surfaceVariant = OrganicLightSurfaceVariant,    // #E4EDE5 Surface Variant
+    onSurfaceVariant = OrganicLightOnSurfaceVariant, // #3D453E Secondary Text on Surface
+    outline = OrganicLightOutline,                   // #6D756D Outline
+    outlineVariant = OrganicLightOutlineVariant,     // #C1C9C0 Border Outline Variant
     error = ColorDanger,                             // #B91C1C Urgent / Error
     onError = Color.White,
-    errorContainer = RedContainerLight,              // #FEF2F2 Soft Red Container
-    onErrorContainer = ColorDanger
+    errorContainer = RedContainerLight,              // #FFDAD6 Soft Red Container
+    onErrorContainer = OnRedContainerLight           // #93000B
 )
 
-// Safe Senior OLED-Safe Dark Color Scheme
+// Organic Expressive Safe Senior OLED-Safe Dark Color Scheme
 private val bashacareDarkColorScheme = darkColorScheme(
-    primary = DarkAccentBlue,                        // #3B82F6
-    onPrimary = Color.White,
-    primaryContainer = PrimaryContainerDark,        // #1E293B
-    onPrimaryContainer = OnPrimaryContainerDark,    // #F9FAFB
-    secondary = DarkTextSecondary,                  // #D1D5DB
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFF1F232B),
-    onSecondaryContainer = DarkTextPrimary,
-    tertiary = DarkColorWarning,                    // #FBBF24
-    onTertiary = Color.Black,
-    tertiaryContainer = AmberContainerDark,         // #451A03
-    onTertiaryContainer = OnAmberContainerDark,     // #FBBF24
-    background = DarkPageBackground,                // #0B0B0D OLED Canvas
-    onBackground = DarkTextPrimary,                 // #F9FAFB
-    surface = DarkCardBackground,                   // #16181D Card Surface
-    onSurface = DarkTextPrimary,                    // #F9FAFB
-    surfaceVariant = DarkPageBackground,            // #0B0B0D
-    onSurfaceVariant = DarkTextSecondary,           // #D1D5DB
-    outline = DarkHairlineBorder,                   // #2E3440 Border
-    outlineVariant = DarkHairlineBorder,            // #2E3440
-    error = DarkColorDanger,                        // #F87171
-    onError = Color.White,
-    errorContainer = RedContainerDark,              // #450A0A
-    onErrorContainer = OnRedContainerDark           // #F87171
+    primary = OrganicDarkPrimary,                    // #A1D2AD Soft Mint Primary Action
+    onPrimary = OrganicDarkOnPrimary,                // #07381E
+    primaryContainer = OrganicDarkPrimaryContainer,  // #244D34 Soft Mint Container
+    onPrimaryContainer = OrganicDarkOnPrimaryContainer, // #D6F2DC Primary Text on container
+    secondary = OrganicDarkSecondary,                // #B4D6BC Soft Sage Secondary Accent
+    onSecondary = OrganicDarkOnSecondary,            // #12301D
+    secondaryContainer = OrganicDarkSecondaryContainer, // #24382A
+    onSecondaryContainer = OrganicDarkOnSecondaryContainer, // #D3EBDA
+    tertiary = OrganicDarkTertiary,                  // #F6C2A1 Soft Peach Accent
+    onTertiary = OrganicDarkOnTertiary,              // #4A2007
+    tertiaryContainer = OrganicDarkTertiaryContainer, // #4F2B16
+    onTertiaryContainer = OrganicDarkOnTertiaryContainer, // #FFE4D1
+    background = OrganicDarkBackground,              // #15130E Warm Dark Canvas
+    onBackground = OrganicDarkOnBackground,          // #E8E2D9 Primary Text on Canvas
+    surface = OrganicDarkSurfaceContainerLowest,     // #100E09 Dark Card Surface
+    onSurface = OrganicDarkOnSurface,                // #E8E2D9 Primary Text on Surface
+    surfaceVariant = OrganicDarkSurfaceVariant,      // #24382A Surface Variant
+    onSurfaceVariant = OrganicDarkOnSurfaceVariant,  // #C7D2C7 Secondary Text on Surface
+    outline = OrganicDarkOutline,                     // #8B938B Outline
+    outlineVariant = OrganicDarkOutlineVariant,       // #3D453E Border Outline Variant
+    error = DarkColorDanger,                          // #FFB4AB Soft Red Error
+    onError = Color(0xFF690005),
+    errorContainer = RedContainerDark,                // #93000B Dark Red Container
+    onErrorContainer = OnRedContainerDark             // #FFDAD6
 )
 
 @Composable
@@ -143,7 +143,7 @@ fun BashaCareTheme(
         LaunchedEffect(darkTheme) {
             val window = (view.context as? Activity)?.window
             if (window != null) {
-                val statusBarColor = if (darkTheme) 0xFF0B0B0D.toInt() else 0xFFFBFBFD.toInt()
+                val statusBarColor = if (darkTheme) 0xFF15130E.toInt() else 0xFFFFF8F0.toInt()
                 window.statusBarColor = statusBarColor
                 WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
             }
@@ -153,11 +153,17 @@ fun BashaCareTheme(
     CompositionLocalProvider(
         LocalDensity provides customDensity,
         LocalEasyMode provides easyMode,
-        LocalBashaCareColors provides customColors
+        LocalBashaCareColors provides customColors,
+        LocalBashaCareSpacing provides BashaCareSpacing(),
+        LocalBashaCareShapes provides BashaCareShapes(),
+        LocalBashaCareElevation provides BashaCareElevation(),
+        LocalBashaCareMotion provides BashaCareMotion(),
+        LocalBashaCareAccessibility provides BashaCareAccessibility()
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,
+            shapes = Shapes,
             content = content
         )
     }
