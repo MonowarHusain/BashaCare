@@ -36,9 +36,21 @@ abstract class CacheDao {
     @Query("DELETE FROM tickets_cache")
     abstract suspend fun clearAllTickets(): Int
 
+    @Query("SELECT * FROM tickets_cache WHERE buildingId = :buildingId")
+    abstract suspend fun getTicketsForBuildingOnce(buildingId: String): List<TicketEntity>
+
     @Transaction
     open suspend fun reconcileRemoteTickets(buildingId: String, remoteTickets: List<TicketEntity>): Int {
+        val existing = getTicketsForBuildingOnce(buildingId)
         val unsyncedIds = getUnsyncedTicketIds(buildingId).toSet()
+
+        val existingSyncedMap = existing.filter { it.isSynced }.associateBy { it.id }
+        val remoteMap = remoteTickets.associateBy { it.id }
+
+        if (existingSyncedMap == remoteMap) {
+            return 0
+        }
+
         val toInsert = remoteTickets.filter { it.id !in unsyncedIds }
         if (toInsert.isNotEmpty()) {
             upsertTickets(toInsert)
@@ -76,9 +88,21 @@ abstract class CacheDao {
     @Query("DELETE FROM notices_cache")
     abstract suspend fun clearAllNotices(): Int
 
+    @Query("SELECT * FROM notices_cache WHERE buildingId = :buildingId")
+    abstract suspend fun getNoticesForBuildingOnce(buildingId: String): List<NoticeEntity>
+
     @Transaction
     open suspend fun reconcileRemoteNotices(buildingId: String, remoteNotices: List<NoticeEntity>): Int {
+        val existing = getNoticesForBuildingOnce(buildingId)
         val unsyncedIds = getUnsyncedNoticeIds(buildingId).toSet()
+
+        val existingSyncedMap = existing.filter { it.isSynced }.associateBy { it.id }
+        val remoteMap = remoteNotices.associateBy { it.id }
+
+        if (existingSyncedMap == remoteMap) {
+            return 0
+        }
+
         val toInsert = remoteNotices.filter { it.id !in unsyncedIds }
         if (toInsert.isNotEmpty()) {
             upsertNotices(toInsert)
