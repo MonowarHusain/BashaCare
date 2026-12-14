@@ -100,7 +100,7 @@ fun BashaCareCard(
 fun BashaCareFeatureCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
     containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     padding: Dp = 24.dp,
     content: @Composable ColumnScope.() -> Unit
@@ -110,7 +110,7 @@ fun BashaCareFeatureCard(
             onClick = onClick,
             modifier = modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = containerColor),
-            border = BorderStroke(1.5.dp, borderColor),
+            border = BorderStroke(1.dp, borderColor),
             shape = RoundedCornerShape(24.dp),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
@@ -123,7 +123,7 @@ fun BashaCareFeatureCard(
         Card(
             modifier = modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = containerColor),
-            border = BorderStroke(1.5.dp, borderColor),
+            border = BorderStroke(1.dp, borderColor),
             shape = RoundedCornerShape(24.dp),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
