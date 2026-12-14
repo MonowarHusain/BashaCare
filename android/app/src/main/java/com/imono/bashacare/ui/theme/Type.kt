@@ -123,7 +123,7 @@ val Typography = Typography(
 
 // Helper Tabular Numeral Styles (Senior Accessibility for Taka Amounts & OTP Digits)
 val TabularTakaAmount = TextStyle(
-    fontFamily = FontFamily.Default,
+    fontFamily = MonoFontFamily,
     fontWeight = FontWeight.Bold,
     fontSize = 22.sp,
     lineHeight = 28.sp,
@@ -131,7 +131,7 @@ val TabularTakaAmount = TextStyle(
 )
 
 val TabularOtpDigits = TextStyle(
-    fontFamily = FontFamily.Default,
+    fontFamily = MonoFontFamily,
     fontWeight = FontWeight.Bold,
     fontSize = 34.sp,
     lineHeight = 42.sp,
@@ -140,10 +140,27 @@ val TabularOtpDigits = TextStyle(
 )
 
 val TabularMonospace = TextStyle(
-    fontFamily = FontFamily.Monospace,
+    fontFamily = MonoFontFamily,
     fontWeight = FontWeight.SemiBold,
     fontSize = 15.sp,
     lineHeight = 22.sp,
     letterSpacing = 0.04.sp,
     fontFeatureSettings = "tnum"
+)
+
+// Dedicated Bengali Typography Scale (Noto Sans Bengali)
+val BanglaHeadline = TextStyle(
+    fontFamily = BanglaFontFamily,
+    fontWeight = FontWeight.Bold,
+    fontSize = 24.sp,
+    lineHeight = 34.sp,
+    letterSpacing = 0.sp
+)
+
+val BanglaBody = TextStyle(
+    fontFamily = BanglaFontFamily,
+    fontWeight = FontWeight.Normal,
+    fontSize = 17.sp,
+    lineHeight = 26.sp,
+    letterSpacing = 0.sp
 )
