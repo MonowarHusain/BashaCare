@@ -312,8 +312,8 @@ fun BillsLedgerScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.5.dp, PrimaryBlue),
-                    shape = RoundedCornerShape(16.dp)
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = RoundedCornerShape(20.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp),
@@ -335,13 +335,16 @@ fun BillsLedgerScreen(
                                 onClick = onNavigateToBilling,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 52.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                                    .heightIn(min = 56.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                )
                             ) {
                                 Text(
                                     text = if (isBn) "আমার সার্ভিস বিল দেখুন" else "Open My Service Bills",
-                                    style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
                                 )
                             }
                         }
@@ -349,15 +352,15 @@ fun BillsLedgerScreen(
                             onClick = { showBillPaymentInfoSheet = true },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 48.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.5.dp, PrimaryBlue)
+                                .heightIn(min = 52.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
                         ) {
-                            Icon(Icons.Default.Payment, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Payment, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = if (isBn) "পেমেন্ট নির্দেশিকা ও বিবরণ" else "How to Pay / Payment Info",
-                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             )
                         }
                     }
@@ -367,10 +370,10 @@ fun BillsLedgerScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.5.dp, PrimaryBlue),
-                shape = RoundedCornerShape(16.dp)
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                shape = RoundedCornerShape(20.dp)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(20.dp)) {
                     Text(
                         text = if (isBn) "কমিটি ক্যাশফ্লো স্টেটমেন্ট (${FormatUtils.toLocaleDigits(if (selectedMonthFilter == "All") currentMonthKey else selectedMonthFilter, lang)})"
                         else "Committee Cashflow Statement (${FormatUtils.toLocaleDigits(if (selectedMonthFilter == "All") currentMonthKey else selectedMonthFilter, lang)})",
@@ -413,7 +416,7 @@ fun BillsLedgerScreen(
                                 fontWeight = FontWeight.ExtraBold,
                                 fontFamily = FontFamily.Monospace,
                                 fontFeatureSettings = "tnum",
-                                color = if (monthNetBalance >= 0) PrimaryBlue else MaterialTheme.colorScheme.error
+                                color = if (monthNetBalance >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                             )
                         )
                     }
@@ -423,15 +426,15 @@ fun BillsLedgerScreen(
                         onClick = { showBillPaymentInfoSheet = true },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.5.dp, PrimaryBlue)
+                            .heightIn(min = 52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
                     ) {
-                        Icon(Icons.Default.Payment, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Payment, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = if (isBn) "পেমেন্ট নির্দেশিকা ও বিবরণ" else "How to Pay / Payment Info",
-                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         )
                     }
 

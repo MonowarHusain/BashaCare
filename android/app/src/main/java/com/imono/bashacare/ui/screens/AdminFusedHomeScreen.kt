@@ -382,7 +382,7 @@ fun AdminFusedHomeScreen(
 
                         Column(horizontalAlignment = Alignment.End) {
                             Text(if (isBn) "নিট ক্যাশ ব্যালেন্স" else "Net Cash Balance", style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant))
-                            Text(FormatUtils.formatTaka(netBalance, lang), style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum", color = if (netBalance >= 0) PrimaryBlue else MaterialTheme.colorScheme.error))
+                            Text(FormatUtils.formatTaka(netBalance, lang), style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum", color = if (netBalance >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error))
                         }
                     }
 
