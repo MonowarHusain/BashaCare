@@ -67,6 +67,21 @@
   --oe-on-bkash: 255 255 255; /* #FFFFFF */
   --oe-bkash-hover: 200 16 97; /* #C81061 */
 
+  /* Organic Expressive v2.0 Geometry, Touch Targets & Motion */
+  --oe-radius-icon: 12px;
+  --oe-radius-button: 16px;
+  --oe-radius-card: 20px;
+  --oe-radius-feature: 24px;
+  --oe-radius-pill: 9999px;
+
+  --oe-touch-min: 48px;
+  --oe-touch-primary: 56px;
+  --oe-touch-easy: 72px;
+
+  --oe-duration-state: 140ms;
+  --oe-duration-surface: 240ms;
+  --oe-ease-surface: cubic-bezier(0.2, 0, 0, 1);
+
   /* Compatibility aliases mapped onto Organic Expressive semantic tokens */
   --bg: rgb(var(--oe-background));
   --surface: rgb(var(--oe-surface-container-lowest));
@@ -220,7 +235,139 @@ html[data-easy-mode="true"] body {
 .apple-health-card {
   background-color: rgb(var(--oe-surface-container-lowest));
   border: 1px solid rgb(var(--oe-outline-variant));
-  border-radius: 20px;
+  border-radius: var(--oe-radius-card);
+}
+
+/* Organic Expressive Geometry & Interaction Foundations */
+.oe-icon-box {
+  border-radius: var(--oe-radius-icon);
+}
+
+.oe-card {
+  background-color: rgb(var(--oe-surface-container-lowest));
+  border: 1px solid rgb(var(--oe-outline-variant));
+  border-radius: var(--oe-radius-card);
+  transition:
+    background-color var(--oe-duration-state) ease-out,
+    border-color var(--oe-duration-state) ease-out;
+}
+
+.oe-card-nested {
+  border-radius: var(--oe-radius-button);
+}
+
+.oe-feature-card {
+  background-color: rgb(var(--oe-surface-container-low));
+  border: 1px solid rgb(var(--oe-outline-variant));
+  border-radius: var(--oe-radius-feature);
+  transition:
+    background-color var(--oe-duration-state) ease-out,
+    border-color var(--oe-duration-state) ease-out;
+}
+
+.oe-btn-standard {
+  min-height: var(--oe-touch-min);
+  border-radius: var(--oe-radius-button);
+  transition:
+    background-color var(--oe-duration-state) ease-out,
+    border-color var(--oe-duration-state) ease-out,
+    color var(--oe-duration-state) ease-out,
+    transform var(--oe-duration-state) ease-out;
+}
+
+.oe-btn-primary {
+  min-height: var(--oe-touch-primary);
+  border-radius: var(--oe-radius-button);
+  transition:
+    background-color var(--oe-duration-state) ease-out,
+    border-color var(--oe-duration-state) ease-out,
+    color var(--oe-duration-state) ease-out,
+    transform var(--oe-duration-state) ease-out;
+}
+
+.oe-btn-pill {
+  min-height: var(--oe-touch-primary);
+  border-radius: var(--oe-radius-pill);
+  transition:
+    background-color var(--oe-duration-state) ease-out,
+    border-color var(--oe-duration-state) ease-out,
+    color var(--oe-duration-state) ease-out,
+    transform var(--oe-duration-state) ease-out;
+}
+
+.oe-chip {
+  border-radius: var(--oe-radius-pill);
+}
+
+.oe-btn-standard:active:not(:disabled):not([aria-disabled="true"]),
+.oe-btn-primary:active:not(:disabled):not([aria-disabled="true"]),
+.oe-btn-pill:active:not(:disabled):not([aria-disabled="true"]) {
+  transform: scale(0.985);
+}
+
+.oe-btn-standard:disabled,
+.oe-btn-primary:disabled,
+.oe-btn-pill:disabled,
+.oe-btn-standard[aria-disabled="true"],
+.oe-btn-primary[aria-disabled="true"],
+.oe-btn-pill[aria-disabled="true"] {
+  background-color: rgb(var(--oe-disabled-surface));
+  color: rgb(var(--oe-disabled-fg));
+  border-color: rgb(var(--oe-outline-variant));
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+[aria-busy="true"] {
+  cursor: progress;
+}
+
+.oe-input {
+  min-height: var(--oe-touch-min);
+  border-radius: var(--oe-radius-button);
+  background-color: rgb(var(--oe-surface-container-lowest));
+  color: rgb(var(--oe-on-surface));
+  border: 1.5px solid rgb(var(--oe-outline));
+  transition:
+    border-color var(--oe-duration-state) ease-out,
+    background-color var(--oe-duration-state) ease-out;
+}
+
+.oe-input::placeholder {
+  color: rgb(var(--oe-text-secondary));
+  opacity: 0.85;
+}
+
+.oe-input:focus-visible,
+.oe-input:focus {
+  border-color: rgb(var(--oe-primary));
+}
+
+html[data-easy-mode="true"] .oe-btn-primary,
+html[data-easy-mode="true"] .oe-btn-pill {
+  min-height: var(--oe-touch-easy);
+}
+
+html[data-easy-mode="true"] .oe-btn-standard,
+html[data-easy-mode="true"] .oe-input {
+  min-height: var(--oe-touch-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .oe-btn-standard:active,
+  .oe-btn-primary:active,
+  .oe-btn-pill:active {
+    transform: none !important;
+  }
 }
 
 .tabular-nums {

@@ -157,3 +157,34 @@ export const BKASH_BRAND_TOKENS = {
   brandHover: "#C81061",
   onBrand: "#FFFFFF",
 } as const;
+
+export const ORGANIC_GEOMETRY = {
+  radius: {
+    icon: "12px",
+    button: "16px",
+    card: "20px",
+    featureCard: "24px",
+    pill: "9999px",
+  },
+  spacing: {
+    gutterXs: "4px",
+    gutterSm: "8px",
+    gutterMd: "16px",
+    gutterLg: "20px",
+    gutterXl: "24px",
+    section: "24px",
+    pageMargin: "20px",
+  },
+  touchTarget: {
+    minimum: "48px",
+    primary: "56px",
+    easyView: "72px",
+  },
+} as const;
+
+export const ORGANIC_MOTION = {
+  stateChangeDuration: "140ms",
+  stateChangeEasing: "ease-out",
+  surfaceEnterDuration: "240ms",
+  surfaceEnterEasing: "cubic-bezier(0.2, 0, 0, 1)",
+} as const;
