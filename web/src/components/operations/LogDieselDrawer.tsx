@@ -6,7 +6,10 @@ import { db } from "@/lib/firebase";
 import { usePreferences } from "@/context/PreferencesContext";
 import { useToast } from "@/components/ToastProvider";
 import { BuildingExpense } from "@/types/accounting";
-import { Fuel, Loader2, X } from "lucide-react";
+import { Fuel } from "lucide-react";
+import { AccessibleDialog, DialogCloseButton } from "@/components/ui/AccessibleDialog";
+import { FormField, oeInputClass, oeTextareaClass } from "@/components/ui/FormField";
+import { Button } from "@/components/ui/Button";
 
 interface LogDieselDrawerProps {
   open: boolean;
@@ -113,144 +116,119 @@ export default function LogDieselDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="fixed inset-0 bg-black/40 backdrop-blur-[1px]" onClick={onClose} />
-      <aside className="relative z-10 w-full max-w-[440px] h-full bg-white dark:bg-[#141417] border-l border-black/[0.08] dark:border-white/[0.08] flex flex-col shadow-2xl">
-        <div className="px-5 py-4 border-b border-black/[0.08] dark:border-white/[0.08] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#007AFF]/10 text-[#007AFF] flex items-center justify-center">
-              <Fuel className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-                {lang === "bn" ? "ডিজেল রিফিল লগ" : "Log Diesel Refill"}
-              </h3>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Track liters, cost &amp; generator hour-meter burn rate
-              </p>
-            </div>
+    <AccessibleDialog
+      open={open}
+      onClose={onClose}
+      titleId="log-diesel-title"
+      variant="drawer"
+      maxWidthClass="max-w-[440px]"
+    >
+      <div className="px-5 py-4 border-b border-outline-variant flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-icon bg-secondary-container text-on-secondary-container flex items-center justify-center shrink-0">
+            <Fuel className="w-5 h-5" />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="min-w-0">
+            <h3 id="log-diesel-title" className="text-base font-bold text-fg truncate">
+              {lang === "bn" ? "ডিজেল রিফিল লগ" : "Log Diesel Refill"}
+            </h3>
+            <p className="text-xs text-fg-muted">
+              Track liters, cost &amp; generator hour-meter burn rate
+            </p>
+          </div>
         </div>
+        <DialogCloseButton onClick={onClose} />
+      </div>
 
-        <form
-          id="log-diesel-form"
-          onSubmit={handleSubmit}
-          className="flex-1 overflow-y-auto p-5 space-y-4"
-        >
-          <div>
-            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-              Refill Date *
-            </label>
+      <form
+        id="log-diesel-form"
+        onSubmit={handleSubmit}
+        className="flex-1 overflow-y-auto p-5 space-y-4"
+      >
+        <FormField id="diesel-date" label="Refill Date" required>
+          <input
+            id="diesel-date"
+            type="date"
+            required
+            value={dateStr}
+            onChange={(e) => setDateStr(e.target.value)}
+            className={`${oeInputClass} tabular-nums`}
+          />
+        </FormField>
+
+        <div className="grid grid-cols-2 gap-3">
+          <FormField id="diesel-liters" label="Diesel Liters" required>
             <input
-              type="date"
-              required
-              value={dateStr}
-              onChange={(e) => setDateStr(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 tabular-nums"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                Diesel Liters *
-              </label>
-              <input
-                type="number"
-                required
-                step="0.1"
-                min="1"
-                value={liters}
-                onChange={(e) => setLiters(e.target.value)}
-                placeholder="e.g. 45"
-                className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 tabular-nums"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                Total Cost (৳) *
-              </label>
-              <input
-                type="number"
-                required
-                min="1"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="e.g. 4905"
-                className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 tabular-nums"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-              Generator Hour-Meter Reading (hrs)
-            </label>
-            <input
+              id="diesel-liters"
               type="number"
+              required
               step="0.1"
-              min="0"
-              value={generatorHours}
-              onChange={(e) => setGeneratorHours(e.target.value)}
-              placeholder="e.g. 1455"
-              className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 tabular-nums"
+              min="1"
+              value={liters}
+              onChange={(e) => setLiters(e.target.value)}
+              placeholder="e.g. 45"
+              className={`${oeInputClass} tabular-nums`}
             />
-          </div>
+          </FormField>
 
-          <div>
-            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-              Fuel Pump / Supplier
-            </label>
+          <FormField id="diesel-amount" label="Total Cost (৳)" required>
             <input
-              type="text"
-              value={pumpOrVendor}
-              onChange={(e) => setPumpOrVendor(e.target.value)}
-              placeholder="e.g. Trust Filling Station, Banani"
-              className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100"
+              id="diesel-amount"
+              type="number"
+              required
+              min="1"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="e.g. 4905"
+              className={`${oeInputClass} tabular-nums`}
             />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-              Notes (Optional)
-            </label>
-            <textarea
-              rows={3}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Drum transport rickshaw fare included"
-              className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100"
-            />
-          </div>
-        </form>
-
-        <div className="px-5 py-3.5 border-t border-black/[0.08] dark:border-white/[0.08] flex items-center justify-end gap-2 bg-[#FBFBFD] dark:bg-[#18181C]">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3.5 py-2 rounded-lg text-xs font-medium border border-black/[0.08] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            form="log-diesel-form"
-            disabled={submitting}
-            className="px-4 py-2 rounded-lg bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center gap-1.5"
-          >
-            {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            <span>Save Diesel Entry</span>
-          </button>
+          </FormField>
         </div>
-      </aside>
-    </div>
+
+        <FormField id="diesel-hours" label="Generator Hour-Meter Reading (hrs)">
+          <input
+            id="diesel-hours"
+            type="number"
+            step="0.1"
+            min="0"
+            value={generatorHours}
+            onChange={(e) => setGeneratorHours(e.target.value)}
+            placeholder="e.g. 1455"
+            className={`${oeInputClass} tabular-nums`}
+          />
+        </FormField>
+
+        <FormField id="diesel-vendor" label="Fuel Pump / Supplier">
+          <input
+            id="diesel-vendor"
+            type="text"
+            value={pumpOrVendor}
+            onChange={(e) => setPumpOrVendor(e.target.value)}
+            placeholder="e.g. Trust Filling Station, Banani"
+            className={oeInputClass}
+          />
+        </FormField>
+
+        <FormField id="diesel-notes" label="Notes (Optional)">
+          <textarea
+            id="diesel-notes"
+            rows={3}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="e.g. Drum transport rickshaw fare included"
+            className={oeTextareaClass}
+          />
+        </FormField>
+      </form>
+
+      <div className="px-5 py-3.5 border-t border-outline-variant flex items-center justify-end gap-2.5 bg-surface-container-low shrink-0">
+        <Button type="button" variant="outline" size="md" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" form="log-diesel-form" variant="primary" size="md" loading={submitting}>
+          Save Diesel Entry
+        </Button>
+      </div>
+    </AccessibleDialog>
   );
 }

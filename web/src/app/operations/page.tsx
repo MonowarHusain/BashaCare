@@ -27,6 +27,11 @@ import {
 } from "@/types/accounting";
 import AppShell from "@/components/AppShell";
 import ConfirmModal from "@/components/ConfirmModal";
+import { Card } from "@/components/ui/Card";
+import { FinancialAmount } from "@/components/ui/FinancialAmount";
+import { EmptyStateCard } from "@/components/ui/EmptyStateCard";
+import { StatusBanner } from "@/components/ui/StatusBanner";
+import { Button } from "@/components/ui/Button";
 import DieselLogSection from "@/components/operations/DieselLogSection";
 import LogDieselDrawer from "@/components/operations/LogDieselDrawer";
 import LogExpenseDrawer from "@/components/operations/LogExpenseDrawer";
@@ -375,8 +380,8 @@ function OperationsPageContent() {
     activeMembership.status !== "approved"
   ) {
     return (
-      <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
-        <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="w-7 h-7 animate-spin text-primary" />
       </div>
     );
   }
@@ -410,18 +415,18 @@ function OperationsPageContent() {
     if (days < 0) {
       return {
         label: `Overdue ${toLocaleDigits(Math.abs(days), lang)}d`,
-        cls: "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/25",
+        cls: "bg-danger/10 text-danger border-danger/30",
       };
     }
     if (days <= 14) {
       return {
         label: days === 0 ? "Due Today" : `Due in ${toLocaleDigits(days, lang)}d`,
-        cls: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25",
+        cls: "bg-warning/10 text-warning border-warning/30",
       };
     }
     return {
       label: `On Track (${toLocaleDigits(days, lang)}d)`,
-      cls: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25",
+      cls: "bg-success/10 text-success border-success/30",
     };
   };
 
@@ -437,7 +442,7 @@ function OperationsPageContent() {
       <div className="space-y-5">
         {/* Tabs + Primary Action */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
             {availableTabs.map((tab) => {
               const active = activeTab === tab.key;
               return (
@@ -445,10 +450,10 @@ function OperationsPageContent() {
                   key={tab.key}
                   type="button"
                   onClick={() => setActiveTab(tab.key)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap transition-colors ${
+                  className={`min-h-touch inline-flex items-center gap-1.5 px-3.5 py-2 rounded-pill text-xs font-semibold border whitespace-nowrap transition-colors ${
                     active
-                      ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-transparent"
-                      : "bg-white dark:bg-[#141417] text-zinc-600 dark:text-zinc-300 border-black/[0.08] dark:border-white/[0.08] hover:bg-zinc-50 dark:hover:bg-white/[0.04]"
+                      ? "bg-primary text-on-primary border-transparent"
+                      : "bg-surface-container-lowest text-fg-muted border-outline-variant hover:text-fg hover:bg-surface-container-high"
                   }`}
                 >
                   {tab.icon}
@@ -459,50 +464,54 @@ function OperationsPageContent() {
           </div>
 
           {isManagerOrAdmin && (
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               {activeTab === "diesel" && (
-                <button
+                <Button
                   type="button"
+                  variant="primary"
+                  size="md"
+                  leftIcon={<Plus className="w-4 h-4" />}
                   onClick={() => setDieselDrawerOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-lg bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold"
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>Log Diesel Refill</span>
-                </button>
+                  Log Diesel Refill
+                </Button>
               )}
 
               {activeTab === "payroll" && (
                 <>
                   {copyablePrevExpenses.length > 0 && (
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="md"
+                      leftIcon={<Copy className="w-4 h-4 text-primary" />}
                       onClick={() => setCopyPayrollConfirmOpen(true)}
-                      className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141417] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.04] text-xs font-medium"
                     >
-                      <Copy className="w-3.5 h-3.5 text-[#007AFF]" />
-                      <span>Copy {formatMonthKeyLabel(prevMonthKey, lang)} Payroll</span>
-                    </button>
+                      Copy {formatMonthKeyLabel(prevMonthKey, lang)} Payroll
+                    </Button>
                   )}
-                  <button
+                  <Button
                     type="button"
+                    variant="primary"
+                    size="md"
+                    leftIcon={<Plus className="w-4 h-4" />}
                     onClick={() => setExpenseDrawerOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-lg bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold"
                   >
-                    <Plus className="w-4 h-4" />
-                    <span>Log Expense</span>
-                  </button>
+                    Log Expense
+                  </Button>
                 </>
               )}
 
               {activeTab === "schedules" && (
-                <button
+                <Button
                   type="button"
+                  variant="primary"
+                  size="md"
+                  leftIcon={<Plus className="w-4 h-4" />}
                   onClick={() => setScheduleDrawerOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-lg bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold"
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>Add Schedule</span>
-                </button>
+                  Add Schedule
+                </Button>
               )}
             </div>
           )}
@@ -522,16 +531,16 @@ function OperationsPageContent() {
         {/* TAB 2: Staff Payroll & Fixed Overheads */}
         {activeTab === "payroll" && !isTenant && (
           <div className="space-y-4">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <div className="flex items-center gap-2 overflow-x-auto pb-1">
               {monthPills.map((mk) => (
                 <button
                   key={mk}
                   type="button"
                   onClick={() => setSelectedMonth(mk)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap ${
+                  className={`min-h-touch px-3.5 py-1.5 rounded-pill text-xs font-semibold border whitespace-nowrap transition-colors ${
                     selectedMonth === mk
-                      ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF]"
-                      : "border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141417] text-zinc-600 dark:text-zinc-300"
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-outline-variant bg-surface-container-lowest text-fg-muted hover:text-fg"
                   }`}
                 >
                   {formatMonthKeyLabel(mk, lang)}
@@ -540,81 +549,104 @@ function OperationsPageContent() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] p-4">
-                <div className="text-[11px] font-medium text-zinc-500">Staff Salaries</div>
-                <div className="text-xl font-bold text-zinc-900 dark:text-zinc-50 tabular-nums mt-1">
-                  {formatTaka(payrollTotals.staff, lang)}
-                </div>
-              </div>
-              <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] p-4">
-                <div className="text-[11px] font-medium text-zinc-500">Lift AMC</div>
-                <div className="text-xl font-bold text-zinc-900 dark:text-zinc-50 tabular-nums mt-1">
-                  {formatTaka(payrollTotals.liftAmc, lang)}
-                </div>
-              </div>
-              <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] p-4">
-                <div className="text-[11px] font-medium text-zinc-500">
+              <Card padding="md">
+                <div className="text-xs font-medium text-fg-muted">Staff Salaries</div>
+                <FinancialAmount amount={payrollTotals.staff} lang={lang} size="lg" className="mt-1 text-fg" />
+              </Card>
+              <Card padding="md">
+                <div className="text-xs font-medium text-fg-muted">Lift AMC</div>
+                <FinancialAmount amount={payrollTotals.liftAmc} lang={lang} size="lg" className="mt-1 text-fg" />
+              </Card>
+              <Card padding="md">
+                <div className="text-xs font-medium text-fg-muted">
                   Common Utilities &amp; Other
                 </div>
-                <div className="text-xl font-bold text-zinc-900 dark:text-zinc-50 tabular-nums mt-1">
-                  {formatTaka(payrollTotals.utilities, lang)}
-                </div>
-              </div>
+                <FinancialAmount amount={payrollTotals.utilities} lang={lang} size="lg" className="mt-1 text-fg" />
+              </Card>
             </div>
 
-            <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] overflow-hidden">
-              {loadingExpenses ? (
-                <div className="p-8 text-center text-xs text-zinc-500">
-                  <Loader2 className="w-5 h-5 animate-spin mx-auto text-[#007AFF] mb-2" />
-                  <span>Loading fixed overheads...</span>
+            {loadingExpenses ? (
+              <StatusBanner variant="loading" message="Loading fixed overheads..." />
+            ) : payrollForMonth.length === 0 ? (
+              <EmptyStateCard
+                icon={<ReceiptText className="w-6 h-6" />}
+                title={`No staff salaries or overheads for ${formatMonthKeyLabel(selectedMonth, lang)}.`}
+                description="Log payroll, lift AMC, or utility overheads for this month."
+              />
+            ) : (
+              <Card padding="none" className="overflow-hidden">
+                {/* Mobile Cards */}
+                <div className="md:hidden divide-y divide-outline-variant">
+                  {payrollForMonth.map((item) => (
+                    <div key={item.id} className="p-4 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-fg">{item.title}</div>
+                          <div className="text-xs text-fg-muted">
+                            {item.staffRole || item.pumpOrVendor || "—"} • {formatShortDate(item.date, lang)}
+                          </div>
+                        </div>
+                        <FinancialAmount amount={item.amount} lang={lang} size="md" className="text-fg shrink-0" />
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="px-2 py-0.5 rounded-pill bg-surface-container-high text-fg-muted text-[11px] font-medium capitalize">
+                          {item.type.replace("_", " ")}
+                        </span>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteExpenseTarget(item)}
+                            aria-label="Delete expense"
+                            className="min-h-touch min-w-[44px] inline-flex items-center justify-center rounded-button hover:bg-danger/10 text-fg-muted hover:text-danger transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                      {item.notes && <div className="text-xs text-fg-muted">{item.notes}</div>}
+                    </div>
+                  ))}
                 </div>
-              ) : payrollForMonth.length === 0 ? (
-                <div className="p-10 text-center space-y-2">
-                  <ReceiptText className="w-7 h-7 text-zinc-400 mx-auto" />
-                  <div className="text-xs font-medium text-zinc-500">
-                    No staff salaries or fixed overheads logged for{" "}
-                    {formatMonthKeyLabel(selectedMonth, lang)}.
-                  </div>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
+
+                {/* Desktop Table */}
+                <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
-                      <tr className="border-b border-black/[0.08] dark:border-white/[0.08] bg-[#FBFBFD] dark:bg-[#18181C] text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                        <th className="py-2.5 px-4">Item / Staff</th>
-                        <th className="py-2.5 px-4">Category</th>
-                        <th className="py-2.5 px-4">Role / Vendor</th>
-                        <th className="py-2.5 px-4">Date</th>
-                        <th className="py-2.5 px-4 text-right">Amount</th>
-                        {isAdmin && <th className="py-2.5 px-4 text-right">Action</th>}
+                      <tr className="border-b border-outline-variant bg-surface-container-low text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
+                        <th className="py-3 px-4">Item / Staff</th>
+                        <th className="py-3 px-4">Category</th>
+                        <th className="py-3 px-4">Role / Vendor</th>
+                        <th className="py-3 px-4">Date</th>
+                        <th className="py-3 px-4 text-right">Amount</th>
+                        {isAdmin && <th className="py-3 px-4 text-right">Action</th>}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-black/[0.06] dark:divide-white/[0.06]">
+                    <tbody className="divide-y divide-outline-variant">
                       {payrollForMonth.map((item) => (
                         <tr
                           key={item.id}
-                          className="hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
+                          className="hover:bg-surface-container-low/60 transition-colors"
                         >
                           <td className="py-3 px-4">
-                            <div className="font-semibold text-zinc-900 dark:text-zinc-100">
+                            <div className="font-semibold text-fg">
                               {item.title}
                             </div>
                             {item.notes && (
-                              <div className="text-[11px] text-zinc-400">{item.notes}</div>
+                              <div className="text-[11px] text-fg-muted">{item.notes}</div>
                             )}
                           </td>
                           <td className="py-3 px-4">
-                            <span className="px-2 py-0.5 rounded bg-zinc-100 dark:bg-white/[0.08] text-zinc-700 dark:text-zinc-300 text-[11px] font-medium capitalize">
+                            <span className="px-2 py-0.5 rounded-pill bg-surface-container-high text-fg-muted text-[11px] font-medium capitalize">
                               {item.type.replace("_", " ")}
                             </span>
                           </td>
-                          <td className="py-3 px-4 text-zinc-600 dark:text-zinc-300">
+                          <td className="py-3 px-4 text-fg-muted">
                             {item.staffRole || item.pumpOrVendor || "—"}
                           </td>
-                          <td className="py-3 px-4 tabular-nums text-zinc-500">
+                          <td className="py-3 px-4 tabular-nums text-fg-muted">
                             {formatShortDate(item.date, lang)}
                           </td>
-                          <td className="py-3 px-4 text-right tabular-nums font-semibold text-zinc-900 dark:text-zinc-50">
+                          <td className="py-3 px-4 text-right tabular-nums font-semibold text-fg">
                             {formatTaka(item.amount, lang)}
                           </td>
                           {isAdmin && (
@@ -622,9 +654,10 @@ function OperationsPageContent() {
                               <button
                                 type="button"
                                 onClick={() => setDeleteExpenseTarget(item)}
-                                className="p-1.5 rounded hover:bg-red-500/10 text-zinc-400 hover:text-red-600"
+                                aria-label="Delete expense"
+                                className="p-2 rounded-button hover:bg-danger/10 text-fg-muted hover:text-danger transition-colors"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <Trash2 className="w-4 h-4" />
                               </button>
                             </td>
                           )}
@@ -633,8 +666,8 @@ function OperationsPageContent() {
                     </tbody>
                   </table>
                 </div>
-              )}
-            </div>
+              </Card>
+            )}
           </div>
         )}
 
@@ -642,68 +675,61 @@ function OperationsPageContent() {
         {activeTab === "schedules" && (
           <div>
             {loadingSchedules ? (
-              <div className="p-8 text-center text-xs text-zinc-500">
-                <Loader2 className="w-5 h-5 animate-spin mx-auto text-[#007AFF] mb-2" />
-                <span>Loading preventive maintenance schedules...</span>
-              </div>
+              <StatusBanner variant="loading" message="Loading preventive maintenance schedules..." />
             ) : schedules.length === 0 ? (
-              <div className="p-10 rounded-xl border border-dashed border-black/[0.1] dark:border-white/[0.1] bg-white dark:bg-[#141417] text-center space-y-2">
-                <CalendarClock className="w-7 h-7 text-zinc-400 mx-auto" />
-                <div className="text-xs font-medium text-zinc-500">
-                  No preventive maintenance schedules added yet.
-                </div>
-              </div>
+              <EmptyStateCard
+                icon={<CalendarClock className="w-6 h-6" />}
+                title="No preventive maintenance schedules added yet."
+                description="Add recurring water tank, lift, fire safety, or generator tasks."
+              />
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 {schedules.map((sched) => {
                   const countdown = getScheduleCountdown(sched.nextDueAt);
                   return (
-                    <div
-                      key={sched.id}
-                      className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] p-4 flex flex-col justify-between gap-3"
-                    >
-                      <div className="space-y-2">
+                    <Card key={sched.id} padding="md" className="flex flex-col justify-between gap-3">
+                      <div className="space-y-2.5">
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+                            <h3 className="text-sm font-semibold text-fg">
                               {sched.title}
                             </h3>
-                            <span className="text-[11px] text-zinc-500 capitalize">
+                            <span className="text-xs text-fg-muted capitalize">
                               {sched.category.replace("_", " ")} • Every{" "}
                               {toLocaleDigits(sched.intervalMonths, lang)} month(s)
                             </span>
                           </div>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 tabular-nums ${countdown.cls}`}
+                            className={`px-2.5 py-0.5 rounded-pill text-[11px] font-semibold border shrink-0 tabular-nums ${countdown.cls}`}
                           >
                             {countdown.label}
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2 text-xs p-2.5 rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.06] dark:border-white/[0.06]">
+                        <div className="grid grid-cols-2 gap-2 text-xs p-3 rounded-xl bg-surface-container-low border border-outline-variant">
                           <div>
-                            <div className="text-[10px] text-zinc-400 uppercase">Last Completed</div>
-                            <div className="font-medium text-zinc-800 dark:text-zinc-200 tabular-nums">
+                            <div className="text-[10px] text-fg-muted uppercase">Last Completed</div>
+                            <div className="font-medium text-fg tabular-nums">
                               {formatShortDate(sched.lastCompletedAt, lang)}
                             </div>
                           </div>
                           <div>
-                            <div className="text-[10px] text-zinc-400 uppercase">Next Due</div>
-                            <div className="font-semibold text-zinc-900 dark:text-zinc-50 tabular-nums">
+                            <div className="text-[10px] text-fg-muted uppercase">Next Due</div>
+                            <div className="font-semibold text-fg tabular-nums">
                               {formatShortDate(sched.nextDueAt, lang)}
                             </div>
                           </div>
                         </div>
 
                         {(sched.vendorName || sched.vendorPhone) && (
-                          <div className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-300">
+                          <div className="flex items-center justify-between text-xs text-fg-muted">
                             <span>Vendor: {sched.vendorName || "Assigned Vendor"}</span>
                             {sched.vendorPhone && (
                               <a
                                 href={`tel:${sched.vendorPhone}`}
-                                className="inline-flex items-center gap-1 text-[#007AFF] hover:underline tabular-nums"
+                                className="inline-flex items-center gap-1 text-primary font-semibold hover:underline tabular-nums"
                               >
-                                <Phone className="w-3 h-3" />
+                                <Phone className="w-3.5 h-3.5" />
                                 {sched.vendorPhone}
                               </a>
                             )}
@@ -712,37 +738,40 @@ function OperationsPageContent() {
                       </div>
 
                       {isManagerOrAdmin && (
-                        <div className="pt-2.5 border-t border-black/[0.06] dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5">
-                            <button
+                        <div className="pt-2.5 border-t border-outline-variant flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button
                               type="button"
+                              variant="primary"
+                              size="sm"
+                              leftIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
                               onClick={() => setCompleteScheduleTarget(sched)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold"
                             >
-                              <CheckCircle2 className="w-3 h-3" />
-                              <span>Mark Completed</span>
-                            </button>
-                            <button
+                              Mark Completed
+                            </Button>
+                            <Button
                               type="button"
+                              variant="outline"
+                              size="sm"
+                              leftIcon={<Megaphone className="w-3.5 h-3.5 text-primary" />}
                               onClick={() => setNoticeScheduleTarget(sched)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.05] text-[11px] font-medium"
                             >
-                              <Megaphone className="w-3 h-3 text-[#007AFF]" />
-                              <span>Post Resident Notice</span>
-                            </button>
+                              Post Notice
+                            </Button>
                           </div>
 
                           <button
                             type="button"
                             onClick={() => setDeleteScheduleTarget(sched)}
-                            className="p-1.5 rounded hover:bg-red-500/10 text-zinc-400 hover:text-red-600"
+                            aria-label="Delete schedule"
+                            className="min-h-touch min-w-[44px] inline-flex items-center justify-center rounded-button hover:bg-danger/10 text-fg-muted hover:text-danger transition-colors"
                             title="Delete Schedule"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                       )}
-                    </div>
+                    </Card>
                   );
                 })}
               </div>
@@ -859,8 +888,8 @@ export default function OperationsPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
-          <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
+        <div className="min-h-screen bg-background flex items-center justify-center">
+          <Loader2 className="w-7 h-7 animate-spin text-primary" />
         </div>
       }
     >

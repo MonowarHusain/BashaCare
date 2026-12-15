@@ -6,7 +6,10 @@ import { db } from "@/lib/firebase";
 import { usePreferences } from "@/context/PreferencesContext";
 import { useToast } from "@/components/ToastProvider";
 import { BuildingExpense, BuildingExpenseType } from "@/types/accounting";
-import { Loader2, ReceiptText, X } from "lucide-react";
+import { ReceiptText } from "lucide-react";
+import { AccessibleDialog, DialogCloseButton } from "@/components/ui/AccessibleDialog";
+import { FormField, oeInputClass, oeTextareaClass } from "@/components/ui/FormField";
+import { Button } from "@/components/ui/Button";
 
 interface LogExpenseDrawerProps {
   open: boolean;
@@ -102,171 +105,146 @@ export default function LogExpenseDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="fixed inset-0 bg-black/40 backdrop-blur-[1px]" onClick={onClose} />
-      <aside className="relative z-10 w-full max-w-[440px] h-full bg-white dark:bg-[#141417] border-l border-black/[0.08] dark:border-white/[0.08] flex flex-col shadow-2xl">
-        <div className="px-5 py-4 border-b border-black/[0.08] dark:border-white/[0.08] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#007AFF]/10 text-[#007AFF] flex items-center justify-center">
-              <ReceiptText className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-                {lang === "bn" ? "কর্মী বেতন ও স্থায়ী খরচ লগ" : "Log Staff / Overhead Expense"}
-              </h3>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Staff salaries, Lift AMC &amp; common utilities
-              </p>
-            </div>
+    <AccessibleDialog
+      open={open}
+      onClose={onClose}
+      titleId="log-expense-title"
+      variant="drawer"
+      maxWidthClass="max-w-[440px]"
+    >
+      <div className="px-5 py-4 border-b border-outline-variant flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-icon bg-secondary-container text-on-secondary-container flex items-center justify-center shrink-0">
+            <ReceiptText className="w-5 h-5" />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="min-w-0">
+            <h3 id="log-expense-title" className="text-base font-bold text-fg truncate">
+              {lang === "bn" ? "কর্মী বেতন ও স্থায়ী খরচ লগ" : "Log Staff / Overhead Expense"}
+            </h3>
+            <p className="text-xs text-fg-muted">
+              Staff salaries, Lift AMC &amp; common utilities
+            </p>
+          </div>
+        </div>
+        <DialogCloseButton onClick={onClose} />
+      </div>
+
+      <form
+        id="log-expense-form"
+        onSubmit={handleSubmit}
+        className="flex-1 overflow-y-auto p-5 space-y-4"
+      >
+        <div>
+          <span className="block text-xs font-semibold text-fg mb-1.5">
+            Expense Category <span className="text-danger">*</span>
+          </span>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                { key: "staff_salary", label: "Staff Salary" },
+                { key: "lift_amc", label: "Lift AMC" },
+                { key: "utility", label: "Common Utility" },
+                { key: "other", label: "Other Overhead" },
+              ] as { key: Exclude<BuildingExpenseType, "diesel">; label: string }[]
+            ).map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setType(item.key)}
+                className={`min-h-touch py-2 px-3 rounded-button text-xs font-semibold border transition-colors ${
+                  type === item.key
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-outline-variant bg-surface-container-low text-fg-muted hover:text-fg"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <form
-          id="log-expense-form"
-          onSubmit={handleSubmit}
-          className="flex-1 overflow-y-auto p-5 space-y-4"
-        >
-          <div>
-            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
-              Expense Category *
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              {(
-                [
-                  { key: "staff_salary", label: "Staff Salary" },
-                  { key: "lift_amc", label: "Lift AMC" },
-                  { key: "utility", label: "Common Utility" },
-                  { key: "other", label: "Other Overhead" },
-                ] as { key: Exclude<BuildingExpenseType, "diesel">; label: string }[]
-              ).map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setType(item.key)}
-                  className={`py-2 px-3 rounded-lg text-xs font-medium border transition-colors ${
-                    type === item.key
-                      ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF]"
-                      : "border-black/[0.08] dark:border-white/[0.08] text-zinc-600 dark:text-zinc-300"
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
+        <FormField id="expense-title" label="Expense Title" required>
+          <input
+            id="expense-title"
+            type="text"
+            required
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Darowan Monthly Salary — Md. Jalal"
+            className={oeInputClass}
+          />
+        </FormField>
 
-          <div>
-            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-              Expense Title *
-            </label>
+        <div className="grid grid-cols-2 gap-3">
+          <FormField id="expense-amount" label="Amount (৳)" required>
             <input
-              type="text"
+              id="expense-amount"
+              type="number"
               required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Darowan Monthly Salary — Md. Jalal"
-              className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100"
+              min="1"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="14000"
+              className={`${oeInputClass} tabular-nums`}
             />
-          </div>
+          </FormField>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                Amount (৳) *
-              </label>
-              <input
-                type="number"
-                required
-                min="1"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="14000"
-                className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 tabular-nums"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                Date *
-              </label>
-              <input
-                type="date"
-                required
-                value={dateStr}
-                onChange={(e) => setDateStr(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 tabular-nums"
-              />
-            </div>
-          </div>
-
-          {type === "staff_salary" ? (
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                Staff Role (e.g. Darowan, Caretaker, Cleaner)
-              </label>
-              <input
-                type="text"
-                value={staffRole}
-                onChange={(e) => setStaffRole(e.target.value)}
-                placeholder="e.g. Night Security Guard (Darowan)"
-                className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100"
-              />
-            </div>
-          ) : (
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                Vendor / Utility Provider
-              </label>
-              <input
-                type="text"
-                value={vendor}
-                onChange={(e) => setVendor(e.target.value)}
-                placeholder="e.g. Sigma Lift Service / DESCO"
-                className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100"
-              />
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-              Notes (Optional)
-            </label>
-            <textarea
-              rows={3}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Paid via bKash or Cash voucher #12"
-              className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100"
+          <FormField id="expense-date" label="Date" required>
+            <input
+              id="expense-date"
+              type="date"
+              required
+              value={dateStr}
+              onChange={(e) => setDateStr(e.target.value)}
+              className={`${oeInputClass} tabular-nums`}
             />
-          </div>
-        </form>
-
-        <div className="px-5 py-3.5 border-t border-black/[0.08] dark:border-white/[0.08] flex items-center justify-end gap-2 bg-[#FBFBFD] dark:bg-[#18181C]">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3.5 py-2 rounded-lg text-xs font-medium border border-black/[0.08] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            form="log-expense-form"
-            disabled={submitting}
-            className="px-4 py-2 rounded-lg bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center gap-1.5"
-          >
-            {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            <span>Save Expense</span>
-          </button>
+          </FormField>
         </div>
-      </aside>
-    </div>
+
+        {type === "staff_salary" ? (
+          <FormField id="expense-role" label="Staff Role (e.g. Darowan, Caretaker, Cleaner)">
+            <input
+              id="expense-role"
+              type="text"
+              value={staffRole}
+              onChange={(e) => setStaffRole(e.target.value)}
+              placeholder="e.g. Night Security Guard (Darowan)"
+              className={oeInputClass}
+            />
+          </FormField>
+        ) : (
+          <FormField id="expense-vendor" label="Vendor / Utility Provider">
+            <input
+              id="expense-vendor"
+              type="text"
+              value={vendor}
+              onChange={(e) => setVendor(e.target.value)}
+              placeholder="e.g. Sigma Lift Service / DESCO"
+              className={oeInputClass}
+            />
+          </FormField>
+        )}
+
+        <FormField id="expense-notes" label="Notes (Optional)">
+          <textarea
+            id="expense-notes"
+            rows={3}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="e.g. Paid via bKash or Cash voucher #12"
+            className={oeTextareaClass}
+          />
+        </FormField>
+      </form>
+
+      <div className="px-5 py-3.5 border-t border-outline-variant flex items-center justify-end gap-2.5 bg-surface-container-low shrink-0">
+        <Button type="button" variant="outline" size="md" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" form="log-expense-form" variant="primary" size="md" loading={submitting}>
+          Save Expense
+        </Button>
+      </div>
+    </AccessibleDialog>
   );
 }

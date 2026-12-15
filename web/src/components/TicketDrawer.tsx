@@ -1239,7 +1239,7 @@ export default function TicketDrawer() {
                     type="button"
                     disabled={busy}
                     onClick={handleAuditEmergency}
-                    className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-zinc-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5"
+                    className="min-h-touch px-4 py-2 rounded-button bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
                     <span>Acknowledge Emergency Audit</span>
@@ -1317,29 +1317,29 @@ export default function TicketDrawer() {
             </div>
 
             {uploadingPhotoKind && (
-              <div className="p-3 rounded-lg bg-[#007AFF]/10 border border-[#007AFF]/30 text-[#007AFF] text-xs font-semibold flex items-center gap-2">
+              <div className="p-3 rounded-xl bg-primary/10 border border-primary/30 text-primary text-xs font-semibold flex items-center gap-2">
                 <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                 <span>{uploadStageLabel(uploadStage)}</span>
               </div>
             )}
 
             {photoError && (
-              <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-xs font-medium">
+              <div className="p-3 rounded-xl bg-danger/10 border border-danger/30 text-danger text-xs font-medium">
                 {photoError}
               </div>
             )}
 
             {/* Bucket 1: Issue ("Before") Photos (Optional, Max 3) */}
             {(issuePhotos.length > 0 || canManageIssuePhoto) && (
-              <div className="rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] p-4 space-y-3">
+              <div className="rounded-card border border-outline-variant bg-surface-container-lowest p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
                       {lang === "bn"
                         ? `সমস্যার ছবি — আগে (${issuePhotos.length}/${MAX_ISSUE_PHOTOS_PER_TICKET})`
                         : `Issue ("Before") Photos (${issuePhotos.length}/${MAX_ISSUE_PHOTOS_PER_TICKET})`}
                     </span>
-                    <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-[10px] font-medium text-slate-500 dark:text-zinc-400">
+                    <span className="px-1.5 py-0.5 rounded bg-surface-container-high text-[10px] font-medium text-fg-muted">
                       {lang === "bn" ? "ঐচ্ছিক" : "Optional"}
                     </span>
                   </div>
@@ -1360,12 +1360,12 @@ export default function TicketDrawer() {
                           uploadingPhotoKind !== null
                         }
                         onClick={() => issueFileInputRef.current?.click()}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-black/[0.1] dark:border-white/[0.1] bg-[#FBFBFD] dark:bg-[#19191d] hover:border-[#007AFF] text-[11px] font-semibold text-slate-700 dark:text-zinc-200 disabled:opacity-50"
+                        className="min-h-touch inline-flex items-center gap-1.5 px-3 py-1.5 rounded-button border border-outline-variant bg-surface-container-low hover:border-primary text-xs font-semibold text-fg disabled:opacity-50 transition-colors"
                       >
                         {uploadingPhotoKind === "issue" ? (
-                          <Loader2 className="w-3 h-3 animate-spin text-[#007AFF]" />
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
                         ) : (
-                          <Camera className="w-3 h-3 text-[#007AFF]" />
+                          <Camera className="w-3.5 h-3.5 text-primary" />
                         )}
                         <span>
                           {uploadingPhotoKind === "issue"
@@ -1382,7 +1382,7 @@ export default function TicketDrawer() {
                     {issuePhotos.map((photoUrl, idx) => (
                       <div
                         key={`${photoUrl}_${idx}`}
-                        className="group relative aspect-video rounded-lg overflow-hidden border border-black/[0.08] dark:border-white/[0.08] bg-slate-100 dark:bg-[#19191d]"
+                        className="group relative aspect-video rounded-xl overflow-hidden border border-outline-variant bg-surface-container-low"
                       >
                         <button
                           type="button"
@@ -1406,7 +1406,7 @@ export default function TicketDrawer() {
                             disabled={ticket.isLocked || uploadingPhotoKind !== null}
                             onClick={() => handleDeleteIssuePhoto(photoUrl)}
                             aria-label={`Remove issue photo ${idx + 1}`}
-                            className="absolute top-1 right-1 p-1 rounded-md bg-black/65 hover:bg-red-600 text-white disabled:opacity-40"
+                            className="absolute top-1 right-1 p-1.5 rounded-md bg-black/65 hover:bg-danger text-white disabled:opacity-40"
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>
@@ -1415,7 +1415,7 @@ export default function TicketDrawer() {
                     ))}
                   </div>
                 ) : (
-                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                  <p className="text-[11px] text-fg-muted">
                     {lang === "bn"
                       ? "ঐচ্ছিক: সমস্যার সর্বোচ্চ ৩টি ছবি (WebP) যুক্ত করুন।"
                       : "Optional: attach up to 3 compressed issue photos."}
@@ -1426,15 +1426,15 @@ export default function TicketDrawer() {
 
             {/* Bucket 2: Proof of Work ("After") Photos (Optional for Manager/Admin, Max 2) */}
             {(proofPhotos.length > 0 || canManageProofPhoto) && (
-              <div className="rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] p-4 space-y-3">
+              <div className="rounded-card border border-outline-variant bg-surface-container-lowest p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
                       {lang === "bn"
                         ? `কাজের প্রমাণ — পরে (${proofPhotos.length}/${MAX_PROOF_PHOTOS_PER_TICKET})`
                         : `Proof of Work ("After") (${proofPhotos.length}/${MAX_PROOF_PHOTOS_PER_TICKET})`}
                     </span>
-                    <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-[10px] font-medium text-slate-500 dark:text-zinc-400">
+                    <span className="px-1.5 py-0.5 rounded bg-surface-container-high text-[10px] font-medium text-fg-muted">
                       {lang === "bn" ? "ম্যানেজার/অ্যাডমিন" : "Optional"}
                     </span>
                   </div>
@@ -1455,12 +1455,12 @@ export default function TicketDrawer() {
                           uploadingPhotoKind !== null
                         }
                         onClick={() => proofFileInputRef.current?.click()}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-black/[0.1] dark:border-white/[0.1] bg-[#FBFBFD] dark:bg-[#19191d] hover:border-[#007AFF] text-[11px] font-semibold text-slate-700 dark:text-zinc-200 disabled:opacity-50"
+                        className="min-h-touch inline-flex items-center gap-1.5 px-3 py-1.5 rounded-button border border-outline-variant bg-surface-container-low hover:border-primary text-xs font-semibold text-fg disabled:opacity-50 transition-colors"
                       >
                         {uploadingPhotoKind === "proof" ? (
-                          <Loader2 className="w-3 h-3 animate-spin text-[#007AFF]" />
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
                         ) : (
-                          <Camera className="w-3 h-3 text-[#007AFF]" />
+                          <Camera className="w-3.5 h-3.5 text-primary" />
                         )}
                         <span>
                           {uploadingPhotoKind === "proof"
@@ -1477,7 +1477,7 @@ export default function TicketDrawer() {
                     {proofPhotos.map((photoUrl, idx) => (
                       <div
                         key={`${photoUrl}_${idx}`}
-                        className="group relative aspect-video rounded-lg overflow-hidden border border-black/[0.08] dark:border-white/[0.08] bg-slate-100 dark:bg-[#19191d]"
+                        className="group relative aspect-video rounded-xl overflow-hidden border border-outline-variant bg-surface-container-low"
                       >
                         <button
                           type="button"
@@ -1501,7 +1501,7 @@ export default function TicketDrawer() {
                             disabled={ticket.isLocked || uploadingPhotoKind !== null}
                             onClick={() => handleDeleteProofPhoto(photoUrl)}
                             aria-label={`Remove proof photo ${idx + 1}`}
-                            className="absolute top-1 right-1 p-1 rounded-md bg-black/65 hover:bg-red-600 text-white disabled:opacity-40"
+                            className="absolute top-1 right-1 p-1.5 rounded-md bg-black/65 hover:bg-danger text-white disabled:opacity-40"
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>
@@ -1510,7 +1510,7 @@ export default function TicketDrawer() {
                     ))}
                   </div>
                 ) : (
-                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                  <p className="text-[11px] text-fg-muted">
                     {lang === "bn"
                       ? "ঐচ্ছিক: মেরামত শেষের পর কাজের সর্বোচ্চ ২টি ছবি (WebP) যুক্ত করুন।"
                       : "Optional: attach up to 2 completed repair proof photos."}
@@ -1521,11 +1521,11 @@ export default function TicketDrawer() {
 
             {/* Bucket 3: Vendor Receipt / Cash Memo (Up to 2, Required if totalCost > 0) */}
             {(receiptPhotos.length > 0 || canManageReceiptPhoto || totalCost > 0) && (
-              <div className="rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] p-4 space-y-3">
+              <div className="rounded-card border border-outline-variant bg-surface-container-lowest p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
-                      <Receipt className="w-3.5 h-3.5 text-[#007AFF]" />
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-fg-muted flex items-center gap-1.5">
+                      <Receipt className="w-3.5 h-3.5 text-primary" />
                       <span>
                         {lang === "bn"
                           ? `ভেন্ডর রসিদ / মেমো (${receiptPhotos.length}/${MAX_RECEIPT_PHOTOS_PER_TICKET})`
@@ -1533,20 +1533,20 @@ export default function TicketDrawer() {
                       </span>
                     </span>
                     {totalCost > 0 && receiptPhotos.length === 0 && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-semibold">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-warning/30 bg-warning/10 text-warning text-[10px] font-semibold">
                         Required (&gt; ৳0)
                       </span>
                     )}
                     {receiptPhotos.length > 0 &&
                       (ticket.receiptVerificationStatus === "verified" ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-success/30 bg-success/10 text-success text-[10px] font-semibold">
                           <CheckCircle2 className="w-3 h-3" />
                           <span>
                             Verified by {ticket.receiptVerifiedByName || "Member"}
                           </span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-semibold">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-warning/30 bg-warning/10 text-warning text-[10px] font-semibold">
                           <Clock className="w-3 h-3" />
                           <span>Receipt Unverified</span>
                         </span>
@@ -1570,12 +1570,12 @@ export default function TicketDrawer() {
                           busy
                         }
                         onClick={() => receiptFileInputRef.current?.click()}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-black/[0.1] dark:border-white/[0.1] bg-[#FBFBFD] dark:bg-[#19191d] hover:border-[#007AFF] text-[11px] font-semibold text-slate-700 dark:text-zinc-200 disabled:opacity-50"
+                        className="min-h-touch inline-flex items-center gap-1.5 px-3 py-1.5 rounded-button border border-outline-variant bg-surface-container-low hover:border-primary text-xs font-semibold text-fg disabled:opacity-50 transition-colors"
                       >
                         {uploadingPhotoKind === "receipt" ? (
-                          <Loader2 className="w-3 h-3 animate-spin text-[#007AFF]" />
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
                         ) : (
-                          <Camera className="w-3 h-3 text-[#007AFF]" />
+                          <Camera className="w-3.5 h-3.5 text-primary" />
                         )}
                         <span>
                           {uploadingPhotoKind === "receipt"
@@ -1592,7 +1592,7 @@ export default function TicketDrawer() {
                     {receiptPhotos.map((photoUrl, idx) => (
                       <div
                         key={`${photoUrl}_${idx}`}
-                        className="group relative aspect-video rounded-lg overflow-hidden border border-black/[0.08] dark:border-white/[0.08] bg-slate-100 dark:bg-[#19191d]"
+                        className="group relative aspect-video rounded-xl overflow-hidden border border-outline-variant bg-surface-container-low"
                       >
                         <button
                           type="button"
@@ -1616,7 +1616,7 @@ export default function TicketDrawer() {
                             disabled={ticket.isLocked || uploadingPhotoKind !== null}
                             onClick={() => handleDeleteReceiptPhoto(photoUrl)}
                             aria-label={`Remove receipt ${idx + 1}`}
-                            className="absolute top-1 right-1 p-1 rounded-md bg-black/65 hover:bg-red-600 text-white disabled:opacity-40"
+                            className="absolute top-1 right-1 p-1.5 rounded-md bg-black/65 hover:bg-danger text-white disabled:opacity-40"
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>
@@ -1625,7 +1625,7 @@ export default function TicketDrawer() {
                     ))}
                   </div>
                 ) : (
-                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                  <p className="text-[11px] text-fg-muted">
                     {totalCost > 0
                       ? lang === "bn"
                         ? "খরচ ৳০-এর বেশি হলে কমপক্ষে ১টি ভেন্ডর রসিদ/মেমো যুক্ত করা বাধ্যতামূলক।"
@@ -1641,7 +1641,7 @@ export default function TicketDrawer() {
                     type="button"
                     disabled={verifyingReceipt}
                     onClick={handleVerifyReceipt}
-                    className="w-full py-2 px-3 rounded-lg bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    className="w-full min-h-touch py-2.5 px-4 rounded-button bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 transition-colors"
                   >
                     {verifyingReceipt ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1920,126 +1920,133 @@ export default function TicketDrawer() {
 
             {/* 3. Manager / Admin Inline Estimate + Lifecycle Closure Form (when not locked) */}
             {isManagerOrAdmin && !isFinalized && (
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-slate-50/60 dark:bg-[#19191d] space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-900 dark:text-zinc-100 flex items-center gap-1.5">
-                    <Wrench className="w-3.5 h-3.5 text-[#007AFF]" />
+              <div className="p-4 rounded-card border border-outline-variant bg-surface-container-low space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-fg flex items-center gap-1.5">
+                    <Wrench className="w-3.5 h-3.5 text-primary" />
                     <span>
                       {ticket.status === "work_done"
-                        ? "Work Done (Awaiting Verification)"
+                        ? lang === "bn" ? "কাজ সম্পন্ন (যাচাইয়ের অপেক্ষায়)" : "Work Done (Awaiting Verification)"
                         : ticket.status === "awaiting_verification"
-                        ? "Verify Resident OTP & Lock Bill"
-                        : "Log / Update Estimate & Costs"}
+                        ? lang === "bn" ? "বাসিন্দার ওটিপি যাচাই ও লক" : "Verify Resident OTP & Lock Bill"
+                        : lang === "bn" ? "খরচের হিসাব ও তথ্য লিখুন" : "Log / Update Estimate & Costs"}
                     </span>
                   </span>
-                  <span className="text-[11px] font-mono font-bold text-[#007AFF] tabular-nums">
+                  <span className="text-xs font-mono font-bold text-primary tabular-nums">
                     {formatTaka(estTotalPreview, lang)}
                   </span>
                 </div>
 
                 {!isVerificationStage ? (
                   <>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                        <label htmlFor="ticket-vendor-name" className="block text-xs font-semibold text-fg-muted mb-1">
                           Vendor Name
                         </label>
                         <input
+                          id="ticket-vendor-name"
                           type="text"
                           value={vendorName}
                           onChange={(e) => setVendorName(e.target.value)}
                           placeholder="e.g. Kamal Mistri"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] text-xs text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
+                          className="oe-input text-xs"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                        <label htmlFor="ticket-vendor-phone" className="block text-xs font-semibold text-fg-muted mb-1">
                           Vendor Phone
                         </label>
                         <input
+                          id="ticket-vendor-phone"
                           type="tel"
                           inputMode="numeric"
                           maxLength={11}
                           value={vendorPhone}
                           onChange={(e) => setVendorPhone(normalizeBdMobileInput(e.target.value))}
                           placeholder="017XXXXXXXX"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] text-xs font-mono text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
+                          className="oe-input text-xs font-mono"
                         />
                       </div>
                     </div>
 
                     <div className="grid grid-cols-3 gap-2">
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                        <label htmlFor="ticket-parts-cost" className="block text-xs font-semibold text-fg-muted mb-1">
                           Parts (৳)
                         </label>
                         <input
+                          id="ticket-parts-cost"
                           type="number"
                           min="0"
                           step="any"
                           value={parts}
                           onChange={(e) => setParts(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
+                          className="oe-input text-xs font-mono font-semibold tabular-nums"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                        <label htmlFor="ticket-labor-cost" className="block text-xs font-semibold text-fg-muted mb-1">
                           Labor (৳)
                         </label>
                         <input
+                          id="ticket-labor-cost"
                           type="number"
                           min="0"
                           step="any"
                           value={labor}
                           onChange={(e) => setLabor(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
+                          className="oe-input text-xs font-mono font-semibold tabular-nums"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                        <label htmlFor="ticket-petty-cost" className="block text-xs font-semibold text-fg-muted mb-1">
                           Petty (≤{PETTY_CASH_CAP_BDT})
                         </label>
                         <input
+                          id="ticket-petty-cost"
                           type="number"
                           min="0"
                           max={PETTY_CASH_CAP_BDT}
                           step="any"
                           value={petty}
                           onChange={(e) => setPetty(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
+                          className="oe-input text-xs font-mono font-semibold tabular-nums"
                         />
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <select
+                        aria-label="Paid from"
                         value={paidFrom}
                         onChange={(e) =>
                           setPaidFrom(e.target.value as "petty_cash" | "committee_fund")
                         }
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] text-xs text-slate-900 dark:text-zinc-100"
+                        className="oe-input text-xs"
                       >
                         <option value="petty_cash">Manager Petty Cash</option>
                         <option value="committee_fund">Committee Fund</option>
                       </select>
                       <select
+                        aria-label="Charged to"
                         value={chargedTo}
                         onChange={(e) =>
                           setChargedTo(e.target.value as "flat" | "common_fund")
                         }
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] text-xs text-slate-900 dark:text-zinc-100"
+                        className="oe-input text-xs"
                       >
                         <option value="flat">Charge to Flat</option>
                         <option value="common_fund">Charge to Common Fund</option>
                       </select>
                     </div>
 
-                    <label className="flex items-center gap-2 text-xs font-semibold text-red-700 dark:text-red-400">
+                    <label className="min-h-touch flex items-center gap-2 text-xs font-semibold text-danger cursor-pointer">
                       <input
                         type="checkbox"
                         checked={isEmergency}
                         onChange={(e) => setIsEmergency(e.target.checked)}
-                        className="rounded border-red-300 text-red-600 focus:ring-red-500"
+                        className="w-4 h-4 rounded border-danger/40 text-danger focus:ring-danger"
                       />
                       <span>{t("emergencyOverrideLabel")}</span>
                     </label>
@@ -2050,7 +2057,7 @@ export default function TicketDrawer() {
                         placeholder="Mandatory emergency justification..."
                         value={emergencyReason}
                         onChange={(e) => setEmergencyReason(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-red-300 dark:border-red-900 bg-white dark:bg-[#141417] text-xs text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-red-500 focus:outline-none"
+                        className="w-full px-3 py-2 rounded-xl border border-danger/40 bg-surface-container-lowest text-xs text-fg focus:ring-2 focus:ring-danger focus:outline-none"
                       />
                     )}
 
@@ -2059,7 +2066,7 @@ export default function TicketDrawer() {
                         type="button"
                         disabled={busy}
                         onClick={() => handleSaveEstimate(false)}
-                        className="flex-1 py-2 px-3 rounded-lg bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold disabled:opacity-50"
+                        className="flex-1 min-h-touch py-2.5 px-3 rounded-button bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold disabled:opacity-50 transition-colors"
                       >
                         {busy ? "Saving..." : requiresOwnerApproval(estTotalPreview, isEmergency) ? `Submit Estimate (>৳${APPROVAL_THRESHOLD_BDT.toLocaleString()})` : "Save & Start Work"}
                       </button>
@@ -2069,7 +2076,7 @@ export default function TicketDrawer() {
                             type="button"
                             disabled={busy}
                             onClick={() => handleSaveEstimate(true)}
-                            className="flex-1 py-2 px-3 rounded-lg border border-slate-300 dark:border-[#26262c] bg-white dark:bg-[#141417] hover:bg-slate-100 dark:hover:bg-[#1c1c21] text-slate-800 dark:text-zinc-100 text-xs font-semibold disabled:opacity-50"
+                            className="flex-1 min-h-touch py-2.5 px-3 rounded-button border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-high text-fg text-xs font-semibold disabled:opacity-50 transition-colors"
                           >
                             Request OTP
                           </button>
@@ -2077,7 +2084,7 @@ export default function TicketDrawer() {
                             type="button"
                             disabled={busy}
                             onClick={handleMarkWorkDone}
-                            className="flex-1 py-2 px-3 rounded-lg border border-[#007AFF]/40 bg-[#007AFF]/10 hover:bg-[#007AFF]/15 text-[#007AFF] text-xs font-semibold disabled:opacity-50"
+                            className="flex-1 min-h-touch py-2.5 px-3 rounded-button border border-primary/40 bg-primary/10 hover:bg-primary/15 text-primary text-xs font-semibold disabled:opacity-50 transition-colors"
                           >
                             {lang === "bn" ? "কাজ সম্পন্ন" : "Mark Work Done"}
                           </button>
@@ -2088,7 +2095,7 @@ export default function TicketDrawer() {
                 ) : (
                   <div className="space-y-3.5">
                     {ticket.status === "work_done" ? (
-                      <div className="px-3 py-2 rounded-lg border border-[#007AFF]/30 bg-[#007AFF]/10 text-[#007AFF] text-xs font-medium flex items-center justify-between gap-2">
+                      <div className="px-3.5 py-2.5 rounded-xl border border-primary/30 bg-primary/10 text-primary text-xs font-medium flex items-center justify-between gap-2">
                         <span>
                           {lang === "bn"
                             ? "কাজ সম্পন্ন — বাসিন্দার ওটিপি বা অ্যাডমিন যাচাইয়ের অপেক্ষায়"
@@ -2105,7 +2112,7 @@ export default function TicketDrawer() {
                         type="button"
                         disabled={busy || uploadingPhotoKind !== null}
                         onClick={handleMarkWorkDone}
-                        className="w-full py-2 px-3 rounded-lg border border-[#007AFF]/40 bg-[#007AFF]/10 hover:bg-[#007AFF]/15 text-[#007AFF] text-xs font-semibold disabled:opacity-50"
+                        className="w-full min-h-touch py-2.5 px-3 rounded-button border border-primary/40 bg-primary/10 hover:bg-primary/15 text-primary text-xs font-semibold disabled:opacity-50 transition-colors"
                       >
                         {lang === "bn"
                           ? "কাজ সম্পন্ন হিসেবে চিহ্নিত করুন (ওটিপি ছাড়াই)"
@@ -2114,30 +2121,30 @@ export default function TicketDrawer() {
                     )}
 
                     {/* 2-Step Dual-Gate Status Bar */}
-                    <div className="rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-[#FBFBFD] dark:bg-[#0B0B0D] divide-y divide-black/[0.06] dark:divide-white/[0.06] text-xs">
-                      <div className="px-3 py-2 flex items-center justify-between">
-                        <span className="font-medium text-slate-700 dark:text-zinc-200">
+                    <div className="rounded-xl border border-outline-variant bg-surface-container-lowest divide-y divide-outline-variant text-xs">
+                      <div className="px-3.5 py-2.5 flex items-center justify-between">
+                        <span className="font-medium text-fg">
                           Gate 1 — Resident OTP
                         </span>
                         <span
                           className={`font-semibold tabular-nums ${
                             isOtpGateSatisfied
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : "text-amber-600 dark:text-amber-400"
+                              ? "text-success"
+                              : "text-warning"
                           }`}
                         >
                           {isOtpGateSatisfied ? "✓ Verified" : "⏳ Pending"}
                         </span>
                       </div>
-                      <div className="px-3 py-2 flex items-center justify-between">
-                        <span className="font-medium text-slate-700 dark:text-zinc-200">
+                      <div className="px-3.5 py-2.5 flex items-center justify-between">
+                        <span className="font-medium text-fg">
                           Gate 2 — Vendor Receipt
                         </span>
                         <span
                           className={`font-semibold tabular-nums ${
                             hasReceiptGateSatisfied
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : "text-amber-600 dark:text-amber-400"
+                              ? "text-success"
+                              : "text-warning"
                           }`}
                         >
                           {receiptPhotos.length > 0
@@ -2156,7 +2163,7 @@ export default function TicketDrawer() {
                           type="button"
                           disabled={ticket.isLocked || uploadingPhotoKind !== null || busy}
                           onClick={() => receiptFileInputRef.current?.click()}
-                          className="w-full py-2 px-3 rounded-lg border border-[#007AFF]/40 bg-white dark:bg-[#141417] hover:bg-[#007AFF]/5 text-[#007AFF] text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                          className="w-full min-h-touch py-2.5 px-3 rounded-button border border-primary/40 bg-surface-container-lowest hover:bg-primary/10 text-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 transition-colors"
                         >
                           {uploadingPhotoKind === "receipt" ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2179,7 +2186,7 @@ export default function TicketDrawer() {
                     {/* Gate 1 Independent OTP Verification */}
                     {!isOtpGateSatisfied && (
                       <form onSubmit={handleVerifyOtpGate} className="space-y-2.5">
-                        <p className="text-[11px] text-slate-600 dark:text-zinc-400">
+                        <p className="text-xs text-fg-muted">
                           Enter the resident&apos;s 4-digit Completion OTP. Once both gates pass, this ticket locks automatically.
                         </p>
                         <input
@@ -2187,10 +2194,11 @@ export default function TicketDrawer() {
                           required
                           maxLength={4}
                           inputMode="numeric"
+                          aria-label="4-digit resident completion OTP"
                           value={otpInput}
                           onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, "").slice(0, 4))}
                           placeholder="4-digit OTP"
-                          className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-[#26262c] bg-white dark:bg-[#141417] text-center font-mono text-lg font-bold tracking-[0.35em] text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
+                          className="oe-input text-center font-mono text-lg font-bold tracking-[0.35em]"
                         />
                         <button
                           type="submit"
@@ -2200,7 +2208,7 @@ export default function TicketDrawer() {
                             otpInput.trim().length < 4 ||
                             (totalCost > 0 && receiptPhotos.length === 0)
                           }
-                          className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
+                          className="w-full min-h-touch py-2.5 px-4 rounded-button bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-1.5 transition-colors"
                         >
                           {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
                           <span>
@@ -2216,11 +2224,11 @@ export default function TicketDrawer() {
 
                 {/* Admin-Only Audited Override Close (STRICTLY hidden from Manager/Owner/Tenant) */}
                 {isAdmin && (
-                  <div className="pt-2.5 border-t border-black/[0.08] dark:border-white/[0.08]">
+                  <div className="pt-2.5 border-t border-outline-variant">
                     <button
                       type="button"
                       onClick={() => setShowOverridePanel((prev) => !prev)}
-                      className="w-full py-2 px-3 rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/15 text-amber-800 dark:text-amber-300 text-xs font-semibold flex items-center justify-between"
+                      className="w-full min-h-touch py-2.5 px-3 rounded-button border border-warning/40 bg-warning/10 hover:bg-warning/15 text-warning text-xs font-semibold flex items-center justify-between transition-colors"
                     >
                       <span className="inline-flex items-center gap-1.5">
                         <ShieldCheck className="w-3.5 h-3.5" />
@@ -2232,8 +2240,8 @@ export default function TicketDrawer() {
                     </button>
 
                     {showOverridePanel && (
-                      <form onSubmit={handleAdminOverrideClose} className="mt-2.5 space-y-2.5 p-3 rounded-lg bg-white dark:bg-[#141417] border border-amber-500/30">
-                        <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                      <form onSubmit={handleAdminOverrideClose} className="mt-2.5 space-y-2.5 p-3 rounded-xl bg-surface-container-lowest border border-warning/40">
+                        <p className="text-[11px] text-warning">
                           Audited emergency/committee closure when resident OTP is unavailable. Reason is permanently logged.
                         </p>
                         <textarea
@@ -2243,15 +2251,15 @@ export default function TicketDrawer() {
                           value={overrideReason}
                           onChange={(e) => setOverrideReason(e.target.value)}
                           placeholder="Audit reason (min 4 chars), e.g. Owner travelling abroad, verified via phone."
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] bg-[#FBFBFD] dark:bg-[#0B0B0D] text-xs text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                          className="oe-input text-xs"
                         />
                         {totalCost > 0 && receiptPhotos.length === 0 && (
-                          <label className="flex items-center gap-2 text-[11px] font-medium text-amber-900 dark:text-amber-200">
+                          <label className="min-h-touch flex items-center gap-2 text-xs font-medium text-warning cursor-pointer">
                             <input
                               type="checkbox"
                               checked={waiveReceipt}
                               onChange={(e) => setWaiveReceipt(e.target.checked)}
-                              className="rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                              className="w-4 h-4 rounded border-warning/50 text-warning focus:ring-warning"
                             />
                             <span>Waive vendor receipt photo (logged with audit reason)</span>
                           </label>
@@ -2259,7 +2267,7 @@ export default function TicketDrawer() {
                         <button
                           type="submit"
                           disabled={busy || uploadingPhotoKind !== null}
-                          className="w-full py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
+                          className="w-full min-h-touch py-2.5 px-4 rounded-button bg-warning hover:opacity-90 text-on-primary text-xs font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-1.5 transition-opacity"
                         >
                           {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
                           <span>Close &amp; Lock via Admin Override</span>
