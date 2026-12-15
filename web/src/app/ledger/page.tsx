@@ -442,8 +442,8 @@ function LedgerPageContent() {
     isTenant
   ) {
     return (
-      <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
-        <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="w-7 h-7 animate-spin text-primary" />
       </div>
     );
   }
@@ -457,10 +457,10 @@ function LedgerPageContent() {
         {/* Top Action Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-zinc-100">
+            <h2 className="type-headline-md text-fg">
               {lang === "bn" ? "আর্থিক খতিয়ান ও হিসাব" : "Financial Ledger"}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-zinc-400">
+            <p className="text-xs text-fg-muted">
               {activeMembership.buildingName} • {activeFilterLabel}
             </p>
           </div>
@@ -469,9 +469,9 @@ function LedgerPageContent() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] hover:border-[#007AFF] text-xs font-semibold text-[#111114] dark:text-[#F2F2F7]"
+              className="min-h-touch inline-flex items-center gap-1.5 px-3.5 rounded-button border border-outline-variant bg-surface-container-lowest hover:bg-surface-container text-xs font-bold text-fg"
             >
-              <Printer className="w-4 h-4 text-[#007AFF]" />
+              <Printer className="w-4 h-4 text-primary" />
               <span>{lang === "bn" ? "রসিদ প্রিন্ট" : "Print Large Receipt"}</span>
             </button>
 
@@ -489,7 +489,7 @@ function LedgerPageContent() {
               )}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+              className="min-h-touch inline-flex items-center gap-1.5 px-3.5 rounded-button border border-outline-variant bg-secondary-container hover:bg-secondary-container/80 text-xs font-bold text-on-secondary-container"
             >
               <MessageCircle className="w-4 h-4" />
               <span>{lang === "bn" ? "হোয়াটসঅ্যাপে পাঠান" : "Share on WhatsApp"}</span>
@@ -508,9 +508,9 @@ function LedgerPageContent() {
                   }
                 )
               }
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] hover:bg-[#F2F2F7] dark:hover:bg-[#2C2C2E] text-xs font-semibold text-[#111114] dark:text-[#F2F2F7]"
+              className="min-h-touch inline-flex items-center gap-1.5 px-3.5 rounded-button border border-outline-variant bg-surface-container-lowest hover:bg-surface-container text-xs font-bold text-fg"
             >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+              <FileSpreadsheet className="w-4 h-4 text-success" />
               <span>Export Excel</span>
             </button>
 
@@ -530,9 +530,9 @@ function LedgerPageContent() {
                   }
                 )
               }
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold"
+              className="min-h-touch inline-flex items-center gap-1.5 px-3.5 rounded-button border border-outline-variant bg-surface-container-lowest hover:bg-surface-container text-fg text-xs font-bold"
             >
-              <FileDown className="w-3.5 h-3.5" />
+              <FileDown className="w-4 h-4 text-primary" />
               <span>Export PDF Report</span>
             </button>
 
@@ -552,9 +552,9 @@ function LedgerPageContent() {
                   paperSize: "a4",
                 });
               }}
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl bg-[#144227] hover:bg-[#0F331E] text-white text-xs font-semibold"
+              className="min-h-touch inline-flex items-center gap-1.5 px-3.5 rounded-button bg-primary hover:bg-primary-hover text-on-primary text-xs font-bold"
             >
-              <FileText className="w-3.5 h-3.5" />
+              <FileText className="w-4 h-4" />
               <span>{lang === "bn" ? "কমিটি স্টেটমেন্ট PDF" : "Committee Statement PDF"}</span>
             </button>
 
@@ -575,9 +575,9 @@ function LedgerPageContent() {
                     paperSize: "a4",
                   });
                 }}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl border border-[#144227]/30 bg-[#E4EDE5]/60 dark:bg-[#144227]/20 hover:bg-[#E4EDE5] text-[#144227] dark:text-[#A1D2AD] text-xs font-semibold"
+                className="min-h-touch inline-flex items-center gap-1.5 px-3.5 rounded-button border border-outline-variant bg-secondary-container hover:bg-secondary-container/80 text-on-secondary-container text-xs font-bold"
               >
-                <FileText className="w-3.5 h-3.5" />
+                <FileText className="w-4 h-4" />
                 <span>
                   {lang === "bn"
                     ? `ফ্ল্যাট ${statementFlatForPdf} স্টেটমেন্ট`
@@ -591,18 +591,18 @@ function LedgerPageContent() {
                 <button
                   type="button"
                   onClick={() => setShowDigestModal(true)}
-                  className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg border border-[#007AFF]/30 bg-[#007AFF]/10 hover:bg-[#007AFF]/15 text-[#007AFF] dark:text-[#0A84FF] text-xs font-semibold"
+                  className="min-h-touch inline-flex items-center gap-1.5 px-3.5 rounded-button border border-primary/30 bg-secondary-container text-on-secondary-container text-xs font-bold"
                 >
-                  <Mail className="w-3.5 h-3.5" />
+                  <Mail className="w-4 h-4" />
                   <span>Send NRB Monthly Digest</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setShowAdjModal(true)}
-                  className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg bg-slate-900 dark:bg-zinc-100 text-white dark:text-slate-900 text-xs font-semibold"
+                  className="min-h-touch inline-flex items-center gap-1.5 px-3.5 rounded-button bg-primary hover:bg-primary-hover text-on-primary text-xs font-bold"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-4 h-4" />
                   <span>{t("newAdjustment")}</span>
                 </button>
               </>
@@ -618,21 +618,21 @@ function LedgerPageContent() {
 
         {/* Manager Unsettled Petty Cash Due Highlight Banner */}
         {isManager && (
-          <div className="p-4 rounded-xl border border-amber-300 dark:border-amber-900 bg-white dark:bg-[#141417] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-4 rounded-card border-[1.5px] border-warning/35 bg-warning-container flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400">
+              <div className="p-2 rounded-icon bg-surface-container-lowest text-warning">
                 <Wallet className="w-4 h-4" />
               </div>
               <div>
-                <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                <div className="text-xs font-bold text-on-warning-container">
                   Unsettled Petty Cash Due
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                <p className="text-xs text-on-warning-container/85">
                   Total manager-paid petty cash awaiting reimbursement from committee fund
                 </p>
               </div>
             </div>
-            <div className="text-xl font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
+            <div className="text-xl font-bold font-mono tabular-nums text-on-warning-container">
               {formatTaka(unsettledPettyCashDue, lang)}
             </div>
           </div>
@@ -640,7 +640,7 @@ function LedgerPageContent() {
 
         {/* Query Error */}
         {queryError && (
-          <div className="p-3.5 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 text-xs flex items-start gap-2">
+          <div className="p-3.5 rounded-card border border-danger/35 bg-danger-container text-on-danger-container text-xs flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span className="font-mono break-all">{queryError}</span>
           </div>
@@ -649,7 +649,7 @@ function LedgerPageContent() {
         {/* Role-Scoped View Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           {isAdmin && (
-            <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417]">
+            <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-card border border-outline-variant bg-surface-container-low">
               {(
                 [
                   { id: "all", label: "All Spend" },
@@ -663,10 +663,10 @@ function LedgerPageContent() {
                   key={tab.id}
                   type="button"
                   onClick={() => runWithTransition(() => setAdminTab(tab.id))}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  className={`min-h-[40px] px-3.5 py-1.5 rounded-button text-xs font-bold transition-colors ${
                     adminTab === tab.id
-                      ? "bg-[#007AFF] text-white"
-                      : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100"
+                      ? "bg-primary text-on-primary"
+                      : "text-fg-muted hover:text-fg hover:bg-surface-container"
                   }`}
                 >
                   {tab.label}
@@ -677,14 +677,14 @@ function LedgerPageContent() {
 
           {isOwner && (
             <div className="flex flex-wrap items-center gap-2.5">
-              <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417]">
+              <div className="inline-flex items-center gap-1 p-1 rounded-card border border-outline-variant bg-surface-container-low">
                 <button
                   type="button"
                   onClick={() => runWithTransition(() => setOwnerTab("my_flats"))}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  className={`min-h-touch px-4 py-1.5 rounded-button text-xs font-bold transition-colors ${
                     ownerTab === "my_flats"
-                      ? "bg-[#007AFF] text-white"
-                      : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100"
+                      ? "bg-primary text-on-primary"
+                      : "text-fg-muted hover:text-fg hover:bg-surface-container"
                   }`}
                 >
                   {assignedFlats.length > 1
@@ -694,13 +694,13 @@ function LedgerPageContent() {
                 <button
                   type="button"
                   onClick={() => runWithTransition(() => setOwnerTab("common"))}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  className={`min-h-touch px-4 py-1.5 rounded-button text-xs font-bold transition-colors ${
                     ownerTab === "common"
-                      ? "bg-[#007AFF] text-white"
-                      : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100"
+                      ? "bg-primary text-on-primary"
+                      : "text-fg-muted hover:text-fg hover:bg-surface-container"
                   }`}
                 >
-                  Common Fund
+                  {lang === "bn" ? "কমন ফান্ড" : "Common Fund"}
                 </button>
               </div>
 
@@ -709,10 +709,10 @@ function LedgerPageContent() {
                   <button
                     type="button"
                     onClick={() => runWithTransition(() => setSelectedOwnerFlat("ALL"))}
-                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${
+                    className={`min-h-[38px] px-3 py-1 rounded-pill border text-xs font-bold ${
                       selectedOwnerFlat === "ALL"
-                        ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
-                        : "border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-400"
+                        ? "border-primary bg-secondary-container text-on-secondary-container"
+                        : "border-outline-variant text-fg-muted"
                     }`}
                   >
                     All My Flats
@@ -722,10 +722,10 @@ function LedgerPageContent() {
                       key={f}
                       type="button"
                       onClick={() => runWithTransition(() => setSelectedOwnerFlat(f))}
-                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono font-semibold ${
+                      className={`min-h-[38px] px-3 py-1 rounded-pill border text-xs font-mono font-bold ${
                         selectedOwnerFlat === f
-                          ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
-                          : "border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-400"
+                          ? "border-primary bg-secondary-container text-on-secondary-container"
+                          : "border-outline-variant text-fg-muted"
                       }`}
                     >
                       Flat {f}
@@ -737,14 +737,14 @@ function LedgerPageContent() {
           )}
 
           {isManager && (
-            <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417]">
+            <div className="inline-flex items-center gap-1 p-1 rounded-card border border-outline-variant bg-surface-container-low">
               <button
                 type="button"
                 onClick={() => runWithTransition(() => setManagerShowAdjustments(false))}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                className={`min-h-[40px] px-3.5 py-1.5 rounded-button text-xs font-bold ${
                   !managerShowAdjustments
-                    ? "bg-[#007AFF] text-white"
-                    : "text-slate-600 dark:text-zinc-400"
+                    ? "bg-primary text-on-primary"
+                    : "text-fg-muted hover:text-fg"
                 }`}
               >
                 Repair Spend ({visibleTickets.length})
@@ -752,10 +752,10 @@ function LedgerPageContent() {
               <button
                 type="button"
                 onClick={() => runWithTransition(() => setManagerShowAdjustments(true))}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                className={`min-h-[40px] px-3.5 py-1.5 rounded-button text-xs font-bold ${
                   managerShowAdjustments
-                    ? "bg-[#007AFF] text-white"
-                    : "text-slate-600 dark:text-zinc-400"
+                    ? "bg-primary text-on-primary"
+                    : "text-fg-muted hover:text-fg"
                 }`}
               >
                 Adjustments ({adjustments.length})
@@ -763,7 +763,7 @@ function LedgerPageContent() {
             </div>
           )}
           {isTransitioning && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#007AFF]">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
               <span>{lang === "bn" ? "আপডেট হচ্ছে..." : "Updating view..."}</span>
             </span>
@@ -772,45 +772,45 @@ function LedgerPageContent() {
 
         {/* 4-Card KPI Summary Strip */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417]">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+          <div className="p-4 rounded-card border-[1.5px] border-outline-variant bg-surface-container-lowest">
+            <div className="text-xs font-bold uppercase tracking-wider text-fg-muted">
               Total Locked Spend
             </div>
-            <div className="mt-1.5 text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-zinc-100">
+            <div className="mt-1.5 text-xl font-bold font-mono tabular-nums text-fg">
               {formatTaka(totals.lockedSpend, lang)}
             </div>
-            <div className="mt-0.5 text-[11px] text-slate-400 dark:text-zinc-500 tabular-nums">
+            <div className="mt-0.5 text-xs text-fg-muted tabular-nums">
               All matching: {formatTaka(totals.allSpend, lang)}
             </div>
           </div>
 
-          <div className="p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417]">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+          <div className="p-4 rounded-card border-[1.5px] border-outline-variant bg-surface-container-lowest">
+            <div className="text-xs font-bold uppercase tracking-wider text-fg-muted">
               Parts Subtotal
             </div>
-            <div className="mt-1.5 text-xl font-bold font-mono tabular-nums text-[#007AFF]">
+            <div className="mt-1.5 text-xl font-bold font-mono tabular-nums text-primary">
               {formatTaka(totals.parts, lang)}
             </div>
           </div>
 
-          <div className="p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417]">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+          <div className="p-4 rounded-card border-[1.5px] border-outline-variant bg-surface-container-lowest">
+            <div className="text-xs font-bold uppercase tracking-wider text-fg-muted">
               Labor Subtotal
             </div>
-            <div className="mt-1.5 text-xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+            <div className="mt-1.5 text-xl font-bold font-mono tabular-nums text-success">
               {formatTaka(totals.labor, lang)}
             </div>
           </div>
 
-          <div className="p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417]">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+          <div className="p-4 rounded-card border-[1.5px] border-outline-variant bg-surface-container-lowest">
+            <div className="text-xs font-bold uppercase tracking-wider text-fg-muted">
               {isManagerOrAdmin ? "Unsettled Petty Cash" : "Petty Cash Total"}
             </div>
-            <div className="mt-1.5 text-xl font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
+            <div className="mt-1.5 text-xl font-bold font-mono tabular-nums text-warning">
               {formatTaka(isManagerOrAdmin ? unsettledPettyCashDue : totals.petty, lang)}
             </div>
             {isManagerOrAdmin && (
-              <div className="mt-0.5 text-[11px] text-slate-400 dark:text-zinc-500 tabular-nums">
+              <div className="mt-0.5 text-xs text-fg-muted tabular-nums">
                 Filtered petty: {formatTaka(totals.petty, lang)}
               </div>
             )}
@@ -819,16 +819,16 @@ function LedgerPageContent() {
 
         {/* Filter Bar (Month Pills, Search, Locked Only Toggle) */}
         {!showingAdjustmentsTable && (
-          <div className="p-3.5 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] space-y-3">
+          <div className="p-3.5 rounded-card border-[1.5px] border-outline-variant bg-surface-container-lowest space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="relative flex-1">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                <Search className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder="Search flat, issue title, or vendor..."
-                  className="w-full pl-8 pr-3 h-9 rounded-lg border border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#19191d] text-xs text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
+                  className="oe-input w-full pl-9 pr-3 text-sm text-fg focus:outline-none"
                 />
               </div>
 
@@ -839,26 +839,26 @@ function LedgerPageContent() {
                   onClick={() =>
                     runWithTransition(() => setUnverifiedReceiptsOnly((prev) => !prev))
                   }
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
+                  className={`min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-pill border text-xs font-bold transition-colors ${
                     unverifiedReceiptsOnly
-                      ? "border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-                      : "border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] text-slate-600 dark:text-zinc-400"
+                      ? "border-warning bg-warning-container text-on-warning-container"
+                      : "border-outline-variant bg-surface-container-low text-fg-muted hover:text-fg"
                   }`}
                 >
                   <span>Unverified Receipts</span>
-                  <span className="font-mono text-[10px] tabular-nums opacity-85">
+                  <span className="font-mono text-xs tabular-nums opacity-85">
                     {formatNumber(unverifiedReceiptsCount, lang)}
                   </span>
                 </button>
 
-                <div className="inline-flex items-center gap-1 p-1 rounded-lg border border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#19191d]">
+                <div className="inline-flex items-center gap-1 p-1 rounded-button border border-outline-variant bg-surface-container-low">
                   <button
                     type="button"
                     onClick={() => runWithTransition(() => setLockedOnly(true))}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                    className={`min-h-[36px] px-3 py-1 rounded-icon text-xs font-bold transition-colors ${
                       lockedOnly
-                        ? "bg-white dark:bg-[#141417] text-slate-900 dark:text-zinc-100 shadow-sm"
-                        : "text-slate-500 dark:text-zinc-400"
+                        ? "bg-primary text-on-primary"
+                        : "text-fg-muted hover:text-fg"
                     }`}
                   >
                     Locked Only
@@ -866,10 +866,10 @@ function LedgerPageContent() {
                   <button
                     type="button"
                     onClick={() => runWithTransition(() => setLockedOnly(false))}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                    className={`min-h-[36px] px-3 py-1 rounded-icon text-xs font-bold transition-colors ${
                       !lockedOnly
-                        ? "bg-white dark:bg-[#141417] text-slate-900 dark:text-zinc-100 shadow-sm"
-                        : "text-slate-500 dark:text-zinc-400"
+                        ? "bg-primary text-on-primary"
+                        : "text-fg-muted hover:text-fg"
                     }`}
                   >
                     Include Active Estimates
@@ -883,10 +883,10 @@ function LedgerPageContent() {
               <button
                 type="button"
                 onClick={() => runWithTransition(() => setMonthFilter("ALL"))}
-                className={`px-2.5 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap ${
+                className={`min-h-[38px] px-3 py-1 rounded-pill border text-xs font-bold whitespace-nowrap ${
                   monthFilter === "ALL"
-                    ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
-                    : "border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-400"
+                    ? "border-primary bg-secondary-container text-on-secondary-container"
+                    : "border-outline-variant text-fg-muted hover:text-fg"
                 }`}
               >
                 {lang === "bn" ? "সব মাস" : "All Months"}
@@ -896,10 +896,10 @@ function LedgerPageContent() {
                   key={month}
                   type="button"
                   onClick={() => runWithTransition(() => setMonthFilter(month))}
-                  className={`px-2.5 py-1 rounded-lg border text-xs font-mono font-semibold whitespace-nowrap ${
+                  className={`min-h-[38px] px-3 py-1 rounded-pill border text-xs font-mono font-bold whitespace-nowrap ${
                     monthFilter === month
-                      ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
-                      : "border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-400"
+                      ? "border-primary bg-secondary-container text-on-secondary-container"
+                      : "border-outline-variant text-fg-muted hover:text-fg"
                   }`}
                 >
                   {month}
@@ -909,270 +909,274 @@ function LedgerPageContent() {
           </div>
         )}
 
-        {/* Ledger Table or Inset-Grouped Easy Cards */}
+        {/* Ledger Table or Mobile/Easy-Mode Cards */}
         {!showingAdjustmentsTable ? (
           <div
-            className={`rounded-2xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] overflow-hidden print-only-card transition-opacity duration-200 ${
+            className={`rounded-card border-[1.5px] border-outline-variant bg-surface-container-lowest overflow-hidden print-only-card transition-opacity duration-200 ${
               isTransitioning ? "opacity-65" : "opacity-100"
             }`}
           >
             {dataLoading ? (
               <div className="p-6 space-y-2.5 animate-pulse">
                 {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="h-14 rounded-xl bg-[#F2F2F7] dark:bg-[#2C2C2E]" />
+                  <div key={i} className="h-14 rounded-button bg-surface-container" />
                 ))}
               </div>
             ) : filteredTickets.length === 0 ? (
-              <div className="py-12 text-center text-sm text-[#48484A] dark:text-[#AEAEB2]">
+              <div className="py-12 text-center text-sm text-fg-muted">
                 No ledger records match the active filter criteria.
               </div>
-            ) : easyMode ? (
-              <div className="p-3 space-y-3">
-                {filteredTickets.map((tk) => {
-                  const total = getTicketTotal(tk);
-                  const laborCost = tk.laborCost ?? tk.mozuriCost ?? 0;
-                  const shareText =
-                    lang === "bn"
-                      ? `BashaCare রসিদ\nফ্ল্যাট: ${tk.flatId}\nবিষয়: ${tk.title}\nমোট: ${formatTaka(
-                          total,
-                          "bn"
-                        )}\nঅবস্থা: ${tk.isLocked ? "লক ও সম্পন্ন" : "চলমান"}`
-                      : `BashaCare Receipt\nFlat: ${tk.flatId}\nIssue: ${tk.title}\nTotal: ${formatTaka(
-                          total,
-                          "en"
-                        )}\nStatus: ${tk.isLocked ? "Locked" : "Active"}`;
-
-                  return (
-                    <div
-                      key={tk.id}
-                      onClick={() => openTicketDrawer(tk.id)}
-                      className="cursor-pointer min-h-[64px] rounded-2xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#F2F2F7]/60 dark:bg-black/40 p-4 space-y-3 hover:border-[#007AFF] transition-colors"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="px-2 py-0.5 rounded-md bg-white dark:bg-[#1C1C1E] border border-[#D1D1D6] dark:border-[#2C2C2E] font-mono text-xs font-bold text-[#111114] dark:text-[#F2F2F7]">
-                              {tk.flatId}
-                            </span>
-                            <StatusBadge
-                              status={tk.isLocked ? "completed" : "active"}
-                              isLocked={tk.isLocked}
-                              label={
-                                tk.isLocked
-                                  ? lang === "bn"
-                                    ? "লক সম্পন্ন"
-                                    : "Locked"
-                                  : lang === "bn"
-                                  ? "চলমান"
-                                  : "Active"
-                              }
-                            />
-                            {tk.receiptPhotoUrl &&
-                              (tk.receiptVerificationStatus === "verified" ? (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
-                                  {lang === "bn" ? "রসিদ যাচাইকৃত" : "Receipt Verified"}
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-xs font-semibold">
-                                  {lang === "bn" ? "রসিদ যাচাই বাকি" : "Receipt Unverified"}
-                                </span>
-                              ))}
-                          </div>
-                          <div className="text-sm font-bold text-[#111114] dark:text-[#F2F2F7]">
-                            {tk.title}
-                          </div>
-                          <div className="text-xs text-[#48484A] dark:text-[#AEAEB2]">
-                            {formatShortDate(toMillis(tk.createdAt), lang)} •{" "}
-                            {tk.vendorName || "Unassigned"} •{" "}
-                            {lang === "bn" ? "যন্ত্রাংশ" : "Parts"}: {formatTaka(tk.partsCost || 0, lang)} •{" "}
-                            {lang === "bn" ? "মজুরি" : "Labor"}: {formatTaka(laborCost, lang)}
-                          </div>
-                        </div>
-
-                        <div className="text-right font-mono text-xl font-bold text-[#111114] dark:text-[#F2F2F7] tabular-nums shrink-0">
-                          {formatTaka(total, lang)}
-                        </div>
-                      </div>
-
-                      <div
-                        className="flex flex-wrap items-center gap-2 pt-1 no-print"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => window.print()}
-                          className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] text-xs font-semibold text-[#111114] dark:text-[#F2F2F7]"
-                        >
-                          <Printer className="w-3.5 h-3.5 text-[#007AFF]" />
-                          <span>{lang === "bn" ? "রসিদ প্রিন্ট" : "Print Large Receipt"}</span>
-                        </button>
-                        <a
-                          href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          <span>{lang === "bn" ? "হোয়াটসঅ্যাপে পাঠান" : "Share on WhatsApp"}</span>
-                        </a>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
             ) : (
-              <div className="overflow-x-auto max-h-[65vh]">
-                <table className="w-full text-xs text-left border-collapse">
-                  <thead className="sticky top-0 z-10 bg-[#F2F2F7] dark:bg-[#2C2C2E] text-[#48484A] dark:text-[#AEAEB2] font-semibold border-b border-[#D1D1D6] dark:border-[#2C2C2E] uppercase tracking-wider text-[10px]">
-                    <tr>
-                      <th className="py-3 px-4">Date</th>
-                      <th className="py-3 px-4">Flat</th>
-                      <th className="py-3 px-4">Issue &amp; Vendor</th>
-                      <th className="py-3 px-4 text-right">Parts</th>
-                      <th className="py-3 px-4 text-right">Labor</th>
-                      <th className="py-3 px-4 text-right">Petty Cash</th>
-                      <th className="py-3 px-4 text-right">Total ৳</th>
-                      <th className="py-3 px-4 text-center">State</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E5E5EA] dark:divide-[#2C2C2E] tabular-nums">
-                    {filteredTickets.map((tk) => {
-                      const total = getTicketTotal(tk);
-                      const laborCost = tk.laborCost ?? tk.mozuriCost ?? 0;
-                      return (
-                        <tr
-                          key={tk.id}
-                          onClick={() => openTicketDrawer(tk.id)}
-                          className="min-h-[64px] cursor-pointer hover:bg-[#F2F2F7]/70 dark:hover:bg-[#2C2C2E]/60 transition-colors"
-                        >
-                          <td className="py-4 px-4 font-mono text-[11px] text-[#48484A] dark:text-[#AEAEB2] whitespace-nowrap">
-                            {formatShortDate(toMillis(tk.createdAt), lang)}
-                          </td>
-                          <td className="py-4 px-4 whitespace-nowrap">
-                            <span className="px-2 py-0.5 rounded bg-[#F2F2F7] dark:bg-[#2C2C2E] border border-[#D1D1D6] dark:border-[#3A3A3C] font-mono text-[11px] font-bold text-[#111114] dark:text-[#F2F2F7]">
-                              {tk.flatId}
-                            </span>
-                          </td>
-                          <td className="py-4 px-4">
-                            <div className="font-semibold text-[#111114] dark:text-[#F2F2F7] flex items-center gap-1.5 flex-wrap">
-                              <span>{tk.title}</span>
-                              {tk.isEmergencyOverride && (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-[10px] font-semibold">
-                                  <AlertTriangle className="w-2.5 h-2.5" />
-                                  Emergency
-                                </span>
-                              )}
+              <>
+                <div className={`${easyMode ? "block" : "md:hidden"} p-3 space-y-3`}>
+                  {filteredTickets.map((tk) => {
+                    const total = getTicketTotal(tk);
+                    const laborCost = tk.laborCost ?? tk.mozuriCost ?? 0;
+                    const shareText =
+                      lang === "bn"
+                        ? `BashaCare রসিদ\nফ্ল্যাট: ${tk.flatId}\nবিষয়: ${tk.title}\nমোট: ${formatTaka(
+                            total,
+                            "bn"
+                          )}\nঅবস্থা: ${tk.isLocked ? "লক ও সম্পন্ন" : "চলমান"}`
+                        : `BashaCare Receipt\nFlat: ${tk.flatId}\nIssue: ${tk.title}\nTotal: ${formatTaka(
+                            total,
+                            "en"
+                          )}\nStatus: ${tk.isLocked ? "Locked" : "Active"}`;
+
+                    return (
+                      <div
+                        key={tk.id}
+                        onClick={() => openTicketDrawer(tk.id)}
+                        className="cursor-pointer min-h-[64px] rounded-card border-[1.5px] border-outline-variant bg-surface-container-low p-4 space-y-3 hover:border-primary transition-colors"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="px-2.5 py-0.5 rounded-pill bg-surface-container-lowest border border-outline-variant font-mono text-xs font-bold text-fg">
+                                {tk.flatId}
+                              </span>
+                              <StatusBadge
+                                status={tk.isLocked ? "completed" : "active"}
+                                isLocked={tk.isLocked}
+                                label={
+                                  tk.isLocked
+                                    ? lang === "bn"
+                                      ? "লক সম্পন্ন"
+                                      : "Closed"
+                                    : lang === "bn"
+                                    ? "চলমান"
+                                    : "Active"
+                                }
+                              />
                               {tk.receiptPhotoUrl &&
                                 (tk.receiptVerificationStatus === "verified" ? (
-                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">
-                                    Receipt Verified
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-pill bg-success-container text-on-success-container text-xs font-semibold">
+                                    {lang === "bn" ? "রসিদ যাচাইকৃত" : "Receipt Verified"}
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">
-                                    Receipt Unverified
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-pill bg-warning-container text-on-warning-container text-xs font-semibold">
+                                    {lang === "bn" ? "রসিদ যাচাই বাকি" : "Receipt Unverified"}
                                   </span>
                                 ))}
                             </div>
-                            <div className="text-[11px] text-[#48484A] dark:text-[#AEAEB2]">
-                              {tk.vendorName || "Unassigned"} •{" "}
-                              {tk.paidFrom === "MANAGER_PETTY_CASH" ? "Petty Cash" : "Committee"}
+                            <div className="text-sm font-bold text-fg">
+                              {tk.title}
                             </div>
-                          </td>
-                          <td className="py-4 px-4 text-right font-mono text-[#3A3A3C] dark:text-[#AEAEB2] whitespace-nowrap">
-                            {formatTaka(tk.partsCost || 0, lang)}
-                          </td>
-                          <td className="py-4 px-4 text-right font-mono text-[#3A3A3C] dark:text-[#AEAEB2] whitespace-nowrap">
-                            {formatTaka(laborCost, lang)}
-                          </td>
-                          <td className="py-4 px-4 text-right font-mono text-[#3A3A3C] dark:text-[#AEAEB2] whitespace-nowrap">
-                            {formatTaka(tk.pettyCashCost || 0, lang)}
-                          </td>
-                          <td className="py-4 px-4 text-right font-mono font-bold text-[#111114] dark:text-[#F2F2F7] whitespace-nowrap">
+                            <div className="text-xs text-fg-muted">
+                              {formatShortDate(toMillis(tk.createdAt), lang)} •{" "}
+                              {tk.vendorName || "Unassigned"} •{" "}
+                              {lang === "bn" ? "যন্ত্রাংশ" : "Parts"}: {formatTaka(tk.partsCost || 0, lang)} •{" "}
+                              {lang === "bn" ? "মজুরি" : "Labor"}: {formatTaka(laborCost, lang)}
+                            </div>
+                          </div>
+
+                          <div className="text-right font-mono text-xl font-bold text-fg tabular-nums shrink-0">
                             {formatTaka(total, lang)}
-                          </td>
-                          <td className="py-4 px-4 text-center whitespace-nowrap">
-                            <StatusBadge
-                              status={tk.isLocked ? "completed" : "active"}
-                              isLocked={tk.isLocked}
-                              label={tk.isLocked ? "Locked" : "Active"}
-                            />
-                          </td>
+                          </div>
+                        </div>
+
+                        <div
+                          className="flex flex-wrap items-center gap-2 pt-1 no-print"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => window.print()}
+                            className="min-h-touch inline-flex items-center gap-1.5 px-3.5 rounded-button border border-outline-variant bg-surface-container-lowest text-xs font-bold text-fg"
+                          >
+                            <Printer className="w-4 h-4 text-primary" />
+                            <span>{lang === "bn" ? "রসিদ প্রিন্ট" : "Print Large Receipt"}</span>
+                          </button>
+                          <a
+                            href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-touch inline-flex items-center gap-1.5 px-3.5 rounded-button border border-outline-variant bg-secondary-container text-xs font-bold text-on-secondary-container"
+                          >
+                            <MessageCircle className="w-4 h-4" />
+                            <span>{lang === "bn" ? "হোয়াটসঅ্যাপে পাঠান" : "Share on WhatsApp"}</span>
+                          </a>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {!easyMode && (
+                  <div className="hidden md:block overflow-x-auto max-h-[65vh]">
+                    <table className="w-full text-xs text-left border-collapse">
+                      <thead className="sticky top-0 z-10 bg-surface-container-low text-fg-muted font-bold border-b border-outline-variant uppercase tracking-wider text-xs">
+                        <tr>
+                          <th className="py-3 px-4">Date</th>
+                          <th className="py-3 px-4">Flat</th>
+                          <th className="py-3 px-4">Issue &amp; Vendor</th>
+                          <th className="py-3 px-4 text-right">Parts</th>
+                          <th className="py-3 px-4 text-right">Labor</th>
+                          <th className="py-3 px-4 text-right">Petty Cash</th>
+                          <th className="py-3 px-4 text-right">Total ৳</th>
+                          <th className="py-3 px-4 text-center">State</th>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                  <tfoot className="bg-slate-50 dark:bg-[#19191d] border-t border-slate-200 dark:border-[#26262c] font-bold tabular-nums">
-                    <tr>
-                      <td colSpan={3} className="py-3 px-4 text-xs text-slate-700 dark:text-zinc-200">
-                        Total ({formatNumber(filteredTickets.length, lang)} entries)
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono text-slate-900 dark:text-zinc-100">
-                        {formatTaka(totals.parts, lang)}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono text-slate-900 dark:text-zinc-100">
-                        {formatTaka(totals.labor, lang)}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono text-slate-900 dark:text-zinc-100">
-                        {formatTaka(totals.petty, lang)}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono text-[#007AFF]">
-                        {formatTaka(totals.allSpend, lang)}
-                      </td>
-                      <td />
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
+                      </thead>
+                      <tbody className="divide-y divide-outline-variant/60 tabular-nums">
+                        {filteredTickets.map((tk) => {
+                          const total = getTicketTotal(tk);
+                          const laborCost = tk.laborCost ?? tk.mozuriCost ?? 0;
+                          return (
+                            <tr
+                              key={tk.id}
+                              onClick={() => openTicketDrawer(tk.id)}
+                              className="min-h-[64px] cursor-pointer hover:bg-surface-container-low transition-colors"
+                            >
+                              <td className="py-4 px-4 font-mono text-xs text-fg-muted whitespace-nowrap">
+                                {formatShortDate(toMillis(tk.createdAt), lang)}
+                              </td>
+                              <td className="py-4 px-4 whitespace-nowrap">
+                                <span className="px-2.5 py-0.5 rounded-pill bg-surface-container border border-outline-variant font-mono text-xs font-bold text-fg">
+                                  {tk.flatId}
+                                </span>
+                              </td>
+                              <td className="py-4 px-4">
+                                <div className="font-bold text-fg flex items-center gap-1.5 flex-wrap">
+                                  <span>{tk.title}</span>
+                                  {tk.isEmergencyOverride && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-pill bg-danger-container text-on-danger-container text-[11px] font-semibold">
+                                      <AlertTriangle className="w-3 h-3" />
+                                      Emergency
+                                    </span>
+                                  )}
+                                  {tk.receiptPhotoUrl &&
+                                    (tk.receiptVerificationStatus === "verified" ? (
+                                      <span className="inline-flex items-center px-2 py-0.5 rounded-pill bg-success-container text-on-success-container text-[11px] font-semibold">
+                                        Receipt Verified
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center px-2 py-0.5 rounded-pill bg-warning-container text-on-warning-container text-[11px] font-semibold">
+                                        Receipt Unverified
+                                      </span>
+                                    ))}
+                                </div>
+                                <div className="text-xs text-fg-muted">
+                                  {tk.vendorName || "Unassigned"} •{" "}
+                                  {tk.paidFrom === "MANAGER_PETTY_CASH" ? "Petty Cash" : "Committee"}
+                                </div>
+                              </td>
+                              <td className="py-4 px-4 text-right font-mono text-fg-muted whitespace-nowrap">
+                                {formatTaka(tk.partsCost || 0, lang)}
+                              </td>
+                              <td className="py-4 px-4 text-right font-mono text-fg-muted whitespace-nowrap">
+                                {formatTaka(laborCost, lang)}
+                              </td>
+                              <td className="py-4 px-4 text-right font-mono text-fg-muted whitespace-nowrap">
+                                {formatTaka(tk.pettyCashCost || 0, lang)}
+                              </td>
+                              <td className="py-4 px-4 text-right font-mono font-bold text-fg whitespace-nowrap">
+                                {formatTaka(total, lang)}
+                              </td>
+                              <td className="py-4 px-4 text-center whitespace-nowrap">
+                                <StatusBadge
+                                  status={tk.isLocked ? "completed" : "active"}
+                                  isLocked={tk.isLocked}
+                                  label={tk.isLocked ? "Closed" : "Active"}
+                                />
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                      <tfoot className="bg-surface-container-low border-t border-outline-variant font-bold tabular-nums">
+                        <tr>
+                          <td colSpan={3} className="py-3 px-4 text-xs text-fg">
+                            Total ({formatNumber(filteredTickets.length, lang)} entries)
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono text-fg">
+                            {formatTaka(totals.parts, lang)}
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono text-fg">
+                            {formatTaka(totals.labor, lang)}
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono text-fg">
+                            {formatTaka(totals.petty, lang)}
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono text-primary">
+                            {formatTaka(totals.allSpend, lang)}
+                          </td>
+                          <td />
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                )}
+              </>
             )}
           </div>
         ) : (
-          <div className="rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] overflow-hidden">
+          <div className="rounded-card border-[1.5px] border-outline-variant bg-surface-container-lowest overflow-hidden">
             {adjustments.length === 0 ? (
-              <div className="py-12 text-center text-xs text-slate-500 dark:text-zinc-400">
+              <div className="py-12 text-center text-sm text-fg-muted">
                 {t("noAdjustments")}
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-50 dark:bg-[#19191d] text-slate-500 dark:text-zinc-400 font-semibold border-b border-slate-200 dark:border-[#26262c] uppercase tracking-wider text-[10px]">
+                  <thead className="bg-surface-container-low text-fg-muted font-bold border-b border-outline-variant uppercase tracking-wider text-xs">
                     <tr>
-                      <th className="py-2.5 px-4">Note ID</th>
-                      <th className="py-2.5 px-4">Date</th>
-                      <th className="py-2.5 px-4">Linked Ticket</th>
-                      <th className="py-2.5 px-4">Type</th>
-                      <th className="py-2.5 px-4 text-right">Amount ৳</th>
-                      <th className="py-2.5 px-4">Audit Reason</th>
-                      <th className="py-2.5 px-4">Authorized By</th>
+                      <th className="py-3 px-4">Note ID</th>
+                      <th className="py-3 px-4">Date</th>
+                      <th className="py-3 px-4">Linked Ticket</th>
+                      <th className="py-3 px-4">Type</th>
+                      <th className="py-3 px-4 text-right">Amount ৳</th>
+                      <th className="py-3 px-4">Audit Reason</th>
+                      <th className="py-3 px-4">Authorized By</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-[#26262c] tabular-nums">
+                  <tbody className="divide-y divide-outline-variant/60 tabular-nums">
                     {adjustments.map((a) => (
-                      <tr key={a.id} className="hover:bg-slate-50 dark:hover:bg-[#19191d]">
-                        <td className="py-3 px-4 font-mono font-semibold text-slate-900 dark:text-zinc-100">
+                      <tr key={a.id} className="hover:bg-surface-container-low">
+                        <td className="py-3 px-4 font-mono font-bold text-fg">
                           {a.id}
                         </td>
-                        <td className="py-3 px-4 font-mono text-[11px] text-slate-500 dark:text-zinc-400">
+                        <td className="py-3 px-4 font-mono text-xs text-fg-muted">
                           {formatShortDate(toMillis(a.createdAt), lang)}
                         </td>
-                        <td className="py-3 px-4 font-mono text-slate-600 dark:text-zinc-300">
+                        <td className="py-3 px-4 font-mono text-fg-muted">
                           {a.ticketId || "—"}
                         </td>
                         <td className="py-3 px-4">
                           <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                            className={`px-2 py-0.5 rounded-pill text-[11px] font-bold uppercase ${
                               a.type === "credit"
-                                ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"
-                                : "bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300"
+                                ? "bg-success-container text-on-success-container"
+                                : "bg-danger-container text-on-danger-container"
                             }`}
                           >
                             {a.type}
                           </span>
                         </td>
-                        <td className="py-3 px-4 text-right font-mono font-bold text-slate-900 dark:text-zinc-100">
+                        <td className="py-3 px-4 text-right font-mono font-bold text-fg">
                           {formatTaka(a.amount, lang)}
                         </td>
-                        <td className="py-3 px-4 text-slate-700 dark:text-zinc-300">{a.reason}</td>
-                        <td className="py-3 px-4 font-medium text-slate-700 dark:text-zinc-300">
+                        <td className="py-3 px-4 text-fg">{a.reason}</td>
+                        <td className="py-3 px-4 font-semibold text-fg">
                           {a.authorizedBy}
                         </td>
                       </tr>

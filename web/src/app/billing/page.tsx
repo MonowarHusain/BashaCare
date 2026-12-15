@@ -1,15 +1,18 @@
 "use client";
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { BuildingMembership, useAuth } from "@/context/AuthContext";
 import { usePreferences } from "@/context/PreferencesContext";
+import { useSeniorPreferences } from "@/context/SeniorPreferencesContext";
 import { useToast } from "@/components/ToastProvider";
 import { formatShortDate, formatTaka, toLocaleDigits } from "@/lib/formatters";
 import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
 import { subscribeScopedServiceBills } from "@/lib/scopedQueries";
+import { isSandboxPaymentRecord } from "@/lib/documents/documentPolicy";
 import {
   formatMonthKeyLabel,
   getRecentMonthKeys,
@@ -27,35 +30,48 @@ import DocumentPreviewModal from "@/components/documents/DocumentPreviewModal";
 import { DocumentGenerateRequest } from "@/types/documents";
 import { TableLedgerSkeleton } from "@/components/ui/BashaCareSkeleton";
 import { useTabTransition } from "@/components/ui/TopNavigationLoader";
+import Card from "@/components/ui/Card";
+import Button from "@/components/ui/Button";
+import EmptyStateCard from "@/components/ui/EmptyStateCard";
+import StatusBanner from "@/components/ui/StatusBanner";
+import FinancialAmount from "@/components/ui/FinancialAmount";
+import { oeInputClass } from "@/components/ui/FormField";
 import {
   Banknote,
-  CheckCircle2,
   CreditCard,
   FileDown,
   FileText,
+  History,
   Home,
   Loader2,
   Plus,
   Printer,
+  ReceiptText,
   Search,
   Send,
   Smartphone,
-  X,
-  XCircle,
 } from "lucide-react";
 
 type MatrixFilter = "all" | "submitted" | "unpaid" | "paid";
+type BillingViewTab = "monthly" | "history";
 
 function BillingPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, profile, activeBuildingId, activeMembership, loading: authLoading, isEmailVerified } =
-    useAuth();
+  const {
+    user,
+    profile,
+    activeBuildingId,
+    activeMembership,
+    loading: authLoading,
+    isEmailVerified,
+  } = useAuth();
   const { lang } = usePreferences();
+  const { easyMode } = useSeniorPreferences();
   const { toast } = useToast();
   const { isTransitioning, runWithTransition } = useTabTransition(220);
 
-  const { isManagerOrAdmin } = getRoleFlags(
+  const { isTenant, isManagerOrAdmin } = getRoleFlags(
     activeMembership?.role || profile?.role,
     activeMembership?.isFoundingOwner
   );
@@ -69,6 +85,7 @@ function BillingPageContent() {
   );
 
   const defaultMonthKey = useMemo(() => getRecentMonthKeys(1)[0], []);
+  const [viewTab, setViewTab] = useState<BillingViewTab>("monthly");
   const [selectedMonth, setSelectedMonth] = useState<string>(defaultMonthKey);
   const [statusFilter, setStatusFilter] = useState<MatrixFilter>("all");
   const [selectedFlatFilter, setSelectedFlatFilter] = useState<string>("all");
@@ -77,6 +94,7 @@ function BillingPageContent() {
   const [bills, setBills] = useState<ServiceBill[]>([]);
   const [flatOptions, setFlatOptions] = useState<BillingFlatOption[]>([]);
   const [loadingBills, setLoadingBills] = useState(true);
+  const [billsError, setBillsError] = useState<string | null>(null);
 
   const [generateDrawerOpen, setGenerateDrawerOpen] = useState(false);
   const [trxTargetBill, setTrxTargetBill] = useState<ServiceBill | null>(null);
@@ -86,7 +104,7 @@ function BillingPageContent() {
   const [docRequest, setDocRequest] = useState<DocumentGenerateRequest | null>(null);
   const [docModalTitle, setDocModalTitle] = useState<string | undefined>(undefined);
   const [bkashBanner, setBkashBanner] = useState<{
-    status: "success" | "failed" | "cancelled";
+    status: "success" | "failed" | "cancelled" | "duplicate";
     trxId?: string;
     amount?: string;
     flat?: string;
@@ -130,8 +148,8 @@ function BillingPageContent() {
     if (bkashStatus === "success") {
       toast.success(
         trxId
-          ? `bKash payment confirmed! TrxID: ${trxId}`
-          : "bKash payment confirmed!"
+          ? `bKash sandbox payment recorded! TrxID: ${trxId}`
+          : "bKash sandbox payment recorded!"
       );
     } else if (bkashStatus === "cancelled") {
       toast.info("bKash checkout was cancelled.");
@@ -152,15 +170,28 @@ function BillingPageContent() {
         router.push("/onboarding");
       }
     }
-  }, [user, profile?.mustChangePassword, authLoading, isEmailVerified, activeMembership, router]);
+  }, [
+    user,
+    profile?.mustChangePassword,
+    authLoading,
+    isEmailVerified,
+    activeMembership,
+    router,
+  ]);
 
   // Listen to role-scoped service_bills for activeBuildingId
   useEffect(() => {
-    if (!activeBuildingId || !user || !activeMembership || activeMembership.status !== "approved") {
+    if (
+      !activeBuildingId ||
+      !user ||
+      !activeMembership ||
+      activeMembership.status !== "approved"
+    ) {
       return;
     }
 
     setLoadingBills(true);
+    setBillsError(null);
     const unsubBills = subscribeScopedServiceBills({
       db,
       buildingId: activeBuildingId,
@@ -185,10 +216,12 @@ function BillingPageContent() {
         list.sort((a, b) => a.flatNumber.localeCompare(b.flatNumber));
         setBills(list);
         setLoadingBills(false);
+        setBillsError(null);
       },
       onError: (err) => {
         console.error("Failed to listen to service_bills:", err);
         setLoadingBills(false);
+        setBillsError(err?.message || "Failed to load service bills.");
       },
     });
 
@@ -236,11 +269,15 @@ function BillingPageContent() {
         const list: { flatNumber: string; label: string; occupied: boolean }[] = [];
         snap.forEach((d) => {
           const data = d.data();
-          const fn = String(data.flatNumber || data.flatId || "").trim().toUpperCase();
+          const fn = String(data.flatNumber || data.flatId || "")
+            .trim()
+            .toUpperCase();
           if (!fn || fn === "OFFICE" || fn === "COMMON") return;
           const label =
             String(data.tenantName || data.ownerName || "").trim() || `Flat ${fn}`;
-          const occupied = Boolean(data.activeTenantId || data.tenantName || data.ownerId);
+          const occupied = Boolean(
+            data.activeTenantId || data.tenantName || data.ownerId
+          );
           list.push({ flatNumber: fn, label, occupied });
         });
         flatsSnapDocs = list;
@@ -257,7 +294,9 @@ function BillingPageContent() {
         const list: { flatNumber: string; label: string }[] = [];
         snap.forEach((d) => {
           const u = d.data();
-          const mem = u.memberships?.[activeBuildingId] as BuildingMembership | undefined;
+          const mem = u.memberships?.[activeBuildingId] as
+            | BuildingMembership
+            | undefined;
           if (!mem) return;
           const name = String(u.fullName || u.username || "Resident");
           for (const f of getAssignedFlats(mem)) {
@@ -307,6 +346,35 @@ function BillingPageContent() {
       return assignedUpper.has(b.flatNumber.trim().toUpperCase());
     });
   }, [bills, selectedMonth, isManagerOrAdmin, assignedFlats]);
+
+  // Cross-month Payment History (paid & submitted)
+  const paymentHistoryBills = useMemo(() => {
+    const assignedUpper = new Set(assignedFlats.map((f) => f.trim().toUpperCase()));
+    const q = searchQuery.trim().toLowerCase();
+    return bills
+      .filter((b) => {
+        if (b.status !== "paid" && b.status !== "submitted") return false;
+        if (!isManagerOrAdmin && !assignedUpper.has(b.flatNumber.trim().toUpperCase())) {
+          return false;
+        }
+        if (!isManagerOrAdmin && selectedFlatFilter !== "all") {
+          if (b.flatNumber !== selectedFlatFilter.toUpperCase()) return false;
+        }
+        if (!q) return true;
+        return (
+          b.flatNumber.toLowerCase().includes(q) ||
+          b.monthKey.toLowerCase().includes(q) ||
+          (b.paidByName || "").toLowerCase().includes(q) ||
+          (b.trxId || "").toLowerCase().includes(q) ||
+          (b.receiptNumber || "").toLowerCase().includes(q)
+        );
+      })
+      .sort(
+        (a, b) =>
+          b.monthKey.localeCompare(a.monthKey) ||
+          (b.verifiedAt || b.submittedAt || 0) - (a.verifiedAt || a.submittedAt || 0)
+      );
+  }, [bills, isManagerOrAdmin, assignedFlats, selectedFlatFilter, searchQuery]);
 
   const filteredBills = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -387,12 +455,15 @@ function BillingPageContent() {
         );
       } else {
         toast.info(
-          data.emailWarning || `Verified (Receipt ${data.receiptNumber}). Email not dispatched.`
+          data.emailWarning ||
+            `Verified (Receipt ${data.receiptNumber}). Email not dispatched.`
         );
       }
       setCashTargetBill(null);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Network error while verifying payment.");
+      toast.error(
+        err instanceof Error ? err.message : "Network error while verifying payment."
+      );
     } finally {
       setVerifyingBillId(null);
     }
@@ -418,6 +489,24 @@ function BillingPageContent() {
       });
 
       const data = await res.json().catch(() => ({}));
+      if (res.status === 409 || data?.code === "BILL_ALREADY_PAID") {
+        setBkashBanner({
+          status: "duplicate",
+          billId,
+          message:
+            lang === "bn"
+              ? "এই বিলটি ইতিমধ্যে পরিশোধিত। ডুপ্লিকেট পেমেন্ট প্রতিরোধ করা হয়েছে।"
+              : "This bill is already marked Paid. Duplicate payment was blocked by the server.",
+        });
+        toast.info(
+          lang === "bn"
+            ? "বিলটি ইতিমধ্যে পরিশোধিত।"
+            : "Bill already paid — duplicate payment prevented."
+        );
+        setPayingBkashBillId(null);
+        return;
+      }
+
       if (!res.ok || !data?.bkashURL) {
         toast.error(data?.error || data?.message || "Failed to initiate bKash checkout.");
         setPayingBkashBillId(null);
@@ -426,14 +515,59 @@ function BillingPageContent() {
 
       window.location.href = String(data.bkashURL);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Network error starting bKash checkout.");
+      toast.error(
+        err instanceof Error ? err.message : "Network error starting bKash checkout."
+      );
       setPayingBkashBillId(null);
     }
   };
 
   const handlePayWithBkash = async (bill: ServiceBill) => {
-    if (bill.status === "paid") return;
+    if (bill.status === "paid") {
+      setBkashBanner({
+        status: "duplicate",
+        billId: bill.id,
+        flat: bill.flatNumber,
+        message:
+          lang === "bn"
+            ? "এই বিলটি ইতিমধ্যে পরিশোধিত।"
+            : "This bill is already settled.",
+      });
+      return;
+    }
     await startBkashCheckout(bill.id, false);
+  };
+
+  const openBillPdf = (bill: ServiceBill) => {
+    if (!activeBuildingId) return;
+    setDocModalTitle(
+      lang === "bn"
+        ? `মাসিক বিল ইনভয়েস (${bill.flatNumber})`
+        : `Monthly Service Bill (${bill.flatNumber})`
+    );
+    setDocRequest({
+      type: "service_bill",
+      buildingId: activeBuildingId,
+      billId: bill.id,
+      lang: lang === "bn" ? "bn" : "en",
+      paperSize: "a4",
+    });
+  };
+
+  const openReceiptPdf = (bill: ServiceBill) => {
+    if (!activeBuildingId) return;
+    setDocModalTitle(
+      lang === "bn"
+        ? `পেমেন্ট রসিদ (${bill.flatNumber})`
+        : `Official Payment Receipt (${bill.flatNumber})`
+    );
+    setDocRequest({
+      type: "payment_receipt",
+      buildingId: activeBuildingId,
+      billId: bill.id,
+      lang: lang === "bn" ? "bn" : "en",
+      paperSize: "a4",
+    });
   };
 
   if (
@@ -444,11 +578,7 @@ function BillingPageContent() {
     !activeMembership ||
     activeMembership.status !== "approved"
   ) {
-    return (
-      <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
-        <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
-      </div>
-    );
+    return <TableLedgerSkeleton />;
   }
 
   const buildingName = activeMembership.buildingName || "BashaCare Building";
@@ -457,129 +587,242 @@ function BillingPageContent() {
     if (status === "paid") return lang === "bn" ? "পরিশোধিত" : "Paid";
     if (status === "submitted")
       return lang === "bn" ? "যাচাই অপেক্ষমাণ" : "Verification Pending";
-    return lang === "bn" ? "বকেয়া" : "Unpaid";
+    return lang === "bn" ? "বকেয়া" : "Due";
+  };
+
+  const renderBillActions = (bill: ServiceBill, fullWidth = false) => {
+    const isVerifying = verifyingBillId === bill.id;
+    const canPayThisFlat =
+      bill.status !== "paid" &&
+      (!isManagerOrAdmin ||
+        assignedFlats.some((f) => f.trim().toUpperCase() === bill.flatNumber));
+
+    return (
+      <div
+        className={`flex flex-wrap items-center gap-2 ${
+          fullWidth ? "w-full" : "justify-end"
+        }`}
+      >
+        {/* Generic Green Payment Action (Manual TrxID / Bank / Nagad / Rocket / Cash) */}
+        {!isManagerOrAdmin && bill.status !== "paid" && (
+          <Button
+            variant="primary"
+            size={easyMode ? "lg" : "sm"}
+            onClick={() => setTrxTargetBill(bill)}
+            leftIcon={<CreditCard className="w-4 h-4" />}
+            className={fullWidth ? "flex-1 min-w-[140px]" : ""}
+          >
+            {bill.status === "submitted"
+              ? lang === "bn"
+                ? "TrxID আপডেট"
+                : "Update TrxID"
+              : lang === "bn"
+              ? "বিল পরিশোধ / TrxID"
+              : "Pay / Submit TrxID"}
+          </Button>
+        )}
+
+        {/* Branded bKash Pink Checkout (ONLY for bKash checkout action) */}
+        {canPayThisFlat && (
+          <Button
+            variant="bkash"
+            size={easyMode ? "lg" : "sm"}
+            loading={payingBkashBillId === bill.id}
+            disabled={payingBkashBillId !== null}
+            onClick={() => handlePayWithBkash(bill)}
+            leftIcon={<Smartphone className="w-4 h-4" />}
+            className={fullWidth ? "flex-1 min-w-[160px]" : ""}
+          >
+            {lang === "bn" ? "বিকাশে পেমেন্ট (স্যান্ডবক্স)" : "bKash Checkout (Sandbox)"}
+          </Button>
+        )}
+
+        {isManagerOrAdmin && bill.status === "submitted" && (
+          <Button
+            variant="primary"
+            size="sm"
+            loading={isVerifying}
+            onClick={() => handleVerifyPayment({ billId: bill.id })}
+            leftIcon={<Send className="w-3.5 h-3.5" />}
+          >
+            Verify &amp; Email Receipt
+          </Button>
+        )}
+
+        {isManagerOrAdmin && bill.status === "unpaid" && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setCashTargetBill(bill)}
+            leftIcon={<Banknote className="w-3.5 h-3.5 text-success" />}
+          >
+            Record Cash Paid
+          </Button>
+        )}
+
+        {activeBuildingId && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => openBillPdf(bill)}
+            leftIcon={<FileDown className="w-3.5 h-3.5 text-primary" />}
+          >
+            {lang === "bn" ? "বিল PDF" : "Monthly Bill"}
+          </Button>
+        )}
+
+        {bill.status === "paid" && activeBuildingId && (
+          <Button
+            variant="sage"
+            size="sm"
+            onClick={() => openReceiptPdf(bill)}
+            leftIcon={<Printer className="w-3.5 h-3.5" />}
+          >
+            {lang === "bn" ? "রসিদ (A4/A5)" : "Receipt (A4/A5)"}
+          </Button>
+        )}
+      </div>
+    );
   };
 
   return (
     <AppShell
-      title={lang === "bn" ? "মাসিক সার্ভিস চার্জ ও বিলিং" : "Service Charge & Billing"}
+      title={lang === "bn" ? "বিল ও পেমেন্ট" : "Bills & Payments"}
       subtitle={
         isManagerOrAdmin
-          ? `${buildingName} • Monthly dues, bKash/Nagad TrxID verification & automated receipts`
-          : `${buildingName} • Monthly service charges for your assigned unit(s)`
+          ? `${buildingName} • Monthly dues, TrxID verification & automated receipts`
+          : `${buildingName} • Monthly charges, payment history & receipts`
       }
     >
       <div className="space-y-5">
         {bkashBanner && (
-          <div
-            className={`rounded-xl border p-4 flex items-start justify-between gap-3 ${
-              bkashBanner.status === "success"
-                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-200"
-                : bkashBanner.status === "cancelled"
-                ? "bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200"
-                : "bg-red-500/10 border-red-500/30 text-red-900 dark:text-red-200"
-            }`}
-          >
-            <div className="flex items-start gap-2.5 text-xs">
-              {bkashBanner.status === "success" ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-              ) : (
-                <XCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+          <div className="space-y-2">
+            <StatusBanner
+              variant={
+                bkashBanner.status === "success"
+                  ? "success"
+                  : bkashBanner.status === "cancelled" || bkashBanner.status === "duplicate"
+                  ? "warning"
+                  : "error"
+              }
+              title={
+                bkashBanner.status === "success"
+                  ? lang === "bn"
+                    ? "বিকাশ স্যান্ডবক্স পেমেন্ট সম্পন্ন"
+                    : "bKash Sandbox Payment Recorded"
+                  : bkashBanner.status === "duplicate"
+                  ? lang === "bn"
+                    ? "ডুপ্লিকেট পেমেন্ট প্রতিরোধিত"
+                    : "Duplicate Payment Prevented"
+                  : bkashBanner.status === "cancelled"
+                  ? lang === "bn"
+                    ? "বিকাশ পেমেন্ট বাতিল করা হয়েছে"
+                    : "bKash Payment Cancelled"
+                  : lang === "bn"
+                  ? "বিকাশ পেমেন্ট ব্যর্থ হয়েছে"
+                  : "bKash Payment Failed"
+              }
+              message={
+                bkashBanner.status === "success"
+                  ? `${bkashBanner.flat ? `Flat ${bkashBanner.flat} • ` : ""}${
+                      bkashBanner.amount
+                        ? `${formatTaka(Number(bkashBanner.amount) || 0, lang)} • `
+                        : ""
+                    }${
+                      bkashBanner.trxId
+                        ? `TrxID: ${bkashBanner.trxId} (Sandbox test — does not settle real bills)`
+                        : "Sandbox test complete"
+                    }`
+                  : bkashBanner.message ||
+                    "You can retry with bKash or submit a manual TrxID."
+              }
+              actionLabel={lang === "bn" ? "বন্ধ করুন" : "Dismiss"}
+              onAction={() => setBkashBanner(null)}
+            />
+            {(bkashBanner.status === "failed" || bkashBanner.status === "cancelled") &&
+              bkashBanner.billId && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="bkash"
+                    size="sm"
+                    loading={payingBkashBillId === bkashBanner.billId}
+                    onClick={() => void startBkashCheckout(bkashBanner.billId!, true)}
+                  >
+                    {lang === "bn"
+                      ? "স্যান্ডবক্স ফলব্যাক দিয়ে আবার চেষ্টা করুন"
+                      : "Retry with Sandbox Fallback Checkout"}
+                  </Button>
+                </div>
               )}
-              <div className="space-y-0.5">
-                <div className="font-bold">
-                  {bkashBanner.status === "success"
-                    ? lang === "bn"
-                      ? "বিকাশ স্যান্ডবক্স পেমেন্ট সফল হয়েছে"
-                      : "bKash Sandbox Payment Successful"
-                    : bkashBanner.status === "cancelled"
-                    ? lang === "bn"
-                      ? "বিকাশ পেমেন্ট বাতিল করা হয়েছে"
-                      : "bKash Payment Cancelled"
-                    : lang === "bn"
-                    ? "বিকাশ পেমেন্ট ব্যর্থ হয়েছে"
-                    : "bKash Payment Failed"}
-                </div>
-                <div className="text-[11px] opacity-90">
-                  {bkashBanner.status === "success" ? (
-                    <>
-                      {bkashBanner.flat ? `Flat ${bkashBanner.flat} • ` : ""}
-                      {bkashBanner.amount ? `${formatTaka(Number(bkashBanner.amount) || 0, lang)} • ` : ""}
-                      {bkashBanner.trxId ? (
-                        <span className="font-mono font-semibold">TrxID: {bkashBanner.trxId}</span>
-                      ) : (
-                        "Marked Paid"
-                      )}
-                    </>
-                  ) : (
-                    <div className="space-y-2">
-                      <div>
-                        {bkashBanner.message ||
-                          "You can retry payment with bKash or submit a manual TrxID."}
-                      </div>
-                      {bkashBanner.billId && (
-                        <button
-                          type="button"
-                          disabled={payingBkashBillId === bkashBanner.billId}
-                          onClick={() => void startBkashCheckout(bkashBanner.billId!, true)}
-                          className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-lg bg-[#E2136E] hover:bg-[#C90E60] disabled:opacity-60 text-white text-[11px] font-semibold transition-colors"
-                        >
-                          {payingBkashBillId === bkashBanner.billId && (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          )}
-                          <span>
-                            {lang === "bn"
-                              ? "স্যান্ডবক্স ফলব্যাক দিয়ে আবার চেষ্টা করুন"
-                              : "Retry with Sandbox Fallback Checkout"}
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setBkashBanner(null)}
-              className="p-1 rounded-md opacity-70 hover:opacity-100"
-              aria-label="Dismiss payment notice"
-            >
-              <X className="w-4 h-4" />
-            </button>
           </div>
         )}
 
-        {/* Top Month Strip + Primary Action */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-            {monthPills.map((mk) => {
-              const active = selectedMonth === mk;
-              return (
-                <button
-                  key={mk}
-                  type="button"
-                  onClick={() => setSelectedMonth(mk)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap transition-colors ${
-                    active
-                      ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-transparent"
-                      : "bg-white dark:bg-[#141417] text-zinc-600 dark:text-zinc-300 border-black/[0.08] dark:border-white/[0.08] hover:bg-zinc-50 dark:hover:bg-white/[0.04]"
-                  }`}
-                >
-                  {formatMonthKeyLabel(mk, lang)}
-                </button>
-              );
-            })}
+        {billsError && <StatusBanner variant="error" message={billsError} />}
+
+        {/* View Tabs: Monthly Bills vs Payment History + Ledger Link */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label={lang === "bn" ? "বিলিং বিভাগ" : "Billing sections"}
+            className="grid grid-cols-2 sm:inline-flex gap-1.5 p-1 rounded-card border-[1.5px] border-outline-variant bg-surface-container-low"
+          >
+            <button
+              role="tab"
+              type="button"
+              aria-selected={viewTab === "monthly"}
+              onClick={() => runWithTransition(() => setViewTab("monthly"))}
+              className={`min-h-touch px-4 py-2 rounded-button text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                viewTab === "monthly"
+                  ? "bg-primary text-on-primary"
+                  : "text-fg-muted hover:text-fg hover:bg-surface-container"
+              }`}
+            >
+              <CreditCard className="w-4 h-4" />
+              <span>{lang === "bn" ? "মাসিক বিল" : "Monthly Bills"}</span>
+            </button>
+            <button
+              role="tab"
+              type="button"
+              aria-selected={viewTab === "history"}
+              onClick={() => runWithTransition(() => setViewTab("history"))}
+              className={`min-h-touch px-4 py-2 rounded-button text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                viewTab === "history"
+                  ? "bg-primary text-on-primary"
+                  : "text-fg-muted hover:text-fg hover:bg-surface-container"
+              }`}
+            >
+              <History className="w-4 h-4" />
+              <span>
+                {lang === "bn"
+                  ? `পেমেন্ট ইতিহাস (${toLocaleDigits(paymentHistoryBills.length, lang)})`
+                  : `Payment History (${paymentHistoryBills.length})`}
+              </span>
+            </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
+            {!isTenant && (
+              <Link href="/ledger">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<ReceiptText className="w-4 h-4 text-primary" />}
+                >
+                  {lang === "bn"
+                    ? "ফ্ল্যাট ও কমন ফান্ড খতিয়ান"
+                    : "My Flat & Common Fund"}
+                </Button>
+              </Link>
+            )}
+
             {activeBuildingId &&
               (selectedFlatFilter !== "all" ||
                 assignedFlats[0] ||
                 (isManagerOrAdmin &&
                   (scopedBillsForMonth[0]?.flatNumber || flatOptions[0]?.flatNumber))) && (
-                <button
-                  type="button"
+                <Button
+                  variant="sage"
+                  size="sm"
                   onClick={() => {
                     const targetFlat =
                       (!isManagerOrAdmin && selectedFlatFilter !== "all"
@@ -601,414 +844,523 @@ function BillingPageContent() {
                       paperSize: "a4",
                     });
                   }}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 h-9 rounded-lg border border-[#144227]/30 bg-[#E4EDE5]/60 dark:bg-[#144227]/20 hover:bg-[#E4EDE5] text-[#144227] dark:text-[#A1D2AD] text-xs font-semibold shrink-0 transition-colors"
+                  leftIcon={<FileText className="w-4 h-4" />}
                 >
-                  <FileText className="w-3.5 h-3.5" />
-                  <span>{lang === "bn" ? "ফ্ল্যাট স্টেটমেন্ট PDF" : "Flat Statement PDF"}</span>
-                </button>
+                  {lang === "bn" ? "ফ্ল্যাট স্টেটমেন্ট PDF" : "Flat Statement PDF"}
+                </Button>
               )}
 
             {isManagerOrAdmin && (
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="sm"
                 onClick={() => setGenerateDrawerOpen(true)}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 h-9 rounded-lg bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold shrink-0 transition-colors"
+                leftIcon={<Plus className="w-4 h-4" />}
               >
-                <Plus className="w-4 h-4" />
-                <span>{lang === "bn" ? "+ মাসিক বিল তৈরি" : "Generate Monthly Bills"}</span>
-              </button>
+                {lang === "bn" ? "মাসিক বিল তৈরি" : "Generate Monthly Bills"}
+              </Button>
             )}
           </div>
         </div>
 
-        {/* 4-column KPI Strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] p-4">
-            <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-              {lang === "bn" ? "মোট বিল" : "Total Billed"}
-            </div>
-            <div className="text-xl font-bold text-zinc-900 dark:text-zinc-50 tabular-nums mt-1">
-              {formatTaka(kpis.billed, lang)}
-            </div>
-            <div className="text-[11px] text-zinc-400 mt-0.5 tabular-nums">
-              {toLocaleDigits(scopedBillsForMonth.length, lang)} flat(s)
-            </div>
-          </div>
-
-          <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] p-4">
-            <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-              {lang === "bn" ? "সংগৃহীত" : "Collected"}
-            </div>
-            <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums mt-1">
-              {formatTaka(kpis.collected, lang)}
-            </div>
-            <div className="text-[11px] text-zinc-400 mt-0.5 tabular-nums">
-              Verified &amp; receipt issued
-            </div>
-          </div>
-
-          <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] p-4">
-            <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-              {lang === "bn" ? "যাচাই অপেক্ষমাণ" : "Pending Verification"}
-            </div>
-            <div className="text-xl font-bold text-amber-600 dark:text-amber-400 tabular-nums mt-1">
-              {formatTaka(kpis.submittedAmount, lang)}
-            </div>
-            <div className="text-[11px] text-zinc-400 mt-0.5 tabular-nums">
-              {toLocaleDigits(kpis.submittedCount, lang)} submitted TrxID(s)
-            </div>
-          </div>
-
-          <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] p-4">
-            <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-              {lang === "bn" ? "বকেয়া" : "Unpaid Dues"}
-            </div>
-            <div className="text-xl font-bold text-red-600 dark:text-red-400 tabular-nums mt-1">
-              {formatTaka(kpis.unpaidAmount, lang)}
-            </div>
-            <div className="text-[11px] text-zinc-400 mt-0.5 tabular-nums">
-              {toLocaleDigits(kpis.unpaidCount, lang)} unpaid flat(s)
-            </div>
-          </div>
-        </div>
-
-        {/* Filter & Search Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto">
-            {(
-              [
-                { key: "all", label: lang === "bn" ? "সকল" : "All" },
-                {
-                  key: "submitted",
-                  label: isManagerOrAdmin
-                    ? `Verify TrxID (${kpis.submittedCount})`
-                    : "Pending Verification",
-                },
-                { key: "unpaid", label: `Unpaid (${kpis.unpaidCount})` },
-                { key: "paid", label: lang === "bn" ? "পরিশোধিত" : "Paid" },
-              ] as { key: MatrixFilter; label: string }[]
-            ).map((f) => (
-              <button
-                key={f.key}
-                type="button"
-                onClick={() => runWithTransition(() => setStatusFilter(f.key))}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap transition-colors ${
-                  statusFilter === f.key
-                    ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF]"
-                    : "border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141417] text-zinc-600 dark:text-zinc-300"
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-
-            {isTransitioning && (
-              <span className="inline-flex items-center gap-1 px-2 text-[11px] font-medium text-[#007AFF] shrink-0">
-                <Loader2 className="w-3 h-3 animate-spin" />
-              </span>
-            )}
-
-            {!isManagerOrAdmin && assignedFlats.length > 1 && (
-              <div className="flex items-center gap-1 ml-2 pl-2 border-l border-black/[0.08] dark:border-white/[0.08]">
-                <button
-                  type="button"
-                  onClick={() => runWithTransition(() => setSelectedFlatFilter("all"))}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium ${
-                    selectedFlatFilter === "all"
-                      ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900"
-                      : "bg-zinc-100 dark:bg-white/[0.08] text-zinc-600 dark:text-zinc-300"
-                  }`}
-                >
-                  All Flats
-                </button>
-                {assignedFlats.map((fl) => (
+        {viewTab === "monthly" ? (
+          <>
+            {/* Month Pills */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              {monthPills.map((mk) => {
+                const active = selectedMonth === mk;
+                return (
                   <button
-                    key={fl}
+                    key={mk}
                     type="button"
-                    onClick={() => runWithTransition(() => setSelectedFlatFilter(fl))}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium ${
-                      selectedFlatFilter === fl
-                        ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900"
-                        : "bg-zinc-100 dark:bg-white/[0.08] text-zinc-600 dark:text-zinc-300"
+                    onClick={() => setSelectedMonth(mk)}
+                    className={`min-h-[40px] px-3.5 py-1.5 rounded-pill text-xs font-bold border whitespace-nowrap transition-colors ${
+                      active
+                        ? "bg-primary text-on-primary border-transparent"
+                        : "bg-surface-container-lowest text-fg-muted border-outline-variant hover:bg-surface-container hover:text-fg"
                     }`}
                   >
-                    Flat {fl}
+                    {formatMonthKeyLabel(mk, lang)}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 4-column KPI Strip */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <Card variant="default" padding="sm">
+                <div className="text-xs font-semibold text-fg-muted">
+                  {lang === "bn" ? "মোট বিল" : "Total Billed"}
+                </div>
+                <FinancialAmount amount={kpis.billed} lang={lang} size="lg" className="text-fg block mt-1" />
+                <div className="text-xs text-fg-muted mt-0.5 tabular-nums">
+                  {toLocaleDigits(scopedBillsForMonth.length, lang)} flat(s)
+                </div>
+              </Card>
+
+              <Card variant="default" padding="sm">
+                <div className="text-xs font-semibold text-fg-muted">
+                  {lang === "bn" ? "পরিশোধিত" : "Collected / Paid"}
+                </div>
+                <FinancialAmount amount={kpis.collected} lang={lang} size="lg" className="text-success block mt-1" />
+                <div className="text-xs text-fg-muted mt-0.5">
+                  Verified &amp; receipt issued
+                </div>
+              </Card>
+
+              <Card variant="default" padding="sm">
+                <div className="text-xs font-semibold text-fg-muted">
+                  {lang === "bn" ? "যাচাই অপেক্ষমাণ" : "Pending Verification"}
+                </div>
+                <FinancialAmount amount={kpis.submittedAmount} lang={lang} size="lg" className="text-warning block mt-1" />
+                <div className="text-xs text-fg-muted mt-0.5 tabular-nums">
+                  {toLocaleDigits(kpis.submittedCount, lang)} submitted
+                </div>
+              </Card>
+
+              <Card variant="default" padding="sm">
+                <div className="text-xs font-semibold text-fg-muted">
+                  {lang === "bn" ? "বকেয়া" : "Due"}
+                </div>
+                <FinancialAmount amount={kpis.unpaidAmount} lang={lang} size="lg" className="text-danger block mt-1" />
+                <div className="text-xs text-fg-muted mt-0.5 tabular-nums">
+                  {toLocaleDigits(kpis.unpaidCount, lang)} due flat(s)
+                </div>
+              </Card>
+            </div>
+
+            {/* Filter & Search Bar */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                {(
+                  [
+                    { key: "all", label: lang === "bn" ? "সকল" : "All" },
+                    {
+                      key: "submitted",
+                      label: isManagerOrAdmin
+                        ? `Verify TrxID (${kpis.submittedCount})`
+                        : lang === "bn"
+                        ? "যাচাই বাকি"
+                        : "Pending",
+                    },
+                    {
+                      key: "unpaid",
+                      label: `${lang === "bn" ? "বকেয়া" : "Due"} (${kpis.unpaidCount})`,
+                    },
+                    { key: "paid", label: lang === "bn" ? "পরিশোধিত" : "Paid" },
+                  ] as { key: MatrixFilter; label: string }[]
+                ).map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => runWithTransition(() => setStatusFilter(f.key))}
+                    className={`min-h-[40px] px-3.5 py-1.5 rounded-pill text-xs font-bold border whitespace-nowrap transition-colors ${
+                      statusFilter === f.key
+                        ? "border-primary bg-secondary-container text-on-secondary-container"
+                        : "border-outline-variant bg-surface-container-lowest text-fg-muted hover:text-fg"
+                    }`}
+                  >
+                    {f.label}
                   </button>
                 ))}
+
+                {isTransitioning && (
+                  <span className="inline-flex items-center gap-1 px-2 text-xs font-medium text-primary shrink-0">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  </span>
+                )}
+
+                {!isManagerOrAdmin && assignedFlats.length > 1 && (
+                  <div className="flex items-center gap-1 ml-2 pl-2 border-l border-outline-variant">
+                    <button
+                      type="button"
+                      onClick={() => runWithTransition(() => setSelectedFlatFilter("all"))}
+                      className={`min-h-[36px] px-2.5 py-1 rounded-button text-xs font-bold ${
+                        selectedFlatFilter === "all"
+                          ? "bg-primary text-on-primary"
+                          : "bg-surface-container text-fg-muted"
+                      }`}
+                    >
+                      All Flats
+                    </button>
+                    {assignedFlats.map((fl) => (
+                      <button
+                        key={fl}
+                        type="button"
+                        onClick={() => runWithTransition(() => setSelectedFlatFilter(fl))}
+                        className={`min-h-[36px] px-2.5 py-1 rounded-button text-xs font-bold ${
+                          selectedFlatFilter === fl
+                            ? "bg-primary text-on-primary"
+                            : "bg-surface-container text-fg-muted"
+                        }`}
+                      >
+                        Flat {fl}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="relative sm:w-64">
+                <Search className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search flat, payer, TrxID..."
+                  className={`${oeInputClass} pl-9`}
+                />
+              </div>
+            </div>
+
+            {/* Bills Content */}
+            <div
+              className={`transition-opacity duration-200 ${
+                isTransitioning ? "opacity-65" : "opacity-100"
+              }`}
+            >
+              {loadingBills ? (
+                <div className="space-y-3 animate-pulse">
+                  {[1, 2, 3].map((row) => (
+                    <div
+                      key={row}
+                      className="h-24 rounded-card border border-outline-variant bg-surface-container-lowest"
+                    />
+                  ))}
+                </div>
+              ) : filteredBills.length === 0 ? (
+                <EmptyStateCard
+                  icon={<CreditCard className="w-6 h-6 text-primary" />}
+                  title={
+                    lang === "bn"
+                      ? `${formatMonthKeyLabel(selectedMonth, lang)}-এর কোনো বিল নেই`
+                      : `No bills for ${formatMonthKeyLabel(selectedMonth, lang)}`
+                  }
+                  description={
+                    isManagerOrAdmin
+                      ? "Generate monthly service charge bills for building flats."
+                      : "Your monthly bills will appear here once published by management."
+                  }
+                  actionLabel={
+                    isManagerOrAdmin ? "Generate Bills" : undefined
+                  }
+                  onAction={
+                    isManagerOrAdmin ? () => setGenerateDrawerOpen(true) : undefined
+                  }
+                />
+              ) : (
+                <>
+                  {/* Mobile Cards (< md) */}
+                  <div className="md:hidden space-y-3">
+                    {filteredBills.map((bill) => {
+                      const isSandbox = isSandboxPaymentRecord(bill);
+                      const discountAmount = bill.isVacant
+                        ? Math.round(
+                            bill.baseCharge * (bill.vacantDiscountPercent / 100)
+                          )
+                        : 0;
+                      return (
+                        <Card key={bill.id} variant="default" padding="md" className="space-y-3.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-pill bg-surface-container border border-outline-variant font-mono text-xs font-bold text-fg">
+                                  <Home className="w-3.5 h-3.5 text-primary" />
+                                  Flat {toLocaleDigits(bill.flatNumber, lang)}
+                                </span>
+                                {bill.isVacant && (
+                                  <span className="px-2 py-0.5 rounded-pill bg-warning-container text-on-warning-container text-xs font-semibold">
+                                    Vacant -{bill.vacantDiscountPercent}%
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-xs text-fg-muted">
+                                {formatMonthKeyLabel(bill.monthKey, lang)}
+                              </div>
+                            </div>
+                            <div className="flex flex-col items-end gap-1">
+                              <StatusBadge
+                                status={bill.status}
+                                label={statusLabelFor(bill.status)}
+                              />
+                              {isSandbox && <StatusBadge status="sandbox" />}
+                            </div>
+                          </div>
+
+                          {/* Breakdown */}
+                          <div className="rounded-button bg-surface-container-low border border-outline-variant p-3 space-y-1.5 text-xs">
+                            <div className="flex justify-between">
+                              <span className="text-fg-muted">Base Charge</span>
+                              <span className="font-mono tabular-nums text-fg">
+                                {formatTaka(bill.baseCharge, lang)}
+                              </span>
+                            </div>
+                            {discountAmount > 0 && (
+                              <div className="flex justify-between text-success">
+                                <span>Vacant Discount</span>
+                                <span className="font-mono tabular-nums">
+                                  - {formatTaka(discountAmount, lang)}
+                                </span>
+                              </div>
+                            )}
+                            {bill.wasaShare > 0 && (
+                              <div className="flex justify-between">
+                                <span className="text-fg-muted">WASA Share</span>
+                                <span className="font-mono tabular-nums text-fg">
+                                  {formatTaka(bill.wasaShare, lang)}
+                                </span>
+                              </div>
+                            )}
+                            {bill.generatorShare > 0 && (
+                              <div className="flex justify-between">
+                                <span className="text-fg-muted">Generator Share</span>
+                                <span className="font-mono tabular-nums text-fg">
+                                  {formatTaka(bill.generatorShare, lang)}
+                                </span>
+                              </div>
+                            )}
+                            {bill.otherCharge > 0 && (
+                              <div className="flex justify-between">
+                                <span className="text-fg-muted">Other Charge</span>
+                                <span className="font-mono tabular-nums text-fg">
+                                  {formatTaka(bill.otherCharge, lang)}
+                                </span>
+                              </div>
+                            )}
+                            <div className="pt-1.5 border-t border-outline-variant flex justify-between items-center font-bold text-sm">
+                              <span className="text-fg">Total Due</span>
+                              <FinancialAmount amount={bill.totalDue} lang={lang} size="md" className="text-fg" />
+                            </div>
+                          </div>
+
+                          {(bill.paymentMethod || bill.trxId || bill.receiptNumber) && (
+                            <div className="text-xs text-fg-muted space-y-0.5">
+                              {bill.paymentMethod && (
+                                <div>
+                                  Channel: <strong className="text-fg">{bill.paymentMethod}</strong>
+                                  {bill.trxId ? ` • ${bill.trxId}` : ""}
+                                </div>
+                              )}
+                              {bill.receiptNumber && (
+                                <div className="font-mono">Receipt: {bill.receiptNumber}</div>
+                              )}
+                            </div>
+                          )}
+
+                          {renderBillActions(bill, true)}
+                        </Card>
+                      );
+                    })}
+                  </div>
+
+                  {/* Desktop Table (md+) */}
+                  <Card variant="default" padding="none" className="hidden md:block overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs border-collapse">
+                        <thead>
+                          <tr className="border-b border-outline-variant bg-surface-container-low text-xs font-bold uppercase tracking-wider text-fg-muted">
+                            <th className="py-3 px-4">Flat</th>
+                            <th className="py-3 px-4">Paid / Submitted By</th>
+                            <th className="py-3 px-4">Channel &amp; TrxID</th>
+                            <th className="py-3 px-4 text-right">Total Due</th>
+                            <th className="py-3 px-4">Status</th>
+                            <th className="py-3 px-4 text-right">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-outline-variant/60">
+                          {filteredBills.map((bill) => {
+                            const isSandbox = isSandboxPaymentRecord(bill);
+                            return (
+                              <tr
+                                key={bill.id}
+                                className="hover:bg-surface-container-low transition-colors"
+                              >
+                                <td className="py-3.5 px-4">
+                                  <div className="flex items-center gap-2">
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-pill bg-surface-container border border-outline-variant text-fg font-mono font-bold tabular-nums">
+                                      <Home className="w-3 h-3 text-primary" />
+                                      {toLocaleDigits(bill.flatNumber, lang)}
+                                    </span>
+                                    {bill.isVacant && (
+                                      <span className="px-2 py-0.5 rounded-pill bg-warning-container text-on-warning-container text-[11px] font-semibold">
+                                        Vacant -{bill.vacantDiscountPercent}%
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-xs text-fg-muted mt-1 tabular-nums">
+                                    Base {formatTaka(bill.baseCharge, lang)}
+                                    {bill.wasaShare > 0
+                                      ? ` • WASA ${formatTaka(bill.wasaShare, lang)}`
+                                      : ""}
+                                    {bill.generatorShare > 0
+                                      ? ` • Gen ${formatTaka(bill.generatorShare, lang)}`
+                                      : ""}
+                                    {bill.otherCharge > 0
+                                      ? ` • Other ${formatTaka(bill.otherCharge, lang)}`
+                                      : ""}
+                                  </div>
+                                </td>
+
+                                <td className="py-3.5 px-4">
+                                  {bill.paidByName ? (
+                                    <div>
+                                      <div className="font-semibold text-fg">
+                                        {bill.paidByName}
+                                      </div>
+                                      {bill.submittedAt && (
+                                        <div className="text-xs text-fg-muted tabular-nums">
+                                          {formatShortDate(bill.submittedAt, lang)}
+                                        </div>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <span className="text-fg-muted">Awaiting payment</span>
+                                  )}
+                                </td>
+
+                                <td className="py-3.5 px-4">
+                                  {bill.paymentMethod || bill.trxId ? (
+                                    <div className="space-y-1">
+                                      {bill.paymentMethod && (
+                                        <span className="inline-block px-2 py-0.5 rounded-pill bg-secondary-container text-on-secondary-container text-[11px] font-bold">
+                                          {bill.paymentMethod}
+                                        </span>
+                                      )}
+                                      {bill.trxId && (
+                                        <div className="font-mono text-xs text-fg">
+                                          {bill.trxId}
+                                        </div>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <span className="text-fg-muted">—</span>
+                                  )}
+                                </td>
+
+                                <td className="py-3.5 px-4 text-right font-mono font-bold text-fg tabular-nums">
+                                  {formatTaka(bill.totalDue, lang)}
+                                </td>
+
+                                <td className="py-3.5 px-4">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <StatusBadge
+                                      status={bill.status}
+                                      label={statusLabelFor(bill.status)}
+                                    />
+                                    {isSandbox && <StatusBadge status="sandbox" />}
+                                  </div>
+                                  {bill.receiptNumber && (
+                                    <div className="font-mono text-[11px] text-fg-muted mt-1">
+                                      {bill.receiptNumber}
+                                    </div>
+                                  )}
+                                </td>
+
+                                <td className="py-3.5 px-4 text-right">
+                                  {renderBillActions(bill, false)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Card>
+                </>
+              )}
+            </div>
+          </>
+        ) : (
+          /* Payment History Section */
+          <div className="space-y-3">
+            {paymentHistoryBills.length === 0 ? (
+              <EmptyStateCard
+                icon={<History className="w-6 h-6 text-primary" />}
+                title={
+                  lang === "bn" ? "কোনো পেমেন্ট ইতিহাস নেই" : "No Payment History Yet"
+                }
+                description={
+                  lang === "bn"
+                    ? "পরিশোধিত বা যাচাই অপেক্ষমাণ পেমেন্টসমূহ এবং রসিদ এখানে দেখা যাবে।"
+                    : "Verified receipts and pending payment submissions across all months appear here."
+                }
+              />
+            ) : (
+              <div className="space-y-3">
+                {paymentHistoryBills.map((bill) => {
+                  const isSandbox = isSandboxPaymentRecord(bill);
+                  const ts = bill.verifiedAt || bill.submittedAt || bill.createdAt;
+                  return (
+                    <Card
+                      key={`hist-${bill.id}`}
+                      variant="default"
+                      padding="md"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="px-2.5 py-0.5 rounded-pill bg-surface-container border border-outline-variant font-mono text-xs font-bold text-fg">
+                            Flat {toLocaleDigits(bill.flatNumber, lang)}
+                          </span>
+                          <span className="text-sm font-bold text-fg">
+                            {formatMonthKeyLabel(bill.monthKey, lang)}
+                          </span>
+                          <StatusBadge
+                            status={bill.status}
+                            label={statusLabelFor(bill.status)}
+                          />
+                          {isSandbox && <StatusBadge status="sandbox" />}
+                        </div>
+                        <div className="text-xs text-fg-muted flex flex-wrap items-center gap-2">
+                          <span>{bill.paymentMethod || "Payment"}</span>
+                          {bill.trxId && (
+                            <>
+                              <span aria-hidden="true">•</span>
+                              <span className="font-mono text-fg">{bill.trxId}</span>
+                            </>
+                          )}
+                          {bill.receiptNumber && (
+                            <>
+                              <span aria-hidden="true">•</span>
+                              <span className="font-mono">{bill.receiptNumber}</span>
+                            </>
+                          )}
+                          {ts > 0 && (
+                            <>
+                              <span aria-hidden="true">•</span>
+                              <span className="font-mono tabular-nums">
+                                {formatShortDate(ts, lang)}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 shrink-0">
+                        <FinancialAmount
+                          amount={bill.totalDue}
+                          lang={lang}
+                          size="md"
+                          className="text-fg"
+                        />
+                        {bill.status === "paid" && activeBuildingId && (
+                          <Button
+                            variant="sage"
+                            size="sm"
+                            onClick={() => openReceiptPdf(bill)}
+                            leftIcon={<Printer className="w-3.5 h-3.5" />}
+                          >
+                            {lang === "bn" ? "রসিদ PDF" : "Receipt (A4/A5)"}
+                          </Button>
+                        )}
+                      </div>
+                    </Card>
+                  );
+                })}
               </div>
             )}
           </div>
-
-          <div className="relative sm:w-64">
-            <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search flat, payer, TrxID..."
-              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-            />
-          </div>
-        </div>
-
-        {/* Service Bills Matrix Table */}
-        <div
-          className={`rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] overflow-hidden transition-opacity duration-200 ${
-            isTransitioning ? "opacity-65" : "opacity-100"
-          }`}
-        >
-          {loadingBills ? (
-            <div className="p-5 space-y-3 animate-pulse">
-              <div className="flex items-center justify-between pb-2 border-b border-black/[0.06] dark:border-white/[0.06]">
-                <span className="text-xs font-medium text-zinc-500">
-                  Loading monthly service bills...
-                </span>
-                <Loader2 className="w-4 h-4 animate-spin text-[#007AFF]" />
-              </div>
-              {[1, 2, 3, 4].map((row) => (
-                <div
-                  key={row}
-                  className="h-12 rounded-xl bg-slate-100 dark:bg-slate-800/60"
-                />
-              ))}
-            </div>
-          ) : filteredBills.length === 0 ? (
-            <div className="p-10 text-center space-y-2">
-              <CreditCard className="w-7 h-7 text-zinc-400 mx-auto" />
-              <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                No bills found for {formatMonthKeyLabel(selectedMonth, lang)}.
-              </div>
-              {isManagerOrAdmin && (
-                <button
-                  type="button"
-                  onClick={() => setGenerateDrawerOpen(true)}
-                  className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-[#007AFF] hover:underline"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Generate bills for {formatMonthKeyLabel(selectedMonth, lang)}</span>
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="border-b border-black/[0.08] dark:border-white/[0.08] bg-[#FBFBFD] dark:bg-[#18181C] text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                    <th className="py-2.5 px-4">Flat</th>
-                    <th className="py-2.5 px-4">Paid / Submitted By</th>
-                    <th className="py-2.5 px-4">Channel &amp; TrxID</th>
-                    <th className="py-2.5 px-4 text-right">Total Due</th>
-                    <th className="py-2.5 px-4">Status</th>
-                    <th className="py-2.5 px-4 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-black/[0.06] dark:divide-white/[0.06]">
-                  {filteredBills.map((bill) => {
-                    const isVerifying = verifyingBillId === bill.id;
-                    return (
-                      <tr
-                        key={bill.id}
-                        className="hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
-                      >
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-white/[0.08] text-zinc-900 dark:text-zinc-100 font-semibold tabular-nums">
-                              <Home className="w-3 h-3 text-zinc-400" />
-                              {toLocaleDigits(bill.flatNumber, lang)}
-                            </span>
-                            {bill.isVacant && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-medium">
-                                Vacant -{bill.vacantDiscountPercent}%
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[11px] text-zinc-400 mt-0.5 tabular-nums">
-                            Base {formatTaka(bill.baseCharge, lang)}
-                            {bill.wasaShare > 0 ? ` • WASA ${formatTaka(bill.wasaShare, lang)}` : ""}
-                            {bill.generatorShare > 0
-                              ? ` • Gen ${formatTaka(bill.generatorShare, lang)}`
-                              : ""}
-                          </div>
-                        </td>
-
-                        <td className="py-3 px-4">
-                          {bill.paidByName ? (
-                            <div>
-                              <div className="font-medium text-zinc-900 dark:text-zinc-100">
-                                {bill.paidByName}
-                              </div>
-                              {bill.submittedAt && (
-                                <div className="text-[11px] text-zinc-400 tabular-nums">
-                                  {formatShortDate(bill.submittedAt, lang)}
-                                </div>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-zinc-400">Awaiting payment</span>
-                          )}
-                        </td>
-
-                        <td className="py-3 px-4">
-                          {bill.paymentMethod || bill.trxId ? (
-                            <div className="space-y-0.5">
-                              {bill.paymentMethod && (
-                                <span className="inline-block px-2 py-0.5 rounded bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF] text-[10px] font-semibold">
-                                  {bill.paymentMethod}
-                                </span>
-                              )}
-                              {bill.trxId && (
-                                <div className="font-mono text-[11px] text-zinc-700 dark:text-zinc-300">
-                                  {bill.trxId}
-                                </div>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-zinc-400">—</span>
-                          )}
-                        </td>
-
-                        <td className="py-3 px-4 text-right font-semibold text-zinc-900 dark:text-zinc-50 tabular-nums">
-                          {formatTaka(bill.totalDue, lang)}
-                        </td>
-
-                        <td className="py-3 px-4">
-                          <StatusBadge status={bill.status} label={statusLabelFor(bill.status)} />
-                          {bill.receiptNumber && (
-                            <div className="font-mono text-[10px] text-zinc-400 mt-0.5">
-                              {bill.receiptNumber}
-                            </div>
-                          )}
-                        </td>
-
-                        <td className="py-3 px-4 text-right">
-                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                            {bill.status !== "paid" &&
-                              (!isManagerOrAdmin ||
-                                assignedFlats.some(
-                                  (f) => f.trim().toUpperCase() === bill.flatNumber
-                                )) && (
-                                <button
-                                  type="button"
-                                  disabled={payingBkashBillId !== null}
-                                  onClick={() => handlePayWithBkash(bill)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#E2136E] hover:bg-[#C60F5E] text-white text-[11px] font-semibold disabled:opacity-50 transition-colors"
-                                >
-                                  {payingBkashBillId === bill.id ? (
-                                    <Loader2 className="w-3 h-3 animate-spin" />
-                                  ) : (
-                                    <Smartphone className="w-3 h-3" />
-                                  )}
-                                  <span>
-                                    {lang === "bn"
-                                      ? "বিকাশে পরিশোধ (স্যান্ডবক্স)"
-                                      : "Pay with bKash (Sandbox)"}
-                                  </span>
-                                </button>
-                              )}
-
-                            {isManagerOrAdmin && bill.status === "submitted" && (
-                              <button
-                                type="button"
-                                disabled={isVerifying}
-                                onClick={() =>
-                                  handleVerifyPayment({
-                                    billId: bill.id,
-                                  })
-                                }
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold disabled:opacity-50"
-                              >
-                                {isVerifying ? (
-                                  <Loader2 className="w-3 h-3 animate-spin" />
-                                ) : (
-                                  <Send className="w-3 h-3" />
-                                )}
-                                <span>Verify &amp; Email Receipt</span>
-                              </button>
-                            )}
-
-                            {isManagerOrAdmin && bill.status === "unpaid" && (
-                              <button
-                                type="button"
-                                onClick={() => setCashTargetBill(bill)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#1C1C21] hover:bg-zinc-50 dark:hover:bg-white/[0.05] text-zinc-700 dark:text-zinc-200 text-[11px] font-medium"
-                              >
-                                <Banknote className="w-3 h-3 text-emerald-600" />
-                                <span>Record Cash Paid</span>
-                              </button>
-                            )}
-
-                            {!isManagerOrAdmin && bill.status !== "paid" && (
-                              <button
-                                type="button"
-                                onClick={() => setTrxTargetBill(bill)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#007AFF] hover:bg-[#0066D6] text-white text-[11px] font-semibold"
-                              >
-                                <CreditCard className="w-3 h-3" />
-                                <span>
-                                  {bill.status === "submitted"
-                                    ? "Update TrxID"
-                                    : "Pay / Submit TrxID"}
-                                </span>
-                              </button>
-                            )}
-
-                            {activeBuildingId && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setDocModalTitle(
-                                    lang === "bn"
-                                      ? `মাসিক বিল ইনভয়েস (${bill.flatNumber})`
-                                      : `Monthly Service Bill (${bill.flatNumber})`
-                                  );
-                                  setDocRequest({
-                                    type: "service_bill",
-                                    buildingId: activeBuildingId,
-                                    billId: bill.id,
-                                    lang: lang === "bn" ? "bn" : "en",
-                                    paperSize: "a4",
-                                  });
-                                }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.05] text-[11px] font-medium"
-                              >
-                                <FileDown className="w-3 h-3 text-[#144227] dark:text-[#A1D2AD]" />
-                                <span>{lang === "bn" ? "বিল PDF" : "Monthly Bill"}</span>
-                              </button>
-                            )}
-
-                            {bill.status === "paid" && activeBuildingId && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setDocModalTitle(
-                                    lang === "bn"
-                                      ? `পেমেন্ট রসিদ (${bill.flatNumber})`
-                                      : `Official Payment Receipt (${bill.flatNumber})`
-                                  );
-                                  setDocRequest({
-                                    type: "payment_receipt",
-                                    buildingId: activeBuildingId,
-                                    billId: bill.id,
-                                    lang: lang === "bn" ? "bn" : "en",
-                                    paperSize: "a4",
-                                  });
-                                }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#144227]/30 bg-[#E4EDE5]/60 dark:bg-[#144227]/25 text-[#144227] dark:text-[#A1D2AD] hover:bg-[#E4EDE5] text-[11px] font-semibold"
-                              >
-                                <Printer className="w-3 h-3" />
-                                <span>{lang === "bn" ? "রসিদ PDF" : "Receipt (A4/A5)"}</span>
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+        )}
       </div>
 
       {/* Drawers & Modals */}
@@ -1027,7 +1379,9 @@ function BillingPageContent() {
         bill={trxTargetBill}
         onClose={() => setTrxTargetBill(null)}
         userUid={user.uid}
-        userName={profile?.fullName || user.displayName || profile?.username || "Resident"}
+        userName={
+          profile?.fullName || user.displayName || profile?.username || "Resident"
+        }
       />
 
       <RecordCashModal

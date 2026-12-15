@@ -1,13 +1,19 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
 import { doc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { usePreferences } from "@/context/PreferencesContext";
 import { useToast } from "@/components/ToastProvider";
 import { formatTaka, toLocaleDigits } from "@/lib/formatters";
 import { formatMonthKeyLabel, PaymentMethod, ServiceBill } from "@/types/accounting";
-import { CreditCard, Loader2, X } from "lucide-react";
+import AccessibleDialog, {
+  DialogCloseButton,
+} from "@/components/ui/AccessibleDialog";
+import Button from "@/components/ui/Button";
+import FormField, { oeInputClass } from "@/components/ui/FormField";
+import StatusBanner from "@/components/ui/StatusBanner";
+import { CreditCard } from "lucide-react";
 
 const METHODS: Exclude<PaymentMethod, "">[] = ["bKash", "Nagad", "Rocket", "Bank", "Cash"];
 
@@ -26,8 +32,11 @@ export default function SubmitTrxDrawer({
 }: SubmitTrxDrawerProps) {
   const { lang } = usePreferences();
   const { toast } = useToast();
+  const titleId = useId();
+  const descId = useId();
 
-  const [paymentMethod, setPaymentMethod] = useState<Exclude<PaymentMethod, "">>("bKash");
+  const [paymentMethod, setPaymentMethod] =
+    useState<Exclude<PaymentMethod, "">>("bKash");
   const [trxId, setTrxId] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -37,24 +46,29 @@ export default function SubmitTrxDrawer({
     setTrxId(bill.trxId || "");
   }, [bill]);
 
-  useEffect(() => {
-    if (!bill) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [bill, onClose]);
-
   if (!bill) return null;
 
   const isDigital = paymentMethod !== "Cash";
+  const isAlreadyPaid = bill.status === "paid";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAlreadyPaid) {
+      toast.info(
+        lang === "bn"
+          ? "এই বিলটি ইতিমধ্যে পরিশোধিত।"
+          : "This bill is already settled."
+      );
+      return;
+    }
+
     const cleanTrx = trxId.trim().toUpperCase();
     if (isDigital && !cleanTrx) {
-      toast.error("Please enter the transaction ID (TrxID) for digital transfer verification.");
+      toast.error(
+        lang === "bn"
+          ? "ডিজিটাল পেমেন্টের জন্য TrxID লিখুন।"
+          : "Please enter the transaction ID (TrxID) for digital transfer verification."
+      );
       return;
     }
 
@@ -70,8 +84,8 @@ export default function SubmitTrxDrawer({
       });
       toast.success(
         lang === "bn"
-          ? "পেমেন্ট তথ্য জমা হয়েছে — ম্যানেজার যাচাইয়ের অপেক্ষায়।"
-          : "Payment TrxID submitted for manager verification."
+          ? "পেমেন্ট তথ্য জমা হয়েছে — কমিটি যাচাইয়ের অপেক্ষায়।"
+          : "Payment TrxID submitted for committee verification."
       );
       onClose();
     } catch (err: unknown) {
@@ -86,137 +100,180 @@ export default function SubmitTrxDrawer({
     : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="fixed inset-0 bg-black/40 backdrop-blur-[1px]" onClick={onClose} />
-      <aside className="relative z-10 w-full max-w-[440px] h-full bg-white dark:bg-[#141417] border-l border-black/[0.08] dark:border-white/[0.08] flex flex-col shadow-2xl">
-        <div className="px-5 py-4 border-b border-black/[0.08] dark:border-white/[0.08] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#007AFF]/10 text-[#007AFF] flex items-center justify-center">
-              <CreditCard className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-                {lang === "bn" ? "পেমেন্ট ও TrxID জমা দিন" : "Submit Service Charge Payment"}
-              </h3>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Flat {toLocaleDigits(bill.flatNumber, lang)} • {formatMonthKeyLabel(bill.monthKey, lang)}
-              </p>
-            </div>
+    <AccessibleDialog
+      open={Boolean(bill)}
+      onClose={() => !submitting && onClose()}
+      titleId={titleId}
+      descriptionId={descId}
+      variant="drawer"
+      zIndexClass="z-[70]"
+      disableBackdropClose={submitting}
+      disableEscape={submitting}
+    >
+      <div className="px-5 py-4 border-b border-outline-variant flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-icon bg-secondary-container text-on-secondary-container border border-outline-variant flex items-center justify-center shrink-0">
+            <CreditCard className="w-5 h-5" aria-hidden="true" />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="min-w-0">
+            <h3 id={titleId} className="type-title-md text-fg truncate">
+              {lang === "bn"
+                ? "পেমেন্ট ও TrxID জমা দিন"
+                : "Submit Payment Reference"}
+            </h3>
+            <p id={descId} className="text-xs text-fg-muted truncate">
+              Flat {toLocaleDigits(bill.flatNumber, lang)} •{" "}
+              {formatMonthKeyLabel(bill.monthKey, lang)}
+            </p>
+          </div>
+        </div>
+        <DialogCloseButton onClick={onClose} disabled={submitting} />
+      </div>
+
+      <form
+        id="submit-trx-form"
+        onSubmit={handleSubmit}
+        className="flex-1 overflow-y-auto p-5 space-y-5"
+      >
+        {bill.status === "submitted" && (
+          <StatusBanner
+            variant="warning"
+            title={
+              lang === "bn"
+                ? "যাচাই অপেক্ষমাণ পেমেন্ট"
+                : "Payment Pending Verification"
+            }
+            message={
+              lang === "bn"
+                ? "এই বিলের একটি TrxID ইতিমধ্যে জমা আছে। কেবল সংশোধন প্রয়োজন হলেই আপডেট করুন।"
+                : "A payment reference is already awaiting committee verification. Update only if correcting a typo."
+            }
+          />
+        )}
+
+        {/* Fee Breakdown */}
+        <div className="rounded-card bg-surface-container-low border-[1.5px] border-outline-variant p-4 space-y-2.5 text-sm">
+          <div className="flex justify-between gap-2">
+            <span className="text-fg-muted">
+              {lang === "bn" ? "মূল সার্ভিস চার্জ" : "Base Service Charge"}
+            </span>
+            <span className="font-mono font-semibold tabular-nums text-fg">
+              {formatTaka(bill.baseCharge, lang)}
+            </span>
+          </div>
+          {bill.isVacant && discountAmount > 0 && (
+            <div className="flex justify-between gap-2 text-success">
+              <span>
+                {lang === "bn" ? "খালি ফ্ল্যাট ছাড়" : "Vacant Flat Discount"} (
+                {toLocaleDigits(bill.vacantDiscountPercent, lang)}%)
+              </span>
+              <span className="font-mono font-semibold tabular-nums">
+                - {formatTaka(discountAmount, lang)}
+              </span>
+            </div>
+          )}
+          <div className="flex justify-between gap-2">
+            <span className="text-fg-muted">
+              {lang === "bn" ? "ওয়াসা অংশ" : "WASA Share"}
+            </span>
+            <span className="font-mono font-semibold tabular-nums text-fg">
+              {formatTaka(bill.wasaShare, lang)}
+            </span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-fg-muted">
+              {lang === "bn" ? "জেনারেটর অংশ" : "Generator Share"}
+            </span>
+            <span className="font-mono font-semibold tabular-nums text-fg">
+              {formatTaka(bill.generatorShare, lang)}
+            </span>
+          </div>
+          {bill.otherCharge > 0 && (
+            <div className="flex justify-between gap-2">
+              <span className="text-fg-muted">
+                {lang === "bn" ? "অন্যান্য চার্জ" : "Other Charge"}
+              </span>
+              <span className="font-mono font-semibold tabular-nums text-fg">
+                {formatTaka(bill.otherCharge, lang)}
+              </span>
+            </div>
+          )}
+          <div className="pt-2.5 border-t border-outline-variant flex justify-between items-center text-base font-bold">
+            <span className="text-fg">
+              {lang === "bn" ? "মোট প্রদেয়" : "Total Payable"}
+            </span>
+            <span className="font-mono tabular-nums text-primary text-lg">
+              {formatTaka(bill.totalDue, lang)}
+            </span>
+          </div>
         </div>
 
-        <form
-          id="submit-trx-form"
-          onSubmit={handleSubmit}
-          className="flex-1 overflow-y-auto p-5 space-y-5"
+        <div className="space-y-2">
+          <span className="block text-sm font-bold text-fg">
+            {lang === "bn" ? "পেমেন্ট মাধ্যম *" : "Payment Channel *"}
+          </span>
+          <div className="grid grid-cols-3 gap-2">
+            {METHODS.map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setPaymentMethod(m)}
+                className={`min-h-touch py-2 px-3 rounded-button text-xs font-bold border-[1.5px] transition-colors ${
+                  paymentMethod === m
+                    ? "border-primary bg-secondary-container text-on-secondary-container"
+                    : "border-outline-variant bg-surface-container-lowest text-fg-muted hover:bg-surface-container hover:text-fg"
+                }`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <FormField
+          id="submit-trx-id-input"
+          label={
+            isDigital
+              ? lang === "bn"
+                ? "ট্রানজেকশন আইডি (TrxID / রেফারেন্স)"
+                : "Transaction ID (TrxID / Reference)"
+              : lang === "bn"
+              ? "নগদ রসিদ নোট (ঐচ্ছিক)"
+              : "Receipt Note (Optional)"
+          }
+          required={isDigital}
         >
-          {/* Breakdown */}
-          <div className="rounded-xl bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] p-4 space-y-2 text-xs">
-            <div className="flex justify-between">
-              <span className="text-zinc-500">Base Service Charge</span>
-              <span className="tabular-nums text-zinc-900 dark:text-zinc-100">
-                {formatTaka(bill.baseCharge, lang)}
-              </span>
-            </div>
-            {bill.isVacant && discountAmount > 0 && (
-              <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
-                <span>Vacant Flat Discount ({toLocaleDigits(bill.vacantDiscountPercent, lang)}%)</span>
-                <span className="tabular-nums">- {formatTaka(discountAmount, lang)}</span>
-              </div>
-            )}
-            <div className="flex justify-between">
-              <span className="text-zinc-500">WASA Share</span>
-              <span className="tabular-nums text-zinc-900 dark:text-zinc-100">
-                {formatTaka(bill.wasaShare, lang)}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-zinc-500">Generator Share</span>
-              <span className="tabular-nums text-zinc-900 dark:text-zinc-100">
-                {formatTaka(bill.generatorShare, lang)}
-              </span>
-            </div>
-            {bill.otherCharge > 0 && (
-              <div className="flex justify-between">
-                <span className="text-zinc-500">Other Charge</span>
-                <span className="tabular-nums text-zinc-900 dark:text-zinc-100">
-                  {formatTaka(bill.otherCharge, lang)}
-                </span>
-              </div>
-            )}
-            <div className="pt-2 border-t border-black/[0.08] dark:border-white/[0.08] flex justify-between text-sm font-semibold">
-              <span className="text-zinc-900 dark:text-zinc-50">Total Payable</span>
-              <span className="tabular-nums text-[#007AFF]">{formatTaka(bill.totalDue, lang)}</span>
-            </div>
-          </div>
+          <input
+            id="submit-trx-id-input"
+            type="text"
+            required={isDigital}
+            value={trxId}
+            onChange={(e) => setTrxId(e.target.value)}
+            placeholder={
+              isDigital
+                ? "e.g. BKA94X72M8"
+                : "Optional note (e.g. Handed cash to caretaker)"
+            }
+            className={`${oeInputClass} font-mono uppercase`}
+          />
+        </FormField>
+      </form>
 
-          <div>
-            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-2">
-              Payment Channel *
-            </label>
-            <div className="grid grid-cols-3 gap-2">
-              {METHODS.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setPaymentMethod(m)}
-                  className={`py-2 px-3 rounded-lg text-xs font-semibold border transition-colors ${
-                    paymentMethod === m
-                      ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF]"
-                      : "border-black/[0.08] dark:border-white/[0.08] text-zinc-600 dark:text-zinc-300"
-                  }`}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
-              {isDigital ? "Transaction ID (TrxID / Reference) *" : "Receipt Note (Optional)"}
-            </label>
-            <input
-              type="text"
-              required={isDigital}
-              value={trxId}
-              onChange={(e) => setTrxId(e.target.value)}
-              placeholder={
-                isDigital
-                  ? "e.g. BKA94X72M8"
-                  : "Optional note (e.g. Handed cash to caretaker)"
-              }
-              className="w-full px-3 py-2 text-xs font-mono uppercase rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-            />
-          </div>
-        </form>
-
-        <div className="px-5 py-3.5 border-t border-black/[0.08] dark:border-white/[0.08] flex items-center justify-end gap-2 bg-[#FBFBFD] dark:bg-[#18181C]">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3.5 py-2 rounded-lg text-xs font-medium border border-black/[0.08] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300"
-          >
-            {lang === "bn" ? "বাতিল" : "Cancel"}
-          </button>
-          <button
-            type="submit"
-            form="submit-trx-form"
-            disabled={submitting}
-            className="px-4 py-2 rounded-lg bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center gap-1.5"
-          >
-            {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            <span>{lang === "bn" ? "তথ্য জমা দিন" : "Submit for Verification"}</span>
-          </button>
-        </div>
-      </aside>
-    </div>
+      <div className="px-5 py-4 border-t border-outline-variant flex items-center justify-end gap-2.5 bg-surface-container-low shrink-0">
+        <Button variant="outline" size="md" onClick={onClose} disabled={submitting}>
+          {lang === "bn" ? "বাতিল" : "Cancel"}
+        </Button>
+        <Button
+          type="submit"
+          form="submit-trx-form"
+          variant="primary"
+          size="md"
+          loading={submitting}
+          disabled={isAlreadyPaid}
+        >
+          {lang === "bn" ? "তথ্য জমা দিন" : "Submit for Verification"}
+        </Button>
+      </div>
+    </AccessibleDialog>
   );
 }

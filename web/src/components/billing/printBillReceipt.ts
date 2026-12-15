@@ -36,7 +36,7 @@ export function openPrintableBillReceipt(bill: ServiceBill, buildingName: string
     .row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid #f4f4f5; font-size: 13px; }
     .num { font-variant-numeric: tabular-nums; font-weight: 600; }
     .mono { font-family: ui-monospace, monospace; }
-    .btn { margin-top: 20px; padding: 8px 16px; background: #007AFF; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; }
+    .btn { margin-top: 20px; padding: 8px 16px; background: #144227; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; }
     @media print { .no-print { display: none; } body { padding: 0; } .card { border: none; } }
   </style>
 </head>
@@ -44,7 +44,7 @@ export function openPrintableBillReceipt(bill: ServiceBill, buildingName: string
   <div class="card">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px;border-bottom:2px solid #18181b;padding-bottom:12px;">
       <div>
-        <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:#007AFF;font-weight:700;">Official Service Charge Receipt</div>
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:#144227;font-weight:700;">Official Service Charge Receipt</div>
         <h2 style="margin:4px 0 0;font-size:18px;">${escapeHtmlText(buildingName)}</h2>
       </div>
       <div style="text-align:right;font-size:12px;">

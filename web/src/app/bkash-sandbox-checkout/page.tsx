@@ -118,154 +118,149 @@ function SandboxCheckoutContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F2F2F7] dark:bg-[#0B0B0D] text-[#111114] dark:text-[#F2F2F7] flex flex-col items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-md rounded-2xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] overflow-hidden shadow-xl">
-        {/* Authentic bKash Pink Header */}
-        <div className="bg-[#E2136E] px-5 py-4 text-white flex items-center justify-between gap-3">
+    <div className="min-h-screen bg-background text-fg flex flex-col items-center justify-center p-4 sm:p-6">
+      <div className="w-full max-w-md rounded-feature border-[1.5px] border-outline-variant bg-surface-container-lowest overflow-hidden shadow-xl">
+        {/* Branded bKash Pink Checkout Header */}
+        <div className="bg-bkash px-5 py-4 text-on-bkash flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-icon bg-white/15 flex items-center justify-center">
               <Smartphone className="w-5 h-5" />
             </div>
             <div>
               <div className="text-sm font-bold tracking-tight">
                 bKash Checkout
               </div>
-              <div className="text-[11px] text-white/85">
-                Sandbox Fallback Gateway
+              <div className="text-xs text-white/85">
+                Sandbox Test Mode
               </div>
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/20">
-            Demo Safe
+          <span className="px-2.5 py-1 rounded-pill text-[11px] font-bold uppercase tracking-wider bg-white/20">
+            Sandbox Only
           </span>
         </div>
 
         {loading ? (
-          <div className="p-10 flex flex-col items-center justify-center gap-3 text-sm text-[#48484A] dark:text-[#AEAEB2]">
-            <Loader2 className="w-7 h-7 animate-spin text-[#E2136E]" />
+          <div className="p-10 flex flex-col items-center justify-center gap-3 text-sm text-fg-muted">
+            <Loader2 className="w-7 h-7 animate-spin text-bkash" />
             <span>Preparing checkout session...</span>
           </div>
         ) : loadError || !session ? (
           <div className="p-6 space-y-4 text-center">
-            <div className="w-12 h-12 rounded-full bg-red-500/15 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-full bg-danger-container text-danger flex items-center justify-center mx-auto">
               <XCircle className="w-6 h-6" />
             </div>
             <div className="space-y-1">
-              <h1 className="text-base font-bold">Checkout Unavailable</h1>
-              <p className="text-xs text-[#48484A] dark:text-[#AEAEB2]">
+              <h1 className="type-title-md text-fg">Checkout Unavailable</h1>
+              <p className="text-xs text-fg-muted">
                 {loadError || "Invalid or expired checkout session."}
               </p>
             </div>
           </div>
         ) : (
           <form onSubmit={handleConfirmPay} className="p-5 space-y-4">
-            {session.fallbackReason && (
-              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200">
-                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-semibold">
-                    Switched to Sandbox Fallback:
-                  </span>{" "}
-                  Live bKash sandbox returned an upstream error (
-                  {session.fallbackReason}). Completing here updates your bill
-                  identically.
-                </div>
+            <div className="rounded-card border border-tertiary/30 bg-tertiary-container p-3 flex items-start gap-2 text-xs text-on-tertiary-container">
+              <AlertTriangle className="w-4 h-4 text-tertiary shrink-0 mt-0.5" />
+              <div>
+                <span className="font-bold">Sandbox Test Notice:</span>{" "}
+                {session.fallbackReason
+                  ? `bKash sandbox upstream unreachable (${session.fallbackReason}). `
+                  : ""}
+                Sandbox checkouts are for testing only and never settle real production bills.
               </div>
-            )}
+            </div>
 
             {/* Merchant & Bill Summary */}
-            <div className="rounded-xl border border-[#E5E5EA] dark:border-[#2C2C2E] bg-[#FBFBFD] dark:bg-[#141417] p-4 space-y-2.5">
+            <div className="rounded-card border border-outline-variant bg-surface-container-low p-4 space-y-2.5">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-[#48484A] dark:text-[#AEAEB2]">
-                  Merchant
-                </span>
-                <span className="font-semibold text-right">
+                <span className="text-fg-muted">Merchant</span>
+                <span className="font-semibold text-right text-fg">
                   BashaCare ({session.buildingName || "Building"})
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-[#48484A] dark:text-[#AEAEB2]">
-                  Invoice
-                </span>
-                <span className="font-mono text-[11px] font-semibold">
+                <span className="text-fg-muted">Invoice</span>
+                <span className="font-mono text-xs font-semibold text-fg">
                   {session.merchantInvoiceNumber || session.paymentID}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-[#48484A] dark:text-[#AEAEB2]">
-                  Flat / Month
-                </span>
-                <span className="font-semibold">
+                <span className="text-fg-muted">Flat / Month</span>
+                <span className="font-semibold text-fg">
                   Flat {session.flatNumber || "—"} • {session.monthKey || "—"}
                 </span>
               </div>
-              <div className="pt-2 border-t border-[#E5E5EA] dark:border-[#2C2C2E] flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#48484A] dark:text-[#AEAEB2]">
+              <div className="pt-2 border-t border-outline-variant flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-fg-muted">
                   Total Payable
                 </span>
-                <span className="text-xl font-bold tabular-nums text-[#E2136E]">
+                <span className="text-xl font-bold font-mono tabular-nums text-bkash">
                   ৳ {Number(session.amount || 0).toLocaleString("en-US")}
                 </span>
               </div>
             </div>
 
             {/* Sandbox Credentials Hint */}
-            <div className="rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] px-3 py-2 text-[11px] text-[#48484A] dark:text-[#AEAEB2] flex flex-wrap items-center justify-between gap-2">
+            <div className="rounded-card border border-outline-variant px-3 py-2 text-xs text-fg-muted flex flex-wrap items-center justify-between gap-2">
               <span>
                 Test Wallet:{" "}
-                <strong className="font-mono text-[#111114] dark:text-white">
-                  01770618575
-                </strong>
+                <strong className="font-mono text-fg">01770618575</strong>
               </span>
               <span>
-                OTP:{" "}
-                <strong className="font-mono text-[#111114] dark:text-white">
-                  123456
-                </strong>{" "}
-                • PIN:{" "}
-                <strong className="font-mono text-[#111114] dark:text-white">
-                  12121
-                </strong>
+                OTP: <strong className="font-mono text-fg">123456</strong> • PIN:{" "}
+                <strong className="font-mono text-fg">12121</strong>
               </span>
             </div>
 
             {/* Inputs */}
             <div className="space-y-3">
               <div className="space-y-1">
-                <label className="block text-xs font-semibold">
+                <label
+                  htmlFor="bkash-wallet-input"
+                  className="block text-xs font-bold text-fg"
+                >
                   bKash Account Number
                 </label>
                 <input
+                  id="bkash-wallet-input"
                   type="tel"
                   value={walletNumber}
                   onChange={(e) => setWalletNumber(e.target.value)}
-                  className="w-full min-h-[44px] rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#FBFBFD] dark:bg-[#0B0B0D] px-3.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#E2136E]/40 focus:border-[#E2136E]"
+                  className="oe-input w-full px-3.5 text-sm font-mono focus:outline-none focus:border-bkash"
                   placeholder="01770618575"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="block text-xs font-semibold">
+                  <label
+                    htmlFor="bkash-otp-input"
+                    className="block text-xs font-bold text-fg"
+                  >
                     Verification OTP
                   </label>
                   <input
+                    id="bkash-otp-input"
                     type="text"
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value)}
-                    className="w-full min-h-[44px] rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#FBFBFD] dark:bg-[#0B0B0D] px-3.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#E2136E]/40 focus:border-[#E2136E]"
+                    className="oe-input w-full px-3.5 text-sm font-mono focus:outline-none focus:border-bkash"
                     placeholder="123456"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-semibold">
+                  <label
+                    htmlFor="bkash-pin-input"
+                    className="block text-xs font-bold text-fg"
+                  >
                     bKash PIN
                   </label>
                   <input
+                    id="bkash-pin-input"
                     type="password"
                     value={pinCode}
                     onChange={(e) => setPinCode(e.target.value)}
-                    className="w-full min-h-[44px] rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#FBFBFD] dark:bg-[#0B0B0D] px-3.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#E2136E]/40 focus:border-[#E2136E]"
+                    className="oe-input w-full px-3.5 text-sm font-mono focus:outline-none focus:border-bkash"
                     placeholder="12121"
                   />
                 </div>
@@ -273,7 +268,10 @@ function SandboxCheckoutContent() {
             </div>
 
             {formError && (
-              <div className="rounded-xl bg-red-500/10 border border-red-500/25 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+              <div
+                role="alert"
+                className="rounded-button bg-danger-container/80 border border-danger/35 px-3 py-2 text-xs text-on-danger-container font-medium"
+              >
                 {formError}
               </div>
             )}
@@ -283,14 +281,16 @@ function SandboxCheckoutContent() {
               <button
                 type="submit"
                 disabled={submittingAction !== null}
-                className="w-full min-h-[48px] rounded-xl bg-[#E2136E] hover:bg-[#C90E60] disabled:opacity-60 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
+                className="oe-btn-pill w-full bg-bkash hover:bg-bkash-hover disabled:opacity-60 text-on-bkash text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
               >
                 {submittingAction === "success" ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
                   <CheckCircle2 className="w-4 h-4" />
                 )}
-                <span>Confirm &amp; Pay ৳ {Number(session.amount || 0).toLocaleString("en-US")}</span>
+                <span>
+                  Confirm &amp; Pay ৳ {Number(session.amount || 0).toLocaleString("en-US")}
+                </span>
               </button>
 
               <div className="grid grid-cols-2 gap-2">
@@ -303,7 +303,7 @@ function SandboxCheckoutContent() {
                       errorMessage: "Simulated bKash sandbox payment failure.",
                     })
                   }
-                  className="min-h-[44px] rounded-xl border border-red-500/30 bg-red-500/10 hover:bg-red-500/15 disabled:opacity-60 text-red-700 dark:text-red-300 text-xs font-semibold transition-colors"
+                  className="oe-btn-standard border border-danger/35 bg-danger-container/75 hover:bg-danger-container disabled:opacity-60 text-on-danger-container text-xs font-bold transition-colors"
                 >
                   Simulate Failure
                 </button>
@@ -311,15 +311,15 @@ function SandboxCheckoutContent() {
                   type="button"
                   disabled={submittingAction !== null}
                   onClick={() => navigateCallback("cancel")}
-                  className="min-h-[44px] rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#F2F2F7] dark:bg-[#2C2C2E] hover:opacity-85 disabled:opacity-60 text-[#111114] dark:text-[#F2F2F7] text-xs font-semibold transition-colors"
+                  className="oe-btn-standard border border-outline-variant bg-surface-container hover:bg-surface-container-high disabled:opacity-60 text-fg text-xs font-bold transition-colors"
                 >
                   Cancel Checkout
                 </button>
               </div>
             </div>
 
-            <div className="pt-1 flex items-center justify-center gap-1.5 text-[11px] text-[#48484A] dark:text-[#AEAEB2]">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            <div className="pt-1 flex items-center justify-center gap-1.5 text-xs text-fg-muted">
+              <ShieldCheck className="w-4 h-4 text-success" />
               <span>Server-verified sandbox nonce callback</span>
             </div>
           </form>
@@ -337,8 +337,8 @@ export default function BkashSandboxCheckoutPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#F2F2F7] dark:bg-[#0B0B0D] flex items-center justify-center">
-          <Loader2 className="w-7 h-7 animate-spin text-[#E2136E]" />
+        <div className="min-h-screen bg-background flex items-center justify-center">
+          <Loader2 className="w-7 h-7 animate-spin text-bkash" />
         </div>
       }
     >
