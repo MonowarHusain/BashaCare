@@ -54,7 +54,7 @@ export function RoleBadge({ role, label, showIcon = true }: RoleBadgeProps) {
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-pill border text-xs font-semibold ${colorClass}`}
+      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-pill border text-[13px] font-semibold ${colorClass}`}
     >
       {showIcon && normalized === "admin" && <Shield className="w-3.5 h-3.5 shrink-0" />}
       {showIcon && normalized === "manager" && <ShieldCheck className="w-3.5 h-3.5 shrink-0" />}
@@ -72,7 +72,7 @@ interface StatusBadgeProps {
 export function StatusBadge({ status, isLocked, label }: StatusBadgeProps) {
   const { lang } = usePreferences();
   const baseClass =
-    "inline-flex items-center gap-1.5 px-3 py-1 rounded-pill border text-xs font-semibold whitespace-nowrap";
+    "inline-flex items-center gap-1.5 px-3 py-1 rounded-pill border text-[13px] font-semibold whitespace-nowrap";
 
   if (isLocked || status === "completed" || status === "closed") {
     return (
@@ -80,7 +80,17 @@ export function StatusBadge({ status, isLocked, label }: StatusBadgeProps) {
         className={`${baseClass} bg-success-container border-success/25 text-on-success-container`}
       >
         <Lock className="w-3.5 h-3.5 shrink-0" />
-        <span>{label || (lang === "bn" ? "লকড্" : "Locked")}</span>
+        <span>{label || (lang === "bn" ? "লকড্" : "Closed")}</span>
+      </span>
+    );
+  }
+  if (status === "approved") {
+    return (
+      <span
+        className={`${baseClass} bg-secondary-container border-outline-variant text-on-secondary-container`}
+      >
+        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+        <span>{label || (lang === "bn" ? "অনুমোদিত" : "Approved")}</span>
       </span>
     );
   }
@@ -94,7 +104,7 @@ export function StatusBadge({ status, isLocked, label }: StatusBadgeProps) {
       </span>
     );
   }
-  if (status === "paid") {
+  if (status === "paid" || status === "verified") {
     return (
       <span
         className={`${baseClass} bg-success-container border-success/25 text-on-success-container`}
@@ -104,7 +114,7 @@ export function StatusBadge({ status, isLocked, label }: StatusBadgeProps) {
       </span>
     );
   }
-  if (status === "submitted") {
+  if (status === "submitted" || status === "pending") {
     return (
       <span
         className={`${baseClass} bg-warning-container border-warning/25 text-on-warning-container`}
@@ -114,13 +124,42 @@ export function StatusBadge({ status, isLocked, label }: StatusBadgeProps) {
       </span>
     );
   }
-  if (status === "unpaid") {
+  if (status === "unpaid" || status === "due") {
     return (
       <span
         className={`${baseClass} bg-surface-container-low border-danger/45 text-danger`}
       >
         <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-        <span>{label || (lang === "bn" ? "বকেয়া" : "Unpaid")}</span>
+        <span>{label || (lang === "bn" ? "বকেয়া" : "Due")}</span>
+      </span>
+    );
+  }
+  if (status === "failed" || status === "cancelled") {
+    return (
+      <span
+        className={`${baseClass} bg-danger-container/80 border-danger/35 text-on-danger-container`}
+      >
+        <XCircle className="w-3.5 h-3.5 shrink-0" />
+        <span>
+          {label ||
+            (status === "cancelled"
+              ? lang === "bn"
+                ? "বাতিল"
+                : "Cancelled"
+              : lang === "bn"
+              ? "ব্যর্থ"
+              : "Failed")}
+        </span>
+      </span>
+    );
+  }
+  if (status === "sandbox") {
+    return (
+      <span
+        className={`${baseClass} bg-tertiary-container border-tertiary/30 text-on-tertiary-container`}
+      >
+        <Shield className="w-3.5 h-3.5 shrink-0" />
+        <span>{label || (lang === "bn" ? "স্যান্ডবক্স" : "Sandbox Test")}</span>
       </span>
     );
   }

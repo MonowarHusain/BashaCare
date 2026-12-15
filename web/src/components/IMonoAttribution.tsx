@@ -49,7 +49,7 @@ export default function IMonoAttribution({
       ) : (
         <span
           className={`font-semibold ${
-            onLightSurface ? "text-slate-800" : "text-zinc-800 dark:text-zinc-100"
+            onLightSurface ? "text-[#1E1B16]" : "text-fg"
           }`}
         >
           iMono
