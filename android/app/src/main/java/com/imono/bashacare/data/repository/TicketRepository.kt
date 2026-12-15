@@ -82,7 +82,7 @@ class TicketRepository(
             preferredSlot = preferredSlot,
             status = "open",
             chargedTo = if (scope == "common") "common_fund" else "flat",
-            completionOtp = otp,
+            completionOtp = "", // Sealed server-side via S1 contract in ticket_secrets
             createdBy = createdByUid,
             createdAt = System.currentTimeMillis()
         )
@@ -109,7 +109,6 @@ class TicketRepository(
             put("isEmergencyOverride", ticket.isEmergencyOverride)
             put("emergencyReason", ticket.emergencyReason)
             put("isLocked", ticket.isLocked)
-            put("completionOtp", ticket.completionOtp)
             put("createdBy", ticket.createdBy)
             put("createdAt", ticket.createdAt)
         }

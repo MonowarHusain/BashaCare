@@ -17,7 +17,9 @@ import com.google.firebase.auth.FirebaseAuth
 import com.imono.bashacare.BuildConfig
 import com.imono.bashacare.ui.i18n.Language
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -278,6 +280,59 @@ object PdfService {
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Result.failure(e)
+        }
+    }
+
+    enum class Action { PREVIEW, SHARE, PRINT, DOWNLOAD }
+
+    fun executeDocumentAction(
+        context: Context,
+        scope: CoroutineScope,
+        action: Action,
+        type: String,
+        buildingId: String,
+        lang: Language = Language.EN,
+        paperSize: String = "a4",
+        billId: String? = null,
+        ticketId: String? = null,
+        monthKey: String? = null,
+        flatNumber: String? = null,
+        fallbackLocalPrint: (() -> Unit)? = null
+    ) {
+        Toast.makeText(context, if (lang == Language.BN) "নথি তৈরি করা হচ্ছে..." else "Generating PDF document...", Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val result = fetchSharedPdf(
+                context = context,
+                type = type,
+                buildingId = buildingId,
+                lang = lang,
+                paperSize = paperSize,
+                billId = billId,
+                ticketId = ticketId,
+                monthKey = monthKey,
+                flatNumber = flatNumber
+            )
+
+            result.onSuccess { pdfFile ->
+                when (action) {
+                    Action.PREVIEW -> openPdfPreview(context, pdfFile, "Document Preview")
+                    Action.SHARE -> sharePdf(context, pdfFile, "Share PDF")
+                    Action.PRINT -> printPdf(context, pdfFile, "BashaCare_Doc")
+                    Action.DOWNLOAD -> {
+                        val fileName = "${type}_${System.currentTimeMillis()}.pdf"
+                        val dlRes = downloadPdfToStorage(context, pdfFile, fileName)
+                        dlRes.onSuccess { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+                        dlRes.onFailure { err -> Toast.makeText(context, err.message, Toast.LENGTH_SHORT).show() }
+                    }
+                }
+            }.onFailure { err ->
+                Log.w(TAG, "Shared PDF fetch failed ($type): ${err.message}. Invoking local fallback.")
+                if (fallbackLocalPrint != null) {
+                    fallbackLocalPrint.invoke()
+                } else {
+                    Toast.makeText(context, err.message ?: "Failed to generate PDF.", Toast.LENGTH_LONG).show()
+                }
+            }
         }
     }
 }

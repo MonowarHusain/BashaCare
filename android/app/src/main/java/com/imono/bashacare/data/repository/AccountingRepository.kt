@@ -29,6 +29,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Calendar
 
+data class BkashCheckoutResult(
+    val paymentID: String,
+    val bkashURL: String,
+    val isSandbox: Boolean = true
+)
+
 class AccountingRepository(
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
@@ -449,7 +455,7 @@ class AccountingRepository(
         }
     }
 
-    private fun postBkashCreateOnce(token: String, billId: String): Pair<Int, Result<String>> {
+    private fun postBkashCreateOnce(token: String, billId: String): Pair<Int, Result<BkashCheckoutResult>> {
         val baseUrl = BuildConfig.API_BASE_URL.trimEnd('/')
         val url = URL("$baseUrl/api/bkash/create")
         var conn: HttpURLConnection? = null
@@ -486,8 +492,10 @@ class AccountingRepository(
             if (statusCode in 200..299) {
                 val json = JSONObject(responseText)
                 val bkashUrl = json.optString("bkashURL", "").trim()
+                val paymentId = json.optString("paymentID", "").trim()
+                val isSandbox = json.optBoolean("sandbox", true)
                 if (bkashUrl.startsWith("https://")) {
-                    statusCode to Result.success(bkashUrl)
+                    statusCode to Result.success(BkashCheckoutResult(paymentId, bkashUrl, isSandbox))
                 } else {
                     statusCode to Result.failure(IllegalStateException("Missing valid bKash checkout URL in response."))
                 }
@@ -510,7 +518,7 @@ class AccountingRepository(
         }
     }
 
-    suspend fun createBkashCheckout(billId: String): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun createBkashCheckout(billId: String): Result<BkashCheckoutResult> = withContext(Dispatchers.IO) {
         val cleanBillId = billId.trim()
         if (cleanBillId.isEmpty()) {
             return@withContext Result.failure(IllegalArgumentException("Invalid bill ID"))

@@ -1749,24 +1749,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val res = accountingRepo.createBkashCheckout(billId)
                 if (res.isSuccess) {
-                    val checkoutUrl = res.getOrThrow()
+                    val checkoutObj = res.getOrThrow()
                     val u = userDoc.value
                     val bId = resolveActiveBuildingId(u)
                     if (u != null && bId.isNotBlank()) {
                         val bill = serviceBills.value.firstOrNull { it.id == billId }
                         val session = com.imono.bashacare.util.PaymentSession(
-                            paymentID = "session_${billId}_${System.currentTimeMillis()}",
+                            paymentID = checkoutObj.paymentID,
                             billId = billId,
                             buildingId = bId,
                             uid = u.uid,
                             amount = bill?.totalDue ?: 0.0,
                             status = "initiated",
-                            isSandbox = true
+                            isSandbox = checkoutObj.isSandbox
                         )
                         com.imono.bashacare.util.PaymentSessionManager.saveSession(getApplication(), session)
                         _activePaymentSession.value = session
                     }
-                    onCheckoutUrlReady(checkoutUrl)
+                    onCheckoutUrlReady(checkoutObj.bkashURL)
                 } else {
                     val err = res.exceptionOrNull()?.localizedMessage
                         ?: res.exceptionOrNull()?.message
