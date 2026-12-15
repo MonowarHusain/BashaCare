@@ -1135,6 +1135,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             prefs.edit().remove("last_uid").apply()
             _adminPreviewResidentMode.value = false
+            _activePaymentSession.value = null
             _syncError.value = null
             _errorState.value = null
             authRepo.signOut()
@@ -1698,9 +1699,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val activePaymentSession: StateFlow<com.imono.bashacare.util.PaymentSession?> = _activePaymentSession.asStateFlow()
 
     fun checkActivePaymentSession() {
-        val u = userDoc.value ?: return
+        val u = userDoc.value
         val bId = resolveActiveBuildingId(u)
-        if (bId.isBlank()) return
+        if (u == null || bId.isBlank()) {
+            _activePaymentSession.value = null
+            return
+        }
         val session = com.imono.bashacare.util.PaymentSessionManager.getActiveSession(getApplication(), u.uid, bId)
         _activePaymentSession.value = session
     }

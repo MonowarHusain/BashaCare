@@ -31,7 +31,11 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 
-class PdfException(val code: String, message: String) : Exception(message)
+class PdfException(
+    val code: String,
+    message: String,
+    val httpStatus: Int = 0
+) : Exception(message)
 
 object PdfService {
 
@@ -130,14 +134,14 @@ object PdfService {
             var errMessage: String
             try {
                 val errObj = JSONObject(responseText)
-                errCode = errObj.optString("code").ifBlank { errObj.optString("error", "UNKNOWN_ERROR") }
+                errCode = errObj.optString("code").ifBlank { errObj.optString("error", "HTTP_$statusCode") }
                 errMessage = errObj.optString("message").ifBlank { mapErrorCodeToMessage(errCode, lang) }
             } catch (_: Exception) {
                 errCode = "HTTP_$statusCode"
                 errMessage = "HTTP $statusCode: ${responseText.take(120)}"
             }
 
-            Result.failure(PdfException(errCode, errMessage))
+            Result.failure(PdfException(errCode, errMessage, statusCode))
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Log.e(TAG, "PDF API request failed: ${e.message}", e)
@@ -283,6 +287,15 @@ object PdfService {
         }
     }
 
+    /**
+     * Fail closed whenever the server responded (authorization, financial gate,
+     * validation, or any HTTP 4xx/5xx / unknown HTTP error). Only pure pre-HTTP
+     * connectivity failures may invoke an optional local print fallback.
+     */
+    internal fun shouldBlockLocalFallback(err: Throwable): Boolean {
+        return err is PdfException
+    }
+
     enum class Action { PREVIEW, SHARE, PRINT, DOWNLOAD }
 
     fun executeDocumentAction(
@@ -326,19 +339,13 @@ object PdfService {
                     }
                 }
             }.onFailure { err ->
-                val code = (err as? PdfException)?.code.orEmpty()
-                val isAuthorizationOrFinancialRejection =
-                    code.startsWith("FORBIDDEN_") ||
-                    code == "UNAUTHORIZED" ||
-                    code == "BILL_NOT_PAID_OR_VERIFIED" ||
-                    code == "TENANT_MOVE_IN_RESTRICTED"
-
-                if (isAuthorizationOrFinancialRejection) {
-                    // NEVER fall back to local export after authorization or financial verification rejection
-                    Log.w(TAG, "PDF request rejected by server ($code): ${err.message}. Local fallback blocked.")
+                if (shouldBlockLocalFallback(err)) {
+                    val pdfErr = err as PdfException
+                    // Fail closed on ALL server/HTTP rejections, including unknown HTTP errors
+                    Log.w(TAG, "PDF request rejected by server (${pdfErr.code}, HTTP ${pdfErr.httpStatus}): ${err.message}. Local fallback blocked.")
                     Toast.makeText(context, err.message ?: "Access Denied.", Toast.LENGTH_LONG).show()
                 } else if (fallbackLocalPrint != null) {
-                    Log.w(TAG, "Shared PDF fetch transient failure ($type): ${err.message}. Invoking local fallback.")
+                    Log.w(TAG, "Shared PDF fetch transport failure ($type): ${err.message}. Invoking local fallback.")
                     fallbackLocalPrint.invoke()
                 } else {
                     Toast.makeText(context, err.message ?: "Failed to generate PDF.", Toast.LENGTH_LONG).show()

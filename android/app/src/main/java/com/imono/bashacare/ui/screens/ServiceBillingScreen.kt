@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
@@ -759,6 +760,7 @@ private fun ServiceBillItemCard(
             }
 
             // Action Buttons
+            val docScope = rememberCoroutineScope()
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -824,8 +826,36 @@ private fun ServiceBillItemCard(
                         }
                     }
                 }
+            }
 
-                val docScope = rememberCoroutineScope()
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Shared PDF Actions (Authoritative service_bill + paid/verified payment_receipt)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        com.imono.bashacare.util.PdfService.executeDocumentAction(
+                            context = context,
+                            scope = docScope,
+                            action = com.imono.bashacare.util.PdfService.Action.PREVIEW,
+                            type = "service_bill",
+                            buildingId = bill.buildingId,
+                            lang = lang,
+                            billId = bill.id,
+                            fallbackLocalPrint = null
+                        )
+                    },
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(if (isBn) "বিল PDF" else "Bill PDF")
+                }
+
                 if (bill.status == "paid" || bill.status == "verified") {
                     OutlinedButton(
                         onClick = {
@@ -844,7 +874,7 @@ private fun ServiceBillItemCard(
                     ) {
                         Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isBn) "প্রিন্ট / PDF" else "Print")
+                        Text(if (isBn) "রসিদ PDF" else "Receipt")
                     }
 
                     IconButton(

@@ -129,7 +129,10 @@ class TicketRepository(
 
         try {
             ticketRef.set(ticket).await()
-            provisionTicketOtpApi(buildingId, ticket.id, otp)
+            val otpProvisioned = provisionTicketOtpApi(buildingId, ticket.id, otp)
+            if (!otpProvisioned) {
+                throw IllegalStateException("Ticket OTP provisioning failed for ${ticket.id}")
+            }
             cacheDao.upsertTicket(ticket.toEntity(isSynced = true))
         } catch (e: Exception) {
             if (e is CancellationException) throw e
