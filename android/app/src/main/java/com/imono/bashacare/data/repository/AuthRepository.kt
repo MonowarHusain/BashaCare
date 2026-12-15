@@ -25,11 +25,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 class AuthRepository(
-    private val auth: FirebaseAuth = FirebaseAuth.getInstance().apply {
-        try {
-            firebaseAuthSettings.setAppVerificationDisabledForTesting(true)
-        } catch (_: Exception) {}
-    },
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) {
     val currentUser: FirebaseUser?
@@ -72,20 +68,8 @@ class AuthRepository(
             auth.signInWithEmailAndPassword(targetEmail, password).await()
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            val msg = e.message ?: ""
-            if (msg.contains("unexpected end of stream", ignoreCase = true) ||
-                msg.contains("RecaptchaCallWrapper", ignoreCase = true) ||
-                msg.contains("internal error", ignoreCase = true)) {
-                try {
-                    auth.firebaseAuthSettings.setAppVerificationDisabledForTesting(true)
-                    auth.signInWithEmailAndPassword(targetEmail, password).await()
-                } catch (retryErr: Exception) {
-                    if (retryErr is CancellationException) throw retryErr
-                    throw IllegalStateException("Authentication failed. Please check your internet connection.", retryErr)
-                }
-            } else {
-                throw e
-            }
+            android.util.Log.e("AuthRepository", "signInWithEmailAndPassword exception: ${e::class.java.name}: ${e.message}", e)
+            throw IllegalStateException("Authentication failed: ${e.message}", e)
         }
         return result.user ?: throw IllegalStateException("Authentication failed.")
     }
@@ -124,20 +108,7 @@ class AuthRepository(
             auth.createUserWithEmailAndPassword(email, password).await()
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            val msg = e.message ?: ""
-            if (msg.contains("unexpected end of stream", ignoreCase = true) ||
-                msg.contains("RecaptchaCallWrapper", ignoreCase = true) ||
-                msg.contains("internal error", ignoreCase = true)) {
-                try {
-                    auth.firebaseAuthSettings.setAppVerificationDisabledForTesting(true)
-                    auth.createUserWithEmailAndPassword(email, password).await()
-                } catch (retryErr: Exception) {
-                    if (retryErr is CancellationException) throw retryErr
-                    throw IllegalStateException("Failed to create user. Please check your internet connection.", retryErr)
-                }
-            } else {
-                throw e
-            }
+            throw e
         }
         val user = authResult.user ?: throw IllegalStateException("Failed to create user.")
 
@@ -176,15 +147,7 @@ class AuthRepository(
             auth.signInWithCredential(credential).await()
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            val msg = e.message ?: ""
-            if (msg.contains("unexpected end of stream", ignoreCase = true) ||
-                msg.contains("RecaptchaCallWrapper", ignoreCase = true) ||
-                msg.contains("internal error", ignoreCase = true)) {
-                auth.firebaseAuthSettings.setAppVerificationDisabledForTesting(true)
-                auth.signInWithCredential(credential).await()
-            } else {
-                throw e
-            }
+            throw e
         }
         val user = result.user ?: throw IllegalStateException("Google sign in failed.")
 
