@@ -21,7 +21,7 @@
 ## Table of Contents
 
 1. [Overview & Quick Links](#1-overview--quick-links)
-2. [Mandatory `/Doc` Submission Deliverables Index](#2-mandatory-doc-submission-deliverables-index)
+2. [Mandatory `/docs` Submission Deliverables Index](#2-mandatory-docs-submission-deliverables-index)
 3. [Evaluator Demo Accounts & Dummy Credentials](#3-evaluator-demo-accounts--dummy-credentials)
 4. [Problem Statement & Solution Overview](#4-problem-statement--solution-overview)
 5. [4-Role RBAC Permissions Matrix](#5-4-role-rbac-permissions-matrix)
@@ -42,28 +42,29 @@
 
 - **Live Web Application:** [https://bashacare-web.vercel.app](https://bashacare-web.vercel.app)
 - **Source Repository:** [https://github.com/MonowarHusain/BashaCare](https://github.com/MonowarHusain/BashaCare)
-- **Submission Folder:** [`./Doc/`](./Doc/)
+- **Submission & Docs Folder:** [`./docs/`](./docs/)
 - **Android Build Target:** `minSdk = 26` (Android 8.0), `targetSdk = 35` (Android 15), `compileSdk = 35`
 
 ---
 
-## 2. Mandatory `/Doc` Submission Deliverables Index
+## 2. Mandatory `/docs` Submission Deliverables Index
 
-All academic submission artifacts, diagrams, technical specifications, and AI disclosures are organized in [`Doc/`](./Doc/):
+All academic submission artifacts, diagrams, technical specifications, and AI disclosures are unified in [`docs/`](./docs/):
 
 | Deliverable | File Path | Status | Description |
 | :--- | :--- | :--- | :--- |
-| **Submission Index** | [`Doc/README.md`](./Doc/README.md) | Included | Master index of submission artifacts and engineering reports |
-| **System Architecture Report** | [`Doc/notes/ARCHITECTURE.md`](./Doc/notes/ARCHITECTURE.md) | Included | Firebase Spark + Vercel Node.js + Room/WorkManager architecture & Resend workflows |
-| **Security & RBAC Spec** | [`Doc/notes/SECURITY.md`](./Doc/notes/SECURITY.md) | Included | 4-role RBAC rules, OTP privacy guarantees, and server verification gates |
-| **Wireframe Diagram (PDF)** | [`Doc/bashacare-wireframe.pdf`](./Doc/bashacare-wireframe.pdf) | Included | Complete multi-screen UI wireframes and role user flows |
-| **Detailed ER / Schema Diagram (PDF)** | [`Doc/bashacare-schema-detailed.pdf`](./Doc/bashacare-schema-detailed.pdf) | Included | Firestore document collections, relationships, and Room cache schema |
-| **AI Usage Declaration** | [`Doc/AI_DECLARATION.md`](./Doc/AI_DECLARATION.md) | Included | Formal CSE 489 AI usage disclosure and signed responsibility declaration |
-| **AI Prompts Log** | [`Doc/AI_Prompts_Log.md`](./Doc/AI_Prompts_Log.md) | Included | Chronological prompt phase index and artifact mapping |
-| **Android Design Spec** | [`Doc/notes/ANDROID_DESIGN.md`](./Doc/notes/ANDROID_DESIGN.md) | Included | Apple Health / Native Utilitarian Jetpack Compose design system & Stitch tokens |
-| **Android QA Report** | [`Doc/notes/ANDROID_QA_REPORT.md`](./Doc/notes/ANDROID_QA_REPORT.md) | Included | Multi-pass security, Compose stability, media pipeline, and unit test audit |
-| **Android Feature Inventory** | [`Doc/notes/ANDROID_FEATURE_INVENTORY.md`](./Doc/notes/ANDROID_FEATURE_INVENTORY.md) | Included | Complete screen directory, Room SQLite schema, and showcase files |
-| **Web & Firebase Feature Inventory** | [`Doc/notes/WEB_FIREBASE_FEATURE_INVENTORY.md`](./Doc/notes/WEB_FIREBASE_FEATURE_INVENTORY.md) | Included | Complete Next.js route map, 11 REST APIs, and Firestore rules/indexes breakdown |
+| **Submission Index** | [`docs/README.md`](./docs/README.md) | Included | Master index of submission artifacts and engineering reports |
+| **System Architecture Report** | [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) | Included | Firebase Spark + Vercel Node.js + Room/WorkManager architecture & Resend workflows |
+| **Security & RBAC Spec** | [`docs/SECURITY.md`](./docs/SECURITY.md) | Included | 4-role RBAC rules, OTP privacy guarantees, and server verification gates |
+| **Wireframe Diagrams (PDF)** | [`docs/bashacare-wireframe-v2.pdf`](./docs/bashacare-wireframe-v2.pdf) · [`docs/bashacare-wireframe.pdf`](./docs/bashacare-wireframe.pdf) | Included | Complete multi-screen UI wireframes and role user flows |
+| **Detailed ER / Schema Diagrams (PDF)** | [`docs/bashacare-schema-v2.pdf`](./docs/bashacare-schema-v2.pdf) · [`docs/bashacare-schema-detailed.pdf`](./docs/bashacare-schema-detailed.pdf) | Included | Firestore document collections, relationships, and Room cache schema |
+| **Firestore Schema Docs** | [`docs/firestore-schema.md`](./docs/firestore-schema.md) · [`docs/firestore-schema.json`](./docs/firestore-schema.json) | Included | Extracted live + source-cross-checked Firestore schema specification |
+| **AI Usage Declaration** | [`docs/AI_DECLARATION.md`](./docs/AI_DECLARATION.md) | Included | Formal CSE 489 AI usage disclosure and signed responsibility declaration |
+| **AI Prompts Log** | [`docs/AI_Prompts_Log.md`](./docs/AI_Prompts_Log.md) | Included | Chronological prompt phase index and artifact mapping |
+| **Android Design Spec** | [`docs/notes/ANDROID_DESIGN.md`](./docs/notes/ANDROID_DESIGN.md) | Included | Apple Health / Native Utilitarian Jetpack Compose design system & Stitch tokens |
+| **Android QA Report** | [`docs/notes/ANDROID_QA_REPORT.md`](./docs/notes/ANDROID_QA_REPORT.md) | Included | Multi-pass security, Compose stability, media pipeline, and unit test audit |
+| **Android Feature Inventory** | [`docs/notes/ANDROID_FEATURE_INVENTORY.md`](./docs/notes/ANDROID_FEATURE_INVENTORY.md) | Included | Complete screen directory, Room SQLite schema, and showcase files |
+| **Web & Firebase Feature Inventory** | [`docs/notes/WEB_FIREBASE_FEATURE_INVENTORY.md`](./docs/notes/WEB_FIREBASE_FEATURE_INVENTORY.md) | Included | Complete Next.js route map, REST APIs, and Firestore rules/indexes breakdown |
 
 ---
 
@@ -254,8 +255,7 @@ BashaCare/
 ├── firebase/
 │   ├── firestore.rules               # Comprehensive 4-role RBAC rules, ticket lock immutability & server-only OTP lock
 │   └── firestore.indexes.json        # 14 composite Firestore query indexes
-├── Doc/                              # CSE 489 submission deliverables (Diagrams, Architecture, Security, AI Declaration, QA & Inventories)
-├── docs/                             # Published architecture/security reference docs & static landing assets
+├── docs/                             # Unified CSE 489 submission deliverables (Diagrams, Schema, Architecture, Security, AI Declaration, QA & GitHub Pages assets)
 ├── project-docs/                     # Original LaTeX-exported diagrams and declaration archive
 ├── scripts/                          # Local administrative demo seed helper (`seed-demo.mjs`)
 ├── website/                          # Promotional static Vite micro-site

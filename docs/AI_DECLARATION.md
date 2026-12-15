@@ -29,8 +29,8 @@ Google Gemini was used throughout the project lifecycle to:
 4. Write deterministic JVM unit tests and pure Node.js domain math validation suites.
 
 ## 4. Key AI-Assisted Artifacts
-- `Doc/bashacare-wireframe.pdf` — 3-tier UI/UX wireframes & workflow specification
-- `Doc/bashacare-schema-detailed.pdf` — Firestore collections & relationship schema diagram
+- `docs/bashacare-wireframe.pdf` & `docs/bashacare-wireframe-v2.pdf` — UI/UX wireframes & workflow specification
+- `docs/bashacare-schema-detailed.pdf` & `docs/bashacare-schema-v2.pdf` — Firestore collections & relationship schema diagrams
 - `firebase/firestore.rules` — 4-role Firestore RBAC security rules
 - `android/` & `web/` — Cross-platform offline sync, ImageKit receipt compression, ZendSMS OTP login, and financial accounting modules
 

@@ -50,7 +50,7 @@
 - **W12 Integration Report:** [FINAL-RELEASE-READINESS.md](file:///Users/monowarhusain/Development/BashaCare/FINAL-RELEASE-READINESS.md)
 - **Live Web URL (Target):** `https://bashacare-web.vercel.app`
 - **Source Repository:** `https://github.com/MonowarHusain/BashaCare` (`main` branch)
-- **Academic Artifacts (`Doc/`):** [Doc/README.md](file:///Users/monowarhusain/Development/BashaCare/Doc/README.md), [Doc/AI_DECLARATION.md](file:///Users/monowarhusain/Development/BashaCare/Doc/AI_DECLARATION.md), [Doc/bashacare-wireframe.pdf](file:///Users/monowarhusain/Development/BashaCare/Doc/bashacare-wireframe.pdf), [Doc/bashacare-schema-detailed.pdf](file:///Users/monowarhusain/Development/BashaCare/Doc/bashacare-schema-detailed.pdf)
+- **Academic Artifacts (`docs/`):** [docs/README.md](file:///Users/monowarhusain/Development/BashaCare/docs/README.md), [docs/AI_DECLARATION.md](file:///Users/monowarhusain/Development/BashaCare/docs/AI_DECLARATION.md), [docs/bashacare-wireframe-v2.pdf](file:///Users/monowarhusain/Development/BashaCare/docs/bashacare-wireframe-v2.pdf), [docs/bashacare-schema-v2.pdf](file:///Users/monowarhusain/Development/BashaCare/docs/bashacare-schema-v2.pdf), [docs/bashacare-wireframe.pdf](file:///Users/monowarhusain/Development/BashaCare/docs/bashacare-wireframe.pdf), [docs/bashacare-schema-detailed.pdf](file:///Users/monowarhusain/Development/BashaCare/docs/bashacare-schema-detailed.pdf)
 
 ---
 
