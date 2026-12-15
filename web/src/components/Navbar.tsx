@@ -205,9 +205,9 @@ export default function Navbar() {
           )}
         </div>
 
-        {/* Navigation links */}
+          {/* Navigation links */}
         {user && activeMembership && activeMembership.status === "approved" && (
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden xl:flex items-center gap-1">
             {navLinks.map((item) => {
               const Icon = item.icon;
               const active = pathname === item.href;
@@ -230,9 +230,9 @@ export default function Navbar() {
         )}
 
         {/* Right side controls */}
-        <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
           <div
-            className="inline-flex items-center p-0.5 rounded-button border border-outline-variant bg-surface-container"
+            className="hidden lg:inline-flex items-center p-0.5 rounded-button border border-outline-variant bg-surface-container"
             role="group"
             aria-label="Text size"
           >
@@ -281,7 +281,7 @@ export default function Navbar() {
             type="button"
             onClick={toggleEasyMode}
             aria-pressed={easyMode}
-            className={`min-h-touch px-3.5 rounded-button border text-xs font-semibold transition-colors ${
+            className={`hidden sm:inline-flex min-h-touch items-center px-3 rounded-button border text-xs font-semibold transition-colors ${
               easyMode
                 ? "border-primary bg-primary text-on-primary"
                 : "border-outline-variant bg-surface-container-lowest text-fg hover:bg-surface-container"

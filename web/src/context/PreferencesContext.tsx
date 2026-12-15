@@ -72,6 +72,11 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     setMounted(true);
   }, []);
 
+  useEffect(() => {
+    if (!mounted) return;
+    syncDomPreferenceAttributes({ theme, lang, scale, easyMode });
+  }, [mounted, theme, lang, scale, easyMode]);
+
   const setTheme = useCallback(
     (nextTheme: ThemeMode) => {
       setThemeState(nextTheme);

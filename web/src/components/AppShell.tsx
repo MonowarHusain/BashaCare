@@ -552,9 +552,9 @@ export default function AppShell({
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 lg:pl-[252px] flex flex-col min-w-0">
+      <div className="flex-1 lg:pl-[252px] flex flex-col min-w-0 max-w-full overflow-x-clip">
         {/* Top Header Bar: scrolls naturally on mobile (< lg); sticky only on desktop (lg+) */}
-        <header className="lg:sticky lg:top-0 z-20 min-h-[64px] py-2.5 border-b border-outline-variant bg-surface-container-lowest/95 backdrop-blur px-4 sm:px-6 flex items-center justify-between gap-2.5 no-print">
+        <header className="lg:sticky lg:top-0 z-20 min-h-[64px] py-2.5 border-b border-outline-variant bg-surface-container-lowest/95 backdrop-blur px-4 sm:px-6 flex flex-wrap items-center justify-between gap-2.5 no-print">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -584,8 +584,8 @@ export default function AppShell({
           </div>
 
           {/* Utility & Labeled Account Menu Controls */}
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden md:flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
+            <div className="hidden md:flex flex-wrap items-center gap-2">
               {headerActions}
 
               {/* A- | A | A+ Text Scaler */}

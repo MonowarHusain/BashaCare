@@ -75,7 +75,7 @@ function OperationsPageContent() {
     activeMembership?.isFoundingOwner
   );
 
-  const [activeTab, setActiveTab] = useState<OperationsTab>(isTenant ? "schedules" : "diesel");
+  const [activeTab, setActiveTab] = useState<OperationsTab>("diesel");
   const defaultMonthKey = useMemo(() => getRecentMonthKeys(1)[0], []);
   const [selectedMonth, setSelectedMonth] = useState<string>(defaultMonthKey);
 
@@ -97,12 +97,12 @@ function OperationsPageContent() {
   const [copyPayrollConfirmOpen, setCopyPayrollConfirmOpen] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
 
-  // Tenants are strictly restricted to Preventive Maintenance Schedules
+  // Tenants are strictly restricted to Preventive Maintenance Schedules once auth resolves
   useEffect(() => {
-    if (isTenant && activeTab !== "schedules") {
+    if (!authLoading && isTenant && activeTab !== "schedules") {
       setActiveTab("schedules");
     }
-  }, [isTenant, activeTab]);
+  }, [authLoading, isTenant, activeTab]);
 
   // Deep link ?log=diesel
   useEffect(() => {

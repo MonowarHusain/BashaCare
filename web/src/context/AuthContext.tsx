@@ -169,8 +169,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const refreshProfile = async (): Promise<UserProfile | null> => {
-    if (user) {
-      return await fetchProfile(user.uid);
+    const targetUid = auth.currentUser?.uid || user?.uid;
+    if (targetUid) {
+      return await fetchProfile(targetUid);
     }
     return null;
   };
