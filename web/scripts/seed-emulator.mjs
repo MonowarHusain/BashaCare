@@ -18,7 +18,7 @@ async function ensureSyntheticUser(email, password, displayName) {
   try {
     const existing = await adminAuthSdk.getUserByEmail(email);
     await adminAuthSdk.deleteUser(existing.uid);
-  } catch (_: Exception) {}
+  } catch (_) {}
 
   const created = await adminAuthSdk.createUser({
     email,
@@ -36,6 +36,11 @@ async function main() {
   const mgrAuth = await ensureSyntheticUser("manager@bashacare.test", "Password123!", "Demo Manager");
   const ownerAuth = await ensureSyntheticUser("owner@bashacare.test", "Password123!", "Demo Owner");
   const tenantAuth = await ensureSyntheticUser("tenant@bashacare.test", "Password123!", "Demo Tenant");
+
+  const adminToken = await adminAuthSdk.createCustomToken(adminAuth.uid);
+  const mgrToken = await adminAuthSdk.createCustomToken(mgrAuth.uid);
+  const ownerToken = await adminAuthSdk.createCustomToken(ownerAuth.uid);
+  const tenantToken = await adminAuthSdk.createCustomToken(tenantAuth.uid);
 
   console.log("Synthetic uids:", {
     admin: adminAuth.uid,
@@ -64,6 +69,7 @@ async function main() {
     username: "demo_admin",
     email: "admin@bashacare.test",
     phone: "01711111111",
+    customToken: adminToken,
     activeBuildingId: bId,
     mustChangePassword: false,
     memberships: {
@@ -77,6 +83,7 @@ async function main() {
     username: "demo_manager",
     email: "manager@bashacare.test",
     phone: "01722222222",
+    customToken: mgrToken,
     activeBuildingId: bId,
     mustChangePassword: false,
     memberships: {
@@ -90,6 +97,7 @@ async function main() {
     username: "demo_owner",
     email: "owner@bashacare.test",
     phone: "01733333333",
+    customToken: ownerToken,
     activeBuildingId: bId,
     mustChangePassword: false,
     memberships: {
@@ -103,6 +111,7 @@ async function main() {
     username: "demo_tenant",
     email: "tenant@bashacare.test",
     phone: "01744444444",
+    customToken: tenantToken,
     activeBuildingId: bId,
     mustChangePassword: false,
     memberships: {
@@ -204,19 +213,24 @@ async function main() {
     createdAt: now - 30 * 86400000
   });
 
-  // Conversations
-  await db.collection("conversations").doc("conv_tk_repair_101").set({
+  // Feedback Threads & Conversations
+  await db.collection("feedback_threads").doc("conv_tk_repair_101").set({
     id: "conv_tk_repair_101",
     ticketId: "tk_repair_101",
     buildingId: bId,
+    category: "future_issue",
+    subject: "Kitchen Sink Leak Followup",
+    createdByUid: tenantAuth.uid,
     residentUid: tenantAuth.uid,
+    residentName: "Demo Tenant",
+    status: "open",
     unreadByAdmin: true,
     unreadByResident: false,
     updatedAt: now - 60000,
     lastMessage: "Hi Manager, when will the plumber visit?"
   });
 
-  await db.collection("conversations").doc("conv_tk_repair_101").collection("messages").doc("msg_1").set({
+  await db.collection("feedback_threads").doc("conv_tk_repair_101").collection("messages").doc("msg_1").set({
     id: "msg_1",
     senderUid: tenantAuth.uid,
     senderName: "Demo Tenant",

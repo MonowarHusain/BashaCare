@@ -230,9 +230,12 @@ service cloud.firestore {
     function membershipMatchesFlat(m, flatVal) {
       return flatVal is string &&
         flatVal != "" &&
+        m is map &&
         (
-          m.get('flatId', '') == flatVal ||
-          m.get('flatId', '').upper() == flatVal.upper() ||
+          (m.get('flatId', '') is string && m.get('flatId', '') != '' && (
+            m.get('flatId', '') == flatVal ||
+            m.get('flatId', '').upper() == flatVal.upper()
+          )) ||
           (m.get('flatIds', null) is list && (
             flatVal in m.get('flatIds', []) ||
             flatVal.upper() in m.get('flatIds', [])
@@ -259,6 +262,7 @@ service cloud.firestore {
         role in ['admin', 'manager'] ||
         data.get('scope', '') == 'common' ||
         data.get('flatId', '') == 'COMMON' ||
+        data.get('createdBy', '') == request.auth.uid ||
         (flatMatch && role == 'owner') ||
         (flatMatch && data.get('createdAt', 0) >= m.get('tenantMoveInDate', 0))
       );

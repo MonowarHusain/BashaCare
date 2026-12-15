@@ -1,0 +1,816 @@
+\documentclass[a4paper,10pt]{article}
+\usepackage[margin=1.2cm,top=1.8cm,bottom=1.8cm,headheight=14pt]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc, shadows, fit, backgrounds, patterns}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{multicol}
+\usepackage{hyperref}
+
+% Organic Expressive Color Palette
+\definecolor{ForestGreen}{HTML}{047857}
+\definecolor{SoftGreen}{HTML}{ECFDF5}
+\definecolor{WarmSand}{HTML}{FDFBF7}
+\definecolor{SlateGray}{HTML}{334155}
+\definecolor{DarkSlate}{HTML}{0F172A}
+\definecolor{AmberWarning}{HTML}{D97706}
+\definecolor{SoftAmber}{HTML}{FEF3C7}
+\definecolor{CrimsonError}{HTML}{DC2626}
+\definecolor{SoftRed}{HTML}{FEE2E2}
+\definecolor{BorderGray}{HTML}{94A3B8}
+\definecolor{LightGray}{HTML}{F1F5F9}
+\definecolor{CardBg}{HTML}{FFFFFF}
+\definecolor{bKashPink}{HTML}{E2136E}
+
+% Page Setup
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small\textbf{BashaCare — Residential Building Maintenance System Wireframes}}
+\rhead{\small Designed by: Monowar Husain}
+\lfoot{\footnotesize Monowar Husain $\bullet$ CSE489 $\bullet$ Fall 2026 $\bullet$ UI/UX Wireframe Specification (Bangladesh Context)}
+\rfoot{\footnotesize Page \thepage\ of 8}
+\renewcommand{\headrulewidth}{0.6pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+% TikZ Styles
+\tikzset{
+  mobileframe/.style={draw=DarkSlate, fill=WarmSand, thick, rounded corners=12pt, minimum width=4.0cm, minimum height=7.2cm},
+  screenheader/.style={fill=ForestGreen, text=white, font=\bfseries\tiny, minimum width=3.8cm, minimum height=0.45cm, rounded corners=2pt},
+  card/.style={draw=BorderGray, fill=CardBg, rounded corners=4pt, inner sep=3pt, font=\tiny},
+  btnprimary/.style={fill=ForestGreen, text=white, font=\bfseries\tiny, rounded corners=3pt, inner sep=3pt, align=center},
+  btnsecondary/.style={draw=ForestGreen, fill=SoftGreen, text=ForestGreen, font=\bfseries\tiny, rounded corners=3pt, inner sep=3pt, align=center},
+  btnamber/.style={fill=AmberWarning, text=white, font=\bfseries\tiny, rounded corners=3pt, inner sep=3pt, align=center},
+  btnred/.style={fill=CrimsonError, text=white, font=\bfseries\tiny, rounded corners=3pt, inner sep=3pt, align=center},
+  badgegreen/.style={fill=SoftGreen, draw=ForestGreen, text=ForestGreen, font=\tiny\bfseries, rounded corners=2pt, inner sep=1.5pt},
+  badgeamber/.style={fill=SoftAmber, draw=AmberWarning, text=AmberWarning, font=\tiny\bfseries, rounded corners=2pt, inner sep=1.5pt},
+  badgered/.style={fill=SoftRed, draw=CrimsonError, text=CrimsonError, font=\tiny\bfseries, rounded corners=2pt, inner sep=1.5pt},
+  desktopframe/.style={draw=DarkSlate, fill=LightGray, thick, rounded corners=6pt, minimum width=17.5cm, minimum height=5.2cm},
+  browserbar/.style={fill=SlateGray, text=white, font=\ttfamily\tiny, minimum width=17.3cm, minimum height=0.4cm, rounded corners=2pt}
+}
+
+\begin{document}
+
+% ==============================================================================
+% PAGE 1: COVER, SYSTEM ARCHITECTURE & SHARED AUTHENTICATION
+% ==============================================================================
+\begin{center}
+  {\LARGE \textbf{BashaCare — Residential Building Maintenance System}}\\[0.2cm]
+  {\large \textbf{Updated System UI/UX Wireframe Specification (Bangladesh Context)}}\\[0.15cm]
+  {\small \textbf{Author:} Monowar Husain $\quad\vert\quad$ \textbf{Course:} CSE489 $\quad\vert\quad$ \textbf{Semester:} Fall 2026 $\quad\vert\quad$ \textbf{Platform:} Android \& Web}\\[0.3cm]
+\end{center}
+
+\hrule
+\vspace{0.3cm}
+
+\subsection*{1. System Architecture \& End-to-End Field Execution Workflow}
+\begin{center}
+\begin{tikzpicture}[node distance=1.1cm, auto, >=Stealth]
+  \node [card, fill=SoftGreen, draw=ForestGreen, text width=3.5cm, align=center] (step1) {
+    \textbf{STEP 1: Complaint Raised}\\
+    \tiny Flat Owner / Tenant submits issue via App with time slot; OR Manager logs proxy ticket for phone callers.
+  };
+  \node [card, fill=SoftAmber, draw=AmberWarning, text width=3.6cm, align=center, right=0.6cm of step1] (step2) {
+    \textbf{STEP 2: Cost Threshold Check}\\
+    \tiny $<$ 2,000 BDT: Manager calls mistri immediately.\\
+    $>$ 2,000 BDT: Pre-approval estimate sent to Owner/Committee (unless Emergency Override).
+  };
+  \node [card, fill=LightGray, draw=SlateGray, text width=3.6cm, align=center, right=0.6cm of step2] (step3) {
+    \textbf{STEP 3: Field Execution}\\
+    \tiny Selects mistri from contact directory; logs parts + mozuri; snaps Before/After/Memo photos (Offline Basement Queue).
+  };
+  \node [card, fill=SoftGreen, draw=ForestGreen, text width=3.5cm, align=center, right=0.6cm of step3] (step4) {
+    \textbf{STEP 4: OTP Sign-Off \& Lock}\\
+    \tiny Resident verifies work via 4-digit OTP code; bill locks immutably; Treasurer reimburses Manager petty cash.
+  };
+
+  \draw[->, thick, ForestGreen] (step1) -- (step2);
+  \draw[->, thick, AmberWarning] (step2) -- (step3);
+  \draw[->, thick, SlateGray] (step3) -- (step4);
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.2cm}
+\subsection*{2. Bangladesh Context Key Architectural Decisions}
+\begin{itemize}
+  \item \textbf{Zero-Technician App Overhead:} External bazaar plumbers, electricians, and welders do not install apps or type reports. The Building Manager (Caretaker/Super) acts as the single field operator using a built-in vendor directory.
+  \item \textbf{Flat Owner vs. Tenant Data Isolation:} Each flat stores a permanent \texttt{ownerId} and an active \texttt{tenantId} (\texttt{moveInDate}). Owners access complete historical repair/financial records and approve major repairs ($>$ 2,000 BDT), while tenants view bills and repairs strictly from their move-in date forward.
+  \item \textbf{Offline Basement Queue (Pump Room Sync):} Signal drops in underground garages/pump rooms are mitigated by compressing photos on-device ($<$ 200 KB) and queuing jobs locally for background upload once network connection restores.
+  \item \textbf{Petty Cash vs. Common Fund Accountability:} Every repair records both \emph{Who Paid} (Manager Petty Cash / Committee Direct) and \emph{Who Is Billed} (Specific Flat vs. Building Common Fund), enforced with a 500 BDT no-receipt cap for rickshaw/van transport (\emph{bhara}).
+\end{itemize}
+
+\vspace{0.2cm}
+\subsection*{3. Shared Entry: Passwordless Mobile Number + SMS OTP Authentication}
+
+\begin{center}
+\begin{tikzpicture}
+  % Mobile Frame Screen 0
+  \node[mobileframe] (s0) {};
+  % Speaker & Notch
+  \draw[fill=SlateGray, rounded corners=2pt] ($(s0.north)+(-0.5,-0.15)$) rectangle ($(s0.north)+(0.5,-0.3)$);
+  % Status bar
+  \node[font=\tiny, text=SlateGray] at ($(s0.north)+(0,-0.45)$) {9:41 AM $\quad$ 4G $\quad$ 100\%};
+  % Header
+  \node[screenheader] at ($(s0.north)+(0,-0.85)$) {BashaCare [EN | BN] $\quad$ Help $\quad$ About};
+
+  % Screen Content
+  \node[font=\bfseries\tiny, text=ForestGreen] at ($(s0.north)+(0,-1.3)$) {Greenview Apartments};
+  \node[font=\tiny, text=SlateGray] at ($(s0.north)+(0,-1.5)$) {Sector 7, Uttara, Dhaka};
+
+  % Input Box
+  \node[card, text width=3.2cm, align=left] at ($(s0.north)+(0,-2.1)$) {
+    \tiny\textcolor{SlateGray}{REGISTERED MOBILE NUMBER}\\
+    \textbf{+880 1711 - 000000}
+  };
+
+  \node[btnprimary, text width=3.2cm] at ($(s0.north)+(0,-2.75)$) {Send 4-Digit OTP Code};
+
+  % OTP Verification Box
+  \node[card, fill=SoftGreen, draw=ForestGreen, text width=3.2cm, align=center] at ($(s0.north)+(0,-3.45)$) {
+    \tiny\textcolor{ForestGreen}{\textbf{OTP VERIFIED! AUTO-DISPATCH ROLE:}}\\
+    \vspace{1pt}
+    \tiny\textbf{[ 4 ] $\;$ [ 8 ] $\;$ [ 2 ] $\;$ [ 9 ]}
+  };
+
+  % Role Dispatch Buttons
+  \node[btnsecondary, text width=3.2cm] at ($(s0.north)+(0,-4.15)$) {Enter as Flat 4A Owner $\rightarrow$ (Page 2)};
+  \node[btnsecondary, text width=3.2cm] at ($(s0.north)+(0,-4.65)$) {Enter as Tenant (Tanvir) $\rightarrow$ (Page 3)};
+  \node[btnsecondary, text width=3.2cm] at ($(s0.north)+(0,-5.15)$) {Enter as Building Manager $\rightarrow$ (Page 4)};
+  \node[btnsecondary, text width=3.2cm] at ($(s0.north)+(0,-5.65)$) {Enter as Committee Web $\rightarrow$ (Page 5)};
+
+  % Caption
+  \node[font=\bfseries\small, text=DarkSlate, below=0.2cm of s0] {Screen 0: Shared Mobile + OTP Login Dispatcher};
+\end{tikzpicture}
+\end{center}
+
+\newpage
+
+% ==============================================================================
+% PAGE 2: FLAT OWNER MOBILE APP (SCREENS O1, O2, O3, O4)
+% ==============================================================================
+\subsection*{4. Flat Owner Mobile App (Screens O1, O2, O3, O4)}
+
+\begin{center}
+\begin{tikzpicture}[xscale=0.97]
+  % ---------------------------------------------------------------------------
+  % SCREEN O1: OWNER HOME DASHBOARD
+  % ---------------------------------------------------------------------------
+  \node[mobileframe] (o1) at (0,0) {};
+  \node[screenheader] at ($(o1.north)+(0,-0.75)$) {Flat 4A (Owner) $\quad$ BashaCare};
+
+  \node[card, fill=SoftAmber, draw=AmberWarning, text width=3.3cm] at ($(o1.north)+(0,-1.4)$) {
+    \tiny\textbf{BUILDING NOTICE:}\\
+    Overhead water tank cleaning tomorrow 10 AM -- 2 PM.
+  };
+
+  \node[font=\bfseries\tiny, text=DarkSlate] at ($(o1.north)+(-1.1,-2.05)$) {ACTIVE FLAT REPAIRS};
+
+  \node[card, text width=3.3cm] at ($(o1.north)+(0,-2.65)$) {
+    \tiny\textbf{\#104 Bath Tap Leak} \hfill \textcolor{ForestGreen}{\textbf{470 BDT}}\\
+    \tiny Tenant Reported $\cdot$ Karim Plumber\\
+    \tiny Status: Work Done $\rightarrow$ \textbf{Verify OTP}
+  };
+
+  \node[card, fill=SoftAmber, draw=AmberWarning, text width=3.3cm] at ($(o1.north)+(0,-3.55)$) {
+    \tiny\textbf{\#105 Main DB Fault} \hfill \textcolor{AmberWarning}{\textbf{$>$2,000 BDT}}\\
+    \tiny Manager sent estimate: 3,400 BDT\\
+    \tiny Action: \textbf{Review \& Approve}
+  };
+
+  \node[btnprimary, text width=3.3cm] at ($(o1.north)+(0,-4.35)$) {+ Report Problem};
+
+  % Bottom Nav
+  \node[card, fill=LightGray, text width=3.4cm, align=center] at ($(o1.south)+(0,0.45)$) {
+    \tiny\textbf{[Home]} $\quad$ [Repairs] $\quad$ [Bills] $\quad$ [Chat]
+  };
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of o1] {Screen O1: Owner Home};
+
+  % ---------------------------------------------------------------------------
+  % SCREEN O2: REPORT FLAT / COMMON ISSUE
+  % ---------------------------------------------------------------------------
+  \node[mobileframe] (o2) at (4.3,0) {};
+  \node[screenheader] at ($(o2.north)+(0,-0.75)$) {Report Issue $\quad$ Flat 4A};
+
+  \node[font=\tiny\bfseries, text=SlateGray] at ($(o2.north)+(-0.9,-1.2)$) {1. ISSUE LOCATION};
+  \node[card, fill=SoftGreen, draw=ForestGreen, text width=3.3cm, align=center] at ($(o2.north)+(0,-1.6)$) {
+    \tiny\textbf{[X] Inside Flat 4A} $\quad$ [ ] Common Area
+  };
+
+  \node[font=\tiny\bfseries, text=SlateGray] at ($(o2.north)+(-0.9,-2.1)$) {2. CATEGORY};
+  \node[card, text width=3.3cm] at ($(o2.north)+(0,-2.6)$) {
+    \tiny [X] Plumbing $\;\;$ [ ] Electrical $\;\;$ [ ] Lift\\
+    \tiny [ ] Seepage $\;\;$ [ ] Gas/AC $\;\;$ [ ] Dispute
+  };
+
+  \node[font=\tiny\bfseries, text=SlateGray] at ($(o2.north)+(-0.8,-3.2)$) {3. DESCRIPTION \& TIME};
+  \node[card, text width=3.3cm] at ($(o2.north)+(0,-3.75)$) {
+    \tiny Kitchen sink pipe leaking under cabinet...\\
+    \vspace{2pt}
+    \tiny Slot: \textbf{[X] 12PM-5PM} $\;$ [ ] 5PM-9PM
+  };
+
+  \node[btnsecondary, text width=3.3cm] at ($(o2.north)+(0,-4.5)$) {+ Attach Photo / Voice Note};
+  \node[btnprimary, text width=3.3cm] at ($(o2.north)+(0,-5.05)$) {Submit Repair Request};
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of o2] {Screen O2: Report Problem};
+
+  % ---------------------------------------------------------------------------
+  % SCREEN O3: MAJOR REPAIR OWNER APPROVAL
+  % ---------------------------------------------------------------------------
+  \node[mobileframe] (o3) at (8.6,0) {};
+  \node[screenheader] at ($(o3.north)+(0,-0.75)$) {Approval ($>$2k BDT) $\quad$ \#105};
+
+  \node[card, fill=SoftAmber, draw=AmberWarning, text width=3.3cm] at ($(o3.north)+(0,-1.45)$) {
+    \tiny\textbf{WHY APPROVAL IS NEEDED:}\\
+    Tenant Tanvir reported main DB breaker burnout. Repairs over 2,000 BDT require Owner approval.
+  };
+
+  \node[card, text width=3.3cm] at ($(o3.north)+(0,-2.65)$) {
+    \tiny\textbf{COST ESTIMATE (Ratan Electric):}\\
+    \tiny 3-Phase MCCB Breaker: \hfill 2,600 BDT\\
+    \tiny Electrician Labor: \hfill 800 BDT\\
+    \hrulefill\\
+    \tiny\textbf{Total Estimated Owner Cost:} \hfill \textbf{3,400 BDT}
+  };
+
+  \node[btnprimary, text width=3.3cm] at ($(o3.north)+(0,-3.7)$) {Approve \& Authorize Work};
+  \node[btnred, text width=3.3cm] at ($(o3.north)+(0,-4.25)$) {Reject / Request 2nd Quote};
+
+  \node[font=\tiny, text=SlateGray, text width=3.3cm, align=center] at ($(o3.north)+(0,-4.85)$) {
+    * Owner has full access to historical ledger.
+  };
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of o3] {Screen O3: Major Approval};
+
+  % ---------------------------------------------------------------------------
+  % SCREEN O4: PROOF, CASH MEMO \& OTP CLOSURE
+  % ---------------------------------------------------------------------------
+  \node[mobileframe] (o4) at (12.9,0) {};
+  \node[screenheader] at ($(o4.north)+(0,-0.75)$) {Proof \& OTP $\quad$ \#104};
+
+  \node[card, text width=3.3cm] at ($(o4.north)+(0,-1.4)$) {
+    \tiny Parts (Spindle): 120 BDT $\cdot$ Labor: 300 BDT\\
+    \tiny Transport / Petty: 50 BDT\\
+    \tiny\textbf{Total Charged to Flat 4A: 470 BDT}
+  };
+
+  \node[font=\tiny\bfseries, text=SlateGray] at ($(o4.north)+(-0.8,-2.05)$) {VISUAL PROOF PHOTOS};
+  \node[card, fill=LightGray, text width=3.3cm, align=center] at ($(o4.north)+(0,-2.55)$) {
+    \tiny [Before Photo OK] $\;$ [After Photo OK]\\
+    \tiny [Cash Memo Receipt OK]
+  };
+
+  \node[card, fill=SoftGreen, draw=ForestGreen, text width=3.3cm, align=center] at ($(o4.north)+(0,-3.45)$) {
+    \tiny\textcolor{ForestGreen}{\textbf{SHARE 4-DIGIT OTP WITH MANAGER:}}\\
+    \vspace{2pt}
+    \tiny\textbf{[ 4 ] $\;$ [ 8 ] $\;$ [ 2 ] $\;$ [ 9 ]}
+  };
+
+  \node[btnprimary, text width=3.3cm] at ($(o4.north)+(0,-4.3)$) {Confirm Work Done \& Lock Bill};
+  \node[btnsecondary, text width=3.3cm] at ($(o4.north)+(0,-4.85)$) {View Building Fund Ledger};
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of o4] {Screen O4: Proof \& OTP};
+\end{tikzpicture}
+\end{center}
+
+\newpage
+
+% ==============================================================================
+% PAGE 3: TENANT MOBILE APP & ACCESSIBILITY MODES (SCREENS T1, T2, T3, T4)
+% ==============================================================================
+\subsection*{5. Tenant Mobile App \& Accessibility Specifications (Screens T1, T2, T3, T4)}
+
+\begin{center}
+\begin{tikzpicture}[xscale=0.97]
+  % ---------------------------------------------------------------------------
+  % SCREEN T1: TENANT HOME DASHBOARD
+  % ---------------------------------------------------------------------------
+  \node[mobileframe] (t1) at (0,0) {};
+  \node[screenheader] at ($(t1.north)+(0,-0.75)$) {Tenant View $\quad$ Flat 4A};
+
+  \node[card, fill=SoftGreen, draw=ForestGreen, text width=3.3cm] at ($(t1.north)+(0,-1.4)$) {
+    \tiny\textbf{MOVE-IN DATE: 01 SEP 2026}\\
+    \tiny Tenant: Tanvir Ahmed $\cdot$ Records filtered post move-in.
+  };
+
+  \node[card, text width=3.3cm] at ($(t1.north)+(0,-2.3)$) {
+    \tiny\textbf{CURRENT MONTHLY BILL (NOV 2026)}\\
+    \tiny Service Charge + Utilities: \textbf{3,500 BDT}\\
+    \tiny Status: \textcolor{CrimsonError}{\textbf{UNPAID (Due 10 Nov)}}
+  };
+
+  \node[btnprimary, text width=3.3cm] at ($(t1.north)+(0,-3.1)$) {Pay Bill via bKash / Card};
+
+  \node[card, text width=3.3cm] at ($(t1.north)+(0,-3.95)$) {
+    \tiny\textbf{MY REPAIR TICKETS}\\
+    \tiny \#104 Tap Leak $\cdot$ \textcolor{ForestGreen}{\textbf{OTP Ready (4829)}}
+  };
+
+  \node[btnsecondary, text width=3.3cm] at ($(t1.north)+(0,-4.75)$) {Open Ticket Chat (F1-A)};
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of t1] {Screen T1: Tenant Dashboard};
+
+  % ---------------------------------------------------------------------------
+  % SCREEN T2: TICKET-SPECIFIC MESSAGING (F1-A)
+  % ---------------------------------------------------------------------------
+  \node[mobileframe] (t2) at (4.3,0) {};
+  \node[screenheader] at ($(t2.north)+(0,-0.75)$) {Chat: Ticket \#104};
+
+  \node[badgeamber] at ($(t2.north)+(0,-1.2)$) {REPAIR TICKET \#104 (PLUMBING)};
+
+  \node[card, fill=LightGray, text width=3.2cm, align=left] at ($(t2.north)+(0,-1.85)$) {
+    \tiny\textbf{Manager (12:15 PM):}\\
+    Karim plumber is coming at 2:30 PM with spindle.
+  };
+
+  \node[card, fill=SoftGreen, text width=3.2cm, align=right] at ($(t2.north)+(0,-2.65)$) {
+    \tiny\textbf{Tenant (12:18 PM):}\\
+    Okay, I will be home. Please call before entering.
+  };
+
+  \node[card, fill=LightGray, text width=3.2cm, align=left] at ($(t2.north)+(0,-3.45)$) {
+    \tiny\textbf{Manager (03:10 PM):}\\
+    Work finished. Please check photos and share OTP.
+  };
+
+  \node[card, text width=3.3cm] at ($(t2.north)+(0,-4.3)$) {
+    \tiny Type message... \hfill \textbf{[Send]}
+  };
+  \node[btnsecondary, text width=3.3cm] at ($(t2.north)+(0,-4.85)$) {Share OTP (4829) in Chat};
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of t2] {Screen T2: Ticket Chat (F1-A)};
+
+  % ---------------------------------------------------------------------------
+  % SCREEN T3: EASY VIEW / HIGH CONTRAST MODE
+  % ---------------------------------------------------------------------------
+  \node[mobileframe] (t3) at (8.6,0) {};
+  \node[screenheader, fill=DarkSlate] at ($(t3.north)+(0,-0.75)$) {EASY VIEW (200\% SCALE)};
+
+  \node[card, fill=CardBg, draw=DarkSlate, text width=3.3cm, align=center] at ($(t3.north)+(0,-1.55)$) {
+    \small\textbf{FLAT 4A}\\
+    \small\textbf{UNPAID BILL}\\
+    \large\textbf{3,500 BDT}
+  };
+
+  \node[btnamber, text width=3.3cm, minimum height=0.6cm] at ($(t3.north)+(0,-2.65)$) {
+    \small\textbf{PAY BILL NOW}
+  };
+
+  \node[card, fill=SoftAmber, draw=AmberWarning, text width=3.3cm, align=center] at ($(t3.north)+(0,-3.75)$) {
+    \small\textbf{REPAIR \#104}\\
+    \small OTP CODE:\\
+    \large\textbf{4 8 2 9}
+  };
+
+  \node[btnprimary, text width=3.3cm] at ($(t3.north)+(0,-4.85)$) {CALL CARETAKER};
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of t3] {Screen T3: Easy View (200\%)};
+
+  % ---------------------------------------------------------------------------
+  % SCREEN T4: BENGALI LANGUAGE VIEW (BILINGUAL)
+  % ---------------------------------------------------------------------------
+  \node[mobileframe] (t4) at (12.9,0) {};
+  \node[screenheader] at ($(t4.north)+(0,-0.75)$) {BashaCare -- Flat 4A};
+
+  \node[card, fill=SoftGreen, text width=3.3cm] at ($(t4.north)+(0,-1.4)$) {
+    \tiny\textbf{Monthly Bill (November):}\\
+    \tiny Total Amount: \textbf{3,500 BDT}\\
+    \tiny Status: \textcolor{CrimsonError}{\textbf{Unpaid (Due 10 Nov)}}
+  };
+
+  \node[btnprimary, text width=3.3cm] at ($(t4.north)+(0,-2.25)$) {Pay Bill via bKash};
+
+  \node[card, text width=3.3cm] at ($(t4.north)+(0,-3.1)$) {
+    \tiny\textbf{Active Repair Task:}\\
+    \tiny \#104 Tap Leak $\cdot$ Work Completed\\
+    \tiny OTP Code: \textbf{4 8 2 9}
+  };
+
+  \node[btnsecondary, text width=3.3cm] at ($(t4.north)+(0,-3.95)$) {Report New Problem};
+  \node[btnamber, text width=3.3cm] at ($(t4.north)+(0,-4.5)$) {Emergency Contacts};
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of t4] {Screen T4: Bengali Language UI};
+\end{tikzpicture}
+\end{center}
+
+\newpage
+
+% ==============================================================================
+% PAGE 4: BUILDING MANAGER MOBILE APP (SCREENS M1, M2, M3, M4)
+% ==============================================================================
+\subsection*{6. Building Manager Mobile App (Caretaker/Super - Screens M1, M2, M3, M4)}
+
+\begin{center}
+\begin{tikzpicture}[xscale=0.97]
+  % ---------------------------------------------------------------------------
+  % SCREEN M1: MANAGER COMMAND CENTER
+  % ---------------------------------------------------------------------------
+  \node[mobileframe] (m1) at (0,0) {};
+  \node[screenheader] at ($(m1.north)+(0,-0.75)$) {Manager (Super) $\quad$ BashaCare};
+
+  \node[card, fill=SoftAmber, draw=AmberWarning, text width=3.3cm] at ($(m1.north)+(0,-1.4)$) {
+    \tiny\textbf{OFFLINE BASEMENT QUEUE: 2 Jobs}\\
+    \tiny 2 photos (180 KB) saved in pump room. Auto-syncs when online.
+  };
+
+  \node[font=\tiny\bfseries, text=DarkSlate] at ($(m1.north)+(-1.0,-2.05)$) {ACTIVE FIELD TASKS};
+
+  \node[card, text width=3.3cm] at ($(m1.north)+(0,-2.65)$) {
+    \tiny\textbf{\#104 Flat 4A} $\cdot$ Plumbing (12PM-5PM)\\
+    \tiny Tap leak $\rightarrow$ \textbf{Complete \& Bill (M3)}
+  };
+
+  \node[card, fill=SoftAmber, text width=3.3cm] at ($(m1.north)+(0,-3.55)$) {
+    \tiny\textbf{\#103 Common} $\cdot$ Submersible Pump\\
+    \tiny $>$2,000 BDT $\rightarrow$ \textbf{Send Estimate (M2)}
+  };
+
+  \node[btnprimary, text width=3.3cm] at ($(m1.north)+(0,-4.35)$) {+ Log Proxy Ticket for Owner};
+  \node[btnsecondary, text width=3.3cm] at ($(m1.north)+(0,-4.85)$) {Routine Utility Logs (M4)};
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of m1] {Screen M1: Command Center};
+
+  % ---------------------------------------------------------------------------
+  % SCREEN M2: COST ESTIMATE \& EMERGENCY OVERRIDE
+  % ---------------------------------------------------------------------------
+  \node[mobileframe] (m2) at (4.3,0) {};
+  \node[screenheader] at ($(m2.north)+(0,-0.75)$) {Estimate ($>$2k BDT) $\quad$ \#103};
+
+  \node[card, text width=3.3cm] at ($(m2.north)+(0,-1.5)$) {
+    \tiny\textbf{ESTIMATED PARTS / REWINDING:}\\
+    \tiny 3,500 BDT\\
+    \vspace{2pt}
+    \tiny\textbf{ESTIMATED MISTRI LABOR (MOZURI):}\\
+    \tiny 1,000 BDT\\
+    \hrulefill\\
+    \tiny\textbf{Total Estimate: 4,500 BDT}
+  };
+
+  \node[btnprimary, text width=3.3cm] at ($(m2.north)+(0,-2.65)$) {Send Estimate for Approval};
+
+  \node[card, fill=SoftRed, draw=CrimsonError, text width=3.3cm] at ($(m2.north)+(0,-3.65)$) {
+    \tiny\textbf{MIDNIGHT / URGENT BREAKDOWN?}\\
+    \tiny Water stopped / power emergency bypasses pre-approval bottleneck.
+  };
+
+  \node[btnred, text width=3.3cm] at ($(m2.north)+(0,-4.65)$) {! EMERGENCY OVERRIDE NOW};
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of m2] {Screen M2: Estimate \& Override};
+
+  % ---------------------------------------------------------------------------
+  % SCREEN M3: ALL-IN-ONE JOB COMPLETION
+  % ---------------------------------------------------------------------------
+  \node[mobileframe] (m3) at (8.6,0) {};
+  \node[screenheader] at ($(m3.north)+(0,-0.75)$) {Complete Job $\quad$ \#104};
+
+  \node[card, text width=3.3cm] at ($(m3.north)+(0,-1.4)$) {
+    \tiny\textbf{VENDOR / MISTRI (NO APP LOGIN):}\\
+    \tiny Karim Plumber (01711-889900)
+  };
+
+  \node[card, text width=3.3cm] at ($(m3.north)+(0,-2.35)$) {
+    \tiny Parts: 120 BDT $\cdot$ Labor: 300 BDT\\
+    \tiny Petty Transport: 50 BDT (Max 500 BDT)\\
+    \tiny\textbf{TOTAL COST: 470 BDT}
+  };
+
+  \node[card, fill=LightGray, text width=3.3cm] at ($(m3.north)+(0,-3.3)$) {
+    \tiny Paid By: \textbf{[X] Petty Cash} $\;$ [ ] Committee\\
+    \tiny Billed To: \textbf{[X] Flat 4A} $\;$ [ ] Common
+  };
+
+  \node[btnsecondary, text width=3.3cm] at ($(m3.north)+(0,-4.1)$) {+ Snap Before / After / Memo};
+  \node[btnprimary, text width=3.3cm] at ($(m3.north)+(0,-4.65)$) {Save \& Share WhatsApp PDF};
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of m3] {Screen M3: All-in-One Job};
+
+  % ---------------------------------------------------------------------------
+  % SCREEN M4: ROUTINE UTILITY LOGS \& KHATAS
+  % ---------------------------------------------------------------------------
+  \node[mobileframe] (m4) at (12.9,0) {};
+  \node[screenheader] at ($(m4.north)+(0,-0.75)$) {Routine Utility Logs};
+
+  \node[card, fill=SoftGreen, text width=3.3cm, align=center] at ($(m4.north)+(0,-1.35)$) {
+    \tiny\textbf{[X] Generator} $\;$ [ ] Water Tank $\;$ [ ] Lift
+  };
+
+  \node[card, text width=3.3cm] at ($(m4.north)+(0,-2.2)$) {
+    \tiny\textbf{DIESEL PURCHASED (LITERS):}\\
+    \tiny 40 Liters\\
+    \vspace{2pt}
+    \tiny\textbf{TOTAL FUEL COST:}\\
+    \tiny 4,360 BDT
+  };
+
+  \node[card, text width=3.3cm] at ($(m4.north)+(0,-3.25)$) {
+    \tiny\textbf{GENERATOR METER RUN HOURS:}\\
+    \tiny 142.5 Hrs
+  };
+
+  \node[btnsecondary, text width=3.3cm] at ($(m4.north)+(0,-4.05)$) {+ Upload Fuel Pump Cash Memo};
+  \node[btnprimary, text width=3.3cm] at ($(m4.north)+(0,-4.65)$) {Save Generator Log Entry};
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of m4] {Screen M4: Utility Logs};
+\end{tikzpicture}
+\end{center}
+
+\newpage
+
+% ==============================================================================
+% PAGE 5: BUILDING COMMITTEE WEB ADMIN PANEL (SCREENS W1, W2, W3)
+% ==============================================================================
+\subsection*{7. Building Committee Web Admin Panel (Screens W1, W2, W3)}
+
+\begin{center}
+\begin{tikzpicture}
+  % ---------------------------------------------------------------------------
+  % SCREEN W1: COMMITTEE DASHBOARD \& APPROVALS
+  % ---------------------------------------------------------------------------
+  \node[desktopframe] (w1) at (0,0) {};
+  \node[browserbar] at ($(w1.north)+(0,-0.25)$) {https://admin.bashacare.app/greenview-uttara/dashboard $\quad$ [BashaCare Admin Web]};
+
+  % Dashboard Widgets
+  \node[card, fill=SoftGreen, draw=ForestGreen, text width=5.0cm, align=center] at ($(w1.north)+(-5.5,-1.1)$) {
+    \tiny\textbf{COMMON FUND SPEND (NOV 2026)}\\
+    \small\textbf{18,450 BDT}
+  };
+  \node[card, fill=SoftAmber, draw=AmberWarning, text width=5.0cm, align=center] at ($(w1.north)+(0,-1.1)$) {
+    \tiny\textbf{PENDING APPROVALS}\\
+    \small\textbf{1 Repair ($>$2,000 BDT)}
+  };
+  \node[card, fill=LightGray, draw=SlateGray, text width=5.0cm, align=center] at ($(w1.north)+(5.5,-1.1)$) {
+    \tiny\textbf{MANAGER PETTY CASH DUE}\\
+    \small\textbf{3,120 BDT}
+  };
+
+  % Approval Table
+  \node[font=\tiny\bfseries, text=DarkSlate] at ($(w1.north)+(-6.2,-1.85)$) {ACTION REQUIRED: HIGH-COST \& EMERGENCY AUDIT QUEUE};
+  \node[card, text width=16.5cm] at ($(w1.north)+(0,-2.8)$) {
+    \tiny\textbf{ID $\quad$ ITEM / AREA $\qquad\qquad\quad$ COST ESTIMATE $\quad$ SUBMITTED BY $\qquad$ AUDIT / APPROVAL ACTION}\\
+    \hrulefill\\
+    \tiny \#103 $\;$ Submersible Pump Rewinding $\quad$ 4,500 BDT $\qquad\qquad$ Manager Super $\quad$ \textbf{[Approve Estimate]} $\quad$ [Reject]\\
+    \tiny \#101 $\;$ Main DB Breaker Emergency $\quad$ 3,200 BDT $\qquad\qquad$ Manager (Override) $\;\;$ \textbf{[Audit Memo \& Lock Row]}
+  };
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.1cm of w1] {Screen W1: Committee Web Dashboard \& High-Cost Approval Queue};
+
+  % ---------------------------------------------------------------------------
+  % SCREEN W2: MAINTENANCE LEDGER \& FINANCIAL IMMUTABILITY
+  % ---------------------------------------------------------------------------
+  \node[desktopframe] (w2) at (0,-5.8) {};
+  \node[browserbar] at ($(w2.north)+(0,-0.25)$) {https://admin.bashacare.app/greenview-uttara/ledger $\quad$ [Export Excel / PDF Audit]};
+
+  \node[font=\tiny\bfseries, text=DarkSlate] at ($(w2.north)+(-6.0,-0.8)$) {MAINTENANCE LEDGER \& FINANCIAL AUDIT (NOV 2026)};
+  \node[btnprimary, text width=3.0cm] at ($(w2.north)+(4.0,-0.8)$) {Export Excel (.xlsx)};
+  \node[btnsecondary, text width=3.0cm] at ($(w2.north)+(7.3,-0.8)$) {Export Bilingual PDF};
+
+  \node[card, text width=16.5cm] at ($(w2.north)+(0,-2.3)$) {
+    \tiny\textbf{ID $\quad$ FLAT/AREA $\quad$ CATEGORY $\quad$ VENDOR $\qquad\qquad$ TOTAL $\quad$ PAID BY $\qquad\quad$ AUDIT STATUS}\\
+    \hrulefill\\
+    \tiny \#104 $\;$ Flat 4A $\qquad$ Plumbing $\qquad$ Karim Plumber $\quad$ 470 BDT $\quad$ Manager Petty $\quad$ \textcolor{ForestGreen}{\textbf{[LOCKED -- OTP VERIFIED]}}\\
+    \tiny \#102 $\;$ Common $\qquad$ Lift AMC $\qquad$ Otis BD Ltd $\qquad$ 8,000 BDT $\;$ Committee Fund $\;$ \textcolor{ForestGreen}{\textbf{[LOCKED -- COMMITTEE APPROVED]}}\\
+    \tiny \#101 $\;$ Common $\qquad$ Electrical $\quad$ Ratan Electrician $\;$ 3,200 BDT $\;$ Manager Petty $\quad$ \textcolor{AmberWarning}{\textbf{[LOCKED -- EMERGENCY OVERRIDE]}}
+  };
+
+  \node[card, fill=SoftAmber, draw=AmberWarning, text width=16.5cm] at ($(w2.north)+(0,-3.75)$) {
+    \tiny\textbf{* FINANCIAL IMMUTABILITY RULE:} Locked ledger rows cannot be edited silently by Manager or individual Admins. Post-lock corrections require an official Treasurer Credit Note with a permanent audit trail.
+  };
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.1cm of w2] {Screen W2: Immutable Maintenance Ledger \& Audit Export};
+\end{tikzpicture}
+\end{center}
+
+\newpage
+
+% ==============================================================================
+% PAGE 6: SERVICE CHARGE BILLING, PAYMENTS & VERIFICATION (SCREENS B1, B2, B3, B4)
+% ==============================================================================
+\subsection*{8. Service Charge Billing, Payments \& Verification (Screens B1, B2, B3, B4)}
+
+\begin{center}
+\begin{tikzpicture}[xscale=0.97]
+  % ---------------------------------------------------------------------------
+  % SCREEN B1: MY BILLS STANDARD LIST
+  % ---------------------------------------------------------------------------
+  \node[mobileframe] (b1) at (0,0) {};
+  \node[screenheader] at ($(b1.north)+(0,-0.75)$) {My Bills $\quad$ Flat 4A};
+
+  \node[card, fill=SoftGreen, text width=3.3cm, align=center] at ($(b1.north)+(0,-1.35)$) {
+    \tiny\textbf{[X] All Bills} $\;$ [ ] Unpaid $\;$ [ ] History
+  };
+
+  \node[card, fill=SoftRed, draw=CrimsonError, text width=3.3cm] at ($(b1.north)+(0,-2.2)$) {
+    \tiny\textbf{NOV 2026 SERVICE CHARGE}\\
+    \tiny Amount: \textbf{3,500 BDT} $\cdot$ Due: 10 Nov\\
+    \tiny Status: \textcolor{CrimsonError}{\textbf{UNPAID}}\\
+    \vspace{2pt}
+    \tiny\textbf{[Pay Bill Now (B3)]}
+  };
+
+  \node[card, text width=3.3cm] at ($(b1.north)+(0,-3.45)$) {
+    \tiny\textbf{OCT 2026 SERVICE CHARGE}\\
+    \tiny Amount: 3,500 BDT $\cdot$ Paid: 05 Oct\\
+    \tiny Status: \textcolor{ForestGreen}{\textbf{PAID (bKash)}}
+  };
+
+  \node[btnsecondary, text width=3.3cm] at ($(b1.north)+(0,-4.35)$) {Download Official PDF Receipt};
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of b1] {Screen B1: My Bills List};
+
+  % ---------------------------------------------------------------------------
+  % SCREEN B2: BILL DETAILS \& BREAKDOWN
+  % ---------------------------------------------------------------------------
+  \node[mobileframe] (b2) at (4.3,0) {};
+  \node[screenheader] at ($(b2.north)+(0,-0.75)$) {Bill Details $\quad$ Nov 2026};
+
+  \node[card, text width=3.3cm] at ($(b2.north)+(0,-1.5)$) {
+    \tiny\textbf{ITEMIZED BREAKDOWN:}\\
+    \tiny Fixed Service Charge: \hfill 2,500 BDT\\
+    \tiny Water Pump Share: \hfill 500 BDT\\
+    \tiny Generator Diesel Share: \hfill 500 BDT\\
+    \hrulefill\\
+    \tiny\textbf{Total Payable:} \hfill \textbf{3,500 BDT}
+  };
+
+  \node[card, fill=SoftAmber, draw=AmberWarning, text width=3.3cm] at ($(b2.north)+(0,-2.75)$) {
+    \tiny\textbf{LATE FINE NOTICE:}\\
+    500 BDT late fee applies automatically if payment is made after 10 Nov 2026.
+  };
+
+  \node[btnprimary, text width=3.3cm] at ($(b2.north)+(0,-3.75)$) {Proceed to Payment Option};
+  \node[btnsecondary, text width=3.3cm] at ($(b2.north)+(0,-4.35)$) {Download Unpaid Bill PDF};
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of b2] {Screen B2: Bill Details};
+
+  % ---------------------------------------------------------------------------
+  % SCREEN B3: HOSTED BKASH CHECKOUT (CCT)
+  % ---------------------------------------------------------------------------
+  \node[mobileframe] (b3) at (8.6,0) {};
+  \node[screenheader, fill=bKashPink] at ($(b3.north)+(0,-0.75)$) {bKash Payment Gateway};
+
+  \node[card, fill=WarmSand, draw=bKashPink, text width=3.3cm, align=center] at ($(b3.north)+(0,-1.55)$) {
+    \tiny\textcolor{bKashPink}{\textbf{bKash ONLINE CHECKOUT}}\\
+    \tiny Merchant: BashaCare Greenview\\
+    \tiny Total Amount: \textbf{3,500 BDT}
+  };
+
+  \node[card, text width=3.3cm] at ($(b3.north)+(0,-2.55)$) {
+    \tiny\textbf{ENTER bKASH ACCOUNT NUMBER:}\\
+    \tiny 01819 - 223344
+  };
+
+  \node[card, text width=3.3cm] at ($(b3.north)+(0,-3.35)$) {
+    \tiny\textbf{ENTER 5-DIGIT bKASH PIN:}\\
+    \tiny [ * ] [ * ] [ * ] [ * ] [ * ]
+  };
+
+  \node[btnprimary, fill=bKashPink, text width=3.3cm] at ($(b3.north)+(0,-4.25)$) {Confirm 3,500 BDT Payment};
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of b3] {Screen B3: bKash Gateway};
+
+  % ---------------------------------------------------------------------------
+  % SCREEN B4: SERVER VERIFICATION \& RECEIPT
+  % ---------------------------------------------------------------------------
+  \node[mobileframe] (b4) at (12.9,0) {};
+  \node[screenheader] at ($(b4.north)+(0,-0.75)$) {Payment Status};
+
+  \node[card, fill=SoftGreen, draw=ForestGreen, text width=3.3cm, align=center] at ($(b4.north)+(0,-1.55)$) {
+    \tiny\textcolor{ForestGreen}{\textbf{PAYMENT VERIFIED \& SETTLED!}}\\
+    \vspace{2pt}
+    \tiny TrxID: \textbf{BK8X99201A}\\
+    \tiny Date: 05 Nov 2026 $\cdot$ 3,500 BDT
+  };
+
+  \node[card, text width=3.3cm] at ($(b4.north)+(0,-2.75)$) {
+    \tiny Account: Flat 4A (Tanvir Ahmed)\\
+    \tiny Payment Method: bKash Online\\
+    \tiny Building Fund Ledger: Reconciled
+  };
+
+  \node[btnprimary, text width=3.3cm] at ($(b4.north)+(0,-3.75)$) {Download Official PDF Receipt};
+  \node[btnsecondary, text width=3.3cm] at ($(b4.north)+(0,-4.35)$) {Back to Home Dashboard};
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of b4] {Screen B4: Payment Verified};
+\end{tikzpicture}
+\end{center}
+
+\newpage
+
+% ==============================================================================
+% PAGE 7: FIVE NATIVE PDF DOCUMENT TYPES (F2-A TEMPLATES)
+% ==============================================================================
+\subsection*{9. Five Native PDF Document Types (F2-A Wireframe Templates)}
+
+\begin{center}
+\begin{tikzpicture}[xscale=0.97]
+  % ---------------------------------------------------------------------------
+  % DOC 1: MONTHLY SERVICE CHARGE BILL (A4)
+  % ---------------------------------------------------------------------------
+  \node[card, fill=CardBg, draw=SlateGray, minimum width=3.8cm, minimum height=5.2cm] (d1) at (0,0) {};
+  \node[font=\tiny\bfseries, text=ForestGreen] at ($(d1.north)+(0,-0.4)$) {GREENVIEW APARTMENTS};
+  \node[font=\tiny, text=SlateGray] at ($(d1.north)+(0,-0.7)$) {Monthly Service Charge Bill (Nov)};
+  \node[card, fill=SoftAmber, text width=3.2cm, align=center] at ($(d1.north)+(0,-1.3)$) {
+    \tiny\textbf{UNPAID BILL WATERMARK}
+  };
+  \node[card, text width=3.2cm] at ($(d1.north)+(0,-2.4)$) {
+    \tiny Flat 4A $\cdot$ Resident: Tanvir\\
+    \tiny Fixed Charge: 2,500 BDT\\
+    \tiny Water \& Fuel: 1,000 BDT\\
+    \tiny\textbf{Total Due: 3,500 BDT}
+  };
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of d1] {Doc 1: Monthly Bill (BN/EN)};
+
+  % ---------------------------------------------------------------------------
+  % DOC 2: PAID SERVICE CHARGE RECEIPT (A5/A4)
+  % ---------------------------------------------------------------------------
+  \node[card, fill=CardBg, draw=SlateGray, minimum width=3.8cm, minimum height=5.2cm] (d2) at (4.3,0) {};
+  \node[font=\tiny\bfseries, text=ForestGreen] at ($(d2.north)+(0,-0.4)$) {MONEY RECEIPT (PAID)};
+  \node[card, fill=SoftGreen, draw=ForestGreen, text width=3.2cm, align=center] at ($(d2.north)+(0,-1.1)$) {
+    \tiny\textcolor{ForestGreen}{\textbf{[VERIFIED SEAL]}}\\
+    \tiny TrxID: BK8X99201A
+  };
+  \node[card, text width=3.2cm] at ($(d2.north)+(0,-2.3)$) {
+    \tiny Received From: Tanvir Ahmed\\
+    \tiny Amount: 3,500 BDT\\
+    \tiny Date: 05 Nov 2026
+  };
+  \node[font=\tiny, text=SlateGray] at ($(d2.north)+(0,-3.3)$) {Signed: Treasurer / Caretaker};
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of d2] {Doc 2: Paid Receipt (BN/EN)};
+
+  % ---------------------------------------------------------------------------
+  % DOC 3: REPAIR EXPENSE \& PETTY CASH VOUCHER
+  % ---------------------------------------------------------------------------
+  \node[card, fill=CardBg, draw=SlateGray, minimum width=3.8cm, minimum height=5.2cm] (d3) at (8.6,0) {};
+  \node[font=\tiny\bfseries, text=ForestGreen] at ($(d3.north)+(0,-0.4)$) {REPAIR VOUCHER \#104};
+  \node[card, text width=3.2cm] at ($(d3.north)+(0,-1.3)$) {
+    \tiny Flat 4A Bathroom Tap Leak\\
+    \tiny Vendor: Karim Plumber\\
+    \tiny Parts: 120 BDT $\cdot$ Labor: 300 BDT\\
+    \tiny Transport (Bhara): 50 BDT\\
+    \tiny\textbf{Total Billed: 470 BDT}
+  };
+  \node[card, fill=LightGray, text width=3.2cm, align=center] at ($(d3.north)+(0,-2.6)$) {
+    \tiny [Before Photo] $\;$ [After Photo]
+  };
+  \node[font=\tiny, text=ForestGreen] at ($(d3.north)+(0,-3.3)$) {OTP Signature: Verified (4829)};
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of d3] {Doc 3: Repair Voucher (BN/EN)};
+
+  % ---------------------------------------------------------------------------
+  % DOC 4: COMMITTEE MONTHLY STATEMENT
+  % ---------------------------------------------------------------------------
+  \node[card, fill=CardBg, draw=SlateGray, minimum width=3.8cm, minimum height=5.2cm] (d4) at (12.9,0) {};
+  \node[font=\tiny\bfseries, text=ForestGreen] at ($(d4.north)+(0,-0.4)$) {COMMITTEE STATEMENT};
+  \node[card, text width=3.2cm] at ($(d4.north)+(0,-1.3)$) {
+    \tiny Month: November 2026\\
+    \tiny Total Service Collection: 42,000 BDT\\
+    \tiny Common Expenses: 18,450 BDT\\
+    \tiny\textbf{Net Fund Balance: 23,550 BDT}
+  };
+  \node[card, fill=SoftAmber, text width=3.2cm] at ($(d4.north)+(0,-2.5)$) {
+    \tiny Auditor Notes: Generator fuel \& Lift AMC reconciled.
+  };
+  \node[font=\tiny, text=SlateGray] at ($(d4.north)+(0,-3.3)$) {Signed: President \& Treasurer};
+  \node[font=\tiny\bfseries, text=DarkSlate, below=0.15cm of d4] {Doc 4: Monthly Statement};
+\end{tikzpicture}
+\end{center}
+
+\newpage
+
+% ==============================================================================
+% PAGE 8: SYSTEM STATE MATRIX & ACCESSIBILITY SPECIFICATIONS
+% ==============================================================================
+\subsection*{10. System State Matrix, Security \& Accessibility Specifications}
+
+\begin{table}[h!]
+\centering
+\tiny
+\caption*{\textbf{Table 1: Role-Based Access Control (RBAC) \& System State Matrix}}
+\begin{tabularx}{\textwidth}{lXXX}
+\toprule
+\textbf{Role} & \textbf{Data Boundary \& View Scope} & \textbf{Allowed Actions} & \textbf{Restricted Operations} \\
+\midrule
+\textbf{Flat Owner} & Full historical records of flat from building origin; building common fund ledger. & Approve repairs $>$ 2k BDT, view all past tenants, verify OTP closure, pay bills. & Cannot alter historical bill amounts or delete repair records. \\
+\midrule
+\textbf{Tenant} & Records filtered strictly from \texttt{moveInDate} forward; active flat repair tickets. & Report repairs, pay active monthly bills, chat on ticket (F1-A), share OTP code. & Cannot view pre-move-in history or approve major structural capital expenses. \\
+\midrule
+\textbf{Building Manager} & Active field task queue, vendor directory, offline basement queue, utility khatas. & Log proxy tickets, call mistri, upload photo proof, log parts/mozuri, request petty cash. & Cannot lock bills without resident OTP or approve estimates $>$ 2k BDT without committee. \\
+\midrule
+\textbf{Committee Admin} & Building-wide financial ledger, petty cash audits, flat owner/tenant directory. & Approve estimates $>$ 2k BDT, audit emergency overrides, issue credit notes, export Excel/PDF. & Cannot modify locked transaction rows without audited credit adjustment notes. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\vspace{0.2cm}
+\begin{table}[h!]
+\centering
+\tiny
+\caption*{\textbf{Table 2: Design Tokens, Accessibility \& System States Specification}}
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+\textbf{Specification Domain} & \textbf{Standard View Mode} & \textbf{Easy View / High Contrast Mode (200\%)} \\
+\midrule
+\textbf{Color Tokens} & Forest Green (\#047857), Warm Sand (\#FDFBF7), Slate Gray (\#334155). & Dark Slate background, High contrast text, Amber Warning callouts. \\
+\midrule
+\textbf{Touch Targets} & Minimum 48dp $\times$ 48dp for standard buttons and inputs. & Minimum 56dp $\times$ 56dp extra large touch targets across all screens. \\
+\midrule
+\textbf{Typography Scale} & Heading: 18sp Bold, Body: 14sp Regular, Caption: 12sp. & Heading: 24sp Bold, Body: 18sp SemiBold, Caption: 16sp. \\
+\midrule
+\textbf{Offline \& Queue State} & 200 KB WebP compressed photo queue in local Room DB. & Persistent Offline Banner: \emph{"Offline Mode -- 2 items queued"}. \\
+\midrule
+\textbf{Bilingual Support} & Dynamic runtime toggle between English and Bengali strings. & Complete Bengali UTF-8 font support (\emph{Noto Sans Bengali}). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\vspace{0.4cm}
+\begin{center}
+  \small\textbf{--- END OF WIREFRAME SPECIFICATION DOCUMENT ---}
+\end{center}
+
+\end{document}

@@ -1,0 +1,703 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BashaCare Cloud Firestore Schema",
+  "projectId": "bashacare-2f65e",
+  "extractionMethod": "hybrid_live_bounded_and_source_crosscheck",
+  "samplingConstraints": {
+    "readOnly": true,
+    "topLevelDocLimitPerCollection": 15,
+    "subcollectionProbeLimitPerCollection": 5,
+    "subcollectionDocLimit": 10,
+    "valuesExported": false,
+    "piiRedacted": true
+  },
+  "sourcesCrossChecked": [
+    "live_firestore_read_only_sample",
+    "firebase/firestore.rules",
+    "firebase/firestore.indexes.json",
+    "web/src/types/accounting.ts",
+    "web/src/types/documents.ts",
+    "web/src/types/feedback.ts",
+    "web/src/lib/exportUtils.ts",
+    "web/src/lib/documents/documentServer.ts",
+    "web/src/lib/ticketConversationServer.ts",
+    "web/src/lib/ticketOtpServer.ts",
+    "web/src/app/api/**",
+    "android/app/src/main/java/com/imono/bashacare/data/model/*.kt"
+  ],
+  "collections": {
+    "users": {
+      "path": "users/{uid}",
+      "docIdPattern": "{uid}",
+      "discoveryStatus": "live_sampled",
+      "sampledDocs": 15,
+      "accessControl": "Authenticated self read/safe self-profile update, approved same-building member read, pending member read by building admin/manager, bounded committee membership update; delete forbidden.",
+      "logicalReferences": {
+        "uid": "firebase_auth.uid",
+        "activeBuildingId": "buildings/{buildingId}",
+        "invitedBy": "users/{uid}",
+        "memberships.<buildingId>.buildingId": "buildings/{buildingId}"
+      },
+      "fields": {
+        "uid": { "types": ["string"], "source": "live+code" },
+        "fullName": { "types": ["string"], "source": "live+code" },
+        "username": { "types": ["string"], "source": "live+code" },
+        "email": { "types": ["string"], "source": "live+code" },
+        "phone": { "types": ["string"], "source": "live+code" },
+        "emailVerified": { "types": ["boolean"], "source": "live" },
+        "activeBuildingId": { "types": ["string"], "source": "live+code" },
+        "role": { "types": ["string"], "source": "live+code", "note": "Top-level legacy/summary role synced with active membership" },
+        "flatId": { "types": ["string"], "source": "live+code" },
+        "authMethod": { "types": ["string"], "optional": true, "source": "live+code" },
+        "authProvider": { "types": ["string"], "optional": true, "source": "live+code" },
+        "invitedBy": { "types": ["string"], "optional": true, "source": "live+code" },
+        "isFoundingOwner": { "types": ["boolean"], "optional": true, "source": "code" },
+        "mustChangePassword": { "types": ["boolean"], "optional": true, "source": "live+code" },
+        "profileCompleted": { "types": ["boolean"], "optional": true, "source": "live+code" },
+        "createdAt": { "types": ["number", "timestamp"], "optional": true, "source": "live+code" },
+        "updatedAt": { "types": ["number", "timestamp"], "optional": true, "source": "live+code" },
+        "memberships": {
+          "types": ["map"],
+          "keyPattern": "<buildingId>",
+          "source": "live+code",
+          "mapValueFields": {
+            "buildingId": { "types": ["string"], "source": "live+code" },
+            "apartmentCode": { "types": ["string"], "source": "live+code" },
+            "buildingName": { "types": ["string"], "source": "live+code" },
+            "role": { "types": ["string"], "enum": ["admin", "manager", "owner", "tenant"], "source": "live+code" },
+            "flatId": { "types": ["string"], "source": "live+code" },
+            "flatIds": { "types": ["array"], "elementTypes": ["string"], "optional": true, "source": "live+code" },
+            "status": { "types": ["string"], "enum": ["pending", "approved", "rejected"], "source": "live+code" },
+            "isFoundingOwner": { "types": ["boolean"], "source": "live+code" },
+            "tenantMoveInDate": { "types": ["number"], "optional": true, "source": "code" },
+            "joinedAt": { "types": ["number"], "source": "live+code" },
+            "approvedAt": { "types": ["number", "null"], "optional": true, "source": "live+code" }
+          }
+        }
+      }
+    },
+    "usernames": {
+      "path": "usernames/{username}",
+      "docIdPattern": "{lowercase_username}",
+      "discoveryStatus": "live_sampled",
+      "sampledDocs": 15,
+      "accessControl": "Public get (login lookup); list, update, delete forbidden; authenticated create matching auth.uid.",
+      "logicalReferences": { "uid": "users/{uid}" },
+      "fields": {
+        "username": { "types": ["string"], "optional": true, "source": "live+code" },
+        "email": { "types": ["string"], "source": "live+code" },
+        "uid": { "types": ["string"], "source": "live+code" },
+        "createdAt": { "types": ["number"], "optional": true, "source": "live+code" }
+      }
+    },
+    "buildings": {
+      "path": "buildings/{buildingId}",
+      "docIdPattern": "{buildingId}",
+      "discoveryStatus": "live_sampled",
+      "sampledDocs": 1,
+      "accessControl": "Authenticated read (join lookup); creator write on create; founding owner or building admin update; delete forbidden.",
+      "compositeIndexes": ["(apartmentCode ASC, createdAt DESC)"],
+      "logicalReferences": {
+        "createdBy": "users/{uid}",
+        "documentBranding.updatedByUid": "users/{uid}"
+      },
+      "fields": {
+        "id": { "types": ["string"], "source": "live" },
+        "buildingId": { "types": ["string"], "optional": true, "source": "code" },
+        "name": { "types": ["string"], "source": "live+code" },
+        "address": { "types": ["string"], "source": "live+code" },
+        "apartmentCode": { "types": ["string"], "source": "live+code" },
+        "createdBy": { "types": ["string"], "source": "live+code" },
+        "createdByName": { "types": ["string"], "optional": true, "source": "live" },
+        "majorRepairThreshold": { "types": ["number"], "source": "live+code" },
+        "pettyCashCap": { "types": ["number"], "source": "live+code" },
+        "managerPhone": { "types": ["string"], "optional": true, "source": "code" },
+        "monthlyServiceCharge": { "types": ["number"], "optional": true, "source": "code" },
+        "paymentDueDay": { "types": ["number"], "optional": true, "source": "code" },
+        "bkashNumber": { "types": ["string"], "optional": true, "source": "code" },
+        "paymentInstructions": { "types": ["string"], "optional": true, "source": "code" },
+        "activeNotice": { "types": ["string"], "optional": true, "source": "code" },
+        "commonFundBalance": { "types": ["number"], "optional": true, "source": "code" },
+        "pettyCashBalance": { "types": ["number"], "optional": true, "source": "code" },
+        "createdAt": { "types": ["number"], "source": "live+code" },
+        "updatedAt": { "types": ["number"], "optional": true, "source": "live+code" },
+        "documentBranding": {
+          "types": ["map"],
+          "optional": true,
+          "source": "code",
+          "nestedFields": {
+            "buildingNameOverride": { "types": ["string"], "optional": true },
+            "buildingAddress": { "types": ["string"], "optional": true },
+            "committeeName": { "types": ["string"], "optional": true },
+            "contactPhone": { "types": ["string"], "optional": true },
+            "contactEmail": { "types": ["string"], "optional": true },
+            "logoUrl": { "types": ["string"], "optional": true },
+            "signatoryName": { "types": ["string"], "optional": true },
+            "signatoryTitle": { "types": ["string"], "optional": true },
+            "documentPrefix": { "types": ["string"], "optional": true },
+            "updatedAt": { "types": ["number"], "optional": true },
+            "updatedByUid": { "types": ["string"], "optional": true },
+            "updatedByName": { "types": ["string"], "optional": true }
+          }
+        }
+      }
+    },
+    "join_requests": {
+      "path": "join_requests/{requestId}",
+      "docIdPattern": "{autoId}",
+      "discoveryStatus": "live_sampled",
+      "sampledDocs": 6,
+      "accessControl": "Self uid or building admin/manager read; resident/admin/manager create bounded to owner/tenant roles; admin/manager/self-pending update; self/admin delete.",
+      "compositeIndexes": ["(buildingId ASC, status ASC, createdAt DESC)"],
+      "logicalReferences": {
+        "buildingId": "buildings/{buildingId}",
+        "uid": "users/{uid}",
+        "reviewedBy": "users/{uid}"
+      },
+      "fields": {
+        "id": { "types": ["string"], "source": "live+code" },
+        "buildingId": { "types": ["string"], "source": "live+code" },
+        "buildingName": { "types": ["string"], "source": "live+code" },
+        "apartmentCode": { "types": ["string"], "source": "live+code" },
+        "uid": { "types": ["string"], "source": "live+code" },
+        "fullName": { "types": ["string"], "source": "live+code" },
+        "username": { "types": ["string"], "source": "live+code" },
+        "email": { "types": ["string"], "source": "live+code" },
+        "phone": { "types": ["string"], "source": "live+code" },
+        "flatId": { "types": ["string"], "source": "live+code" },
+        "role": { "types": ["string"], "source": "live+code" },
+        "status": { "types": ["string"], "enum": ["pending", "approved", "rejected"], "source": "live+code" },
+        "tenantMoveInDate": { "types": ["number"], "source": "live+code" },
+        "reviewedBy": { "types": ["string"], "optional": true, "source": "live+code" },
+        "reviewedAt": { "types": ["number"], "optional": true, "source": "live+code" },
+        "createdAt": { "types": ["number"], "source": "live+code" }
+      }
+    },
+    "flats": {
+      "path": "flats/{flatDocId}",
+      "docIdPattern": "{buildingId}_{flatId}",
+      "discoveryStatus": "live_sampled",
+      "sampledDocs": 14,
+      "accessControl": "Approved building member read; manager/admin create & update; admin-only delete.",
+      "compositeIndexes": ["(buildingId ASC, flatId ASC)"],
+      "logicalReferences": {
+        "buildingId": "buildings/{buildingId}",
+        "ownerId": "users/{uid}",
+        "ownerUid": "users/{uid}",
+        "activeTenantId": "users/{uid}",
+        "tenantUid": "users/{uid}"
+      },
+      "fields": {
+        "id": { "types": ["string"], "source": "live" },
+        "docId": { "types": ["string"], "source": "live+code" },
+        "buildingId": { "types": ["string"], "source": "live+code" },
+        "flatId": { "types": ["string"], "source": "live+code" },
+        "flatNumber": { "types": ["string"], "source": "live+code" },
+        "ownerId": { "types": ["string"], "optional": true, "source": "live+code" },
+        "ownerUid": { "types": ["string"], "optional": true, "source": "code" },
+        "ownerName": { "types": ["string"], "optional": true, "source": "live+code" },
+        "ownerPhone": { "types": ["string"], "optional": true, "source": "live+code" },
+        "activeTenantId": { "types": ["string"], "optional": true, "source": "live+code" },
+        "tenantUid": { "types": ["string"], "optional": true, "source": "code" },
+        "tenantName": { "types": ["string", "null"], "optional": true, "source": "live+code" },
+        "tenantPhone": { "types": ["string", "null"], "optional": true, "source": "live+code" },
+        "tenantMoveInDate": { "types": ["number"], "optional": true, "source": "live+code" },
+        "createdAt": { "types": ["number"], "optional": true, "source": "live" },
+        "updatedAt": { "types": ["number"], "optional": true, "source": "live+code" }
+      }
+    },
+    "tickets": {
+      "path": "tickets/{ticketId}",
+      "docIdPattern": "{autoId}",
+      "discoveryStatus": "live_sampled",
+      "sampledDocs": 15,
+      "accessControl": "Scoped read (flat owner/tenant subject to move-in cutoff, or manager/admin). Create validates pettyCashCost<=500, photo array bounds, !isLocked, !otpVerified. Locked/closed/completed tickets strictly immutable on client; receiptVerification* fields protected against client spoofing.",
+      "compositeIndexes": [
+        "(buildingId ASC, createdAt DESC)",
+        "(buildingId ASC, status ASC, createdAt DESC)",
+        "(buildingId ASC, paidFrom ASC, completedAt DESC)",
+        "(buildingId ASC, flatId ASC, createdAt DESC)"
+      ],
+      "logicalReferences": {
+        "buildingId": "buildings/{buildingId}",
+        "flatId": "flats/{buildingId}_{flatId} or COMMON",
+        "createdBy": "users/{uid}",
+        "workDoneBy": "users/{uid}",
+        "closedBy": "users/{uid}",
+        "reviewedBy": "users/{uid}",
+        "receiptVerifiedByUid": "users/{uid}"
+      },
+      "subcollections": {
+        "audit_logs": {
+          "path": "tickets/{ticketId}/audit_logs/{logId}",
+          "discoveryStatus": "code_defined_unpopulated",
+          "accessControl": "Append-only for approved building members (read, create); update/delete forbidden.",
+          "fields": {
+            "id": { "types": ["string"], "optional": true, "source": "code" },
+            "action": { "types": ["string"], "source": "code" },
+            "actorUid": { "types": ["string"], "source": "code" },
+            "actorName": { "types": ["string"], "optional": true, "source": "code" },
+            "actorRole": { "types": ["string"], "optional": true, "source": "code" },
+            "note": { "types": ["string"], "optional": true, "source": "code" },
+            "createdAt": { "types": ["number"], "source": "code" }
+          }
+        }
+      },
+      "fields": {
+        "id": { "types": ["string"], "optional": true, "source": "live+code" },
+        "buildingId": { "types": ["string"], "source": "live+code" },
+        "flatId": { "types": ["string"], "source": "live+code" },
+        "title": { "types": ["string"], "source": "live+code" },
+        "description": { "types": ["string"], "source": "live+code" },
+        "category": { "types": ["string"], "source": "live+code" },
+        "scope": { "types": ["string"], "enum": ["flat", "common"], "source": "live+code" },
+        "isInterFlat": { "types": ["boolean"], "source": "live+code" },
+        "preferredSlot": { "types": ["string"], "source": "live+code" },
+        "status": { "types": ["string"], "source": "live+code" },
+        "vendorName": { "types": ["string"], "source": "live+code" },
+        "vendorPhone": { "types": ["string"], "source": "live+code" },
+        "estimatedCost": { "types": ["number"], "optional": true, "source": "live+code" },
+        "partsCost": { "types": ["number"], "source": "live+code" },
+        "laborCost": { "types": ["number"], "source": "live+code" },
+        "mozuriCost": { "types": ["number"], "optional": true, "source": "live+code", "note": "Legacy/Web alias for laborCost" },
+        "pettyCashCost": { "types": ["number"], "source": "live+code" },
+        "totalCost": { "types": ["number"], "source": "live+code" },
+        "paidFrom": { "types": ["string"], "source": "live+code" },
+        "chargedTo": { "types": ["string"], "source": "live+code" },
+        "isEmergencyOverride": { "types": ["boolean"], "source": "live+code" },
+        "emergencyReason": { "types": ["string"], "source": "live+code" },
+        "emergencyAudited": { "types": ["boolean"], "optional": true, "source": "code" },
+        "reviewedBy": { "types": ["string"], "optional": true, "source": "live+code" },
+        "auditedBy": { "types": ["string"], "optional": true, "source": "code" },
+        "isLocked": { "types": ["boolean"], "source": "live+code" },
+        "otpSealed": { "types": ["boolean"], "optional": true, "source": "code", "note": "Indicates OTP migrated/sealed in ticket_secrets" },
+        "completionOtp": { "types": ["string"], "optional": true, "source": "live+code", "note": "Legacy field only; S1 writes seal OTPs in ticket_secrets" },
+        "otpVerified": { "types": ["boolean"], "optional": true, "source": "live+code" },
+        "otpVerifiedAt": { "types": ["number", "null"], "optional": true, "source": "live+code" },
+        "issuePhotoUrls": { "types": ["array"], "elementTypes": ["string"], "optional": true, "source": "live+code" },
+        "photoUrls": { "types": ["array"], "elementTypes": ["string"], "optional": true, "source": "live+code", "note": "Legacy alias for issuePhotoUrls" },
+        "proofPhotoUrls": { "types": ["array"], "elementTypes": ["string"], "optional": true, "source": "live+code" },
+        "receiptPhotoUrls": { "types": ["array"], "elementTypes": ["string"], "optional": true, "source": "live+code" },
+        "receiptPhotoUrl": { "types": ["string"], "optional": true, "source": "live+code" },
+        "allReceiptPhotoUrls": { "types": ["array"], "optional": true, "source": "live", "note": "Derived getter serialized by Android Kotlin Ticket model" },
+        "receiptUploadedAt": { "types": ["number", "null"], "optional": true, "source": "live+code" },
+        "receiptVerificationStatus": { "types": ["string"], "enum": ["none", "unverified", "verified"], "optional": true, "source": "live+code" },
+        "receiptVerificationNote": { "types": ["string"], "optional": true, "source": "live+code" },
+        "receiptVerifiedByUid": { "types": ["string"], "optional": true, "source": "live+code" },
+        "receiptVerifiedByName": { "types": ["string"], "optional": true, "source": "live+code" },
+        "receiptVerifiedAt": { "types": ["number", "null"], "optional": true, "source": "live+code" },
+        "workDoneAt": { "types": ["number"], "optional": true, "source": "live+code" },
+        "workDoneBy": { "types": ["string"], "optional": true, "source": "live+code" },
+        "closureMethod": { "types": ["string"], "optional": true, "source": "live+code" },
+        "overrideReason": { "types": ["string"], "optional": true, "source": "code" },
+        "waiveReceipt": { "types": ["boolean"], "optional": true, "source": "code" },
+        "closedAt": { "types": ["number"], "optional": true, "source": "live+code" },
+        "closedBy": { "types": ["string"], "optional": true, "source": "live+code" },
+        "completedAt": { "types": ["number", "null"], "optional": true, "source": "live+code" },
+        "createdBy": { "types": ["string"], "source": "live+code" },
+        "createdAt": { "types": ["number"], "source": "live+code" },
+        "updatedAt": { "types": ["number"], "optional": true, "source": "live+code" }
+      }
+    },
+    "ticket_secrets": {
+      "path": "ticket_secrets/{ticketId}",
+      "docIdPattern": "{ticketId}",
+      "discoveryStatus": "live_sampled",
+      "sampledDocs": 1,
+      "accessControl": "Strictly Admin SDK only (`allow read, write: if false`). Never readable by clients or managers.",
+      "logicalReferences": {
+        "ticketId": "tickets/{ticketId}",
+        "buildingId": "buildings/{buildingId}",
+        "createdBy": "users/{uid}"
+      },
+      "fields": {
+        "ticketId": { "types": ["string"], "source": "live+code" },
+        "buildingId": { "types": ["string"], "source": "live+code" },
+        "flatId": { "types": ["string"], "source": "live+code" },
+        "completionOtp": { "types": ["string"], "sensitive": true, "source": "live+code" },
+        "otpHash": { "types": ["string"], "sensitive": true, "source": "live+code" },
+        "attempts": { "types": ["number"], "source": "live+code" },
+        "maxAttempts": { "types": ["number"], "source": "live+code" },
+        "createdBy": { "types": ["string"], "source": "live+code" },
+        "createdAt": { "types": ["number"], "source": "live+code" },
+        "updatedAt": { "types": ["number"], "source": "live+code" }
+      }
+    },
+    "service_bills": {
+      "path": "service_bills/{billId}",
+      "docIdPattern": "{buildingId}_{monthKey}_{flatNumber}",
+      "discoveryStatus": "live_sampled",
+      "sampledDocs": 8,
+      "accessControl": "Flat resident or manager/admin read; manager/admin create; resident update strictly constrained to submitting payment proof without mutating totals; admin-only delete while unpaid.",
+      "compositeIndexes": ["(buildingId ASC, monthKey ASC)"],
+      "logicalReferences": {
+        "buildingId": "buildings/{buildingId}",
+        "flatNumber": "flats/{buildingId}_{flatNumber}",
+        "paidByUid": "users/{uid}",
+        "verifiedByUid": "users/{uid}"
+      },
+      "fields": {
+        "id": { "types": ["string"], "source": "live+code" },
+        "buildingId": { "types": ["string"], "source": "live+code" },
+        "monthKey": { "types": ["string"], "source": "live+code" },
+        "flatNumber": { "types": ["string"], "source": "live+code" },
+        "baseCharge": { "types": ["number"], "source": "live+code" },
+        "wasaShare": { "types": ["number"], "source": "live+code" },
+        "generatorShare": { "types": ["number"], "source": "live+code" },
+        "otherCharge": { "types": ["number"], "source": "live+code" },
+        "isVacant": { "types": ["boolean"], "source": "live+code" },
+        "vacantDiscountPercent": { "types": ["number"], "source": "live+code" },
+        "totalDue": { "types": ["number"], "source": "live+code" },
+        "status": { "types": ["string"], "enum": ["unpaid", "submitted", "paid", "verified"], "source": "live+code" },
+        "paymentMethod": { "types": ["string"], "source": "live+code" },
+        "isSandbox": { "types": ["boolean"], "optional": true, "source": "code" },
+        "bkashEnvironment": { "types": ["string"], "optional": true, "source": "code" },
+        "paymentEnvironment": { "types": ["string"], "optional": true, "source": "code" },
+        "trxId": { "types": ["string"], "source": "live+code" },
+        "paidByUid": { "types": ["string"], "source": "live+code" },
+        "paidByName": { "types": ["string"], "source": "live+code" },
+        "submittedAt": { "types": ["number", "null"], "source": "live+code" },
+        "verifiedByUid": { "types": ["string"], "source": "live+code" },
+        "verifiedByName": { "types": ["string"], "source": "live+code" },
+        "verifiedAt": { "types": ["number", "null"], "source": "live+code" },
+        "receiptNumber": { "types": ["string"], "source": "live+code" },
+        "createdAt": { "types": ["number"], "source": "live+code" }
+      }
+    },
+    "bkash_payment_sessions": {
+      "path": "bkash_payment_sessions/{paymentID}",
+      "docIdPattern": "{paymentID}",
+      "discoveryStatus": "live_sampled",
+      "sampledDocs": 7,
+      "accessControl": "Strictly Admin SDK only (covered by default catch-all deny rule `allow read, write: if false`).",
+      "logicalReferences": {
+        "billId": "service_bills/{billId}",
+        "buildingId": "buildings/{buildingId}",
+        "uid": "users/{uid}"
+      },
+      "fields": {
+        "paymentID": { "types": ["string"], "source": "live+code" },
+        "billId": { "types": ["string"], "source": "live+code" },
+        "buildingId": { "types": ["string"], "source": "live+code" },
+        "buildingName": { "types": ["string"], "optional": true, "source": "live+code" },
+        "flatNumber": { "types": ["string"], "source": "live+code" },
+        "monthKey": { "types": ["string"], "source": "live+code" },
+        "amount": { "types": ["number"], "source": "live+code" },
+        "uid": { "types": ["string"], "source": "live+code" },
+        "payerName": { "types": ["string"], "source": "live+code" },
+        "source": { "types": ["string"], "enum": ["web", "android"], "source": "live+code" },
+        "merchantInvoiceNumber": { "types": ["string"], "source": "live+code" },
+        "mode": { "types": ["string"], "enum": ["live", "sandbox", "simulator"], "optional": true, "source": "live+code" },
+        "status": { "types": ["string"], "source": "live+code" },
+        "callbackURL": { "types": ["string"], "optional": true, "source": "live+code" },
+        "callbackStatus": { "types": ["string"], "optional": true, "source": "live+code" },
+        "callbackErrorCode": { "types": ["string"], "optional": true, "source": "live+code" },
+        "callbackErrorMessage": { "types": ["string"], "optional": true, "source": "live+code" },
+        "errorMessage": { "types": ["string"], "optional": true, "source": "live+code" },
+        "failedStep": { "types": ["string"], "optional": true, "source": "live+code" },
+        "trxID": { "types": ["string"], "optional": true, "source": "code" },
+        "paymentExecuteTime": { "types": ["string"], "optional": true, "source": "code" },
+        "transactionStatus": { "types": ["string"], "optional": true, "source": "code" },
+        "isSandbox": { "types": ["boolean"], "optional": true, "source": "code" },
+        "createdAt": { "types": ["number"], "source": "live+code" },
+        "updatedAt": { "types": ["number"], "optional": true, "source": "live+code" },
+        "executedAt": { "types": ["number"], "optional": true, "source": "code" }
+      }
+    },
+    "notices": {
+      "path": "notices/{noticeId}",
+      "docIdPattern": "{autoId}",
+      "discoveryStatus": "live_sampled",
+      "sampledDocs": 7,
+      "accessControl": "Approved building member read; manager/admin create & update; admin-only delete.",
+      "logicalReferences": {
+        "buildingId": "buildings/{buildingId}",
+        "createdBy": "users/{uid}"
+      },
+      "fields": {
+        "id": { "types": ["string"], "source": "live+code" },
+        "buildingId": { "types": ["string"], "source": "live+code" },
+        "title": { "types": ["string"], "source": "live+code" },
+        "body": { "types": ["string"], "source": "live+code" },
+        "category": { "types": ["string"], "optional": true, "source": "live+code" },
+        "priority": { "types": ["string"], "optional": true, "source": "live+code" },
+        "createdBy": { "types": ["string"], "source": "live+code" },
+        "createdByName": { "types": ["string"], "optional": true, "source": "code" },
+        "createdAt": { "types": ["number"], "source": "live+code" }
+      }
+    },
+    "sms_otp_rate_limits": {
+      "path": "sms_otp_rate_limits/{phone}",
+      "docIdPattern": "{phone11}",
+      "discoveryStatus": "live_sampled",
+      "sampledDocs": 1,
+      "accessControl": "Strictly Admin SDK only (`allow read, write: if false`).",
+      "fields": {
+        "phone": { "types": ["string"], "sensitive": true, "source": "live+code" },
+        "lastSentAt": { "types": ["number"], "source": "live+code" },
+        "dailyCount": { "types": ["number"], "source": "live+code" },
+        "windowStartAt": { "types": ["number"], "source": "live+code" },
+        "updatedAt": { "types": ["number"], "source": "live+code" }
+      }
+    },
+    "sms_otp_challenges": {
+      "path": "sms_otp_challenges/{phone}",
+      "docIdPattern": "{phone11}",
+      "discoveryStatus": "code_defined_unpopulated",
+      "accessControl": "Strictly Admin SDK only (`allow read, write: if false`).",
+      "fields": {
+        "phone": { "types": ["string"], "sensitive": true, "source": "code" },
+        "purpose": { "types": ["string"], "enum": ["activate", "reset_password", "emergency_login"], "source": "code" },
+        "otpHash": { "types": ["string"], "sensitive": true, "source": "code" },
+        "messageId": { "types": ["string", "null"], "optional": true, "source": "code" },
+        "expiresAt": { "types": ["number"], "source": "code" },
+        "attempts": { "types": ["number"], "source": "code" },
+        "createdAt": { "types": ["number"], "source": "code" }
+      }
+    },
+    "sms_otps": {
+      "path": "sms_otps/{phone}",
+      "docIdPattern": "{phone}",
+      "discoveryStatus": "rules_only_legacy",
+      "accessControl": "Strictly Admin SDK only (`allow read, write: if false`). Superseded by `sms_otp_challenges`."
+    },
+    "feedback_threads": {
+      "path": "feedback_threads/{threadId}",
+      "docIdPattern": "ticket_{ticketId} (F1-W ticket threads) or {autoId} (general threads)",
+      "discoveryStatus": "code_defined_unpopulated",
+      "accessControl": "Role-isolated get/list (`manager`/`admin`, thread creator, or `participantUids`); ticket thread creation validates F1-W ticket access/move-in rules; updates restricted to status/lastMessage/unread flags & self-only `readAtByUid[auth.uid]`; delete forbidden.",
+      "logicalReferences": {
+        "buildingId": "buildings/{buildingId}",
+        "ticketId": "tickets/{ticketId}",
+        "createdByUid": "users/{uid}",
+        "residentUid": "users/{uid}",
+        "lastSenderUid": "users/{uid}",
+        "participantUids[]": "users/{uid}",
+        "readAtByUid.<uid>": "users/{uid}"
+      },
+      "subcollections": {
+        "messages": {
+          "path": "feedback_threads/{threadId}/messages/{messageId}",
+          "docIdPattern": "{clientMessageId} or {autoId}",
+          "discoveryStatus": "code_defined_unpopulated",
+          "accessControl": "Append-only (`read`, `create` verified against parent thread access & senderUid == auth.uid; `update`, `delete` forbidden).",
+          "logicalReferences": { "senderUid": "users/{uid}" },
+          "fields": {
+            "id": { "types": ["string"], "source": "code" },
+            "clientMessageId": { "types": ["string"], "optional": true, "source": "code" },
+            "threadId": { "types": ["string"], "optional": true, "source": "code" },
+            "senderUid": { "types": ["string"], "source": "code" },
+            "senderName": { "types": ["string"], "source": "code" },
+            "senderRole": { "types": ["string"], "source": "code" },
+            "text": { "types": ["string"], "source": "code" },
+            "createdAt": { "types": ["number"], "source": "code" }
+          }
+        }
+      },
+      "fields": {
+        "id": { "types": ["string"], "source": "code" },
+        "buildingId": { "types": ["string"], "source": "code" },
+        "conversationType": { "types": ["string"], "enum": ["general", "ticket"], "optional": true, "source": "code" },
+        "ticketId": { "types": ["string", "null"], "optional": true, "source": "code" },
+        "ticketTitle": { "types": ["string", "null"], "optional": true, "source": "code" },
+        "ticketStatus": { "types": ["string", "null"], "optional": true, "source": "code" },
+        "ticketScope": { "types": ["string", "null"], "enum": ["flat", "common", null], "optional": true, "source": "code" },
+        "ticketCreatedAt": { "types": ["number", "null"], "optional": true, "source": "code" },
+        "flatNumber": { "types": ["string"], "source": "code" },
+        "residentUid": { "types": ["string", "null"], "optional": true, "source": "code" },
+        "residentName": { "types": ["string", "null"], "optional": true, "source": "code" },
+        "participantUids": { "types": ["array"], "elementTypes": ["string"], "optional": true, "source": "code" },
+        "createdByUid": { "types": ["string"], "source": "code" },
+        "createdByName": { "types": ["string"], "source": "code" },
+        "createdByRole": { "types": ["string"], "source": "code" },
+        "category": { "types": ["string"], "source": "code" },
+        "subject": { "types": ["string"], "source": "code" },
+        "status": { "types": ["string"], "enum": ["open", "resolved"], "source": "code" },
+        "lastMessage": { "types": ["string"], "source": "code" },
+        "lastMessageAt": { "types": ["number"], "source": "code" },
+        "lastSenderUid": { "types": ["string"], "optional": true, "source": "code" },
+        "lastSenderRole": { "types": ["string"], "source": "code" },
+        "unreadByAdmin": { "types": ["boolean"], "source": "code" },
+        "unreadByResident": { "types": ["boolean"], "source": "code" },
+        "readAtByUid": { "types": ["map"], "keyPattern": "<uid>", "valueType": "number", "optional": true, "source": "code" },
+        "createdAt": { "types": ["number"], "source": "code" },
+        "updatedAt": { "types": ["number"], "source": "code" }
+      }
+    },
+    "building_expenses": {
+      "path": "building_expenses/{expenseId}",
+      "docIdPattern": "{autoId}",
+      "discoveryStatus": "code_defined_unpopulated",
+      "accessControl": "Read restricted to admin/manager/owner (tenants strictly blocked); manager/admin create; admin-only update/delete.",
+      "compositeIndexes": ["(buildingId ASC, monthKey ASC)"],
+      "logicalReferences": {
+        "buildingId": "buildings/{buildingId}",
+        "loggedByUid": "users/{uid}"
+      },
+      "fields": {
+        "id": { "types": ["string"], "source": "code" },
+        "buildingId": { "types": ["string"], "source": "code" },
+        "monthKey": { "types": ["string"], "source": "code" },
+        "type": { "types": ["string"], "source": "code" },
+        "title": { "types": ["string"], "source": "code" },
+        "amount": { "types": ["number"], "source": "code" },
+        "date": { "types": ["number"], "source": "code" },
+        "dieselLiters": { "types": ["number"], "optional": true, "source": "code" },
+        "generatorHours": { "types": ["number"], "optional": true, "source": "code" },
+        "pumpOrVendor": { "types": ["string"], "optional": true, "source": "code" },
+        "staffRole": { "types": ["string"], "optional": true, "source": "code" },
+        "notes": { "types": ["string"], "optional": true, "source": "code" },
+        "loggedByUid": { "types": ["string"], "source": "code" },
+        "loggedByName": { "types": ["string"], "source": "code" },
+        "createdAt": { "types": ["number"], "source": "code" }
+      }
+    },
+    "maintenance_schedules": {
+      "path": "maintenance_schedules/{scheduleId}",
+      "docIdPattern": "{autoId}",
+      "discoveryStatus": "code_defined_unpopulated",
+      "accessControl": "Approved building member read; manager/admin create/update/delete.",
+      "logicalReferences": { "buildingId": "buildings/{buildingId}" },
+      "fields": {
+        "id": { "types": ["string"], "source": "code" },
+        "buildingId": { "types": ["string"], "source": "code" },
+        "title": { "types": ["string"], "source": "code" },
+        "category": { "types": ["string"], "source": "code" },
+        "intervalMonths": { "types": ["number"], "source": "code" },
+        "lastCompletedAt": { "types": ["number"], "source": "code" },
+        "nextDueAt": { "types": ["number"], "source": "code" },
+        "vendorName": { "types": ["string"], "optional": true, "source": "code" },
+        "vendorPhone": { "types": ["string"], "optional": true, "source": "code" },
+        "notes": { "types": ["string"], "optional": true, "source": "code" },
+        "updatedAt": { "types": ["number"], "source": "code" }
+      }
+    },
+    "digest_logs": {
+      "path": "digest_logs/{logId}",
+      "docIdPattern": "{buildingId}_{monthKey}_{sentAt}",
+      "discoveryStatus": "code_defined_unpopulated",
+      "accessControl": "Building admin read only; client writes strictly forbidden (Admin SDK only).",
+      "logicalReferences": {
+        "buildingId": "buildings/{buildingId}",
+        "sentByUid": "users/{uid}"
+      },
+      "fields": {
+        "id": { "types": ["string"], "source": "code" },
+        "buildingId": { "types": ["string"], "source": "code" },
+        "monthKey": { "types": ["string"], "source": "code" },
+        "recipientCount": { "types": ["number"], "source": "code" },
+        "sentByUid": { "types": ["string"], "source": "code" },
+        "sentByName": { "types": ["string"], "source": "code" },
+        "sentAt": { "types": ["number"], "source": "code" },
+        "summary": { "types": ["map"], "source": "code" }
+      }
+    },
+    "memberships": {
+      "path": "memberships/{membershipId}",
+      "docIdPattern": "{membershipId}",
+      "discoveryStatus": "code_defined_unpopulated",
+      "accessControl": "Self (`userId`/`uid == auth.uid`) or approved building member read; building admin-only create/update/delete.",
+      "compositeIndexes": [
+        "(buildingId ASC, phone ASC)",
+        "(buildingId ASC, userId ASC)"
+      ],
+      "logicalReferences": {
+        "buildingId": "buildings/{buildingId}",
+        "userId": "users/{uid}",
+        "uid": "users/{uid}"
+      },
+      "fields": {
+        "buildingId": { "types": ["string"], "source": "code" },
+        "userId": { "types": ["string"], "optional": true, "source": "code" },
+        "uid": { "types": ["string"], "optional": true, "source": "code" },
+        "phone": { "types": ["string"], "optional": true, "source": "code" },
+        "role": { "types": ["string"], "source": "code" },
+        "status": { "types": ["string"], "source": "code" }
+      }
+    },
+    "invitations": {
+      "path": "invitations/{inviteId}",
+      "docIdPattern": "{autoId}",
+      "discoveryStatus": "code_defined_unpopulated",
+      "accessControl": "Building manager/admin read; client writes strictly forbidden (Admin SDK `/api/invite-member` only).",
+      "compositeIndexes": ["(phone ASC, status ASC)"],
+      "logicalReferences": {
+        "buildingId": "buildings/{buildingId}",
+        "invitedBy": "users/{uid}"
+      },
+      "fields": {
+        "id": { "types": ["string"], "source": "code" },
+        "buildingId": { "types": ["string"], "source": "code" },
+        "apartmentCode": { "types": ["string"], "optional": true, "source": "code" },
+        "buildingName": { "types": ["string"], "optional": true, "source": "code" },
+        "email": { "types": ["string"], "optional": true, "source": "code" },
+        "phone": { "types": ["string"], "source": "code" },
+        "fullName": { "types": ["string"], "source": "code" },
+        "role": { "types": ["string"], "source": "code" },
+        "flatId": { "types": ["string"], "source": "code" },
+        "flatIds": { "types": ["array"], "elementTypes": ["string"], "optional": true, "source": "code" },
+        "authMethod": { "types": ["string"], "optional": true, "source": "code" },
+        "status": { "types": ["string"], "enum": ["pending", "accepted", "cancelled"], "source": "code" },
+        "invitedBy": { "types": ["string"], "source": "code" },
+        "createdAt": { "types": ["number"], "source": "code" },
+        "acceptedAt": { "types": ["number"], "optional": true, "source": "code" }
+      }
+    },
+    "issued_documents": {
+      "path": "issued_documents/{docKey}",
+      "docIdPattern": "{buildingId}_{documentType}_{entityId_or_period}",
+      "discoveryStatus": "code_defined_unpopulated",
+      "accessControl": "Strictly Admin SDK only (covered by default catch-all deny rule `allow read, write: if false`). Exposed only as sanitized metadata via `/api/documents/verify`.",
+      "logicalReferences": {
+        "buildingId": "buildings/{buildingId}",
+        "issuedByUid": "users/{uid}"
+      },
+      "fields": {
+        "id": { "types": ["string"], "source": "code" },
+        "verifyToken": { "types": ["string"], "source": "code" },
+        "docNumber": { "types": ["string"], "source": "code" },
+        "documentType": { "types": ["string"], "source": "code" },
+        "buildingId": { "types": ["string"], "source": "code" },
+        "buildingName": { "types": ["string"], "source": "code" },
+        "committeeName": { "types": ["string"], "source": "code" },
+        "unitLabel": { "types": ["string"], "source": "code" },
+        "periodLabel": { "types": ["string"], "source": "code" },
+        "verificationState": { "types": ["string"], "source": "code" },
+        "isSandbox": { "types": ["boolean"], "source": "code" },
+        "verifiedAmount": { "types": ["number", "null"], "optional": true, "source": "code" },
+        "issuedAt": { "types": ["number"], "source": "code" },
+        "updatedAt": { "types": ["number"], "source": "code" },
+        "issuedByUid": { "types": ["string"], "source": "code" },
+        "immutableSnapshot": { "types": ["map"], "optional": true, "source": "code" }
+      }
+    },
+    "adjustment_notes": {
+      "path": "adjustment_notes/{noteId}",
+      "docIdPattern": "{autoId}",
+      "discoveryStatus": "code_defined_unpopulated",
+      "accessControl": "Approved building member read; building admin-only create/update/delete.",
+      "compositeIndexes": ["(buildingId ASC, createdAt DESC)"],
+      "logicalReferences": { "buildingId": "buildings/{buildingId}" },
+      "fields": {
+        "buildingId": { "types": ["string"], "source": "code" },
+        "createdAt": { "types": ["number"], "source": "code" }
+      }
+    },
+    "routine_logs": {
+      "path": "routine_logs/{logId}",
+      "docIdPattern": "{logId}",
+      "discoveryStatus": "code_defined_unpopulated",
+      "accessControl": "Approved building member read/create/update; delete forbidden.",
+      "logicalReferences": { "buildingId": "buildings/{buildingId}" },
+      "fields": {
+        "buildingId": { "types": ["string"], "source": "code" }
+      }
+    },
+    "bills": {
+      "path": "bills/{billId}",
+      "docIdPattern": "legacy",
+      "discoveryStatus": "index_only_legacy",
+      "accessControl": "Denied by default catch-all rule (`allow read, write: if false`). Retained only as composite index entry `(buildingId ASC, monthKey ASC)` superseded by `service_bills`."
+    }
+  }
+}
