@@ -166,6 +166,9 @@ export default function DocumentPreviewModal({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title || (isBn ? "অফিশিয়াল পিডিএফ প্রিভিউ" : "Official PDF Preview")}
         className="w-full max-w-4xl h-[92vh] rounded-2xl border border-outline-variant bg-surface-container-lowest shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
