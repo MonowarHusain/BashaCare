@@ -243,22 +243,22 @@ fun BillsLedgerScreen(
         building = activeBuilding,
         isManager = isPureManager || isAdmin,
         onNavigateToHome = { onNavigateToTab?.invoke(0) },
-        onNavigateToRepairs = { onNavigateToTab?.invoke(1) },
+        onNavigateToRepairs = { onNavigateToTab?.invoke(2) },
         onNavigateToBills = {},
         onNavigateToNotices = { onNavigateToNotices?.invoke() },
         onNavigateToMembers = { onNavigateToMembers?.invoke() },
         onNavigateToOperations = { onNavigateToOperations?.invoke() },
         onNavigateToContacts = { showContactsSheet = true },
         onNavigateToQuickGuide = { showQuickGuideDialog = true },
-        onNavigateToSettings = { onNavigateToTab?.invoke(3) },
+        onNavigateToSettings = { onNavigateToTab?.invoke(4) },
         onSignOut = { viewModel.signOut() }
     ) {
         Scaffold(
             bottomBar = {
                 AppBottomBar(
-                    selectedTab = 2,
+                    selectedTab = 1,
                     onTabSelected = { tab ->
-                        if (tab != 2) onNavigateToTab?.invoke(tab)
+                        if (tab != 1) onNavigateToTab?.invoke(tab)
                     },
                     billsBadgeCount = unverifiedCount
                 )

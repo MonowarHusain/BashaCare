@@ -245,8 +245,8 @@ fun SettingsScreen(
         building = activeBuilding,
         isManager = isManagerRole,
         onNavigateToHome = { onNavigateToTab?.invoke(0) },
-        onNavigateToRepairs = { onNavigateToTab?.invoke(1) },
-        onNavigateToBills = { onNavigateToTab?.invoke(2) },
+        onNavigateToRepairs = { onNavigateToTab?.invoke(2) },
+        onNavigateToBills = { onNavigateToTab?.invoke(1) },
         onNavigateToNotices = { onNavigateToNotices?.invoke() },
         onNavigateToMembers = { onNavigateToMembers?.invoke() },
         onNavigateToOperations = { onNavigateToOperations?.invoke() },
@@ -267,9 +267,9 @@ fun SettingsScreen(
             },
             bottomBar = {
                 AppBottomBar(
-                    selectedTab = 3,
+                    selectedTab = 4,
                     onTabSelected = { tab ->
-                        if (tab != 3) onNavigateToTab?.invoke(tab)
+                        if (tab != 4) onNavigateToTab?.invoke(tab)
                     }
                 )
             },

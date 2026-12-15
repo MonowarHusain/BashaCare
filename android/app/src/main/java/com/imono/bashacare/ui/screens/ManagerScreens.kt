@@ -1066,9 +1066,9 @@ fun ManagerRepairsScreen(
             },
             bottomBar = {
                 AppBottomBar(
-                    selectedTab = 1,
+                    selectedTab = 2,
                     onTabSelected = { tab ->
-                        if (tab != 1) onNavigateToTab?.invoke(tab)
+                        if (tab != 2) onNavigateToTab?.invoke(tab)
                     },
                     pendingCount = openCount + pendingApprovalCount,
                     isManager = true

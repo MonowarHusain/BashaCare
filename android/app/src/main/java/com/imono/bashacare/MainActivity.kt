@@ -308,7 +308,7 @@ fun BashaCareMainApp(
                             onNavigateToCreateTicket = { navController.navigate("create_ticket") },
                             onNavigateToUnverifiedReceipts = {
                                 viewModel.setTicketInitialFilter("Unverified Receipts")
-                                navigateToTab(1)
+                                navigateToTab(2)
                             },
                             onNavigateToResidentsDirectory = {
                                 viewModel.navigateToAdminSubScreen(com.imono.bashacare.ui.viewmodel.AdminSubScreen.ResidentsDirectory)
@@ -316,8 +316,8 @@ fun BashaCareMainApp(
                             onNavigateToBuildingSettings = {
                                 viewModel.navigateToAdminSubScreen(com.imono.bashacare.ui.viewmodel.AdminSubScreen.BuildingSettings)
                             },
-                            onNavigateToBillsLedger = { navigateToTab(2) },
-                            onNavigateToRepairs = { navigateToTab(1) },
+                            onNavigateToBillsLedger = { navigateToTab(1) },
+                            onNavigateToRepairs = { navigateToTab(2) },
                             onNavigateToTicketDetail = { ticketId -> navController.navigate("ticket_detail/$ticketId") },
                             onNavigateToNotices = { navController.navigate("notices") },
                             onNavigateToOperations = { navController.navigate("operations") },
@@ -327,14 +327,14 @@ fun BashaCareMainApp(
                     } else if (effectiveRole == "manager") {
                         ManagerTileHubScreen(
                             viewModel = viewModel,
-                            onNavigateToManagerRepairs = { navigateToTab(1) },
+                            onNavigateToManagerRepairs = { navigateToTab(2) },
                             onNavigateToMemberRequests = { navController.navigate("member_requests") },
                             onNavigateToNotices = { navController.navigate("notices") },
                             onNavigateToLogProxyJob = { navController.navigate("log_proxy_ticket") },
-                            onNavigateToBillsLedger = { navigateToTab(2) },
+                            onNavigateToBillsLedger = { navigateToTab(1) },
                             onNavigateToBilling = { navController.navigate("service_billing") },
                             onNavigateToOperations = { navController.navigate("operations") },
-                            onNavigateToSettings = { navigateToTab(3) },
+                            onNavigateToSettings = { navigateToTab(4) },
                             onNavigateToFeedback = { navController.navigate("feedback_list") },
                             onNavigateToTab = { tab -> navigateToTab(tab) }
                         )
@@ -342,12 +342,12 @@ fun BashaCareMainApp(
                         ResidentTileHubScreen(
                             viewModel = viewModel,
                             onNavigateToCreateTicket = { navController.navigate("create_ticket") },
-                            onNavigateToRepairs = { navigateToTab(1) },
+                            onNavigateToRepairs = { navigateToTab(2) },
                             onNavigateToNotices = { navController.navigate("notices") },
-                            onNavigateToBillsLedger = { navigateToTab(2) },
+                            onNavigateToBillsLedger = { navigateToTab(1) },
                             onNavigateToBilling = { navController.navigate("service_billing") },
                             onNavigateToOperations = { navController.navigate("operations") },
-                            onNavigateToSettings = { navigateToTab(3) },
+                            onNavigateToSettings = { navigateToTab(4) },
                             onNavigateToFeedback = { navController.navigate("feedback_list") },
                             onNavigateToTab = { tab -> navigateToTab(tab) }
                         )
@@ -361,7 +361,7 @@ fun BashaCareMainApp(
                             onNavigateToCreateTicket = { navController.navigate("create_ticket") },
                             onNavigateToUnverifiedReceipts = {
                                 viewModel.setTicketInitialFilter("Unverified Receipts")
-                                navigateToTab(1)
+                                navigateToTab(2)
                             },
                             onNavigateToResidentsDirectory = {
                                 viewModel.navigateToAdminSubScreen(com.imono.bashacare.ui.viewmodel.AdminSubScreen.ResidentsDirectory)
@@ -369,8 +369,8 @@ fun BashaCareMainApp(
                             onNavigateToBuildingSettings = {
                                 viewModel.navigateToAdminSubScreen(com.imono.bashacare.ui.viewmodel.AdminSubScreen.BuildingSettings)
                             },
-                            onNavigateToBillsLedger = { navigateToTab(2) },
-                            onNavigateToRepairs = { navigateToTab(1) },
+                            onNavigateToBillsLedger = { navigateToTab(1) },
+                            onNavigateToRepairs = { navigateToTab(2) },
                             onNavigateToTicketDetail = { ticketId -> navController.navigate("ticket_detail/$ticketId") },
                             onNavigateToNotices = { navController.navigate("notices") },
                             onNavigateToOperations = { navController.navigate("operations") },
@@ -380,14 +380,14 @@ fun BashaCareMainApp(
                     } else {
                         ManagerTileHubScreen(
                             viewModel = viewModel,
-                            onNavigateToManagerRepairs = { navigateToTab(1) },
+                            onNavigateToManagerRepairs = { navigateToTab(2) },
                             onNavigateToMemberRequests = { navController.navigate("member_requests") },
                             onNavigateToNotices = { navController.navigate("notices") },
                             onNavigateToLogProxyJob = { navController.navigate("log_proxy_ticket") },
-                            onNavigateToBillsLedger = { navigateToTab(2) },
+                            onNavigateToBillsLedger = { navigateToTab(1) },
                             onNavigateToBilling = { navController.navigate("service_billing") },
                             onNavigateToOperations = { navController.navigate("operations") },
-                            onNavigateToSettings = { navigateToTab(3) },
+                            onNavigateToSettings = { navigateToTab(4) },
                             onNavigateToFeedback = { navController.navigate("feedback_list") },
                             onNavigateToTab = { tab -> navigateToTab(tab) }
                         )
