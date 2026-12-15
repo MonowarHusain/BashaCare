@@ -326,8 +326,19 @@ object PdfService {
                     }
                 }
             }.onFailure { err ->
-                Log.w(TAG, "Shared PDF fetch failed ($type): ${err.message}. Invoking local fallback.")
-                if (fallbackLocalPrint != null) {
+                val code = (err as? PdfException)?.code.orEmpty()
+                val isAuthorizationOrFinancialRejection =
+                    code.startsWith("FORBIDDEN_") ||
+                    code == "UNAUTHORIZED" ||
+                    code == "BILL_NOT_PAID_OR_VERIFIED" ||
+                    code == "TENANT_MOVE_IN_RESTRICTED"
+
+                if (isAuthorizationOrFinancialRejection) {
+                    // NEVER fall back to local export after authorization or financial verification rejection
+                    Log.w(TAG, "PDF request rejected by server ($code): ${err.message}. Local fallback blocked.")
+                    Toast.makeText(context, err.message ?: "Access Denied.", Toast.LENGTH_LONG).show()
+                } else if (fallbackLocalPrint != null) {
+                    Log.w(TAG, "Shared PDF fetch transient failure ($type): ${err.message}. Invoking local fallback.")
                     fallbackLocalPrint.invoke()
                 } else {
                     Toast.makeText(context, err.message ?: "Failed to generate PDF.", Toast.LENGTH_LONG).show()

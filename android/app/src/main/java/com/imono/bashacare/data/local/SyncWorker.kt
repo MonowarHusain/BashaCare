@@ -103,14 +103,27 @@ class SyncWorker(
                     when (item.type) {
                         "CREATE_TICKET" -> {
                             val ticketId = json.getString("id")
+                            val buildingId = json.optString("buildingId", item.originatingBuildingId.orEmpty())
+                            val initialOtp = json.optString("completionOtp", "")
+
                             val map = mutableMapOf<String, Any?>()
                             val keys = json.keys()
                             while (keys.hasNext()) {
                                 val key = keys.next()
-                                val v = json.get(key)
-                                map[key] = if (v == JSONObject.NULL) null else v
+                                if (key != "completionOtp") {
+                                    val v = json.get(key)
+                                    map[key] = if (v == JSONObject.NULL) null else v
+                                }
                             }
                             db.collection("tickets").document(ticketId).set(map).await()
+
+                            try {
+                                com.imono.bashacare.data.repository.TicketRepository(context)
+                                    .provisionTicketOtpApi(buildingId, ticketId, initialOtp.ifBlank { null })
+                            } catch (e: Exception) {
+                                android.util.Log.w("SyncWorker", "OTP provisioning retry warning for $ticketId: ${e.message}")
+                            }
+
                             dao.delete(item)
                             cacheDao.markTicketSynced(ticketId)
                         }

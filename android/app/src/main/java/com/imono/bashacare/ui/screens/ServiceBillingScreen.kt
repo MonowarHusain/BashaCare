@@ -3,6 +3,7 @@ package com.imono.bashacare.ui.screens
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -824,9 +825,21 @@ private fun ServiceBillItemCard(
                     }
                 }
 
-                if (bill.status == "paid") {
+                val docScope = rememberCoroutineScope()
+                if (bill.status == "paid" || bill.status == "verified") {
                     OutlinedButton(
-                        onClick = { ReceiptPdfHelper.printServiceBillReceipt(context, buildingName, bill, lang) },
+                        onClick = {
+                            com.imono.bashacare.util.PdfService.executeDocumentAction(
+                                context = context,
+                                scope = docScope,
+                                action = com.imono.bashacare.util.PdfService.Action.PRINT,
+                                type = "payment_receipt",
+                                buildingId = bill.buildingId,
+                                lang = lang,
+                                billId = bill.id,
+                                fallbackLocalPrint = { ReceiptPdfHelper.printServiceBillReceipt(context, buildingName, bill, lang) }
+                            )
+                        },
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -835,7 +848,18 @@ private fun ServiceBillItemCard(
                     }
 
                     IconButton(
-                        onClick = { ReceiptPdfHelper.shareServiceBillReceiptWhatsApp(context, buildingName, bill, lang) }
+                        onClick = {
+                            com.imono.bashacare.util.PdfService.executeDocumentAction(
+                                context = context,
+                                scope = docScope,
+                                action = com.imono.bashacare.util.PdfService.Action.SHARE,
+                                type = "payment_receipt",
+                                buildingId = bill.buildingId,
+                                lang = lang,
+                                billId = bill.id,
+                                fallbackLocalPrint = { ReceiptPdfHelper.shareServiceBillReceiptWhatsApp(context, buildingName, bill, lang) }
+                            )
+                        }
                     ) {
                         Icon(Icons.Default.Share, contentDescription = "Share WhatsApp", tint = MaterialTheme.colorScheme.primary)
                     }

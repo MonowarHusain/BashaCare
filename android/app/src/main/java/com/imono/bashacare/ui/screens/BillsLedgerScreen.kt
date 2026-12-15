@@ -129,6 +129,7 @@ fun BillsLedgerScreen(
     val isOwner = membership?.isOwnerRole() == true
     val canViewFinancialLedger = isAdmin || isPureManager || isOwner
     val assignedFlats = remember(membership) { getAssignedFlats(membership) }
+    val myFlatId = remember(assignedFlats, membership) { assignedFlats.firstOrNull() ?: membership?.flatId?.trim().orEmpty() }
     val flatsLabel = remember(assignedFlats, membership) {
         if (assignedFlats.isNotEmpty()) assignedFlats.joinToString(", ") else membership?.flatId?.trim().orEmpty()
     }
@@ -449,6 +450,52 @@ fun BillsLedgerScreen(
                                         )
                                     }
 
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                val monthK = if (selectedMonthFilter == "All") currentMonthKey else selectedMonthFilter
+                                                com.imono.bashacare.util.PdfService.executeDocumentAction(
+                                                    context = context,
+                                                    scope = scope,
+                                                    action = com.imono.bashacare.util.PdfService.Action.PREVIEW,
+                                                    type = "committee_monthly_statement",
+                                                    buildingId = bId,
+                                                    lang = lang,
+                                                    monthKey = monthK
+                                                )
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(if (isBn) "কমিটি রিপোর্ট PDF" else "Monthly Statement PDF", fontSize = 11.sp)
+                                        }
+
+                                        if (myFlatId.isNotBlank() && myFlatId != "COMMON") {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    com.imono.bashacare.util.PdfService.executeDocumentAction(
+                                                        context = context,
+                                                        scope = scope,
+                                                        action = com.imono.bashacare.util.PdfService.Action.PREVIEW,
+                                                        type = "flat_financial_statement",
+                                                        buildingId = bId,
+                                                        lang = lang,
+                                                        flatNumber = myFlatId
+                                                    )
+                                                },
+                                                modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(if (isBn) "ফ্ল্যাট লেজার PDF" else "Flat Statement PDF", fontSize = 11.sp)
+                                            }
+                                        }
+                                    }
+
                                     if (onNavigateToBilling != null || onNavigateToOperations != null) {
                                         Spacer(modifier = Modifier.height(12.dp))
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -639,11 +686,22 @@ fun BillsLedgerScreen(
                                 includeOtpOnShare = canShareOtp,
                                 onOpenReceipt = { onOpenReceipt(ticket.id) },
                                 onPrintPdf = {
-                                    ReceiptPdfHelper.printOrSavePdf(
+                                    com.imono.bashacare.util.PdfService.executeDocumentAction(
                                         context = context,
-                                        ticket = ticket,
-                                        buildingName = activeBuilding?.name ?: "Apartment",
-                                        lang = lang
+                                        scope = scope,
+                                        action = com.imono.bashacare.util.PdfService.Action.PRINT,
+                                        type = "repair_expense_receipt",
+                                        buildingId = ticket.buildingId.ifBlank { bId },
+                                        lang = lang,
+                                        ticketId = ticket.id,
+                                        fallbackLocalPrint = {
+                                            ReceiptPdfHelper.printOrSavePdf(
+                                                context = context,
+                                                ticket = ticket,
+                                                buildingName = activeBuilding?.name ?: "Apartment",
+                                                lang = lang
+                                            )
+                                        }
                                     )
                                 },
                                 onVerifyClick = {
