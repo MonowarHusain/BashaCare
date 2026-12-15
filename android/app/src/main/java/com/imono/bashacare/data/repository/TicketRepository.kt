@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.imono.bashacare.BuildConfig
 import com.imono.bashacare.data.local.AppDatabase
 import com.imono.bashacare.data.local.PendingSyncEntity
 import com.imono.bashacare.data.local.SyncWorker
@@ -118,7 +119,9 @@ class TicketRepository(
             pendingDao.insert(
                 PendingSyncEntity(
                     type = "CREATE_TICKET",
-                    payloadJson = json.toString()
+                    payloadJson = json.toString(),
+                    originatingUid = createdByUid,
+                    originatingBuildingId = buildingId
                 )
             )
             SyncWorker.enqueueSync(context)
@@ -127,6 +130,7 @@ class TicketRepository(
 
         try {
             ticketRef.set(ticket).await()
+            provisionTicketOtpApi(buildingId, ticket.id, otp)
             cacheDao.upsertTicket(ticket.toEntity(isSynced = true))
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -145,7 +149,9 @@ class TicketRepository(
             pendingDao.insert(
                 PendingSyncEntity(
                     type = "CREATE_TICKET",
-                    payloadJson = json.toString()
+                    payloadJson = json.toString(),
+                    originatingUid = createdByUid,
+                    originatingBuildingId = buildingId
                 )
             )
             SyncWorker.enqueueSync(context)
@@ -292,11 +298,43 @@ class TicketRepository(
         awaitClose { listener.remove() }
     }
 
+    suspend fun provisionTicketOtpApi(
+        buildingId: String,
+        ticketId: String,
+        initialOtp: String? = null
+    ): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser ?: return@withContext false
+            val token = currentUser.getIdToken(false).await().token ?: return@withContext false
+            val baseUrl = BuildConfig.API_BASE_URL.trimEnd('/')
+            val url = URL("$baseUrl/api/tickets/otp")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 12_000
+                readTimeout = 15_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+            val payload = JSONObject().apply {
+                put("ticketId", ticketId)
+                put("buildingId", buildingId)
+                if (!initialOtp.isNullOrBlank()) put("initialOtp", initialOtp)
+            }.toString().toByteArray(Charsets.UTF_8)
+            conn.outputStream.use { it.write(payload) }
+            val code = conn.responseCode
+            code in 200..299
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            false
+        }
+    }
+
     suspend fun fetchTicketOtpApi(
         buildingId: String,
         ticketId: String,
         idToken: String,
-        baseUrl: String = "https://bashacare-web.vercel.app"
+        baseUrl: String = BuildConfig.API_BASE_URL
     ): String? = withContext(Dispatchers.IO) {
         try {
             val url = URL("$baseUrl/api/tickets/otp?ticketId=$ticketId&buildingId=$buildingId")
@@ -418,7 +456,8 @@ class TicketRepository(
         ticketId: String,
         updates: Map<String, Any?>
     ) {
-        cacheDao.getTicketById(ticketId)?.let { existing ->
+        val existingEntity = cacheDao.getTicketById(ticketId)
+        existingEntity?.let { existing ->
             val updated = existing.copy(
                 status = (updates["status"] as? String) ?: existing.status,
                 vendorName = (updates["vendorName"] as? String) ?: existing.vendorName,
@@ -443,11 +482,16 @@ class TicketRepository(
             updates.forEach { (k, v) -> put(k, v ?: JSONObject.NULL) }
         }
 
+        val curUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+        val buildingId = existingEntity?.buildingId
+
         if (!isNetworkAvailable(context)) {
             pendingDao.insert(
                 PendingSyncEntity(
                     type = "UPDATE_TICKET",
-                    payloadJson = json.toString()
+                    payloadJson = json.toString(),
+                    originatingUid = curUid,
+                    originatingBuildingId = buildingId
                 )
             )
             SyncWorker.enqueueSync(context)
@@ -463,7 +507,9 @@ class TicketRepository(
             pendingDao.insert(
                 PendingSyncEntity(
                     type = "UPDATE_TICKET",
-                    payloadJson = json.toString()
+                    payloadJson = json.toString(),
+                    originatingUid = curUid,
+                    originatingBuildingId = buildingId
                 )
             )
             SyncWorker.enqueueSync(context)

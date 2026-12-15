@@ -28,6 +28,7 @@ data class Membership(
     val role: String = "tenant", // "admin", "manager", "owner", "tenant"
     val flatId: String = "",
     val flatIds: List<String> = emptyList(),
+    val tenantMoveInDate: Long = 0L,
     val status: String = "pending", // "pending", "approved", "rejected"
     @get:PropertyName("isFoundingOwner")
     @set:PropertyName("isFoundingOwner")
@@ -259,6 +260,7 @@ fun DocumentSnapshot.toUserSafe(): User? {
                     role = v["role"] as? String ?: "tenant",
                     flatId = v["flatId"] as? String ?: "",
                     flatIds = rawFlatIds,
+                    tenantMoveInDate = parseEpochMillisAny(v["tenantMoveInDate"]) ?: 0L,
                     status = v["status"] as? String ?: "pending",
                     isFoundingOwner = v["isFoundingOwner"] as? Boolean ?: (v["foundingOwner"] as? Boolean ?: false),
                     joinedAt = parseEpochMillisAny(v["joinedAt"]) ?: 0L,

@@ -63,6 +63,13 @@ class SyncWorker(
         }
 
         private suspend fun syncPendingInternal(context: Context): Boolean = syncMutex.withLock {
+            val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+            if (currentUser == null) {
+                android.util.Log.w("SyncWorker", "Skipping sync: No authenticated user")
+                return@withLock false
+            }
+            val currentUid = currentUser.uid
+
             val dbRoom = AppDatabase.getDatabase(context)
             val dao = dbRoom.pendingSyncDao()
             val cacheDao = dbRoom.cacheDao()
@@ -76,6 +83,21 @@ class SyncWorker(
             var hadFailure = false
 
             for (item in pendingList) {
+                if (item.isQuarantined) continue
+
+                // Reject sync if originatingUid is missing (quarantine legacy item)
+                if (item.originatingUid.isNullOrBlank()) {
+                    android.util.Log.w("SyncWorker", "Quarantining unattributed legacy sync item #${item.id}")
+                    dao.updateQuarantine(item.id, true, "Quarantined: missing originatingUid")
+                    continue
+                }
+
+                // Skip sync if current authenticated account differs from originating account
+                if (item.originatingUid != currentUid) {
+                    android.util.Log.d("SyncWorker", "Skipping item #${item.id} belonging to user ${item.originatingUid} (active: $currentUid)")
+                    continue
+                }
+
                 try {
                     val json = JSONObject(item.payloadJson)
                     when (item.type) {

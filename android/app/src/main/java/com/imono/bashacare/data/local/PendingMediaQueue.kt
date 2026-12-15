@@ -234,7 +234,8 @@ class PendingMediaQueue internal constructor(private val baseDir: File) {
         buildingId: String,
         ticketId: String,
         localFile: File,
-        existingRemoteCount: Int = 0
+        existingRemoteCount: Int = 0,
+        createdByUid: String? = null
     ): PendingMediaJob? = mutex.withLock {
         val currentJobs = _jobs.value
         val queuedIssueCount = currentJobs.count { it.ticketId == ticketId && it.kind == "ISSUE_PHOTO" }
@@ -246,6 +247,7 @@ class PendingMediaQueue internal constructor(private val baseDir: File) {
             ticketId = ticketId,
             kind = "ISSUE_PHOTO",
             localFilePath = localFile.absolutePath,
+            createdByUid = createdByUid,
             createdAt = System.currentTimeMillis()
         )
         val newList = currentJobs + job
@@ -257,7 +259,8 @@ class PendingMediaQueue internal constructor(private val baseDir: File) {
         buildingId: String,
         ticketId: String,
         localFile: File,
-        existingRemoteCount: Int = 0
+        existingRemoteCount: Int = 0,
+        createdByUid: String? = null
     ): PendingMediaJob? = mutex.withLock {
         val currentJobs = _jobs.value
         val queuedProofCount = currentJobs.count { it.ticketId == ticketId && it.kind == "PROOF_PHOTO" }
@@ -269,6 +272,7 @@ class PendingMediaQueue internal constructor(private val baseDir: File) {
             ticketId = ticketId,
             kind = "PROOF_PHOTO",
             localFilePath = localFile.absolutePath,
+            createdByUid = createdByUid,
             createdAt = System.currentTimeMillis()
         )
         val newList = currentJobs + job
@@ -280,7 +284,8 @@ class PendingMediaQueue internal constructor(private val baseDir: File) {
         buildingId: String,
         ticketId: String,
         localFile: File,
-        existingRemoteCount: Int = 0
+        existingRemoteCount: Int = 0,
+        createdByUid: String? = null
     ): PendingMediaJob? = mutex.withLock {
         val currentJobs = _jobs.value
         val queuedReceiptCount = currentJobs.count { it.ticketId == ticketId && it.kind == "RECEIPT_PHOTO" }
@@ -292,6 +297,7 @@ class PendingMediaQueue internal constructor(private val baseDir: File) {
             ticketId = ticketId,
             kind = "RECEIPT_PHOTO",
             localFilePath = localFile.absolutePath,
+            createdByUid = createdByUid,
             createdAt = System.currentTimeMillis()
         )
         val newList = currentJobs + job
@@ -314,7 +320,8 @@ class PendingMediaQueue internal constructor(private val baseDir: File) {
     suspend fun enqueueOfflineOtp(
         buildingId: String,
         ticketId: String,
-        otp: String
+        otp: String,
+        createdByUid: String? = null
     ): PendingMediaJob = mutex.withLock {
         val currentJobs = _jobs.value
         val filtered = currentJobs.filterNot { it.ticketId == ticketId && it.kind == "OFFLINE_OTP" }
@@ -323,6 +330,7 @@ class PendingMediaQueue internal constructor(private val baseDir: File) {
             ticketId = ticketId,
             kind = "OFFLINE_OTP",
             otp = otp,
+            createdByUid = createdByUid,
             createdAt = System.currentTimeMillis()
         )
         val newList = filtered + job

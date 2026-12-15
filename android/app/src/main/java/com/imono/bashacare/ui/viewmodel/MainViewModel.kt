@@ -506,7 +506,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         else {
             val role = resolveApprovedRole(u, bId)
             val isMgmt = role == BashaCareConstants.ROLE_ADMIN || role == BashaCareConstants.ROLE_MANAGER
-            feedbackRepo.observeThreads(bId, u.uid, isMgmt)
+            val m = u.memberships[bId]
+            val moveInDate = m?.tenantMoveInDate ?: 0L
+            val assignedFlatId = m?.flatId.orEmpty()
+            val assignedFlatIds = getAssignedFlats(m)
+            feedbackRepo.observeThreads(
+                buildingId = bId,
+                uid = u.uid,
+                isManagement = isMgmt,
+                role = role,
+                moveInDate = moveInDate,
+                assignedFlatId = assignedFlatId,
+                assignedFlatIds = assignedFlatIds
+            )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -525,11 +537,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val bId = resolveActiveBuildingId(u)
             val role = resolveApprovedRole(u, bId)
             val isMgmt = role == BashaCareConstants.ROLE_ADMIN || role == BashaCareConstants.ROLE_MANAGER
-            if (isMgmt) {
-                threads.count { it.unreadByAdmin }
-            } else {
-                threads.count { it.unreadByResident }
-            }
+            threads.count { FeedbackRepository.isThreadUnreadForUser(it, u.uid, isMgmt) }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
@@ -540,7 +548,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val bId = resolveActiveBuildingId(u)
             val role = resolveApprovedRole(u, bId)
             val isMgmt = role == BashaCareConstants.ROLE_ADMIN || role == BashaCareConstants.ROLE_MANAGER
-            feedbackRepo.markThreadRead(threadId, isMgmt)
+            feedbackRepo.markThreadRead(threadId, isMgmt, u.uid)
         }
     }
 
@@ -1348,13 +1356,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
 
                     withContext(Dispatchers.IO) {
+                        val creatorUid = userDoc.value?.uid
                         photoFiles.take(3).forEach { file ->
                             // existingRemoteCount = 0 because createdTicket is brand new and pendingMediaQueue counts queuedIssueCount
                             pendingMediaQueue.enqueueIssuePhoto(
                                 buildingId = bId,
                                 ticketId = createdTicket.id,
                                 localFile = file,
-                                existingRemoteCount = 0
+                                existingRemoteCount = 0,
+                                createdByUid = creatorUid
                             )
                         }
                     }
@@ -1684,6 +1694,50 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val _activePaymentSession = MutableStateFlow<com.imono.bashacare.util.PaymentSession?>(null)
+    val activePaymentSession: StateFlow<com.imono.bashacare.util.PaymentSession?> = _activePaymentSession.asStateFlow()
+
+    fun checkActivePaymentSession() {
+        val u = userDoc.value ?: return
+        val bId = resolveActiveBuildingId(u)
+        if (bId.isBlank()) return
+        val session = com.imono.bashacare.util.PaymentSessionManager.getActiveSession(getApplication(), u.uid, bId)
+        _activePaymentSession.value = session
+    }
+
+    fun clearActivePaymentSession() {
+        val u = userDoc.value ?: return
+        val bId = resolveActiveBuildingId(u)
+        if (bId.isNotBlank()) {
+            com.imono.bashacare.util.PaymentSessionManager.clearActiveSession(getApplication(), u.uid, bId)
+        }
+        _activePaymentSession.value = null
+    }
+
+    fun verifyActivePaymentSession(
+        onResult: (Boolean, String?) -> Unit
+    ) {
+        val session = _activePaymentSession.value ?: run {
+            onResult(false, "No active payment session found")
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val res = accountingRepo.verifyBillPayment(session.buildingId, session.billId)
+                if (res.isSuccess) {
+                    clearActivePaymentSession()
+                    onResult(true, "bKash payment verified successfully!")
+                } else {
+                    val err = res.exceptionOrNull()?.message ?: "Payment verification pending or incomplete."
+                    onResult(false, err)
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                onResult(false, e.localizedMessage ?: "Verification error.")
+            }
+        }
+    }
+
     fun payBillWithBkash(
         billId: String,
         onError: (String) -> Unit = {},
@@ -1696,6 +1750,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val res = accountingRepo.createBkashCheckout(billId)
                 if (res.isSuccess) {
                     val checkoutUrl = res.getOrThrow()
+                    val u = userDoc.value
+                    val bId = resolveActiveBuildingId(u)
+                    if (u != null && bId.isNotBlank()) {
+                        val bill = serviceBills.value.firstOrNull { it.id == billId }
+                        val session = com.imono.bashacare.util.PaymentSession(
+                            paymentID = "session_${billId}_${System.currentTimeMillis()}",
+                            billId = billId,
+                            buildingId = bId,
+                            uid = u.uid,
+                            amount = bill?.totalDue ?: 0.0,
+                            status = "initiated",
+                            isSandbox = true
+                        )
+                        com.imono.bashacare.util.PaymentSessionManager.saveSession(getApplication(), session)
+                        _activePaymentSession.value = session
+                    }
                     onCheckoutUrlReady(checkoutUrl)
                 } else {
                     val err = res.exceptionOrNull()?.localizedMessage
@@ -1903,10 +1973,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 updateTicketUploadState(ticketId, kind, "Compressing...", isUploading = true)
                 val profile = if (kind == "RECEIPT_PHOTO") CompressionProfile.RECEIPT_PHOTO else CompressionProfile.ISSUE_PHOTO
                 val compressedFile = BashaCareImageCompressor.compress(context, sourceUri, profile).file
+                val currentUid = userDoc.value?.uid
                 val job = when (kind) {
-                    "RECEIPT_PHOTO" -> pendingMediaQueue.enqueueReceiptPhoto(buildingId, ticketId, compressedFile, existingRemoteCount)
-                    "PROOF_PHOTO" -> pendingMediaQueue.enqueueProofPhoto(buildingId, ticketId, compressedFile, existingRemoteCount)
-                    else -> pendingMediaQueue.enqueueIssuePhoto(buildingId, ticketId, compressedFile, existingRemoteCount)
+                    "RECEIPT_PHOTO" -> pendingMediaQueue.enqueueReceiptPhoto(buildingId, ticketId, compressedFile, existingRemoteCount, currentUid)
+                    "PROOF_PHOTO" -> pendingMediaQueue.enqueueProofPhoto(buildingId, ticketId, compressedFile, existingRemoteCount, currentUid)
+                    else -> pendingMediaQueue.enqueueIssuePhoto(buildingId, ticketId, compressedFile, existingRemoteCount, currentUid)
                 }
                 if (job == null) {
                     compressedFile.delete()
@@ -2032,11 +2103,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         ?.getAllReceiptPhotoUrls()
                         ?.size ?: 0
                     val compressedFile = BashaCareImageCompressor.compress(context, receiptUri, CompressionProfile.RECEIPT_PHOTO).file
+                    val currentUid = userDoc.value?.uid
                     val queuedJob = pendingMediaQueue.enqueueReceiptPhoto(
                         buildingId = buildingId,
                         ticketId = ticketId,
                         localFile = compressedFile,
-                        existingRemoteCount = existingReceipts
+                        existingRemoteCount = existingReceipts,
+                        createdByUid = currentUid
                     )
                     if (queuedJob == null) {
                         compressedFile.delete()
@@ -2048,7 +2121,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     jobIds.add(queuedJob.id)
                 }
                 if (!otp.isNullOrBlank()) {
-                    val otpJob = pendingMediaQueue.enqueueOfflineOtp(buildingId, ticketId, otp)
+                    val currentUid = userDoc.value?.uid
+                    val otpJob = pendingMediaQueue.enqueueOfflineOtp(buildingId, ticketId, otp, currentUid)
                     jobIds.add(otpJob.id)
                 }
                 if (jobIds.isNotEmpty()) {

@@ -64,7 +64,6 @@ object ShareHelper {
             ক্যাটাগরি: ${ticket.category}
             খরচ: $costStr
             স্ট্যাটাস: $statusText
-            ${if (includeOtp && !ticket.completionOtp.isNullOrBlank()) "ওটিপি: ${ticket.completionOtp}" else ""}
 
             বাসাকেয়ার অ্যাপের মাধ্যমে শেয়ার করা হয়েছে।
             """.trimIndent()
@@ -77,7 +76,6 @@ object ShareHelper {
             Category: ${ticket.category}
             Cost: $costStr
             Status: $statusText
-            ${if (includeOtp && !ticket.completionOtp.isNullOrBlank()) "OTP: ${ticket.completionOtp}" else ""}
 
             Shared via BashaCare App.
             """.trimIndent()

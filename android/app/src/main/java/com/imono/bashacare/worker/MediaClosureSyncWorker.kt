@@ -169,6 +169,24 @@ class MediaClosureSyncWorker(
             job: PendingMediaJob,
             onStageChange: ((String) -> Unit)? = null
         ): kotlin.Result<String?> {
+            val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+            if (currentUser == null) {
+                Log.w("PhotoUploadDebug", "Skipping media upload: No authenticated user")
+                return kotlin.Result.failure(IllegalStateException("User not authenticated"))
+            }
+            val currentUid = currentUser.uid
+
+            if (job.createdByUid.isNullOrBlank()) {
+                Log.w("PhotoUploadDebug", "Quarantining unattributed legacy media job ${job.id}")
+                pendingQueue.markFailed(job.id, "Quarantined: missing createdByUid")
+                return kotlin.Result.failure(IllegalStateException("Unattributed media job"))
+            }
+
+            if (job.createdByUid != currentUid) {
+                Log.d("PhotoUploadDebug", "Skipping job ${job.id} for user ${job.createdByUid} (current: $currentUid)")
+                return kotlin.Result.failure(IllegalStateException("Job belongs to another user"))
+            }
+
             when (job.kind) {
                 "ISSUE_PHOTO", "PROOF_PHOTO", "RECEIPT_PHOTO" -> {
                     val localPath = job.localFilePath
