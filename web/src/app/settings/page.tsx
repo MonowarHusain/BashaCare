@@ -136,8 +136,8 @@ export default function SettingsPage() {
 
   if (authLoading || !isAuthorized) {
     return (
-      <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
-        <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="w-7 h-7 animate-spin text-primary" />
       </div>
     );
   }
@@ -157,28 +157,28 @@ export default function SettingsPage() {
       <div className="max-w-3xl mx-auto space-y-6 pb-8">
         {/* 1. Profile & Identity Group */}
         <div className="space-y-2">
-          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-fg-muted">
             {lang === "bn" ? "প্রোফাইল ও পরিচয়" : "Profile & Identity"}
           </h2>
-          <section className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] overflow-hidden">
+          <section className="rounded-card bg-surface-container-lowest border border-outline-variant overflow-hidden">
             <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-12 h-12 rounded-full bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF] border border-[#007AFF]/20 flex items-center justify-center text-sm font-semibold shrink-0">
+                <div className="w-12 h-12 rounded-full bg-secondary-container text-primary border border-outline-variant flex items-center justify-center text-sm font-semibold shrink-0">
                   {getInitials(displayName)}
                 </div>
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-base font-semibold text-zinc-900 dark:text-zinc-50 truncate">
+                    <span className="text-base font-semibold text-fg truncate">
                       {displayName}
                     </span>
                     <RoleBadge role={activeRole} />
                     {activeMembership?.isFoundingOwner && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF]">
+                      <span className="px-2 py-0.5 rounded-pill text-[10px] font-semibold bg-primary/10 text-primary">
                         Founding Owner
                       </span>
                     )}
                   </div>
-                  <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                  <div className="text-xs text-fg-muted truncate">
                     {user?.email ||
                       profile?.email ||
                       (lang === "bn" ? "মোবাইল ওটিপি অ্যাকাউন্ট" : "Mobile OTP Account")}
@@ -186,7 +186,7 @@ export default function SettingsPage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
                     {profile?.phone && (
-                      <span className="text-zinc-600 dark:text-zinc-300 tabular-nums">
+                      <span className="text-fg tabular-nums">
                         {profile.phone}
                       </span>
                     )}
@@ -195,9 +195,9 @@ export default function SettingsPage() {
                         {assignedFlats.map((f) => (
                           <span
                             key={f}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-100 dark:bg-white/[0.08] text-zinc-800 dark:text-zinc-200 text-[11px] font-semibold tabular-nums"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-container-high text-fg text-[11px] font-semibold tabular-nums"
                           >
-                            <Home className="w-2.5 h-2.5 text-zinc-400" />
+                            <Home className="w-2.5 h-2.5 text-fg-muted" />
                             {toLocaleDigits(f, lang)}
                           </span>
                         ))}
@@ -210,7 +210,7 @@ export default function SettingsPage() {
               <button
                 type="button"
                 onClick={() => setEditProfileOpen(true)}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-[#FBFBFD] dark:bg-[#1C1C21] hover:bg-zinc-100 dark:hover:bg-white/[0.06] text-xs font-medium text-zinc-700 dark:text-zinc-200 shrink-0 transition-colors"
+                className="min-h-touch inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-button border border-outline-variant bg-surface-container-low hover:bg-surface-container-high text-xs font-semibold text-fg shrink-0 transition-colors"
               >
                 <Edit3 className="w-3.5 h-3.5" />
                 <span>{lang === "bn" ? "সম্পাদনা" : "Edit Profile"}</span>
@@ -221,39 +221,39 @@ export default function SettingsPage() {
 
         {/* 2. Workspace & Building Group */}
         <div className="space-y-2">
-          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-fg-muted">
             {lang === "bn" ? "ভবন ও ওয়ার্কস্পেস" : "Workspace & Building"}
           </h2>
-          <section className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] divide-y divide-black/[0.06] dark:divide-white/[0.06]">
+          <section className="rounded-card bg-surface-container-lowest border border-outline-variant divide-y divide-outline-variant overflow-hidden">
             <div className="px-4 py-3.5 flex items-center justify-between gap-4">
               <div className="flex items-center gap-2.5 min-w-0">
-                <Building2 className="w-4 h-4 text-[#007AFF] shrink-0" />
+                <Building2 className="w-4 h-4 text-primary shrink-0" />
                 <div className="min-w-0">
-                  <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                  <div className="text-xs font-semibold text-fg truncate">
                     {buildingLabel}
                   </div>
-                  <div className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 truncate">
+                  <div className="text-[11px] font-mono text-fg-muted truncate">
                     ID: {activeBuildingId}
                   </div>
                 </div>
               </div>
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 shrink-0">
+              <span className="px-2.5 py-0.5 rounded-pill text-[11px] font-semibold bg-success/10 text-success border border-success/25 shrink-0">
                 {lang === "bn" ? "সক্রিয়" : "Active"}
               </span>
             </div>
 
             {isManagerOrAdmin && activeMembership?.apartmentCode && (
-              <div className="px-4 py-3.5 flex items-center justify-between gap-4">
+              <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                  <div className="text-xs font-semibold text-fg">
                     {t("apartmentCode")}
                   </div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <div className="text-[11px] text-fg-muted">
                     Share this code with residents requesting access
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <code className="px-2.5 py-1 rounded-md bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] font-mono text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                  <code className="px-2.5 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant font-mono text-xs font-semibold text-fg">
                     {activeMembership.apartmentCode}
                   </code>
                   <button
@@ -265,10 +265,10 @@ export default function SettingsPage() {
                         "Building join code copied."
                       )
                     }
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.04]"
+                    className="min-h-touch inline-flex items-center gap-1 px-3 py-1.5 rounded-button border border-outline-variant text-xs font-semibold text-fg hover:bg-surface-container-high transition-colors"
                   >
                     {copiedKey === "building-code" ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      <Check className="w-3.5 h-3.5 text-success" />
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}
@@ -280,7 +280,7 @@ export default function SettingsPage() {
 
             {approvedBuildings.length > 1 && (
               <div className="px-4 py-3.5 space-y-2.5">
-                <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                <div className="text-xs font-semibold text-fg">
                   {lang === "bn" ? "ভবন পরিবর্তন করুন" : "Switch Building"}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -293,26 +293,26 @@ export default function SettingsPage() {
                         type="button"
                         disabled={isCurrent || Boolean(switchingBuildingId)}
                         onClick={() => handleSwitchBuilding(b.buildingId)}
-                        className={`p-3 rounded-lg border text-left transition-colors flex items-center justify-between gap-2 ${
+                        className={`min-h-touch p-3 rounded-xl border text-left transition-colors flex items-center justify-between gap-2 ${
                           isCurrent
-                            ? "border-[#007AFF] bg-[#007AFF]/5"
-                            : "border-black/[0.08] dark:border-white/[0.08] hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
+                            ? "border-primary bg-primary/10"
+                            : "border-outline-variant hover:bg-surface-container-low"
                         }`}
                       >
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                          <div className="text-xs font-semibold text-fg truncate">
                             {b.buildingName || b.buildingId}
                           </div>
-                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400 capitalize">
+                          <div className="text-[11px] text-fg-muted capitalize">
                             {b.role} {flats.length > 0 ? `• ${flats.join(", ")}` : ""}
                           </div>
                         </div>
                         {switchingBuildingId === b.buildingId ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#007AFF] shrink-0" />
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-primary shrink-0" />
                         ) : isCurrent ? (
-                          <Check className="w-3.5 h-3.5 text-[#007AFF] shrink-0" />
+                          <Check className="w-3.5 h-3.5 text-primary shrink-0" />
                         ) : (
-                          <ChevronRight className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                          <ChevronRight className="w-3.5 h-3.5 text-fg-muted shrink-0" />
                         )}
                       </button>
                     );
@@ -325,31 +325,31 @@ export default function SettingsPage() {
 
         {/* 3. Display & Accessibility Group */}
         <div className="space-y-2">
-          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-fg-muted">
             {lang === "bn" ? "প্রদর্শনী ও অ্যাক্সেসিবিলিটি" : "Display & Accessibility"}
           </h2>
-          <section className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] divide-y divide-black/[0.06] dark:divide-white/[0.06]">
+          <section className="rounded-card bg-surface-container-lowest border border-outline-variant divide-y divide-outline-variant overflow-hidden">
             {/* Language row */}
             <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <Globe className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
+                <Globe className="w-4 h-4 text-fg-muted" />
                 <div>
-                  <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                  <div className="text-xs font-semibold text-fg">
                     {lang === "bn" ? "ভাষা" : "Language"}
                   </div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <div className="text-[11px] text-fg-muted">
                     Switch UI labels, numerals, and Taka formatting
                   </div>
                 </div>
               </div>
-              <div className="inline-grid grid-cols-2 p-0.5 rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08]">
+              <div className="inline-grid grid-cols-2 p-1 rounded-xl bg-surface-container-low border border-outline-variant">
                 <button
                   type="button"
                   onClick={() => setLang("en")}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                  className={`min-h-touch px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     lang === "en"
-                      ? "bg-white dark:bg-[#1C1C21] text-zinc-900 dark:text-zinc-50 shadow-xs"
-                      : "text-zinc-500 dark:text-zinc-400"
+                      ? "bg-surface-container-lowest text-fg shadow-xs"
+                      : "text-fg-muted hover:text-fg"
                   }`}
                 >
                   English
@@ -357,10 +357,10 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => setLang("bn")}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                  className={`min-h-touch px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     lang === "bn"
-                      ? "bg-white dark:bg-[#1C1C21] text-zinc-900 dark:text-zinc-50 shadow-xs"
-                      : "text-zinc-500 dark:text-zinc-400"
+                      ? "bg-surface-container-lowest text-fg shadow-xs"
+                      : "text-fg-muted hover:text-fg"
                   }`}
                 >
                   বাংলা
@@ -371,24 +371,24 @@ export default function SettingsPage() {
             {/* Appearance row */}
             <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <Monitor className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
+                <Monitor className="w-4 h-4 text-fg-muted" />
                 <div>
-                  <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                  <div className="text-xs font-semibold text-fg">
                     {lang === "bn" ? "থিম" : "Appearance"}
                   </div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Light porcelain or dark carbon workspace
+                  <div className="text-[11px] text-fg-muted">
+                    Warm alabaster light or carbon forest dark mode
                   </div>
                 </div>
               </div>
-              <div className="inline-grid grid-cols-2 p-0.5 rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08]">
+              <div className="inline-grid grid-cols-2 p-1 rounded-xl bg-surface-container-low border border-outline-variant">
                 <button
                   type="button"
                   onClick={() => setTheme("light")}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                  className={`min-h-touch px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     theme === "light"
-                      ? "bg-white dark:bg-[#1C1C21] text-zinc-900 dark:text-zinc-50 shadow-xs"
-                      : "text-zinc-500 dark:text-zinc-400"
+                      ? "bg-surface-container-lowest text-fg shadow-xs"
+                      : "text-fg-muted hover:text-fg"
                   }`}
                 >
                   Light
@@ -396,10 +396,10 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => setTheme("dark")}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                  className={`min-h-touch px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     theme === "dark"
-                      ? "bg-white dark:bg-[#1C1C21] text-zinc-900 dark:text-zinc-50 shadow-xs"
-                      : "text-zinc-500 dark:text-zinc-400"
+                      ? "bg-surface-container-lowest text-fg shadow-xs"
+                      : "text-fg-muted hover:text-fg"
                   }`}
                 >
                   Dark
@@ -407,27 +407,27 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            {/* Text Size row */}
+            {/* Text Size (Easy View) row */}
             <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <Type className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
+                <Type className="w-4 h-4 text-fg-muted" />
                 <div>
-                  <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
-                    {lang === "bn" ? "লেখার আকার" : "Text Size"}
+                  <div className="text-xs font-semibold text-fg">
+                    {lang === "bn" ? "সহজ দৃশ্য ও লেখার আকার" : "Text Size & Easy View"}
                   </div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <div className="text-[11px] text-fg-muted">
                     Comfortably scale dashboard and ledger text
                   </div>
                 </div>
               </div>
-              <div className="inline-grid grid-cols-2 p-0.5 rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08]">
+              <div className="inline-grid grid-cols-2 p-1 rounded-xl bg-surface-container-low border border-outline-variant">
                 <button
                   type="button"
                   onClick={() => setTextScale("standard")}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                  className={`min-h-touch px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     textScale === "standard"
-                      ? "bg-white dark:bg-[#1C1C21] text-zinc-900 dark:text-zinc-50 shadow-xs"
-                      : "text-zinc-500 dark:text-zinc-400"
+                      ? "bg-surface-container-lowest text-fg shadow-xs"
+                      : "text-fg-muted hover:text-fg"
                   }`}
                 >
                   Standard
@@ -435,23 +435,23 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => setTextScale("large")}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                  className={`min-h-touch px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     textScale === "large"
-                      ? "bg-white dark:bg-[#1C1C21] text-zinc-900 dark:text-zinc-50 shadow-xs"
-                      : "text-zinc-500 dark:text-zinc-400"
+                      ? "bg-surface-container-lowest text-fg shadow-xs"
+                      : "text-fg-muted hover:text-fg"
                   }`}
                 >
-                  Large
+                  {lang === "bn" ? "সহজ দৃশ্য" : "Easy View"}
                 </button>
               </div>
             </div>
 
             {/* Live Preview Strip */}
-            <div className="px-4 py-3 bg-[#FBFBFD] dark:bg-[#0B0B0D]/60 flex items-center justify-between gap-3">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 shrink-0">
+            <div className="px-4 py-3 bg-surface-container-low flex items-center justify-between gap-3">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-muted shrink-0">
                 {lang === "bn" ? "লাইভ প্রিভিউ" : "Live Preview"}
               </span>
-              <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200 tabular-nums text-right">
+              <span className="text-xs font-medium text-fg tabular-nums text-right">
                 {lang === "bn"
                   ? `ফ্ল্যাট ${toLocaleDigits("5B", "bn")} • ${formatTaka(3550, "bn")} — বাথরুমের সিলিং ড্যাম্পনেস`
                   : `Flat 5B • ${formatTaka(3550, "en")} — Bathroom ceiling dampness`}
@@ -462,27 +462,27 @@ export default function SettingsPage() {
               <div className="px-4 py-3.5 flex flex-col gap-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2.5">
-                    <Volume2 className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
+                    <Volume2 className="w-4 h-4 text-fg-muted" />
                     <div>
-                      <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                      <div className="text-xs font-semibold text-fg">
                         {lang === "bn" ? "ভয়েস ও রিড-অ্যালাউড" : "Voice & Read-Aloud"}
                       </div>
-                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      <div className="text-[11px] text-fg-muted">
                         {lang === "bn"
-                          ? "নোটিশ এবং ওটিপি শোনার জন্য ব্রাউজারের ভয়েস ও গতি"
-                          : "Browser voice and speaking speed for notices & OTP"}
+                          ? "নোটিশ এবং বিল সারসংক্ষেপ শোনার জন্য ব্রাউজারের ভয়েস ও গতি"
+                          : "Browser voice and speaking speed for notices & summaries"}
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <div className="inline-grid grid-cols-2 p-0.5 rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-grid grid-cols-2 p-1 rounded-xl bg-surface-container-low border border-outline-variant">
                       <button
                         type="button"
                         onClick={() => speech.setSpeechRate(TTS_RATE_SLOW)}
-                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                        className={`min-h-touch px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
                           speech.speechRate < 0.9
-                            ? "bg-white dark:bg-[#1C1C21] text-zinc-900 dark:text-zinc-50 shadow-xs"
-                            : "text-zinc-500 dark:text-zinc-400"
+                            ? "bg-surface-container-lowest text-fg shadow-xs"
+                            : "text-fg-muted hover:text-fg"
                         }`}
                       >
                         {lang === "bn" ? "ধীর ০.৮৫x" : "Slow 0.85x"}
@@ -490,10 +490,10 @@ export default function SettingsPage() {
                       <button
                         type="button"
                         onClick={() => speech.setSpeechRate(TTS_RATE_NORMAL)}
-                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                        className={`min-h-touch px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
                           speech.speechRate >= 0.9
-                            ? "bg-white dark:bg-[#1C1C21] text-zinc-900 dark:text-zinc-50 shadow-xs"
-                            : "text-zinc-500 dark:text-zinc-400"
+                            ? "bg-surface-container-lowest text-fg shadow-xs"
+                            : "text-fg-muted hover:text-fg"
                         }`}
                       >
                         {lang === "bn" ? "সাধারণ" : "Normal"}
@@ -504,11 +504,11 @@ export default function SettingsPage() {
                       onClick={() => {
                         const sample =
                           lang === "bn"
-                            ? "ফ্ল্যাট 5B, মোট বিল ৳ ৩,৫৫০। কোড হলো চার, আট, দুই, নয়।"
-                            : "Flat 5B, total bill ৳ 3,550.";
+                            ? "ফ্ল্যাট 5B, এই মাসের মোট বিল ৩,৫৫০ টাকা।"
+                            : "Flat 5B, current month bill is 3,550 taka.";
                         void speech.speak("settings_test_voice", sample, lang);
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#007AFF]/40 text-xs font-medium text-[#007AFF] hover:bg-[#007AFF]/5 transition-colors"
+                      className="min-h-touch inline-flex items-center gap-1.5 px-3 py-1.5 rounded-button border border-primary/40 text-xs font-semibold text-primary hover:bg-primary/10 transition-colors"
                     >
                       {speech.loadingId === "settings_test_voice" ? (
                         <>
@@ -530,18 +530,18 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pl-6">
-                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:pl-6">
+                  <span className="text-xs font-medium text-fg-muted">
                     {lang === "bn" ? "ভয়েস ব্যক্তিত্ব" : "Voice Persona"}
                   </span>
-                  <div className="inline-grid grid-cols-2 p-0.5 rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08]">
+                  <div className="inline-grid grid-cols-2 p-1 rounded-xl bg-surface-container-low border border-outline-variant">
                     <button
                       type="button"
                       onClick={() => speech.setVoiceGender("female")}
-                      className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                      className={`min-h-touch px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
                         speech.voiceGender === "female"
-                          ? "bg-white dark:bg-[#1C1C21] text-zinc-900 dark:text-zinc-50 shadow-xs"
-                          : "text-zinc-500 dark:text-zinc-400"
+                          ? "bg-surface-container-lowest text-fg shadow-xs"
+                          : "text-fg-muted hover:text-fg"
                       }`}
                     >
                       {lang === "bn" ? "মহিলা (নবনীতা / Kore)" : "Female (Nabanita / Kore)"}
@@ -549,10 +549,10 @@ export default function SettingsPage() {
                     <button
                       type="button"
                       onClick={() => speech.setVoiceGender("male")}
-                      className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                      className={`min-h-touch px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
                         speech.voiceGender === "male"
-                          ? "bg-white dark:bg-[#1C1C21] text-zinc-900 dark:text-zinc-50 shadow-xs"
-                          : "text-zinc-500 dark:text-zinc-400"
+                          ? "bg-surface-container-lowest text-fg shadow-xs"
+                          : "text-fg-muted hover:text-fg"
                       }`}
                     >
                       {lang === "bn" ? "পুরুষ (প্রদীপ / Charon)" : "Male (Pradeep / Charon)"}
@@ -570,19 +570,19 @@ export default function SettingsPage() {
 
         {/* 4. Security & Session Group */}
         <div className="space-y-2">
-          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-fg-muted">
             {lang === "bn" ? "নিরাপত্তা ও সেশন" : "Security & Session"}
           </h2>
-          <section className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] divide-y divide-black/[0.06] dark:divide-white/[0.06]">
+          <section className="rounded-card bg-surface-container-lowest border border-outline-variant divide-y divide-outline-variant overflow-hidden">
             {hasPasswordProvider && (
               <div className="px-4 py-3.5 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-2.5">
-                  <KeyRound className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
+                  <KeyRound className="w-4 h-4 text-fg-muted" />
                   <div>
-                    <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                    <div className="text-xs font-semibold text-fg">
                       {lang === "bn" ? "পাসওয়ার্ড পরিবর্তন" : "Change Password"}
                     </div>
-                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    <div className="text-[11px] text-fg-muted">
                       Re-authenticate and update your account password
                     </div>
                   </div>
@@ -590,7 +590,7 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => setPasswordModalOpen(true)}
-                  className="px-3 py-1.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.04] shrink-0"
+                  className="min-h-touch px-4 py-2 rounded-button border border-outline-variant text-xs font-semibold text-fg hover:bg-surface-container-high shrink-0 transition-colors"
                 >
                   {lang === "bn" ? "আপডেট" : "Update"}
                 </button>
@@ -599,12 +599,12 @@ export default function SettingsPage() {
 
             <div className="px-4 py-3.5 flex items-center justify-between gap-4">
               <div className="flex items-center gap-2.5">
-                <LogOut className="w-4 h-4 text-red-500" />
+                <LogOut className="w-4 h-4 text-danger" />
                 <div>
-                  <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                  <div className="text-xs font-semibold text-fg">
                     {lang === "bn" ? "সাইন আউট" : "Sign Out"}
                   </div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <div className="text-[11px] text-fg-muted">
                     End your current session on this browser
                   </div>
                 </div>
@@ -612,7 +612,7 @@ export default function SettingsPage() {
               <button
                 type="button"
                 onClick={() => setSignOutConfirmOpen(true)}
-                className="px-3 py-1.5 rounded-lg border border-red-500/25 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/15 text-xs font-semibold shrink-0"
+                className="min-h-touch px-4 py-2 rounded-button border border-danger/30 bg-danger/10 text-danger hover:bg-danger/15 text-xs font-semibold shrink-0 transition-colors"
               >
                 {lang === "bn" ? "সাইন আউট" : "Sign Out"}
               </button>

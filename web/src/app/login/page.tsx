@@ -20,6 +20,9 @@ import Navbar from "@/components/Navbar";
 import GoogleOnboardingModal from "@/components/GoogleOnboardingModal";
 import IMonoAttribution from "@/components/IMonoAttribution";
 import { useNavigationLoading, useTabTransition } from "@/components/ui/TopNavigationLoader";
+import { AccessibleDialog, DialogCloseButton } from "@/components/ui/AccessibleDialog";
+import { oeInputClass } from "@/components/ui/FormField";
+import { Button } from "@/components/ui/Button";
 import {
   LogIn,
   User,
@@ -520,19 +523,19 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex flex-col text-zinc-900 dark:text-zinc-50">
+    <div className="min-h-screen bg-background flex flex-col text-fg">
       <Navbar />
 
       <main className="flex-1 flex flex-col items-center justify-center p-4 py-12">
-        <div className="w-full max-w-md bg-white dark:bg-[#141417] rounded-xl border border-black/[0.08] dark:border-white/[0.08] p-7 sm:p-8 shadow-xs">
+        <div className="w-full max-w-md bg-surface-container-lowest rounded-card border border-outline-variant p-7 sm:p-8 shadow-sm">
           <div className="text-center mb-6">
-            <div className="inline-flex p-2.5 rounded-xl bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF] mb-2.5">
+            <div className="inline-flex p-3 rounded-icon bg-secondary-container text-primary mb-2.5">
               <LogIn className="w-6 h-6" />
             </div>
-            <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50 tracking-tight">
+            <h1 className="text-xl font-bold text-fg tracking-tight">
               {t("signInTitle")}
             </h1>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+            <p className="text-xs text-fg-muted mt-1">
               {t("signInSubtitle")}
             </p>
           </div>
@@ -541,7 +544,7 @@ export default function LoginPage() {
           <div
             role="tablist"
             aria-label={lang === "bn" ? "লগইন পদ্ধতি" : "Sign in method"}
-            className="grid grid-cols-2 gap-1 p-1 mb-5 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.06]"
+            className="grid grid-cols-2 gap-1.5 p-1 mb-5 rounded-xl bg-surface-container-low border border-outline-variant"
           >
             <button
               type="button"
@@ -554,10 +557,10 @@ export default function LoginPage() {
                   setErrorMsg("");
                 })
               }
-              className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 ${
+              className={`min-h-touch py-2 px-3 rounded-lg text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 ${
                 authTab === "phone"
-                  ? "bg-white dark:bg-[#1C1C21] text-[#007AFF] dark:text-[#0A84FF] shadow-xs border border-black/[0.06] dark:border-white/[0.08]"
-                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                  ? "bg-surface-container-lowest text-primary shadow-xs border border-outline-variant"
+                  : "text-fg-muted hover:text-fg"
               }`}
             >
               <Phone className="w-3.5 h-3.5" />
@@ -574,10 +577,10 @@ export default function LoginPage() {
                   setErrorMsg("");
                 })
               }
-              className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors ${
+              className={`min-h-touch py-2 px-3 rounded-lg text-xs font-semibold transition-colors ${
                 authTab === "email"
-                  ? "bg-white dark:bg-[#1C1C21] text-zinc-900 dark:text-zinc-50 shadow-xs border border-black/[0.06] dark:border-white/[0.08]"
-                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                  ? "bg-surface-container-lowest text-fg shadow-xs border border-outline-variant"
+                  : "text-fg-muted hover:text-fg"
               }`}
             >
               {lang === "bn" ? "ইমেইল ও গুগল" : "Email & Google"}
@@ -587,13 +590,13 @@ export default function LoginPage() {
           <div className={`transition-opacity duration-200 ${tabSwitching ? "opacity-65" : "opacity-100"}`}>
 
           {errorMsg && (
-            <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-700 dark:text-red-300 text-xs font-medium leading-relaxed space-y-2">
+            <div className="mb-4 p-3.5 rounded-xl bg-danger/10 border border-danger/30 text-danger text-xs font-medium leading-relaxed space-y-2">
               <div>{errorMsg}</div>
               {showActivateShortcut && (
                 <button
                   type="button"
                   onClick={() => openOtpFlow("activate")}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#007AFF] text-white text-xs font-semibold hover:bg-[#0066D6]"
+                  className="min-h-touch inline-flex items-center gap-1.5 px-3 py-1.5 rounded-button bg-primary text-on-primary text-xs font-semibold hover:bg-primary-hover transition-colors"
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
                   <span>
@@ -611,13 +614,14 @@ export default function LoginPage() {
               <div className="space-y-4">
                 <form onSubmit={handlePhoneLogin} className="space-y-4">
                   <div>
-                    <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                    <label htmlFor="login-phone-input" className="block text-xs font-semibold text-fg mb-1.5">
                       {lang === "bn"
                         ? "১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর *"
                         : "11-Digit BD Mobile Number *"}
                     </label>
                     <div className="relative">
                       <input
+                        id="login-phone-input"
                         type="tel"
                         inputMode="numeric"
                         maxLength={11}
@@ -625,21 +629,21 @@ export default function LoginPage() {
                         value={loginPhone}
                         onChange={(e) => setLoginPhone(normalizeBdMobileInput(e.target.value))}
                         placeholder="017XXXXXXXX"
-                        className="w-full px-3 py-2.5 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 tabular-nums focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                        className={`${oeInputClass} pl-9 tabular-nums`}
                       />
-                      <Phone className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+                      <Phone className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2" />
                     </div>
                   </div>
 
                   <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label htmlFor="login-phone-password" className="text-xs font-semibold text-fg">
                         {t("passwordLabel")} *
                       </label>
                       <button
                         type="button"
                         onClick={() => openOtpFlow("reset_password")}
-                        className="text-xs text-[#007AFF] hover:underline font-medium"
+                        className="text-xs text-primary hover:underline font-semibold"
                       >
                         {lang === "bn"
                           ? "পাসওয়ার্ড ভুলে গেছেন?"
@@ -648,6 +652,7 @@ export default function LoginPage() {
                     </div>
                     <div className="relative">
                       <input
+                        id="login-phone-password"
                         type="password"
                         required
                         minLength={6}
@@ -655,34 +660,31 @@ export default function LoginPage() {
                         value={phonePassword}
                         onChange={(e) => setPhonePassword(e.target.value)}
                         placeholder={t("passwordPlaceholder")}
-                        className="w-full px-3 py-2.5 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                        className={`${oeInputClass} pl-9`}
                       />
-                      <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+                      <Lock className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2" />
                     </div>
                   </div>
 
-                  <button
+                  <Button
                     type="submit"
-                    disabled={loading || googleLoading}
-                    className="w-full py-2.5 bg-[#007AFF] hover:bg-[#0066D6] text-white font-semibold rounded-lg text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                    variant="primary"
+                    size="lg"
+                    fullWidth
+                    disabled={googleLoading}
+                    loading={loading}
+                    rightIcon={<ArrowRight className="w-4 h-4" />}
                   >
-                    {loading ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <>
-                        <span>{t("navLogin")}</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </>
-                    )}
-                  </button>
+                    {t("navLogin")}
+                  </Button>
                 </form>
 
                 {/* Purpose-based OTP Action Links */}
-                <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.06] space-y-2">
+                <div className="pt-3 border-t border-outline-variant space-y-2">
                   <button
                     type="button"
                     onClick={() => openOtpFlow("activate")}
-                    className="w-full py-2 px-3 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-[#FBFBFD] dark:bg-[#0B0B0D] hover:bg-zinc-100 dark:hover:bg-white/[0.04] text-xs font-semibold text-[#007AFF] flex items-center justify-center gap-1.5 transition-colors"
+                    className="w-full min-h-touch py-2 px-3 rounded-button border border-outline-variant bg-surface-container-low hover:bg-surface-container-high text-xs font-semibold text-primary flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <KeyRound className="w-3.5 h-3.5" />
                     <span>
@@ -695,7 +697,7 @@ export default function LoginPage() {
                     <button
                       type="button"
                       onClick={() => openOtpFlow("reset_password")}
-                      className="py-2 px-2.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141417] hover:bg-zinc-50 dark:hover:bg-white/[0.04] text-[11px] font-medium text-zinc-700 dark:text-zinc-300 transition-colors text-center"
+                      className="min-h-touch py-2 px-2.5 rounded-button border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low text-[11px] font-medium text-fg-muted hover:text-fg transition-colors text-center"
                     >
                       {lang === "bn"
                         ? "ওটিপি দিয়ে পাসওয়ার্ড রিসেট"
@@ -704,7 +706,7 @@ export default function LoginPage() {
                     <button
                       type="button"
                       onClick={() => openOtpFlow("emergency_login")}
-                      className="py-2 px-2.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141417] hover:bg-zinc-50 dark:hover:bg-white/[0.04] text-[11px] font-medium text-zinc-700 dark:text-zinc-300 transition-colors text-center"
+                      className="min-h-touch py-2 px-2.5 rounded-button border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low text-[11px] font-medium text-fg-muted hover:text-fg transition-colors text-center"
                     >
                       {lang === "bn"
                         ? "জরুরি ওটিপি লগইন"
@@ -716,7 +718,7 @@ export default function LoginPage() {
             ) : (
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-100">
+                  <span className="text-xs font-semibold text-fg">
                     {otpPurpose === "activate"
                       ? lang === "bn"
                         ? "অ্যাকাউন্ট অ্যাক্টিভেশন"
@@ -736,14 +738,14 @@ export default function LoginPage() {
                       setOtpSent(false);
                       setErrorMsg("");
                     }}
-                    className="text-xs font-medium text-[#007AFF] hover:underline"
+                    className="min-h-touch px-2 text-xs font-semibold text-primary hover:underline"
                   >
                     {lang === "bn" ? "← পাসওয়ার্ড লগইন" : "← Password Login"}
                   </button>
                 </div>
 
                 {/* Purpose switcher */}
-                <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-zinc-100 dark:bg-white/[0.05] text-[11px] font-medium">
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-surface-container-low border border-outline-variant text-[11px] font-medium">
                   {(
                     [
                       {
@@ -767,10 +769,10 @@ export default function LoginPage() {
                       key={item.key}
                       type="button"
                       onClick={() => openOtpFlow(item.key)}
-                      className={`py-1.5 px-2 rounded-md transition-colors ${
+                      className={`min-h-touch py-1.5 px-2 rounded-lg transition-colors ${
                         otpPurpose === item.key
-                          ? "bg-white dark:bg-[#1C1C21] text-[#007AFF] font-semibold shadow-xs"
-                          : "text-zinc-600 dark:text-zinc-400"
+                          ? "bg-surface-container-lowest text-primary font-semibold shadow-xs"
+                          : "text-fg-muted hover:text-fg"
                       }`}
                     >
                       {lang === "bn" ? item.bn : item.en}
@@ -781,13 +783,14 @@ export default function LoginPage() {
                 {!otpSent ? (
                   <form onSubmit={handleSendOtp} className="space-y-4">
                     <div>
-                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                      <label htmlFor="otp-phone-input" className="block text-xs font-semibold text-fg mb-1.5">
                         {lang === "bn"
                           ? "১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর *"
                           : "11-Digit BD Mobile Number *"}
                       </label>
                       <div className="relative">
                         <input
+                          id="otp-phone-input"
                           type="tel"
                           inputMode="numeric"
                           maxLength={11}
@@ -795,11 +798,11 @@ export default function LoginPage() {
                           value={otpPhone}
                           onChange={(e) => setOtpPhone(normalizeBdMobileInput(e.target.value))}
                           placeholder="017XXXXXXXX"
-                          className="w-full px-3 py-2.5 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 tabular-nums focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                          className={`${oeInputClass} pl-9 tabular-nums`}
                         />
-                        <Phone className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+                        <Phone className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2" />
                       </div>
-                      <p className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                      <p className="mt-1.5 text-[11px] text-fg-muted">
                         {otpPurpose === "activate"
                           ? lang === "bn"
                             ? "এসএমএস ওটিপি যাচাই করে আপনার স্থায়ী পাসওয়ার্ড সেট করুন।"
@@ -814,29 +817,25 @@ export default function LoginPage() {
                       </p>
                     </div>
 
-                    <button
+                    <Button
                       type="submit"
-                      disabled={otpSending}
-                      className="w-full py-2.5 bg-[#007AFF] hover:bg-[#0066D6] text-white font-semibold rounded-lg text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                      variant="primary"
+                      size="lg"
+                      fullWidth
+                      loading={otpSending}
+                      leftIcon={<MessageSquare className="w-4 h-4" />}
                     >
-                      {otpSending ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <>
-                          <MessageSquare className="w-4 h-4" />
-                          <span>{lang === "bn" ? "ওটিপি পাঠান" : "Send OTP"}</span>
-                        </>
-                      )}
-                    </button>
+                      {lang === "bn" ? "ওটিপি পাঠান" : "Send OTP"}
+                    </Button>
                   </form>
                 ) : (
                   <form onSubmit={handleVerifyOtp} className="space-y-4">
-                    <div className="p-3 rounded-lg bg-[#007AFF]/8 border border-[#007AFF]/20 flex items-center justify-between gap-2 text-xs">
+                    <div className="p-3 rounded-xl bg-secondary-container/60 border border-outline-variant flex items-center justify-between gap-2 text-xs">
                       <div>
-                        <div className="text-zinc-500 dark:text-zinc-400 text-[11px]">
+                        <div className="text-fg-muted text-[11px]">
                           {lang === "bn" ? "ওটিপি পাঠানো হয়েছে:" : "OTP sent to"}
                         </div>
-                        <div className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                        <div className="font-semibold text-fg tabular-nums">
                           {otpPhone}
                         </div>
                       </div>
@@ -847,17 +846,18 @@ export default function LoginPage() {
                           setOtpCode("");
                           setErrorMsg("");
                         }}
-                        className="text-[#007AFF] font-semibold hover:underline"
+                        className="min-h-touch px-2 text-primary font-semibold hover:underline"
                       >
                         {lang === "bn" ? "নম্বর পরিবর্তন" : "Change Number"}
                       </button>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                      <label htmlFor="otp-code-input" className="block text-xs font-semibold text-fg mb-1.5">
                         {lang === "bn" ? "৬ সংখ্যার ওটিপি কোড *" : "6-Digit OTP Code *"}
                       </label>
                       <input
+                        id="otp-code-input"
                         type="text"
                         inputMode="numeric"
                         maxLength={6}
@@ -866,20 +866,21 @@ export default function LoginPage() {
                         value={otpCode}
                         onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                         placeholder="••••••"
-                        className="w-full px-3 py-2.5 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-center text-base font-bold tracking-[0.35em] text-zinc-900 dark:text-zinc-100 tabular-nums focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                        className={`${oeInputClass} text-center text-base font-bold tracking-[0.35em] tabular-nums`}
                       />
                     </div>
 
                     {(otpPurpose === "activate" || otpPurpose === "reset_password") && (
                       <>
                         <div>
-                          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                          <label htmlFor="otp-new-password" className="block text-xs font-semibold text-fg mb-1.5">
                             {lang === "bn"
                               ? "নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর) *"
                               : "New Password (min 6 chars) *"}
                           </label>
                           <div className="relative">
                             <input
+                              id="otp-new-password"
                               type="password"
                               required
                               minLength={6}
@@ -887,20 +888,21 @@ export default function LoginPage() {
                               value={otpNewPassword}
                               onChange={(e) => setOtpNewPassword(e.target.value)}
                               placeholder={t("passwordPlaceholder")}
-                              className="w-full px-3 py-2.5 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                              className={`${oeInputClass} pl-9`}
                             />
-                            <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+                            <Lock className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2" />
                           </div>
                         </div>
 
                         <div>
-                          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                          <label htmlFor="otp-confirm-password" className="block text-xs font-semibold text-fg mb-1.5">
                             {lang === "bn"
                               ? "পাসওয়ার্ড নিশ্চিত করুন *"
                               : "Confirm New Password *"}
                           </label>
                           <div className="relative">
                             <input
+                              id="otp-confirm-password"
                               type="password"
                               required
                               minLength={6}
@@ -908,47 +910,41 @@ export default function LoginPage() {
                               value={otpConfirmPassword}
                               onChange={(e) => setOtpConfirmPassword(e.target.value)}
                               placeholder={t("passwordPlaceholder")}
-                              className="w-full px-3 py-2.5 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                              className={`${oeInputClass} pl-9`}
                             />
-                            <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+                            <Lock className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2" />
                           </div>
                         </div>
                       </>
                     )}
 
-                    <button
+                    <Button
                       type="submit"
-                      disabled={otpVerifying}
-                      className="w-full py-2.5 bg-[#007AFF] hover:bg-[#0066D6] text-white font-semibold rounded-lg text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                      variant="primary"
+                      size="lg"
+                      fullWidth
+                      loading={otpVerifying}
+                      rightIcon={<ArrowRight className="w-4 h-4" />}
                     >
-                      {otpVerifying ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <>
-                          <span>
-                            {otpPurpose === "activate"
-                              ? lang === "bn"
-                                ? "অ্যাক্টিভেট ও সাইন ইন"
-                                : "Activate & Sign In"
-                              : otpPurpose === "reset_password"
-                              ? lang === "bn"
-                                ? "পাসওয়ার্ড সেট ও সাইন ইন"
-                                : "Set Password & Sign In"
-                              : lang === "bn"
-                              ? "যাচাই ও সাইন ইন"
-                              : "Verify & Sign In"}
-                          </span>
-                          <ArrowRight className="w-4 h-4" />
-                        </>
-                      )}
-                    </button>
+                      {otpPurpose === "activate"
+                        ? lang === "bn"
+                          ? "অ্যাক্টিভেট ও সাইন ইন"
+                          : "Activate & Sign In"
+                        : otpPurpose === "reset_password"
+                        ? lang === "bn"
+                          ? "পাসওয়ার্ড সেট ও সাইন ইন"
+                          : "Set Password & Sign In"
+                        : lang === "bn"
+                        ? "যাচাই ও সাইন ইন"
+                        : "Verify & Sign In"}
+                    </Button>
 
                     <div className="text-center">
                       <button
                         type="button"
                         disabled={cooldownSec > 0 || otpSending}
                         onClick={() => handleSendOtp()}
-                        className="text-xs font-medium text-[#007AFF] disabled:text-zinc-400 hover:underline tabular-nums"
+                        className="min-h-touch px-3 text-xs font-semibold text-primary disabled:text-fg-muted hover:underline tabular-nums"
                       >
                         {cooldownSec > 0
                           ? lang === "bn"
@@ -970,10 +966,10 @@ export default function LoginPage() {
                 type="button"
                 onClick={handleGoogleSignIn}
                 disabled={googleLoading || loading}
-                className="w-full py-2.5 px-4 border border-black/[0.1] dark:border-white/[0.1] bg-white dark:bg-[#1C1C21] hover:bg-zinc-50 dark:hover:bg-white/[0.06] text-zinc-800 dark:text-zinc-100 font-medium rounded-lg text-xs flex items-center justify-center gap-2.5 transition-colors disabled:opacity-50"
+                className="w-full min-h-touch py-2.5 px-4 border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low text-fg font-semibold rounded-button text-xs flex items-center justify-center gap-2.5 transition-colors disabled:opacity-50"
               >
                 {googleLoading ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-[#007AFF]" />
+                  <Loader2 className="w-4 h-4 animate-spin text-primary" />
                 ) : (
                   <>
                     <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
@@ -1002,10 +998,10 @@ export default function LoginPage() {
               {/* Subtle "or" divider */}
               <div className="relative my-4">
                 <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-black/[0.08] dark:border-white/[0.08]" />
+                  <div className="w-full border-t border-outline-variant" />
                 </div>
                 <div className="relative flex justify-center text-[11px] uppercase">
-                  <span className="bg-white dark:bg-[#141417] px-2.5 text-zinc-400 font-medium">
+                  <span className="bg-surface-container-lowest px-2.5 text-fg-muted font-medium">
                     {t("orDivider")}
                   </span>
                 </div>
@@ -1014,68 +1010,68 @@ export default function LoginPage() {
               <form onSubmit={handleLogin} className="space-y-4">
                 {/* Email or Username */}
                 <div>
-                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                  <label htmlFor="login-identifier" className="block text-xs font-semibold text-fg mb-1.5">
                     {t("identifierLabel")} *
                   </label>
                   <div className="relative">
                     <input
+                      id="login-identifier"
                       type="text"
                       required
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
                       placeholder={t("identifierPlaceholder")}
-                      className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                      className={`${oeInputClass} pl-9`}
                     />
-                    <User className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                    <User className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2" />
                   </div>
                 </div>
 
                 {/* Password */}
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label htmlFor="login-password" className="text-xs font-semibold text-fg">
                       {t("passwordLabel")} *
                     </label>
                     <button
                       type="button"
                       onClick={() => setShowForgotModal(true)}
-                      className="text-xs text-[#007AFF] hover:underline font-medium"
+                      className="text-xs text-primary hover:underline font-semibold"
                     >
                       {t("forgotPassword")}
                     </button>
                   </div>
                   <div className="relative">
                     <input
+                      id="login-password"
                       type="password"
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={t("passwordPlaceholder")}
-                      className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                      className={`${oeInputClass} pl-9`}
                     />
-                    <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                    <Lock className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2" />
                   </div>
                 </div>
 
-                <button
+                <Button
                   type="submit"
-                  disabled={loading || googleLoading}
-                  className="w-full mt-2 py-2.5 bg-[#007AFF] hover:bg-[#0066D6] text-white font-semibold rounded-lg text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  disabled={googleLoading}
+                  loading={loading}
+                  rightIcon={<ArrowRight className="w-4 h-4" />}
+                  className="mt-1"
                 >
-                  {loading ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <>
-                      <span>{t("navLogin")}</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
+                  {t("navLogin")}
+                </Button>
 
                 <button
                   type="button"
                   onClick={() => openOtpFlow("emergency_login")}
-                  className="w-full py-2 px-3 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-[#FBFBFD] dark:bg-[#0B0B0D] hover:bg-zinc-100 dark:hover:bg-white/[0.04] text-xs font-medium text-[#007AFF] flex items-center justify-center gap-1.5 transition-colors"
+                  className="w-full min-h-touch py-2 px-3 rounded-button border border-outline-variant bg-surface-container-low hover:bg-surface-container-high text-xs font-semibold text-primary flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <Phone className="w-3.5 h-3.5" />
                   <span>
@@ -1088,16 +1084,16 @@ export default function LoginPage() {
             </>
           )}
 
-          <div className="mt-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
+          <div className="mt-6 text-center text-xs text-fg-muted">
             {t("dontHaveAccount")}{" "}
-            <Link href="/register" className="font-semibold text-[#007AFF] hover:underline">
+            <Link href="/register" className="font-semibold text-primary hover:underline">
               {t("registerHere")}
             </Link>
           </div>
           </div>
 
-          <div className="mt-6 pt-4 border-t border-black/[0.06] dark:border-white/[0.06] flex items-center justify-center gap-1.5 text-[11px] text-zinc-400">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+          <div className="mt-6 pt-4 border-t border-outline-variant flex items-center justify-center gap-1.5 text-[11px] text-fg-muted">
+            <ShieldCheck className="w-3.5 h-3.5 text-success" />
             <span>Role-Protected Access • Firebase Auth Security</span>
           </div>
         </div>
@@ -1124,96 +1120,123 @@ export default function LoginPage() {
       )}
 
       {/* Forgot Password Modal */}
-      {showForgotModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white dark:bg-[#141417] rounded-xl shadow-2xl p-6 border border-black/[0.08] dark:border-white/[0.08]">
-            <div className="text-center mb-4">
-              <div className="inline-flex p-2.5 rounded-xl bg-[#007AFF]/10 text-[#007AFF] mb-2">
+      <AccessibleDialog
+        open={showForgotModal}
+        onClose={() => {
+          setShowForgotModal(false);
+          setResetError("");
+          setResetSuccess("");
+        }}
+        titleId="forgot-password-title"
+        maxWidthClass="max-w-sm"
+      >
+        <div className="p-6 space-y-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2.5 rounded-icon bg-secondary-container text-primary">
                 <KeyRound className="w-5 h-5" />
               </div>
-              <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-50">{t("forgotPassword")}</h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Enter your registered email or username to receive a password reset link.
-              </p>
+              <div>
+                <h3 id="forgot-password-title" className="text-base font-bold text-fg">
+                  {t("forgotPassword")}
+                </h3>
+                <p className="text-xs text-fg-muted mt-0.5">
+                  Enter your registered email or username to receive a password reset link.
+                </p>
+              </div>
             </div>
-
-            {resetError && (
-              <div className="mb-3 p-3 rounded-lg bg-red-500/10 text-red-700 dark:text-red-300 text-xs font-medium">
-                {resetError}
-              </div>
-            )}
-            {resetSuccess && (
-              <div className="mb-3 p-3 rounded-lg bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 text-xs font-medium flex items-start gap-1.5">
-                <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>{resetSuccess}</span>
-              </div>
-            )}
-
-            {!resetSuccess ? (
-              <form onSubmit={handlePasswordReset} className="space-y-3">
-                <input
-                  type="text"
-                  required
-                  value={resetIdentifier}
-                  onChange={(e) => setResetIdentifier(e.target.value)}
-                  placeholder="Username or email address"
-                  className="w-full px-3 py-2 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
-                />
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowForgotModal(false);
-                      setResetError("");
-                      setResetSuccess("");
-                    }}
-                    className="flex-1 py-2 border border-black/[0.08] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300 text-xs font-medium rounded-lg"
-                  >
-                    {t("cancel")}
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={resetLoading}
-                    className="flex-1 py-2 bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold rounded-lg disabled:opacity-50 flex items-center justify-center gap-1"
-                  >
-                    {resetLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Send Link"}
-                  </button>
-                </div>
-                <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.06] text-center">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowForgotModal(false);
-                      setResetError("");
-                      setResetSuccess("");
-                      openOtpFlow("reset_password");
-                    }}
-                    className="text-xs font-medium text-[#007AFF] hover:underline inline-flex items-center gap-1"
-                  >
-                    <Phone className="w-3 h-3" />
-                    <span>
-                      {lang === "bn"
-                        ? "অথবা মোবাইল এসএমএস ওটিপি দিয়ে পাসওয়ার্ড রিসেট করুন"
-                        : "Or reset password via Mobile SMS OTP"}
-                    </span>
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setShowForgotModal(false);
-                  setResetSuccess("");
-                }}
-                className="w-full py-2 bg-[#007AFF] text-white text-xs font-semibold rounded-lg"
-              >
-                Close
-              </button>
-            )}
+            <DialogCloseButton
+              onClick={() => {
+                setShowForgotModal(false);
+                setResetError("");
+                setResetSuccess("");
+              }}
+            />
           </div>
+
+          {resetError && (
+            <div className="p-3 rounded-xl bg-danger/10 text-danger text-xs font-medium">
+              {resetError}
+            </div>
+          )}
+          {resetSuccess && (
+            <div className="p-3 rounded-xl bg-success/10 text-success text-xs font-medium flex items-start gap-1.5">
+              <CheckCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{resetSuccess}</span>
+            </div>
+          )}
+
+          {!resetSuccess ? (
+            <form onSubmit={handlePasswordReset} className="space-y-3">
+              <input
+                type="text"
+                required
+                aria-label="Username or email address"
+                value={resetIdentifier}
+                onChange={(e) => setResetIdentifier(e.target.value)}
+                placeholder="Username or email address"
+                className={oeInputClass}
+              />
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="md"
+                  fullWidth
+                  onClick={() => {
+                    setShowForgotModal(false);
+                    setResetError("");
+                    setResetSuccess("");
+                  }}
+                >
+                  {t("cancel")}
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="md"
+                  fullWidth
+                  loading={resetLoading}
+                >
+                  Send Link
+                </Button>
+              </div>
+              <div className="pt-2 border-t border-outline-variant text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowForgotModal(false);
+                    setResetError("");
+                    setResetSuccess("");
+                    openOtpFlow("reset_password");
+                  }}
+                  className="min-h-touch text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  <span>
+                    {lang === "bn"
+                      ? "অথবা মোবাইল এসএমএস ওটিপি দিয়ে পাসওয়ার্ড রিসেট করুন"
+                      : "Or reset password via Mobile SMS OTP"}
+                  </span>
+                </button>
+              </div>
+            </form>
+          ) : (
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              fullWidth
+              onClick={() => {
+                setShowForgotModal(false);
+                setResetSuccess("");
+              }}
+            >
+              Close
+            </Button>
+          )}
         </div>
-      )}
+      </AccessibleDialog>
     </div>
   );
 }

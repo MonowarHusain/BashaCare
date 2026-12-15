@@ -10,9 +10,11 @@ import { useI18n } from "@/context/I18nContext";
 import { getFriendlyAuthError } from "@/lib/authErrors";
 import { getBdMobileError, normalizeBdMobileInput } from "@/lib/phoneValidation";
 import Navbar from "@/components/Navbar";
+import { FormField, oeInputClass } from "@/components/ui/FormField";
+import { StatusBanner } from "@/components/ui/StatusBanner";
+import { Button } from "@/components/ui/Button";
 import {
   Building2,
-  CheckCircle2,
   KeyRound,
   Loader2,
   Lock,
@@ -20,7 +22,6 @@ import {
   ShieldCheck,
   User,
   AtSign,
-  AlertCircle,
 } from "lucide-react";
 
 export default function CompleteProfilePage() {
@@ -186,81 +187,71 @@ export default function CompleteProfilePage() {
 
   if (authLoading || !user || !profile) {
     return (
-      <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
-        <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="w-7 h-7 animate-spin text-primary" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex flex-col text-zinc-900 dark:text-zinc-50">
+    <div className="min-h-screen bg-background flex flex-col text-fg">
       <Navbar />
 
       <main className="flex-1 flex items-center justify-center p-4 py-10">
-        <div className="w-full max-w-lg bg-white dark:bg-[#141417] rounded-xl border border-black/[0.08] dark:border-white/[0.08] p-6 sm:p-8 shadow-xs">
-          <div className="text-center mb-5">
-            <div className="inline-flex p-2.5 rounded-xl bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF] mb-2">
+        <div className="w-full max-w-lg bg-surface-container-lowest rounded-card border border-outline-variant p-6 sm:p-8 shadow-sm space-y-5">
+          <div className="text-center">
+            <div className="inline-flex p-3 rounded-icon bg-secondary-container text-primary mb-2">
               <KeyRound className="w-6 h-6" />
             </div>
-            <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50 tracking-tight">
+            <h1 className="text-xl font-bold text-fg tracking-tight">
               Set Password &amp; Complete Profile
             </h1>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+            <p className="text-xs text-fg-muted mt-1">
               First-login security step • নতুন পাসওয়ার্ড ও আপনার তথ্য সেট করুন
             </p>
           </div>
 
           {/* Read-only Assignment Badge */}
-          <div className="mb-5 p-3.5 rounded-xl bg-[#007AFF]/5 border border-[#007AFF]/20 flex items-center gap-3">
-            <Building2 className="w-5 h-5 text-[#007AFF] shrink-0" />
+          <div className="p-3.5 rounded-xl bg-secondary-container/60 border border-outline-variant flex items-center gap-3">
+            <Building2 className="w-5 h-5 text-primary shrink-0" />
             <div className="text-xs">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#007AFF]">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-primary">
                 Assigned Workspace (Fixed by Admin)
               </div>
-              <div className="font-semibold text-zinc-900 dark:text-zinc-100 text-sm mt-0.5">
+              <div className="font-semibold text-fg text-sm mt-0.5">
                 {activeMembership?.buildingName || "Building"} • {roleLabel} • Flat {flatsLabel}
               </div>
             </div>
           </div>
 
-          {errorMsg && (
-            <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-700 dark:text-red-300 text-xs font-medium flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
+          {errorMsg && <StatusBanner variant="error" message={errorMsg} />}
 
-          {successMsg && (
-            <div className="mb-4 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-800 dark:text-emerald-300 text-xs font-medium flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{successMsg}</span>
-            </div>
-          )}
+          {successMsg && <StatusBanner variant="success" message={successMsg} />}
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                Full Name *
-              </label>
+            <FormField id="cp-full-name" label="Full Name" required>
               <div className="relative">
                 <input
+                  id="cp-full-name"
                   type="text"
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Enter your full name"
-                  className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                  className={`${oeInputClass} pl-9`}
                 />
-                <User className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                <User className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2" />
               </div>
-            </div>
+            </FormField>
 
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                Mobile Phone Number * {isPhoneOtpAccount ? "(Verified via OTP)" : ""}
-              </label>
+            <FormField
+              id="cp-phone"
+              label={`Mobile Phone Number${isPhoneOtpAccount ? " (Verified via OTP)" : ""}`}
+              required
+            >
               <div className="relative">
                 <input
+                  id="cp-phone"
                   type="tel"
                   inputMode="numeric"
                   maxLength={11}
@@ -270,86 +261,74 @@ export default function CompleteProfilePage() {
                   value={phone}
                   onChange={(e) => setPhone(normalizeBdMobileInput(e.target.value))}
                   placeholder="017XXXXXXXX"
-                  className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 tabular-nums disabled:opacity-70 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                  className={`${oeInputClass} pl-9 tabular-nums disabled:opacity-70`}
                 />
-                <Phone className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                <Phone className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2" />
               </div>
-            </div>
+            </FormField>
 
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                Username (Optional • a-z, 0-9, _)
-              </label>
+            <FormField id="cp-username" label="Username (Optional • a-z, 0-9, _)">
               <div className="relative">
                 <input
+                  id="cp-username"
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="e.g. rahim_4b"
-                  className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                  className={`${oeInputClass} pl-9`}
                 />
-                <AtSign className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                <AtSign className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2" />
               </div>
-            </div>
+            </FormField>
 
             {!isPhoneOtpAccount && (
-              <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.06] space-y-3">
-                <div>
-                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                    New Password (min 8 characters) *
-                  </label>
+              <div className="pt-3 border-t border-outline-variant space-y-3.5">
+                <FormField id="cp-new-password" label="New Password (min 8 characters)" required>
                   <div className="relative">
                     <input
+                      id="cp-new-password"
                       type="password"
                       required
                       minLength={8}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="Enter new password"
-                      className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                      className={`${oeInputClass} pl-9`}
                     />
-                    <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                    <Lock className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2" />
                   </div>
-                </div>
+                </FormField>
 
-                <div>
-                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                    Confirm New Password *
-                  </label>
+                <FormField id="cp-confirm-password" label="Confirm New Password" required>
                   <div className="relative">
                     <input
+                      id="cp-confirm-password"
                       type="password"
                       required
                       minLength={8}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Re-enter new password"
-                      className="w-full px-3 py-2 pl-9 bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.1] dark:border-white/[0.1] rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF]/40 focus:outline-none"
+                      className={`${oeInputClass} pl-9`}
                     />
-                    <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                    <Lock className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2" />
                   </div>
-                </div>
+                </FormField>
               </div>
             )}
 
-            <button
+            <Button
               type="submit"
-              disabled={submitting}
-              className="w-full py-2.5 bg-[#007AFF] hover:bg-[#0066D6] text-white font-semibold rounded-lg text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+              variant="primary"
+              size="lg"
+              fullWidth
+              loading={submitting}
+              leftIcon={<ShieldCheck className="w-4 h-4" />}
             >
-              {submitting ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <>
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>
-                    {isPhoneOtpAccount
-                      ? "Save Profile & Enter Dashboard"
-                      : "Save Password & Enter Dashboard"}
-                  </span>
-                </>
-              )}
-            </button>
+              {isPhoneOtpAccount
+                ? "Save Profile & Enter Dashboard"
+                : "Save Password & Enter Dashboard"}
+            </Button>
           </form>
         </div>
       </main>

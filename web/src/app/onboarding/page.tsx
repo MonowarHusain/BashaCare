@@ -16,6 +16,9 @@ import { dateInputToEpochMs } from "@/lib/exportUtils";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import Navbar from "@/components/Navbar";
+import { FormField, oeInputClass } from "@/components/ui/FormField";
+import { StatusBanner } from "@/components/ui/StatusBanner";
+import { Button } from "@/components/ui/Button";
 import {
   Building2,
   KeyRound,
@@ -313,8 +316,8 @@ function OnboardingContent() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-slate-900 flex items-center justify-center text-white">
-        <Loader2 className="w-8 h-8 animate-spin text-sky-400" />
+      <div className="min-h-screen bg-background flex items-center justify-center text-fg">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
       </div>
     );
   }
@@ -329,17 +332,17 @@ function OnboardingContent() {
   ) {
     const isRejected = activeMembership.status === "rejected";
     return (
-      <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col">
+      <div className="min-h-screen bg-background text-fg flex flex-col">
         <Navbar />
         <main className="flex-1 flex items-center justify-center p-4 py-12">
-          <div className="w-full max-w-lg bg-white text-slate-900 rounded-3xl shadow-2xl p-6 sm:p-8 border border-slate-200">
+          <div className="w-full max-w-lg bg-surface-container-lowest text-fg rounded-card shadow-sm p-6 sm:p-8 border border-outline-variant">
             {/* Status Icon */}
             <div className="text-center mb-6">
               <div
-                className={`inline-flex p-4 rounded-2xl mb-3 shadow-inner ${
+                className={`inline-flex p-4 rounded-icon mb-3 ${
                   isRejected
-                    ? "bg-red-100 text-red-700"
-                    : "bg-amber-100 text-amber-700"
+                    ? "bg-danger/15 text-danger"
+                    : "bg-warning/15 text-warning"
                 }`}
               >
                 {isRejected ? (
@@ -349,18 +352,18 @@ function OnboardingContent() {
                 )}
               </div>
               <div
-                className={`inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider mb-2 border ${
+                className={`inline-block px-3 py-1 rounded-pill text-xs font-bold uppercase tracking-wider mb-2 border ${
                   isRejected
-                    ? "bg-red-50 border-red-200 text-red-800"
-                    : "bg-amber-50 border-amber-200 text-amber-800"
+                    ? "bg-danger/10 border-danger/30 text-danger"
+                    : "bg-warning/10 border-warning/30 text-warning"
                 }`}
               >
                 {isRejected ? "Request Rejected" : t("pendingApproval")}
               </div>
-              <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+              <h1 className="text-2xl font-bold text-fg tracking-tight">
                 {isRejected ? "Membership Request Rejected" : t("pendingApprovalTitle")}
               </h1>
-              <p className="text-xs text-slate-500 mt-2 max-w-md mx-auto leading-relaxed">
+              <p className="text-xs text-fg-muted mt-2 max-w-md mx-auto leading-relaxed">
                 {isRejected
                   ? "Your membership request for this apartment was declined by the Building Committee or Manager. You may join another apartment below."
                   : t("pendingApprovalNotice")}
@@ -368,65 +371,73 @@ function OnboardingContent() {
             </div>
 
             {/* Building Info Card */}
-            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 mb-6 space-y-3">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                <span className="text-xs font-semibold text-slate-500">Apartment / Building</span>
-                <span className="text-sm font-bold text-slate-900">{activeMembership.buildingName}</span>
+            <div className="bg-surface-container-low border border-outline-variant rounded-card p-5 mb-6 space-y-3">
+              <div className="flex items-center justify-between pb-3 border-b border-outline-variant">
+                <span className="text-xs font-semibold text-fg-muted">Apartment / Building</span>
+                <span className="text-sm font-bold text-fg">{activeMembership.buildingName}</span>
               </div>
 
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                <span className="text-xs font-semibold text-slate-500">{t("apartmentCode")}</span>
+              <div className="flex items-center justify-between pb-3 border-b border-outline-variant">
+                <span className="text-xs font-semibold text-fg-muted">{t("apartmentCode")}</span>
                 <div className="flex items-center gap-1.5">
-                  <span className="font-mono text-xs font-black text-sky-800 bg-sky-100 px-2.5 py-1 rounded-lg">
+                  <span className="font-mono text-xs font-bold text-primary bg-secondary-container px-2.5 py-1 rounded-lg">
                     {activeMembership.apartmentCode}
                   </span>
                   <button
+                    type="button"
                     onClick={() => handleCopyCode(activeMembership.apartmentCode)}
-                    className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-all"
+                    aria-label="Copy Apartment Code"
+                    className="min-h-touch min-w-[44px] inline-flex items-center justify-center rounded-button text-fg-muted hover:text-fg hover:bg-surface-container-high transition-colors"
                     title="Copy Apartment Code"
                   >
-                    {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedCode ? <Check className="w-4 h-4 text-success" /> : <Copy className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                <span className="text-xs font-semibold text-slate-500">Your Requested Flat</span>
-                <span className="text-xs font-bold text-slate-800 uppercase">{activeMembership.flatId}</span>
+              <div className="flex items-center justify-between pb-3 border-b border-outline-variant">
+                <span className="text-xs font-semibold text-fg-muted">Your Requested Flat</span>
+                <span className="text-xs font-bold text-fg uppercase">{activeMembership.flatId}</span>
               </div>
 
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-500">Role</span>
-                <span className="text-xs font-bold capitalize text-slate-800">
+                <span className="text-xs font-semibold text-fg-muted">Role</span>
+                <span className="text-xs font-bold capitalize text-fg">
                   {activeMembership.role === "owner" ? t("roleOwner") : t("roleTenant")}
                 </span>
               </div>
             </div>
 
             {statusMessage && (
-              <div className="mb-5 p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs font-medium text-center">
-                {statusMessage}
+              <div className="mb-5">
+                <StatusBanner variant="info" message={statusMessage} />
               </div>
             )}
 
             {/* Actions */}
             <div className="space-y-3">
-              <button
+              <Button
+                type="button"
+                variant="primary"
+                size="lg"
+                fullWidth
+                loading={refreshing}
+                leftIcon={<RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />}
                 onClick={handleRefreshStatus}
-                disabled={refreshing}
-                className="w-full py-3 bg-sky-700 hover:bg-sky-800 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-md shadow-sky-700/20 disabled:opacity-50"
               >
-                <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
-                <span>{refreshing ? "Checking Status..." : t("refreshStatus")}</span>
-              </button>
+                {refreshing ? "Checking Status..." : t("refreshStatus")}
+              </Button>
 
-              <button
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                fullWidth
+                leftIcon={<PlusCircle className="w-4 h-4 text-fg-muted" />}
                 onClick={() => setForceNewMode(true)}
-                className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all"
               >
-                <PlusCircle className="w-4 h-4 text-slate-500" />
-                <span>{t("joinAnother")}</span>
-              </button>
+                {t("joinAnother")}
+              </Button>
             </div>
           </div>
         </main>
@@ -438,49 +449,48 @@ function OnboardingContent() {
   // VIEW 2: Apartment Setup (Option A vs Option B)
   // -------------------------------------------------------------
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-background text-fg flex flex-col">
       <Navbar />
 
       <main className="flex-1 flex items-center justify-center p-4 py-12">
-        <div className="w-full max-w-2xl bg-white text-slate-900 rounded-3xl shadow-2xl p-6 sm:p-10 border border-slate-200">
+        <div className="w-full max-w-2xl bg-surface-container-lowest text-fg rounded-card shadow-sm p-6 sm:p-10 border border-outline-variant">
           <div className="text-center mb-8">
-            <div className="inline-flex p-3 rounded-2xl bg-sky-100 text-sky-800 mb-3 shadow-sm">
+            <div className="inline-flex p-3.5 rounded-icon bg-secondary-container text-primary mb-3">
               <Building2 className="w-8 h-8" />
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-bold text-fg tracking-tight">
               {t("onboardingTitle")}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-2 max-w-lg mx-auto">
+            <p className="text-xs sm:text-sm text-fg-muted mt-2 max-w-lg mx-auto">
               {t("onboardingSubtitle")}
             </p>
           </div>
 
           {errorMsg && (
-            <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              <span>{errorMsg}</span>
+            <div className="mb-6">
+              <StatusBanner variant="error" message={errorMsg} />
             </div>
           )}
 
           {/* Option Switcher Tabs */}
-          <div className="grid grid-cols-2 gap-3 p-1.5 bg-slate-100 rounded-2xl mb-8">
+          <div className="grid grid-cols-2 gap-2.5 p-1.5 bg-surface-container-low border border-outline-variant rounded-2xl mb-8">
             <button
               type="button"
               onClick={() => {
                 setActiveTab("optionA");
                 setErrorMsg("");
               }}
-              className={`p-3.5 rounded-xl text-left transition-all flex flex-col gap-1 ${
+              className={`min-h-touch p-3.5 rounded-xl text-left transition-colors flex flex-col gap-1 ${
                 activeTab === "optionA"
-                  ? "bg-white text-slate-900 shadow-sm font-bold ring-1 ring-slate-200"
-                  : "text-slate-600 hover:text-slate-900 font-medium"
+                  ? "bg-surface-container-lowest text-fg shadow-xs font-bold ring-1 ring-outline-variant"
+                  : "text-fg-muted hover:text-fg font-medium"
               }`}
             >
               <div className="flex items-center gap-2">
-                <Building2 className={`w-4 h-4 ${activeTab === "optionA" ? "text-sky-700" : "text-slate-400"}`} />
-                <span className="text-xs font-extrabold">{t("optionATitle")}</span>
+                <Building2 className={`w-4 h-4 ${activeTab === "optionA" ? "text-primary" : "text-fg-muted"}`} />
+                <span className="text-xs font-bold">{t("optionATitle")}</span>
               </div>
-              <span className="text-[11px] text-slate-500 line-clamp-1">{t("optionASub")}</span>
+              <span className="text-[11px] text-fg-muted line-clamp-1">{t("optionASub")}</span>
             </button>
 
             <button
@@ -489,237 +499,215 @@ function OnboardingContent() {
                 setActiveTab("optionB");
                 setErrorMsg("");
               }}
-              className={`p-3.5 rounded-xl text-left transition-all flex flex-col gap-1 ${
+              className={`min-h-touch p-3.5 rounded-xl text-left transition-colors flex flex-col gap-1 ${
                 activeTab === "optionB"
-                  ? "bg-white text-slate-900 shadow-sm font-bold ring-1 ring-slate-200"
-                  : "text-slate-600 hover:text-slate-900 font-medium"
+                  ? "bg-surface-container-lowest text-fg shadow-xs font-bold ring-1 ring-outline-variant"
+                  : "text-fg-muted hover:text-fg font-medium"
               }`}
             >
               <div className="flex items-center gap-2">
-                <KeyRound className={`w-4 h-4 ${activeTab === "optionB" ? "text-sky-700" : "text-slate-400"}`} />
-                <span className="text-xs font-extrabold">{t("optionBTitle")}</span>
+                <KeyRound className={`w-4 h-4 ${activeTab === "optionB" ? "text-primary" : "text-fg-muted"}`} />
+                <span className="text-xs font-bold">{t("optionBTitle")}</span>
               </div>
-              <span className="text-[11px] text-slate-500 line-clamp-1">{t("optionBSub")}</span>
+              <span className="text-[11px] text-fg-muted line-clamp-1">{t("optionBSub")}</span>
             </button>
           </div>
 
           {/* Form Option A: Register New Apartment */}
           {activeTab === "optionA" && (
             <form onSubmit={handleRegisterBuilding} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  {t("buildingName")} *
-                </label>
+              <FormField id="ob-building-name" label={t("buildingName")} required>
                 <input
+                  id="ob-building-name"
                   type="text"
                   required
                   value={buildingName}
                   onChange={(e) => setBuildingName(e.target.value)}
                   placeholder="e.g. Green View Residency"
-                  className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs sm:text-sm focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                  className={oeInputClass}
                 />
-              </div>
+              </FormField>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  {t("buildingAddress")} *
-                </label>
+              <FormField id="ob-building-address" label={t("buildingAddress")} required>
                 <input
+                  id="ob-building-address"
                   type="text"
                   required
                   value={buildingAddress}
                   onChange={(e) => setBuildingAddress(e.target.value)}
                   placeholder="e.g. House 14, Road 7, Dhanmondi, Dhaka"
-                  className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs sm:text-sm focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                  className={oeInputClass}
                 />
-              </div>
+              </FormField>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Your Flat Unit *
-                  </label>
+                <FormField id="ob-founding-flat" label="Your Flat Unit" required>
                   <input
+                    id="ob-founding-flat"
                     type="text"
                     required
                     value={foundingFlatId}
                     onChange={(e) => setFoundingFlatId(e.target.value)}
                     placeholder="e.g. 4A or Office"
-                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none uppercase font-bold"
+                    className={`${oeInputClass} uppercase font-bold`}
                   />
-                </div>
+                </FormField>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Repair Threshold (BDT)
-                  </label>
+                <FormField id="ob-threshold" label="Repair Threshold (BDT)">
                   <input
+                    id="ob-threshold"
                     type="number"
                     value={majorRepairThreshold}
                     onChange={(e) => setMajorRepairThreshold(e.target.value)}
                     placeholder="2000"
-                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none font-mono"
+                    className={`${oeInputClass} font-mono`}
                   />
-                </div>
+                </FormField>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Petty Cash Cap (BDT)
-                  </label>
+                <FormField id="ob-petty-cap" label="Petty Cash Cap (BDT)">
                   <input
+                    id="ob-petty-cap"
                     type="number"
                     value={pettyCashCap}
                     onChange={(e) => setPettyCashCap(e.target.value)}
                     placeholder="500"
-                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none font-mono"
+                    className={`${oeInputClass} font-mono`}
                   />
-                </div>
+                </FormField>
               </div>
 
-              <div className="p-4 bg-sky-50 border border-sky-200 rounded-2xl flex items-start gap-3">
-                <ShieldCheck className="w-5 h-5 text-sky-700 flex-shrink-0 mt-0.5" />
-                <div className="text-xs text-sky-950">
+              <div className="p-4 bg-secondary-container/60 border border-outline-variant rounded-card flex items-start gap-3">
+                <ShieldCheck className="w-5 h-5 text-primary flex-shrink-0 mt-0.5" />
+                <div className="text-xs text-fg">
                   <span className="font-bold">Founding Owner Status:</span> You will become the founding committee admin for this apartment. A unique <strong>Apartment Code (e.g. BSH-XXXX)</strong> will be generated for residents to join.
                 </div>
               </div>
 
-              <button
+              <Button
                 type="submit"
-                disabled={isSubmitting}
-                className="w-full py-3.5 bg-sky-700 hover:bg-sky-800 text-white font-bold rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-md shadow-sky-700/20 disabled:opacity-50"
+                variant="primary"
+                size="lg"
+                fullWidth
+                loading={isSubmitting}
+                rightIcon={<ArrowRight className="w-4 h-4" />}
               >
-                {isSubmitting ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <>
-                    <span>{t("registerBuildingBtn")}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
-              </button>
+                {t("registerBuildingBtn")}
+              </Button>
             </form>
           )}
 
           {/* Form Option B: Join Existing Apartment */}
           {activeTab === "optionB" && (
             <form onSubmit={handleJoinApartment} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  {t("enterApartmentCode")} *
-                </label>
+              <FormField
+                id="ob-apartment-code"
+                label={t("enterApartmentCode")}
+                required
+                hint="Obtain this 7-character code from your Building Committee or Landlord."
+              >
                 <div className="relative">
                   <input
+                    id="ob-apartment-code"
                     type="text"
                     required
                     value={apartmentCodeInput}
                     onChange={(e) => setApartmentCodeInput(e.target.value.toUpperCase())}
                     placeholder="e.g. BSH-4821"
-                    className="w-full px-3.5 py-2.5 pl-10 border border-slate-300 rounded-xl text-xs sm:text-sm focus:ring-2 focus:ring-sky-600 focus:outline-none font-mono uppercase font-black tracking-widest text-sky-900"
+                    className={`${oeInputClass} pl-10 font-mono uppercase font-bold tracking-widest text-primary`}
                   />
-                  <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                  <KeyRound className="w-4 h-4 text-fg-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
                 </div>
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Obtain this 7-character code from your Building Committee or Landlord.
-                </p>
-              </div>
+              </FormField>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Your Role in this Apartment *
-                </label>
-                <div className="grid grid-cols-2 gap-2 text-xs">
+                <span className="block text-xs font-semibold text-fg mb-1.5">
+                  Your Role in this Apartment <span className="text-danger">*</span>
+                </span>
+                <div className="grid grid-cols-2 gap-2.5 text-xs">
                   <button
                     type="button"
                     onClick={() => setJoinRole("owner")}
-                    className={`p-3 rounded-xl border text-left transition-all ${
+                    className={`min-h-touch p-3 rounded-button border text-left transition-colors ${
                       joinRole === "owner"
-                        ? "border-sky-700 bg-sky-50 text-sky-900 font-bold ring-1 ring-sky-700"
-                        : "border-slate-200 hover:border-slate-300 text-slate-700"
+                        ? "border-primary bg-primary/10 text-primary font-bold"
+                        : "border-outline-variant hover:bg-surface-container-low text-fg"
                     }`}
                   >
-                    <div className="font-extrabold">{t("roleOwner")}</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">মালিকানা ইউনিট</div>
+                    <div className="font-bold">{t("roleOwner")}</div>
+                    <div className="text-[11px] text-fg-muted mt-0.5">মালিকানা ইউনিট</div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setJoinRole("tenant")}
-                    className={`p-3 rounded-xl border text-left transition-all ${
+                    className={`min-h-touch p-3 rounded-button border text-left transition-colors ${
                       joinRole === "tenant"
-                        ? "border-sky-700 bg-sky-50 text-sky-900 font-bold ring-1 ring-sky-700"
-                        : "border-slate-200 hover:border-slate-300 text-slate-700"
+                        ? "border-primary bg-primary/10 text-primary font-bold"
+                        : "border-outline-variant hover:bg-surface-container-low text-fg"
                     }`}
                   >
-                    <div className="font-extrabold">{t("roleTenant")}</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">ভাড়াটিয়া ইউনিট</div>
+                    <div className="font-bold">{t("roleTenant")}</div>
+                    <div className="text-[11px] text-fg-muted mt-0.5">ভাড়াটিয়া ইউনিট</div>
                   </button>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Flat Unit ID (ফ্ল্যাট নম্বর) *
-                  </label>
+                <FormField id="ob-join-flat" label="Flat Unit ID (ফ্ল্যাট নম্বর)" required>
                   <input
+                    id="ob-join-flat"
                     type="text"
                     required
                     value={joinFlatId}
                     onChange={(e) => setJoinFlatId(e.target.value)}
                     placeholder="e.g. Flat 5B"
-                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none uppercase font-bold"
+                    className={`${oeInputClass} uppercase font-bold`}
                   />
-                </div>
+                </FormField>
 
                 {joinRole === "tenant" && (
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Move-In Date (ভাড়া শুরুর তারিখ)
-                    </label>
+                  <FormField id="ob-move-in" label="Move-In Date (ভাড়া শুরুর তারিখ)">
                     <input
+                      id="ob-move-in"
                       type="date"
                       required
                       value={tenantMoveInDate}
                       onChange={(e) => setTenantMoveInDate(e.target.value)}
-                      className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                      className={oeInputClass}
                     />
-                  </div>
+                  </FormField>
                 )}
               </div>
 
-              <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-3">
-                <Clock className="w-5 h-5 text-amber-700 flex-shrink-0 mt-0.5" />
-                <div className="text-xs text-amber-950">
+              <div className="p-4 bg-warning/10 border border-warning/30 rounded-card flex items-start gap-3">
+                <Clock className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
+                <div className="text-xs text-fg">
                   <span className="font-bold">Approval Gated:</span> Upon submitting, your join request will be queued for approval by the building committee. You can check status anytime on this screen.
                 </div>
               </div>
 
-              <button
+              <Button
                 type="submit"
-                disabled={isSubmitting}
-                className="w-full py-3.5 bg-sky-700 hover:bg-sky-800 text-white font-bold rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-md shadow-sky-700/20 disabled:opacity-50"
+                variant="primary"
+                size="lg"
+                fullWidth
+                loading={isSubmitting}
+                rightIcon={<ArrowRight className="w-4 h-4" />}
               >
-                {isSubmitting ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <>
-                    <span>{t("submitJoinRequest")}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
-              </button>
+                {t("submitJoinRequest")}
+              </Button>
             </form>
           )}
 
           {/* If user is adding an additional building and has an approved one */}
           {activeMembership && activeMembership.status === "approved" && (
-            <div className="mt-6 text-center pt-4 border-t border-slate-200">
+            <div className="mt-6 text-center pt-4 border-t border-outline-variant">
               <button
                 type="button"
                 onClick={() => router.push("/dashboard")}
-                className="text-xs font-bold text-slate-600 hover:text-slate-900 inline-flex items-center gap-1.5"
+                className="min-h-touch px-3 text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1.5"
               >
-                <Home className="w-3.5 h-3.5" />
+                <Home className="w-4 h-4" />
                 <span>Return to Active Apartment ({activeMembership.buildingName})</span>
               </button>
             </div>
@@ -734,8 +722,8 @@ export default function OnboardingPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-slate-900 flex items-center justify-center text-white">
-          <Loader2 className="w-8 h-8 animate-spin text-sky-400" />
+        <div className="min-h-screen bg-background flex items-center justify-center text-fg">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
         </div>
       }
     >

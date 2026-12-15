@@ -7,7 +7,9 @@ import { auth } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import Navbar from "@/components/Navbar";
-import { MailCheck, CheckCircle2, RotateCw, LogOut, ArrowRight, AlertCircle, Loader2 } from "lucide-react";
+import { StatusBanner } from "@/components/ui/StatusBanner";
+import { Button } from "@/components/ui/Button";
+import { MailCheck, RotateCw, LogOut, ArrowRight, Loader2 } from "lucide-react";
 
 function VerifyEmailContent() {
   const router = useRouter();
@@ -111,95 +113,85 @@ function VerifyEmailContent() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900">
+    <div className="min-h-screen bg-background flex flex-col text-fg">
       <Navbar />
 
       <main className="flex-1 flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-slate-200 p-8 text-center">
-          <div className="inline-flex p-4 rounded-2xl bg-sky-100 text-sky-800 mb-4 shadow-sm">
+        <div className="w-full max-w-md bg-surface-container-lowest rounded-card shadow-sm border border-outline-variant p-7 sm:p-8 text-center">
+          <div className="inline-flex p-4 rounded-icon bg-secondary-container text-primary mb-4">
             <MailCheck className="w-10 h-10" />
           </div>
 
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+          <h1 className="text-2xl font-bold text-fg tracking-tight">
             {t("verifyEmailTitle")}
           </h1>
-          <p className="text-xs text-slate-500 mt-1 font-medium">
+          <p className="text-xs text-fg-muted mt-1 font-medium">
             {t("verifyEmailSubtitle")}
           </p>
 
-          <p className="text-xs text-slate-600 mt-4 leading-relaxed">
+          <p className="text-xs text-fg-muted mt-4 leading-relaxed">
             {t("verifyEmailNotice")} <br />
-            <strong className="text-slate-900 text-sm font-bold block mt-1 break-all">
+            <strong className="text-fg text-sm font-bold block mt-1 break-all">
               {queryEmail || "your email address"}
             </strong>
           </p>
 
           {statusMsg && (
-            <div
-              className={`mt-4 p-3.5 rounded-xl text-xs font-semibold flex items-start gap-2 text-left ${
-                statusMsg.type === "success"
-                  ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                  : statusMsg.type === "error"
-                  ? "bg-red-50 text-red-800 border border-red-200"
-                  : "bg-sky-50 text-sky-800 border border-sky-200"
-              }`}
-            >
-              {statusMsg.type === "success" ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-              ) : (
-                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-              )}
-              <span>{statusMsg.text}</span>
+            <div className="mt-4 text-left">
+              <StatusBanner
+                variant={
+                  statusMsg.type === "success"
+                    ? "success"
+                    : statusMsg.type === "error"
+                    ? "error"
+                    : "info"
+                }
+                message={statusMsg.text}
+              />
             </div>
           )}
 
           <div className="mt-6 space-y-3">
             {/* Primary Check Button */}
-            <button
+            <Button
+              type="button"
+              variant="primary"
+              size="lg"
+              fullWidth
+              loading={checking}
+              rightIcon={<ArrowRight className="w-4 h-4" />}
               onClick={handleCheckVerification}
-              disabled={checking}
-              className="w-full py-3 bg-sky-700 hover:bg-sky-800 text-white font-bold rounded-xl text-sm flex items-center justify-center gap-2 transition-all shadow-md shadow-sky-700/25 disabled:opacity-50"
             >
-              {checking ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <>
-                  <span>{t("btnIHaveVerified")}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
-            </button>
+              {t("btnIHaveVerified")}
+            </Button>
 
             {/* Resend Link Button */}
-            <button
-              onClick={handleResendLink}
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              fullWidth
               disabled={resending || cooldown > 0}
-              className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all disabled:opacity-50"
+              loading={resending}
+              leftIcon={<RotateCw className="w-4 h-4" />}
+              onClick={handleResendLink}
             >
-              {resending ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <>
-                  <RotateCw className="w-3.5 h-3.5" />
-                  <span>
-                    {cooldown > 0
-                      ? `Resend link available in ${cooldown}s`
-                      : t("btnResendLink")}
-                  </span>
-                </>
-              )}
-            </button>
+              {cooldown > 0
+                ? `Resend link available in ${cooldown}s`
+                : t("btnResendLink")}
+            </Button>
           </div>
 
-          <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
+          <div className="mt-6 pt-4 border-t border-outline-variant flex items-center justify-between text-xs">
             <button
+              type="button"
               onClick={handleSignOut}
-              className="text-slate-500 hover:text-slate-800 flex items-center gap-1"
+              className="min-h-touch text-fg-muted hover:text-fg flex items-center gap-1.5 font-medium"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-4 h-4" />
               <span>{t("useDifferentAccount")}</span>
             </button>
-            <span className="text-slate-400 font-mono text-[11px]">Firebase Auth</span>
+            <span className="text-fg-muted font-mono text-[11px]">Firebase Auth</span>
           </div>
         </div>
       </main>
@@ -211,8 +203,8 @@ export default function VerifyEmailPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-          <Loader2 className="w-8 h-8 animate-spin text-sky-700" />
+        <div className="min-h-screen bg-background flex items-center justify-center">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
         </div>
       }
     >

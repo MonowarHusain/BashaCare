@@ -8,7 +8,11 @@ import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import { getBdMobileError, normalizeBdMobileInput } from "@/lib/phoneValidation";
-import { UserCheck, AtSign, Phone, Loader2, ArrowRight } from "lucide-react";
+import { UserCheck, AtSign, Phone, ArrowRight } from "lucide-react";
+import { AccessibleDialog } from "@/components/ui/AccessibleDialog";
+import { FormField, oeInputClass } from "@/components/ui/FormField";
+import { StatusBanner } from "@/components/ui/StatusBanner";
+import { Button } from "@/components/ui/Button";
 
 interface GoogleOnboardingModalProps {
   user: User;
@@ -108,63 +112,58 @@ export default function GoogleOnboardingModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-6 sm:p-8 border border-slate-200">
-        <div className="text-center mb-5">
-          <div className="inline-flex p-3 rounded-2xl bg-sky-100 text-sky-800 mb-2 shadow-sm">
+    <AccessibleDialog
+      open={isOpen}
+      onClose={onCancel}
+      titleId="google-onboarding-title"
+      maxWidthClass="max-w-md"
+    >
+      <div className="p-6 sm:p-8 space-y-4">
+        <div className="text-center">
+          <div className="inline-flex p-3 rounded-icon bg-secondary-container text-primary mb-2">
             <UserCheck className="w-7 h-7" />
           </div>
-          <h2 className="text-xl font-black text-slate-900">
+          <h2 id="google-onboarding-title" className="text-xl font-bold text-fg">
             {t("googleOnboardingTitle")}
           </h2>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-fg-muted mt-1">
             {t("googleOnboardingSubtitle")}
           </p>
         </div>
 
         {/* User Identity Preview */}
-        <div className="mb-4 p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between text-xs">
-          <div>
-            <div className="font-bold text-slate-900">{user.displayName || "Google Resident"}</div>
-            <div className="text-slate-500">{user.email}</div>
+        <div className="p-3 bg-surface-container-low border border-outline-variant rounded-xl flex items-center justify-between text-xs">
+          <div className="min-w-0">
+            <div className="font-bold text-fg truncate">{user.displayName || "Google Resident"}</div>
+            <div className="text-fg-muted truncate">{user.email}</div>
           </div>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+          <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-pill bg-success/15 text-success shrink-0">
             Google Verified ✓
           </span>
         </div>
 
-        {errorMsg && (
-          <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
-            {errorMsg}
-          </div>
-        )}
+        {errorMsg && <StatusBanner variant="error" message={errorMsg} />}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Username */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              {t("username")} *
-            </label>
+          <FormField id="google-username" label={t("username")} required>
             <div className="relative">
               <input
+                id="google-username"
                 type="text"
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
                 placeholder="e.g. monowar_husain"
-                className="w-full px-3 py-2.5 pl-9 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none font-mono"
+                className={`${oeInputClass} pl-9 font-mono`}
               />
-              <AtSign className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+              <AtSign className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2" />
             </div>
-          </div>
+          </FormField>
 
-          {/* Phone */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              {t("phone")} *
-            </label>
+          <FormField id="google-phone" label={t("phone")} required>
             <div className="relative">
               <input
+                id="google-phone"
                 type="tel"
                 inputMode="numeric"
                 maxLength={11}
@@ -172,37 +171,29 @@ export default function GoogleOnboardingModal({
                 value={phone}
                 onChange={(e) => setPhone(normalizeBdMobileInput(e.target.value))}
                 placeholder="017XXXXXXXX"
-                className="w-full px-3 py-2.5 pl-9 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none"
+                className={`${oeInputClass} pl-9 tabular-nums`}
               />
-              <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+              <Phone className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2" />
             </div>
-          </div>
+          </FormField>
 
-          <div className="flex gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onCancel}
-              className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all"
-            >
+          <div className="flex gap-2.5 pt-2">
+            <Button type="button" variant="outline" size="md" fullWidth onClick={onCancel}>
               {t("cancel")}
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
-              disabled={loading}
-              className="flex-1 py-2.5 bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold rounded-xl disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-sm transition-all"
+              variant="primary"
+              size="md"
+              fullWidth
+              loading={loading}
+              rightIcon={<ArrowRight className="w-4 h-4" />}
             >
-              {loading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <>
-                  <span>{t("completeProfileBtn")}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </>
-              )}
-            </button>
+              {t("completeProfileBtn")}
+            </Button>
           </div>
         </form>
       </div>
-    </div>
+    </AccessibleDialog>
   );
 }

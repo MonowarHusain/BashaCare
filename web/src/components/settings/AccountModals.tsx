@@ -6,7 +6,10 @@ import { doc, updateDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { useToast } from "@/components/ToastProvider";
 import { getBdMobileError, normalizeBdMobileInput } from "@/lib/phoneValidation";
-import { Loader2, X } from "lucide-react";
+import { AccessibleDialog, DialogCloseButton } from "@/components/ui/AccessibleDialog";
+import { FormField, oeInputClass } from "@/components/ui/FormField";
+import { StatusBanner } from "@/components/ui/StatusBanner";
+import { Button } from "@/components/ui/Button";
 
 interface EditProfileModalProps {
   open: boolean;
@@ -76,67 +79,51 @@ export function EditProfileModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] shadow-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-black/[0.08] dark:border-white/[0.08] flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-            {lang === "bn" ? "প্রোফাইল সম্পাদনা" : "Edit Profile"}
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
-              Full Name *
-            </label>
-            <input
-              type="text"
-              required
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
-              Phone Number
-            </label>
-            <input
-              type="tel"
-              inputMode="numeric"
-              maxLength={11}
-              value={phone}
-              onChange={(e) => setPhone(normalizeBdMobileInput(e.target.value))}
-              placeholder="017XXXXXXXX"
-              className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3.5 py-2 rounded-lg text-xs font-medium border border-black/[0.08] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300"
-            >
-              {cancelLabel}
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-4 py-2 rounded-lg bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center gap-1.5"
-            >
-              {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>Save Changes</span>
-            </button>
-          </div>
-        </form>
+    <AccessibleDialog
+      open={open}
+      onClose={onClose}
+      titleId="edit-profile-title"
+      maxWidthClass="max-w-md"
+    >
+      <div className="px-5 py-4 border-b border-outline-variant flex items-center justify-between gap-2">
+        <h3 id="edit-profile-title" className="text-base font-bold text-fg">
+          {lang === "bn" ? "প্রোফাইল সম্পাদনা" : "Edit Profile"}
+        </h3>
+        <DialogCloseButton onClick={onClose} />
       </div>
-    </div>
+      <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <FormField id="edit-profile-name" label="Full Name" required>
+          <input
+            id="edit-profile-name"
+            type="text"
+            required
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            className={oeInputClass}
+          />
+        </FormField>
+        <FormField id="edit-profile-phone" label="Phone Number">
+          <input
+            id="edit-profile-phone"
+            type="tel"
+            inputMode="numeric"
+            maxLength={11}
+            value={phone}
+            onChange={(e) => setPhone(normalizeBdMobileInput(e.target.value))}
+            placeholder="017XXXXXXXX"
+            className={`${oeInputClass} tabular-nums`}
+          />
+        </FormField>
+        <div className="flex justify-end gap-2.5 pt-2">
+          <Button type="button" variant="outline" size="md" onClick={onClose}>
+            {cancelLabel}
+          </Button>
+          <Button type="submit" variant="primary" size="md" loading={saving}>
+            Save Changes
+          </Button>
+        </div>
+      </form>
+    </AccessibleDialog>
   );
 }
 
@@ -209,83 +196,61 @@ export function ChangePasswordModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] shadow-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-black/[0.08] dark:border-white/[0.08] flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-            {lang === "bn" ? "পাসওয়ার্ড পরিবর্তন" : "Change Password"}
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <form onSubmit={handleSubmit} className="p-5 space-y-3.5">
-          {error && (
-            <div className="p-2.5 rounded-lg bg-red-500/10 border border-red-500/25 text-red-700 dark:text-red-300 text-xs">
-              {error}
-            </div>
-          )}
-          <div>
-            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-              Current Password *
-            </label>
-            <input
-              type="password"
-              required
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-              New Password (min 8 chars) *
-            </label>
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-              Confirm New Password *
-            </label>
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={confirmNewPassword}
-              onChange={(e) => setConfirmNewPassword(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3.5 py-2 rounded-lg text-xs font-medium border border-black/[0.08] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300"
-            >
-              {cancelLabel}
-            </button>
-            <button
-              type="submit"
-              disabled={changing}
-              className="px-4 py-2 rounded-lg bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center gap-1.5"
-            >
-              {changing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>Update Password</span>
-            </button>
-          </div>
-        </form>
+    <AccessibleDialog
+      open={open}
+      onClose={onClose}
+      titleId="change-password-title"
+      maxWidthClass="max-w-md"
+    >
+      <div className="px-5 py-4 border-b border-outline-variant flex items-center justify-between gap-2">
+        <h3 id="change-password-title" className="text-base font-bold text-fg">
+          {lang === "bn" ? "পাসওয়ার্ড পরিবর্তন" : "Change Password"}
+        </h3>
+        <DialogCloseButton onClick={onClose} />
       </div>
-    </div>
+      <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        {error && <StatusBanner variant="error" message={error} />}
+        <FormField id="cp-current" label="Current Password" required>
+          <input
+            id="cp-current"
+            type="password"
+            required
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            className={oeInputClass}
+          />
+        </FormField>
+        <FormField id="cp-new" label="New Password (min 8 chars)" required>
+          <input
+            id="cp-new"
+            type="password"
+            required
+            minLength={8}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            className={oeInputClass}
+          />
+        </FormField>
+        <FormField id="cp-confirm" label="Confirm New Password" required>
+          <input
+            id="cp-confirm"
+            type="password"
+            required
+            minLength={8}
+            value={confirmNewPassword}
+            onChange={(e) => setConfirmNewPassword(e.target.value)}
+            className={oeInputClass}
+          />
+        </FormField>
+        <div className="flex justify-end gap-2.5 pt-2">
+          <Button type="button" variant="outline" size="md" onClick={onClose}>
+            {cancelLabel}
+          </Button>
+          <Button type="submit" variant="primary" size="md" loading={changing}>
+            Update Password
+          </Button>
+        </div>
+      </form>
+    </AccessibleDialog>
   );
 }
