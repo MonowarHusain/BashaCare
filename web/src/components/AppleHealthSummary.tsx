@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { db } from "@/lib/firebase";
 import { BuildingMembership, getAssignedFlats } from "@/context/AuthContext";
+import { usePreferences } from "@/context/PreferencesContext";
 import { useSeniorPreferences } from "@/context/SeniorPreferencesContext";
 import { NoticeRecord } from "@/context/WorkspaceDataContext";
 import { TicketRecord } from "@/lib/exportUtils";
@@ -13,24 +14,29 @@ import { subscribeScopedServiceBills } from "@/lib/scopedQueries";
 import { useWebSpeech } from "@/lib/webSpeech";
 import { Language } from "@/lib/i18n";
 import { ServiceBill } from "@/types/accounting";
+import Card from "@/components/ui/Card";
+import Button from "@/components/ui/Button";
+import FinancialAmount from "@/components/ui/FinancialAmount";
+import AudioReadButton from "@/components/ui/AudioReadButton";
+import StatusBanner from "@/components/ui/StatusBanner";
+import { StatusBadge } from "@/components/Badges";
 import {
   ArrowRight,
-  CheckCircle2,
-  Clock,
   CreditCard,
+  Eye,
   KeyRound,
-  Loader2,
+  Languages,
   Megaphone,
+  MessageSquare,
   Plus,
   ReceiptText,
-  Square,
-  Volume2,
   Wrench,
 } from "lucide-react";
 
 interface AppleHealthSummaryProps {
   activeMembership: BuildingMembership | null;
   profileRole?: string;
+  userName?: string;
   lang: Language;
   visibleTickets: TicketRecord[];
   residentOtpTickets: TicketRecord[];
@@ -38,19 +44,42 @@ interface AppleHealthSummaryProps {
   onReportIssue: () => void;
 }
 
+type BillStatusKind =
+  | "loading"
+  | "error"
+  | "none"
+  | "due"
+  | "pending"
+  | "paid";
+
+function getGreeting(lang: Language, fullName?: string): string {
+  const firstName = (fullName || "").trim().split(/\s+/)[0] || "";
+  const hour = new Date().getHours();
+  if (lang === "bn") {
+    const base =
+      hour < 12 ? "শুভ সকাল" : hour < 17 ? "শুভ অপরাহ্ন" : "শুভ সন্ধ্যা";
+    return firstName ? `${base}, ${firstName}` : base;
+  }
+  const base =
+    hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  return firstName ? `${base}, ${firstName}` : base;
+}
+
 export default function AppleHealthSummary({
   activeMembership,
   profileRole,
+  userName,
   lang,
   visibleTickets,
   residentOtpTickets,
   notices,
   onReportIssue,
 }: AppleHealthSummaryProps) {
-  const { easyMode } = useSeniorPreferences();
+  const { toggleLang } = usePreferences();
+  const { easyMode, toggleEasyMode } = useSeniorPreferences();
   const speech = useWebSpeech(lang);
 
-  const { isAdmin, isManager, isTenant, isManagerOrAdmin } = getRoleFlags(
+  const { isManager, isTenant, isManagerOrAdmin } = getRoleFlags(
     activeMembership?.role || profileRole,
     activeMembership?.isFoundingOwner
   );
@@ -62,13 +91,20 @@ export default function AppleHealthSummary({
   );
 
   const [bills, setBills] = useState<ServiceBill[]>([]);
+  const [billsLoading, setBillsLoading] = useState<boolean>(true);
+  const [billsError, setBillsError] = useState<string | null>(null);
 
   useEffect(() => {
     const bId = activeMembership?.buildingId;
     if (!bId || activeMembership?.status !== "approved") {
       setBills([]);
+      setBillsLoading(false);
+      setBillsError(null);
       return;
     }
+
+    setBillsLoading(true);
+    setBillsError(null);
 
     const unsub = subscribeScopedServiceBills({
       db,
@@ -112,15 +148,58 @@ export default function AppleHealthSummary({
         });
         rows.sort((a, b) => b.monthKey.localeCompare(a.monthKey));
         setBills(rows);
+        setBillsLoading(false);
+        setBillsError(null);
       },
-      onError: () => {
+      onError: (err) => {
         setBills([]);
+        setBillsLoading(false);
+        setBillsError(err?.message || "Could not load bill data.");
       },
     });
     return () => unsub();
-  }, [activeMembership?.buildingId, activeMembership?.status, isManagerOrAdmin, assignedFlats]);
+  }, [
+    activeMembership?.buildingId,
+    activeMembership?.status,
+    isManagerOrAdmin,
+    assignedFlats,
+  ]);
 
-  const billSummary = useMemo(() => {
+  const billSummary = useMemo((): {
+    amount: number;
+    monthKey: string;
+    statusKind: BillStatusKind;
+    pendingVerifyCount: number;
+    unpaidCount: number;
+  } => {
+    if (billsLoading) {
+      return {
+        amount: 0,
+        monthKey: "",
+        statusKind: "loading",
+        pendingVerifyCount: 0,
+        unpaidCount: 0,
+      };
+    }
+    if (billsError) {
+      return {
+        amount: 0,
+        monthKey: "",
+        statusKind: "error",
+        pendingVerifyCount: 0,
+        unpaidCount: 0,
+      };
+    }
+    if (bills.length === 0) {
+      return {
+        amount: 0,
+        monthKey: "",
+        statusKind: "none",
+        pendingVerifyCount: 0,
+        unpaidCount: 0,
+      };
+    }
+
     const latestMonth = bills[0]?.monthKey || "";
     const latestMonthBills = latestMonth
       ? bills.filter((b) => b.monthKey === latestMonth)
@@ -130,8 +209,12 @@ export default function AppleHealthSummary({
       const collected = latestMonthBills
         .filter((b) => b.status === "paid")
         .reduce((s, b) => s + b.totalDue, 0);
-      const pendingVerifyCount = bills.filter((b) => b.status === "submitted").length;
-      const unpaidCount = latestMonthBills.filter((b) => b.status === "unpaid").length;
+      const pendingVerifyCount = bills.filter(
+        (b) => b.status === "submitted"
+      ).length;
+      const unpaidCount = latestMonthBills.filter(
+        (b) => b.status === "unpaid"
+      ).length;
       return {
         amount: collected,
         monthKey: latestMonth,
@@ -148,7 +231,7 @@ export default function AppleHealthSummary({
       return {
         amount: unpaidBills.reduce((s, b) => s + b.totalDue, 0),
         monthKey: unpaidBills[0].monthKey,
-        statusKind: "due" as const,
+        statusKind: "due",
         pendingVerifyCount: submittedBills.length,
         unpaidCount: unpaidBills.length,
       };
@@ -157,19 +240,31 @@ export default function AppleHealthSummary({
       return {
         amount: submittedBills.reduce((s, b) => s + b.totalDue, 0),
         monthKey: submittedBills[0].monthKey,
-        statusKind: "pending" as const,
+        statusKind: "pending",
         pendingVerifyCount: submittedBills.length,
         unpaidCount: 0,
       };
     }
+
+    const paidBills = latestMonthBills.filter((b) => b.status === "paid");
+    if (paidBills.length > 0) {
+      return {
+        amount: paidBills.reduce((s, b) => s + b.totalDue, 0),
+        monthKey: latestMonth,
+        statusKind: "paid",
+        pendingVerifyCount: 0,
+        unpaidCount: 0,
+      };
+    }
+
     return {
-      amount: latestMonthBills.reduce((s, b) => s + b.totalDue, 0),
+      amount: 0,
       monthKey: latestMonth,
-      statusKind: "paid" as const,
+      statusKind: "none",
       pendingVerifyCount: 0,
       unpaidCount: 0,
     };
-  }, [bills, isManagerOrAdmin]);
+  }, [bills, billsLoading, billsError, isManagerOrAdmin]);
 
   const unverifiedReceiptsCount = useMemo(
     () =>
@@ -197,19 +292,24 @@ export default function AppleHealthSummary({
   const activeOtpTicket = !isManager ? residentOtpTickets[0] : undefined;
   const latestNotice = notices[0];
 
+  // General Home audio summary NEVER includes repair completionOtp digits.
   const handleReadSummary = () => {
     const parts: string[] = [];
     if (isManagerOrAdmin) {
       if (lang === "bn") {
         parts.push(
-          `সর্বশেষ মাসে সংগৃহীত সার্ভিস বিল ${formatTaka(billSummary.amount, "bn")} এবং ${formatNumber(billSummary.pendingVerifyCount, "bn")} টি পেমেন্ট যাচাই বাকি আছে।`
+          billSummary.statusKind === "none"
+            ? "এই ভবনে এখনো কোনো মাসিক সার্ভিস বিল তৈরি হয়নি।"
+            : `সর্বশেষ মাসে সংগৃহীত সার্ভিস বিল ${formatTaka(billSummary.amount, "bn")} এবং ${formatNumber(billSummary.pendingVerifyCount, "bn")} টি পেমেন্ট যাচাই বাকি আছে।`
         );
         parts.push(
           `মোট ${formatNumber(openOrWorkingTicketsCount, "bn")} টি মেরামত কাজ চলমান এবং ${formatNumber(unverifiedReceiptsCount, "bn")} টি রসিদ যাচাই বাকি আছে।`
         );
       } else {
         parts.push(
-          `Latest month service collections total ${formatTaka(billSummary.amount, "en")} with ${billSummary.pendingVerifyCount} TrxID submissions pending.`
+          billSummary.statusKind === "none"
+            ? "No monthly service bills have been generated yet."
+            : `Latest month service collections total ${formatTaka(billSummary.amount, "en")} with ${billSummary.pendingVerifyCount} TrxID submissions pending.`
         );
         parts.push(
           `You have ${openOrWorkingTicketsCount} active repair tickets and ${unverifiedReceiptsCount} unverified vendor receipts.`
@@ -219,35 +319,51 @@ export default function AppleHealthSummary({
       if (lang === "bn") {
         const billLine =
           billSummary.statusKind === "due"
-            ? `আপনার বকেয়া সার্ভিস বিল ৳ ${Math.round(billSummary.amount)} টাকা।`
+            ? `আপনার বকেয়া সার্ভিস বিল ${formatTaka(billSummary.amount, "bn")}।`
             : billSummary.statusKind === "pending"
-            ? `আপনার ৳ ${Math.round(billSummary.amount)} টাকা পেমেন্ট যাচাইয়ের অপেক্ষায় আছে।`
-            : `আপনার সকল সার্ভিস বিল পরিশোধিত আছে।`;
+            ? `আপনার ${formatTaka(billSummary.amount, "bn")} পেমেন্ট যাচাইয়ের অপেক্ষায় আছে।`
+            : billSummary.statusKind === "paid"
+            ? `আপনার বর্তমান সার্ভিস বিল পরিশোধিত আছে।`
+            : billSummary.statusKind === "error"
+            ? `এই মুহূর্তে সার্ভিস বিল লোড করা যায়নি।`
+            : `এই মুহূর্তে আপনার কোনো সার্ভিস বিল তৈরি হয়নি।`;
         parts.push(billLine);
         if (activeOtpTicket) {
           parts.push(
-            `আপনার একটি সম্পন্ন মেরামত কাজের যাচাই বাকি আছে। টিকিট খুলে নিশ্চিত করুন। সর্বশেষ নোটিশ হলো ${latestNotice?.title || "কোনো নতুন নোটিশ নেই"}।`
+            `আপনার একটি সম্পন্ন মেরামত কাজের যাচাই বাকি আছে। মেরামতের বিস্তারিত পাতা থেকে যাচাই করুন।`
           );
         } else {
           parts.push(
-            latestNotice
-              ? `সর্বশেষ নোটিশ হলো ${latestNotice.title}।`
-              : `বর্তমানে আপনার কোনো মেরামত যাচাই বাকি নেই।`
+            `বর্তমানে ${formatNumber(openOrWorkingTicketsCount, "bn")} টি চলমান মেরামত কাজ রয়েছে।`
           );
+        }
+        if (latestNotice) {
+          parts.push(`সর্বশেষ নোটিশ হলো ${latestNotice.title}।`);
         }
       } else {
         const billLine =
           billSummary.statusKind === "due"
-            ? `Your current due service bill is ৳ ${Math.round(billSummary.amount)}.`
+            ? `Your current due service bill is ${formatTaka(billSummary.amount, "en")}.`
             : billSummary.statusKind === "pending"
-            ? `Your payment of ৳ ${Math.round(billSummary.amount)} is pending committee verification.`
-            : `All of your service charge bills are paid.`;
+            ? `Your payment of ${formatTaka(billSummary.amount, "en")} is pending committee verification.`
+            : billSummary.statusKind === "paid"
+            ? `Your current service charge bill is paid.`
+            : billSummary.statusKind === "error"
+            ? `Unable to load your bill summary right now.`
+            : `No service bills have been issued for your flat yet.`;
         parts.push(billLine);
         if (activeOtpTicket) {
           parts.push(
-            `You have a completed repair waiting for your confirmation. Open the repair details to view your confirmation code. The latest notice is ${latestNotice?.title || "none"}.`
+            `You have a completed repair waiting for your review. Open the repair details to complete confirmation.`
           );
-        } else if (latestNotice) {
+        } else {
+          parts.push(
+            `You have ${openOrWorkingTicketsCount} active repair request${
+              openOrWorkingTicketsCount === 1 ? "" : "s"
+            }.`
+          );
+        }
+        if (latestNotice) {
           parts.push(`The latest building notice is ${latestNotice.title}.`);
         }
       }
@@ -259,65 +375,103 @@ export default function AppleHealthSummary({
   const summarySpeaking = speech.speakingId === "health_summary";
   const summaryLoading = speech.loadingId === "health_summary";
 
+  const flatContext =
+    assignedFlats.length > 1
+      ? `${lang === "bn" ? "ফ্ল্যাট" : "Flats"} ${assignedFlats.join(", ")}`
+      : assignedFlats.length === 1
+      ? `${lang === "bn" ? "ফ্ল্যাট" : "Flat"} ${assignedFlats[0]}`
+      : isManagerOrAdmin
+      ? lang === "bn"
+        ? "ভবন ব্যবস্থাপনা"
+        : "Building Management"
+      : lang === "bn"
+      ? "বাসিন্দা"
+      : "Resident";
+
   return (
-    <section className="space-y-3.5 no-print" aria-label={lang === "bn" ? "সারসংক্ষেপ" : "Summary"}>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div>
-          <h2 className="text-lg font-bold tracking-tight text-[#111114] dark:text-[#F2F2F7]">
-            {lang === "bn" ? "আপনার সারসংক্ষেপ" : "My Summary"}
-          </h2>
-          <p className="text-xs text-[#48484A] dark:text-[#AEAEB2]">
-            {lang === "bn"
-              ? "বিল, জরুরি কোড এবং সর্বশেষ নোটিশ এক নজরে"
-              : "Bills, active codes, and latest announcements at a glance"}
-          </p>
+    <section
+      className="space-y-4 no-print"
+      aria-label={lang === "bn" ? "আমার হোম" : "Resident Home Summary"}
+    >
+      {/* Greeting, Building & Flat Context + Language, Listen, Easy View */}
+      <Card variant="muted" padding="md" className="flex flex-col gap-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="space-y-1 min-w-0">
+            <h2 className="type-headline-md text-fg truncate">
+              {getGreeting(lang, userName)}
+            </h2>
+            <p className="text-sm text-fg-muted flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-fg">
+                {activeMembership?.buildingName || "BashaCare"}
+              </span>
+              <span aria-hidden="true">•</span>
+              <span className="px-2.5 py-0.5 rounded-pill bg-secondary-container text-on-secondary-container text-xs font-mono font-bold">
+                {flatContext}
+              </span>
+            </p>
+          </div>
+
+          {/* Language, Listen and Easy View quick controls */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleLang}
+              className="oe-btn-standard px-3.5 py-2 border-[1.5px] border-outline-variant bg-surface-container-lowest hover:bg-surface-container text-fg text-sm font-semibold inline-flex items-center gap-1.5"
+            >
+              <Languages className="w-4 h-4 text-primary" aria-hidden="true" />
+              <span>{lang === "en" ? "বাংলা" : "English"}</span>
+            </button>
+
+            <AudioReadButton
+              isPlaying={summarySpeaking}
+              isLoading={summaryLoading}
+              isSupported={speech.isSupported}
+              lang={lang}
+              listenLabel={lang === "bn" ? "শুনুন" : "Listen"}
+              stopLabel={lang === "bn" ? "থামান" : "Stop"}
+              onPlay={handleReadSummary}
+              onStop={speech.stop}
+              variant="secondary"
+            />
+
+            <button
+              type="button"
+              onClick={toggleEasyMode}
+              aria-pressed={easyMode}
+              className={`oe-btn-standard px-3.5 py-2 border-[1.5px] text-sm font-semibold inline-flex items-center gap-1.5 ${
+                easyMode
+                  ? "border-primary bg-primary text-on-primary"
+                  : "border-outline-variant bg-surface-container-lowest hover:bg-surface-container text-fg"
+              }`}
+            >
+              <Eye className="w-4 h-4" aria-hidden="true" />
+              <span>{lang === "bn" ? "সহজ ভিউ" : "Easy View"}</span>
+            </button>
+          </div>
         </div>
+      </Card>
 
-        {speech.isSupported && (
-          <button
-            type="button"
-            onClick={handleReadSummary}
-            className={`min-h-[44px] inline-flex items-center justify-center gap-2 px-4 rounded-xl border text-xs font-semibold transition-colors ${
-              summarySpeaking || summaryLoading
-                ? "border-[#007AFF] bg-[#007AFF] text-white"
-                : "border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] text-[#111114] dark:text-[#F2F2F7] hover:border-[#007AFF]"
-            }`}
-          >
-            {summaryLoading ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>{lang === "bn" ? "লোড হচ্ছে..." : "Loading audio..."}</span>
-              </>
-            ) : summarySpeaking ? (
-              <>
-                <Square className="w-3.5 h-3.5 fill-current" />
-                <span>{lang === "bn" ? "পড়া থামান" : "Stop Reading"}</span>
-              </>
-            ) : (
-              <>
-                <Volume2 className="w-4 h-4 text-[#007AFF]" />
-                <span>{lang === "bn" ? "সারসংক্ষেপ শুনুন" : "Read My Summary"}</span>
-              </>
-            )}
-          </button>
-        )}
-      </div>
-
-      {/* Responsive Apple Health Cards Grid */}
+      {/* Bill Feature Card + Sage Report a Problem + Peach Message Management */}
       <div
-        className={`grid gap-3.5 ${
-          easyMode ? "grid-cols-1" : "grid-cols-1 md:grid-cols-2"
+        className={`grid gap-4 ${
+          easyMode ? "grid-cols-1" : "grid-cols-1 lg:grid-cols-12"
         }`}
       >
-        {/* 1. Current Bill / Collection Summary Card */}
-        <div className="apple-health-card p-5 flex flex-col justify-between gap-4">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="w-9 h-9 rounded-xl bg-[#007AFF]/10 text-[#007AFF] flex items-center justify-center shrink-0">
-                <CreditCard className="w-4 h-4" />
+        {/* 1. Current Bill Summary & Green Pay Bill */}
+        <Card
+          variant="feature"
+          padding="lg"
+          className={`${
+            easyMode ? "" : "lg:col-span-6"
+          } flex flex-col justify-between gap-4`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-11 h-11 rounded-icon bg-secondary-container text-on-secondary-container border border-outline-variant flex items-center justify-center shrink-0">
+                <CreditCard className="w-5 h-5" aria-hidden="true" />
               </div>
-              <div>
-                <div className="text-xs font-semibold text-[#48484A] dark:text-[#AEAEB2]">
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-fg">
                   {isManagerOrAdmin
                     ? lang === "bn"
                       ? "মাসিক সার্ভিস বিল সংগ্রহ"
@@ -327,255 +481,237 @@ export default function AppleHealthSummary({
                     : "Current Service Bill"}
                 </div>
                 {billSummary.monthKey && (
-                  <div className="text-[11px] font-mono text-[#48484A] dark:text-[#AEAEB2]">
+                  <div className="text-xs font-mono text-fg-muted">
                     {billSummary.monthKey}
                   </div>
                 )}
               </div>
             </div>
 
-            {billSummary.statusKind === "paid" ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>{lang === "bn" ? "পরিশোধিত" : "Paid"}</span>
-              </span>
-            ) : billSummary.statusKind === "pending" ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-xs font-semibold">
-                <Clock className="w-3.5 h-3.5" />
-                <span>{lang === "bn" ? "যাচাই বাকি" : "Pending Verification"}</span>
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300 text-xs font-semibold">
-                <Clock className="w-3.5 h-3.5" />
-                <span>{lang === "bn" ? "বকেয়া" : "Due"}</span>
-              </span>
+            {billSummary.statusKind === "paid" && <StatusBadge status="paid" />}
+            {billSummary.statusKind === "pending" && (
+              <StatusBadge status="submitted" />
             )}
+            {billSummary.statusKind === "due" && <StatusBadge status="due" />}
           </div>
 
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="text-3xl font-bold tracking-tight text-[#111114] dark:text-[#F2F2F7] tabular-nums">
-              {formatTaka(billSummary.amount, lang)}
+          {billSummary.statusKind === "loading" ? (
+            <div className="space-y-2 animate-pulse py-2">
+              <div className="h-9 w-40 rounded-lg bg-surface-container-high" />
+              <div className="h-4 w-56 rounded bg-surface-container" />
             </div>
-            <Link
-              href="/billing"
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#F2F2F7] dark:bg-black hover:border-[#007AFF] text-xs font-semibold text-[#111114] dark:text-[#F2F2F7] transition-colors"
-            >
-              <span>{lang === "bn" ? "বিল ও রসিদ দেখুন" : "View Bills"}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-        </div>
-
-        {/* 2. Action Needed / Active Completion OTP OR Manager Queue */}
-        <div className="apple-health-card p-5 flex flex-col justify-between gap-4">
-          {activeOtpTicket ? (
-            <>
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-9 h-9 rounded-xl bg-[#007AFF]/10 text-[#007AFF] flex items-center justify-center shrink-0">
-                    <KeyRound className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-semibold text-[#48484A] dark:text-[#AEAEB2]">
-                      {lang === "bn" ? "কাজ সমাপ্তি যাচাই বাকি" : "Repair Ready for Confirmation"}
-                    </div>
-                    <div className="text-sm font-bold text-[#111114] dark:text-[#F2F2F7] truncate max-w-[240px]">
-                      {activeOtpTicket.title}
-                    </div>
-                  </div>
-                </div>
-                <span className="px-2 py-0.5 rounded-md border border-[#007AFF]/30 bg-[#007AFF]/10 text-[#007AFF] text-xs font-mono font-bold">
-                  {activeOtpTicket.flatId}
-                </span>
+          ) : billSummary.statusKind === "error" ? (
+            <StatusBanner
+              variant="error"
+              message={
+                lang === "bn"
+                  ? "বিলের তথ্য লোড করা যায়নি। অনুগ্রহ করে বিল পাতায় গিয়ে পুনরায় চেষ্টা করুন।"
+                  : "Could not load your current bill right now. Open Bills to retry."
+              }
+            />
+          ) : billSummary.statusKind === "none" ? (
+            <div className="space-y-1.5 py-1">
+              <div className="type-title-lg text-fg">
+                {lang === "bn" ? "কোনো বিল তৈরি হয়নি" : "No Bill Issued Yet"}
               </div>
-
-              <div className="space-y-2.5">
-                <p className="text-xs text-[#48484A] dark:text-[#AEAEB2]">
-                  {lang === "bn"
-                    ? "গোপনীয় কোড দেখতে ও মেরামত কাজ নিশ্চিত করতে টিকিটের বিস্তারিত খুলুন।"
-                    : "Open the repair details to securely view your confirmation code."}
-                </p>
-                <Link
-                  href="/tickets?status=awaiting_verification"
-                  className="min-h-[48px] w-full inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold transition-colors"
-                >
-                  <KeyRound className="w-4 h-4" />
-                  <span>{lang === "bn" ? "টিকিট খুলে নিশ্চিত করুন" : "Open Ticket to Confirm"}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
-                    <Wrench className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-semibold text-[#48484A] dark:text-[#AEAEB2]">
-                      {isManagerOrAdmin
-                        ? lang === "bn"
-                          ? "ম্যানেজার কার্যক্রম ও রসিদ যাচাই"
-                          : "Pending Tickets & Receipt Audit"
-                        : lang === "bn"
-                        ? "মেরামত কাজের অবস্থা"
-                        : "Active Repair Status"}
-                    </div>
-                    <div className="text-sm font-semibold text-[#111114] dark:text-[#F2F2F7]">
-                      {formatNumber(openOrWorkingTicketsCount, lang)}{" "}
-                      {lang === "bn" ? "টি চলমান টিকিট" : "active tickets"}
-                    </div>
-                  </div>
-                </div>
-
-                {isManagerOrAdmin && unverifiedReceiptsCount > 0 && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-xs font-semibold">
-                    {formatNumber(unverifiedReceiptsCount, lang)}{" "}
-                    {lang === "bn" ? "রসিদ বাকি" : "Unverified Receipts"}
-                  </span>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Link
-                  href="/tickets"
-                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#F2F2F7] dark:bg-black hover:border-[#007AFF] text-xs font-semibold text-[#111114] dark:text-[#F2F2F7] transition-colors"
-                >
-                  <span>{lang === "bn" ? "সব টিকিট দেখুন" : "View Tickets"}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-                {unverifiedReceiptsCount > 0 && (
-                  <Link
-                    href="/tickets?status=unverified_receipts"
-                    className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-500/15 transition-colors"
-                  >
-                    <ReceiptText className="w-3.5 h-3.5" />
-                    <span>
-                      {lang === "bn" ? "রসিদ যাচাই করুন" : "Unverified Receipts"}
-                    </span>
-                  </Link>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* 3. Latest Building Notice Card */}
-        <div className="apple-health-card p-5 flex flex-col justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2">
-              <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                <Megaphone className="w-4 h-4" />
-              </div>
-              <div className="text-xs font-semibold text-[#48484A] dark:text-[#AEAEB2]">
-                {lang === "bn" ? "সর্বশেষ ভবন নোটিশ" : "Latest Building Notice"}
-              </div>
-            </div>
-            {latestNotice ? (
-              <>
-                <div className="text-sm font-bold text-[#111114] dark:text-[#F2F2F7] line-clamp-1">
-                  {latestNotice.title}
-                </div>
-                <p className="text-xs text-[#48484A] dark:text-[#AEAEB2] line-clamp-2 leading-relaxed">
-                  {latestNotice.body}
-                </p>
-              </>
-            ) : (
-              <p className="text-xs text-[#48484A] dark:text-[#AEAEB2]">
+              <p className="text-sm text-fg-muted">
                 {lang === "bn"
-                  ? "এখনো কোনো নোটিশ প্রকাশ করা হয়নি।"
-                  : "No notices published yet."}
+                  ? "কমিটি নতুন মাসের সার্ভিস বিল প্রকাশ করলে এখানে দেখা যাবে।"
+                  : "Monthly service bills will appear here once published for your flat."}
               </p>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="space-y-1">
+              <FinancialAmount
+                amount={billSummary.amount}
+                lang={lang}
+                size="display"
+                className="text-fg block"
+              />
+              <p className="text-sm text-fg-muted">
+                {billSummary.statusKind === "due"
+                  ? lang === "bn"
+                    ? `${formatNumber(billSummary.unpaidCount, lang)} টি বকেয়া বিল পরিশোধযোগ্য`
+                    : `${billSummary.unpaidCount} due bill${
+                        billSummary.unpaidCount === 1 ? "" : "s"
+                      } ready for payment`
+                  : billSummary.statusKind === "pending"
+                  ? lang === "bn"
+                    ? "পেমেন্ট যাচাইয়ের অপেক্ষায় আছে"
+                    : "Submitted payment awaiting committee verification"
+                  : lang === "bn"
+                  ? "সর্বশেষ বিল সম্পূর্ণ পরিশোধিত"
+                  : "Latest issued bill is settled"}
+              </p>
+            </div>
+          )}
 
-          <div className="flex flex-wrap items-center gap-2">
-            {latestNotice && speech.isSupported && (
-              <button
-                type="button"
-                onClick={() =>
-                  void speech.speak(
-                    `summary_notice_${latestNotice.id}`,
-                    `${latestNotice.title}. ${latestNotice.body}`,
-                    /[\u0980-\u09FF]/.test(`${latestNotice.title} ${latestNotice.body}`) ||
-                      lang === "bn"
-                      ? "bn"
-                      : "en"
-                  )
-                }
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E] hover:border-[#007AFF] text-xs font-semibold text-[#111114] dark:text-[#F2F2F7]"
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <Link href="/billing" className="flex-1 min-w-[160px]">
+              <Button
+                variant="primary"
+                size="lg"
+                fullWidth
+                rightIcon={<ArrowRight className="w-4 h-4" />}
               >
-                {speech.loadingId === `summary_notice_${latestNotice.id}` ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-[#007AFF]" />
-                ) : speech.speakingId === `summary_notice_${latestNotice.id}` ? (
-                  <Square className="w-3.5 h-3.5 fill-current text-[#007AFF]" />
-                ) : (
-                  <Volume2 className="w-4 h-4 text-[#007AFF]" />
-                )}
-                <span>
-                  {speech.speakingId === `summary_notice_${latestNotice.id}`
-                    ? lang === "bn"
-                      ? "থামুন"
-                      : "Stop"
-                    : lang === "bn"
-                    ? "শুনুন"
-                    : "Listen"}
-                </span>
-              </button>
-            )}
-            <Link
-              href="/notices"
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#F2F2F7] dark:bg-black hover:border-[#007AFF] text-xs font-semibold text-[#111114] dark:text-[#F2F2F7]"
-            >
-              <span>{lang === "bn" ? "সব নোটিশ" : "All Notices"}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+                {billSummary.statusKind === "due"
+                  ? lang === "bn"
+                    ? "বিল পরিশোধ করুন"
+                    : "Pay Bill"
+                  : lang === "bn"
+                  ? "বিল ও রসিদ দেখুন"
+                  : "View Bills & Receipts"}
+              </Button>
             </Link>
-          </div>
-        </div>
-
-        {/* 4. Quick Primary Action Card */}
-        <div className="apple-health-card p-5 flex flex-col justify-between gap-4">
-          <div className="space-y-1">
-            <div className="text-xs font-semibold text-[#48484A] dark:text-[#AEAEB2]">
-              {lang === "bn" ? "দ্রুত কাজ" : "Quick Primary Action"}
-            </div>
-            <div className="text-sm font-bold text-[#111114] dark:text-[#F2F2F7]">
-              {lang === "bn"
-                ? "ফ্ল্যাট বা ভবনের কোনো সমস্যা জানাতে চান?"
-                : "Need maintenance support for your flat or building?"}
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-2.5">
-            <button
-              type="button"
-              onClick={onReportIssue}
-              className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-[#007AFF] hover:bg-[#0062cc] text-white text-sm font-semibold transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{lang === "bn" ? "সমস্যা জানান" : "Report a Problem"}</span>
-            </button>
-            {!isAdmin && isTenant ? (
-              <Link
-                href="/billing"
-                className="min-h-[48px] inline-flex items-center justify-center gap-1.5 px-4 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#F2F2F7] dark:bg-black hover:border-[#007AFF] text-xs font-semibold text-[#111114] dark:text-[#F2F2F7]"
-              >
-                <CreditCard className="w-4 h-4 text-[#007AFF]" />
-                <span>{lang === "bn" ? "বিল ও রসিদ" : "Bills & Receipts"}</span>
-              </Link>
-            ) : (
-              <Link
-                href="/ledger"
-                className="min-h-[48px] inline-flex items-center justify-center gap-1.5 px-4 rounded-xl border border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#F2F2F7] dark:bg-black hover:border-[#007AFF] text-xs font-semibold text-[#111114] dark:text-[#F2F2F7]"
-              >
-                <ReceiptText className="w-4 h-4 text-[#007AFF]" />
-                <span>{lang === "bn" ? "বিল ও খতিয়ান" : "Bills & Ledger"}</span>
+            {!isTenant && (
+              <Link href="/ledger">
+                <Button
+                  variant="outline"
+                  size="lg"
+                  leftIcon={<ReceiptText className="w-4 h-4" />}
+                >
+                  {lang === "bn" ? "খতিয়ান" : "Ledger"}
+                </Button>
               </Link>
             )}
           </div>
+        </Card>
+
+        {/* 2. Sage Report a Problem + Peach Message Management */}
+        <div
+          className={`grid gap-4 ${
+            easyMode
+              ? "grid-cols-1"
+              : "grid-cols-1 sm:grid-cols-2 lg:col-span-6 lg:grid-cols-1"
+          }`}
+        >
+          {/* Sage Report a Problem */}
+          <Card
+            variant="sage"
+            padding="md"
+            className="flex flex-col justify-between gap-3"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-2 text-sm font-bold">
+                  <Wrench className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {lang === "bn" ? "সমস্যা জানান" : "Report a Problem"}
+                  </span>
+                </div>
+                <p className="text-sm opacity-90 leading-relaxed">
+                  {lang === "bn"
+                    ? "ফ্ল্যাট বা ভবনের মেরামতের জন্য ছবি ও বিবরণসহ দ্রুত অনুরোধ পাঠান।"
+                    : "Submit a flat or common-area repair request with photos and details."}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="primary"
+                size={easyMode ? "lg" : "md"}
+                onClick={onReportIssue}
+                leftIcon={<Plus className="w-4 h-4" />}
+                className="flex-1 sm:flex-none"
+              >
+                {lang === "bn" ? "নতুন মেরামত অনুরোধ" : "Report a Problem"}
+              </Button>
+              <Link href="/tickets">
+                <Button variant="outline" size={easyMode ? "lg" : "md"}>
+                  {lang === "bn"
+                    ? `চলমান (${formatNumber(openOrWorkingTicketsCount, lang)})`
+                    : `Repairs (${openOrWorkingTicketsCount})`}
+                </Button>
+              </Link>
+            </div>
+          </Card>
+
+          {/* Peach Message Management */}
+          <Card
+            variant="peach"
+            padding="md"
+            className="flex flex-col justify-between gap-3"
+          >
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-2 text-sm font-bold">
+                <MessageSquare className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {lang === "bn"
+                    ? "ম্যানেজমেন্টকে বার্তা দিন"
+                    : "Message Management"}
+                </span>
+              </div>
+              <p className="text-sm opacity-90 leading-relaxed">
+                {lang === "bn"
+                  ? "কমিটি বা ম্যানেজারের সাথে সরাসরি ব্যক্তিগত বার্তালাপ শুরু করুন।"
+                  : "Start a private conversation with your building manager or committee."}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Link href="/feedback" className="flex-1 sm:flex-none">
+                <Button
+                  variant="outline"
+                  size={easyMode ? "lg" : "md"}
+                  rightIcon={<ArrowRight className="w-4 h-4" />}
+                  className="w-full sm:w-auto"
+                >
+                  {lang === "bn" ? "বার্তা খুলুন" : "Message Management"}
+                </Button>
+              </Link>
+              <Link href="/notices">
+                <Button
+                  variant="ghost"
+                  size={easyMode ? "lg" : "md"}
+                  leftIcon={<Megaphone className="w-4 h-4" />}
+                >
+                  {lang === "bn" ? "নোটিশ বোর্ড" : "Notices"}
+                </Button>
+              </Link>
+            </div>
+          </Card>
         </div>
       </div>
+
+      {/* Actionable Completed-Repair Prompt (NEVER exposes completionOtp digits) */}
+      {activeOtpTicket && (
+        <Card
+          variant="muted"
+          padding="md"
+          className="border-primary/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-icon bg-secondary-container text-on-secondary-container flex items-center justify-center shrink-0">
+              <KeyRound className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-primary">
+                {lang === "bn"
+                  ? "কাজ সমাপ্তি যাচাই বাকি"
+                  : "Completed Repair Ready to Confirm"}
+              </div>
+              <div className="text-sm font-bold text-fg truncate">
+                {activeOtpTicket.title}
+              </div>
+              <p className="text-xs text-fg-muted">
+                {lang === "bn"
+                  ? "গোপনীয় যাচাই কোড দেখতে টিকিটের বিস্তারিত পাতা খুলুন।"
+                  : "Open Repair Details to retrieve your protected verification code."}
+              </p>
+            </div>
+          </div>
+          <Link href="/tickets?status=work_done" className="shrink-0">
+            <Button
+              variant="primary"
+              size="md"
+              rightIcon={<ArrowRight className="w-4 h-4" />}
+            >
+              {lang === "bn" ? "বিস্তারিত দেখুন" : "Open Repair Details"}
+            </Button>
+          </Link>
+        </Card>
+      )}
     </section>
   );
 }

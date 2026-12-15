@@ -5,15 +5,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth, getAssignedFlats } from "@/context/AuthContext";
 import { usePreferences } from "@/context/PreferencesContext";
+import { useSeniorPreferences } from "@/context/SeniorPreferencesContext";
 import { useWorkspaceData } from "@/context/WorkspaceDataContext";
 import { useNavigationLoading } from "@/components/ui/TopNavigationLoader";
 import { getRoleFlags } from "@/lib/rbac";
 import { formatNumber, formatShortDate, formatTaka } from "@/lib/formatters";
 import AppleHealthSummary from "@/components/AppleHealthSummary";
-import { StatusBadge, getTicketStepIndex } from "@/components/TicketDrawer";
+import { StatusBadge } from "@/components/TicketDrawer";
+import Card from "@/components/ui/Card";
+import EmptyStateCard from "@/components/ui/EmptyStateCard";
+import StatusBanner from "@/components/ui/StatusBanner";
+import RepairProgressTracker from "@/components/ui/RepairProgressTracker";
 import { TicketRecord, toMillis } from "@/lib/exportUtils";
 import {
-  AlertCircle,
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
@@ -22,13 +26,20 @@ import {
   KeyRound,
   Lock,
   Megaphone,
-  Plus,
   Users,
   Wallet,
   Wrench,
 } from "lucide-react";
 
-const URGENT_KEYWORDS = ["urgent", "emergency", "outage", "water", "shutdown", "জরুরি", "বন্ধ"];
+const URGENT_KEYWORDS = [
+  "urgent",
+  "emergency",
+  "outage",
+  "water",
+  "shutdown",
+  "জরুরি",
+  "বন্ধ",
+];
 
 function isUrgentNotice(title: string, body: string): boolean {
   const hay = `${title} ${body}`.toLowerCase();
@@ -37,8 +48,9 @@ function isUrgentNotice(title: string, body: string): boolean {
 
 export default function DashboardView() {
   const router = useRouter();
-  const { profile, activeMembership } = useAuth();
+  const { user, profile, activeMembership } = useAuth();
   const { lang } = usePreferences();
+  const { easyMode } = useSeniorPreferences();
   const {
     visibleTickets,
     notices,
@@ -76,7 +88,10 @@ export default function DashboardView() {
         tk.status === "awaiting_approval" || tk.status === "pending_approval";
       if (!awaiting) return false;
       if (isAdmin) return true;
-      return !isCommonTicket(tk) && assignedFlats.includes((tk.flatId || "").trim().toUpperCase());
+      return (
+        !isCommonTicket(tk) &&
+        assignedFlats.includes((tk.flatId || "").trim().toUpperCase())
+      );
     });
   }, [visibleTickets, isOwner, isAdmin, assignedFlats]);
 
@@ -108,21 +123,29 @@ export default function DashboardView() {
 
   const emergencyAuditTickets = useMemo(() => {
     if (!isAdmin) return [];
-    return visibleTickets.filter((tk) => tk.isEmergencyOverride && !tk.emergencyAudited);
+    return visibleTickets.filter(
+      (tk) => tk.isEmergencyOverride && !tk.emergencyAudited
+    );
   }, [visibleTickets, isAdmin]);
 
-  // 4 KPI metrics
+  // KPI metrics (used for Manager/Admin executive overview)
   const activeTicketsCount = useMemo(
     () =>
-      visibleTickets.filter((tk) => tk.status === "open" || tk.status === "in_progress")
-        .length,
+      visibleTickets.filter(
+        (tk) =>
+          tk.status === "open" ||
+          tk.status === "in_progress" ||
+          tk.status === "work_done" ||
+          tk.status === "awaiting_verification"
+      ).length,
     [visibleTickets]
   );
 
   const pendingApprovalTickets = useMemo(
     () =>
       visibleTickets.filter(
-        (tk) => tk.status === "awaiting_approval" || tk.status === "pending_approval"
+        (tk) =>
+          tk.status === "awaiting_approval" || tk.status === "pending_approval"
       ),
     [visibleTickets]
   );
@@ -143,7 +166,7 @@ export default function DashboardView() {
   const lockedSpend = useMemo(
     () =>
       visibleTickets
-        .filter((tk) => tk.isLocked || tk.status === "completed")
+        .filter((tk) => tk.isLocked || tk.status === "completed" || tk.status === "closed")
         .reduce(
           (sum, tk) =>
             sum +
@@ -159,14 +182,13 @@ export default function DashboardView() {
       visibleTickets
         .filter(
           (tk) =>
-            (tk.isLocked || tk.status === "completed") &&
+            (tk.isLocked || tk.status === "completed" || tk.status === "closed") &&
             tk.paidFrom === "MANAGER_PETTY_CASH"
         )
         .reduce((sum, tk) => sum + (tk.pettyCashCost || 0), 0),
     [visibleTickets]
   );
 
-  // Cost breakdown bar totals (Admin / Manager / Owner only)
   const costBreakdown = useMemo(() => {
     let parts = 0;
     let labor = 0;
@@ -184,67 +206,44 @@ export default function DashboardView() {
       total,
       partsPct: total > 0 ? Math.round((parts / total) * 100) : 0,
       laborPct: total > 0 ? Math.round((labor / total) * 100) : 0,
-      pettyPct: total > 0 ? Math.max(0, 100 - Math.round((parts / total) * 100) - Math.round((labor / total) * 100)) : 0,
+      pettyPct:
+        total > 0
+          ? Math.max(
+              0,
+              100 -
+                Math.round((parts / total) * 100) -
+                Math.round((labor / total) * 100)
+            )
+          : 0,
     };
   }, [visibleTickets]);
 
   const hasNeedsAttention =
     approvalNeededTickets.length > 0 ||
     residentOtpTickets.length > 0 ||
-    (isManagerOrAdmin && (pendingRequestsCount > 0 || managerVerificationQueue.length > 0)) ||
+    (isManagerOrAdmin &&
+      (pendingRequestsCount > 0 || managerVerificationQueue.length > 0)) ||
     emergencyAuditTickets.length > 0;
 
   if (dataLoading) {
     return (
       <div className="space-y-6 animate-pulse">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="h-24 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] p-4"
-            />
-          ))}
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div className="lg:col-span-2 h-80 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417]" />
-          <div className="h-80 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417]" />
+        <div className="h-28 rounded-feature border border-outline-variant bg-surface-container-low" />
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="h-52 rounded-feature border border-outline-variant bg-surface-container-lowest" />
+          <div className="h-52 rounded-feature border border-outline-variant bg-surface-container-lowest" />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-5">
-      {/* Top Action Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold tracking-tight text-[#111114] dark:text-[#F2F2F7]">
-            {lang === "bn" ? "ভবন ওভারভিউ" : "Building Operations"}
-          </h2>
-          <p className="text-xs text-[#48484A] dark:text-[#AEAEB2]">
-            {activeMembership?.buildingName || "BashaCare"} •{" "}
-            {assignedFlats.length > 1
-              ? `Flats ${assignedFlats.join(", ")}`
-              : assignedFlats.length === 1
-              ? `Flat ${assignedFlats[0]}`
-              : "Management"}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={openCreateTicketModal}
-          className="inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] rounded-xl bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{lang === "bn" ? "সমস্যা জানান" : "Report Issue"}</span>
-        </button>
-      </div>
-
-      {/* Apple Health Summary Grid & 1-Tap Neural Audio Summary */}
+    <div className={`space-y-5 ${!isManagerOrAdmin ? "max-w-5xl mx-auto" : ""}`}>
+      {/* Resident Home Hero / Manager Summary */}
       <AppleHealthSummary
         activeMembership={activeMembership}
         profileRole={profile?.role}
+        userName={profile?.fullName || user?.displayName || undefined}
         lang={lang}
         visibleTickets={visibleTickets}
         residentOtpTickets={residentOtpTickets}
@@ -254,59 +253,61 @@ export default function DashboardView() {
 
       {/* Query Error Banner */}
       {queryError && (
-        <div className="p-3.5 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 text-xs flex items-start gap-2.5">
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          <span className="font-mono break-all">{queryError}</span>
-        </div>
+        <StatusBanner
+          variant="error"
+          title={lang === "bn" ? "তথ্য লোড সমস্যা" : "Sync Notice"}
+          message={queryError}
+        />
       )}
 
       {/* Tenant Move-In Privacy Notice */}
       {isTenant && tenantMoveInMs > 0 && (
-        <div className="px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] text-xs text-slate-600 dark:text-zinc-300 flex items-center gap-2">
-          <Info className="w-4 h-4 text-[#007AFF] shrink-0" />
-          <span>
-            Showing tickets logged on or after your move-in date (
-            <span className="font-mono font-semibold tabular-nums">
-              {formatShortDate(tenantMoveInMs, lang)}
-            </span>
-            ).
-          </span>
-        </div>
+        <StatusBanner
+          variant="info"
+          message={
+            lang === "bn"
+              ? `আপনার প্রবেশের তারিখ (${formatShortDate(tenantMoveInMs, lang)}) থেকে পরবর্তী মেরামত তথ্য প্রদর্শিত হচ্ছে।`
+              : `Showing repairs recorded on or after your move-in date (${formatShortDate(tenantMoveInMs, lang)}).`
+          }
+        />
       )}
 
       {/* Conditional Top Priority "Needs Attention" Strip */}
       {hasNeedsAttention && (
         <section className="space-y-2.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+          <div className="text-xs font-bold uppercase tracking-wider text-fg-muted">
             {lang === "bn" ? "জরুরি মনোযোগ প্রয়োজন" : "Needs Attention"}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {/* Resident / Admin Confirmation Ready Cards (NEVER exposes OTP digits on Home; NEVER shown to Manager) */}
+            {/* Resident / Admin Confirmation Ready Cards (NEVER exposes OTP digits on Home) */}
             {residentOtpTickets.map((tk) => (
-              <div
+              <Card
                 key={`otp-${tk.id}`}
-                className="p-4 rounded-xl border border-[#007AFF]/40 bg-white dark:bg-[#141417] flex items-center justify-between gap-3"
+                variant="default"
+                padding="sm"
+                className="border-primary/40 flex items-center justify-between gap-3"
               >
                 <div className="min-w-0 space-y-1">
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#007AFF]">
-                    <KeyRound className="w-3.5 h-3.5" />
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-primary">
+                    <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>
-                      {lang === "bn" ? "যাচাইয়ের জন্য প্রস্তুত" : "Ready to Confirm"} • Flat {tk.flatId}
+                      {lang === "bn" ? "যাচাইয়ের জন্য প্রস্তুত" : "Ready to Confirm"} •{" "}
+                      {tk.flatId === "COMMON" ? "Common" : `Flat ${tk.flatId}`}
                     </span>
                   </div>
-                  <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                  <div className="text-sm font-semibold text-fg truncate">
                     {tk.title}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => openTicketDrawer(tk.id)}
-                  className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold transition-colors"
+                  className="oe-btn-standard shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary hover:bg-primary-hover text-on-primary text-xs font-bold"
                 >
-                  <span>{lang === "bn" ? "টিকিট খুলুন" : "Open Ticket"}</span>
+                  <span>{lang === "bn" ? "খুলুন" : "Open Details"}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
-              </div>
+              </Card>
             ))}
 
             {/* Owner / Admin > 2,000 BDT Approval Cards */}
@@ -316,438 +317,423 @@ export default function DashboardView() {
                 tk.totalCost ||
                 tk.partsCost + (tk.laborCost ?? tk.mozuriCost) + tk.pettyCashCost;
               return (
-                <div
+                <Card
                   key={`appr-${tk.id}`}
-                  className="p-4 rounded-xl border border-amber-300 dark:border-amber-900 bg-white dark:bg-[#141417] flex items-center justify-between gap-3"
+                  variant="default"
+                  padding="sm"
+                  className="border-warning/45 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0 space-y-1">
-                    <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
-                      <Clock className="w-3.5 h-3.5" />
-                      <span>Approval Needed • Flat {tk.flatId}</span>
+                    <div className="inline-flex items-center gap-1.5 text-xs font-bold text-warning">
+                      <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {lang === "bn" ? "অনুমোদন প্রয়োজন" : "Approval Needed"} •{" "}
+                        Flat {tk.flatId}
+                      </span>
                     </div>
-                    <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                    <div className="text-sm font-semibold text-fg truncate">
                       {tk.title}
                     </div>
-                    <div className="text-xs font-mono font-bold text-slate-800 dark:text-zinc-200 tabular-nums">
+                    <div className="text-xs font-mono font-bold text-fg tabular-nums">
                       {formatTaka(estCost, lang)}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => openTicketDrawer(tk.id)}
-                    className="px-3 py-2 rounded-lg bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold shrink-0"
+                    className="oe-btn-standard px-3.5 py-2 bg-primary hover:bg-primary-hover text-on-primary text-xs font-bold shrink-0"
                   >
-                    Review Estimate
+                    {lang === "bn" ? "পর্যালোচনা" : "Review"}
                   </button>
-                </div>
+                </Card>
               );
             })}
 
             {/* Manager / Admin Pending Member Join Requests */}
             {isManagerOrAdmin && pendingRequestsCount > 0 && (
-              <div className="p-4 rounded-xl border border-amber-300 dark:border-amber-900 bg-white dark:bg-[#141417] flex items-center justify-between gap-3">
+              <Card
+                variant="default"
+                padding="sm"
+                className="border-warning/45 flex items-center justify-between gap-3"
+              >
                 <div className="space-y-1">
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-warning">
                     <Users className="w-3.5 h-3.5" />
                     <span>Pending Join Requests</span>
                   </div>
-                  <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100 tabular-nums">
+                  <div className="text-sm font-semibold text-fg tabular-nums">
                     {formatNumber(pendingRequestsCount, lang)} resident application(s) waiting
                   </div>
                 </div>
                 <Link
                   href="/members"
-                  className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#26262c] hover:bg-slate-50 dark:hover:bg-[#1c1c21] text-xs font-semibold text-slate-800 dark:text-zinc-100 shrink-0"
+                  className="oe-btn-standard px-3.5 py-2 border border-outline-variant hover:bg-surface-container text-xs font-semibold text-fg shrink-0 inline-flex items-center"
                 >
                   Review →
                 </Link>
-              </div>
+              </Card>
             )}
 
-            {/* Manager / Admin Jobs Ready for OTP Entry (NO OTP digits shown) */}
+            {/* Manager / Admin Jobs Ready for OTP Entry */}
             {isManagerOrAdmin && managerVerificationQueue.length > 0 && (
-              <div className="p-4 rounded-xl border border-indigo-200 dark:border-indigo-900 bg-white dark:bg-[#141417] flex items-center justify-between gap-3">
+              <Card
+                variant="default"
+                padding="sm"
+                className="border-primary/40 flex items-center justify-between gap-3"
+              >
                 <div className="space-y-1 min-w-0">
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-400">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-primary">
                     <KeyRound className="w-3.5 h-3.5" />
                     <span>Ready for Resident OTP Entry</span>
                   </div>
-                  <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate tabular-nums">
+                  <div className="text-sm font-semibold text-fg truncate tabular-nums">
                     {formatNumber(managerVerificationQueue.length, lang)} job(s) awaiting OTP lock
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => openTicketDrawer(managerVerificationQueue[0].id)}
-                  className="px-3 py-2 rounded-lg bg-slate-900 dark:bg-zinc-100 text-white dark:text-slate-900 text-xs font-semibold shrink-0"
+                  className="oe-btn-standard px-3.5 py-2 bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold shrink-0"
                 >
                   Enter OTP
                 </button>
-              </div>
+              </Card>
             )}
 
             {/* Admin-Only Emergency Override Audit Strip */}
             {isAdmin &&
               emergencyAuditTickets.map((tk) => (
-                <div
+                <Card
                   key={`em-${tk.id}`}
-                  className="p-4 rounded-xl border border-red-300 dark:border-red-900 bg-white dark:bg-[#141417] flex items-center justify-between gap-3"
+                  variant="default"
+                  padding="sm"
+                  className="border-danger/45 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0 space-y-1">
-                    <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-red-700 dark:text-red-400">
+                    <div className="inline-flex items-center gap-1.5 text-xs font-bold text-danger">
                       <AlertTriangle className="w-3.5 h-3.5" />
                       <span>Emergency Override Audit • Flat {tk.flatId}</span>
                     </div>
-                    <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                    <div className="text-sm font-semibold text-fg truncate">
                       {tk.title}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => openTicketDrawer(tk.id)}
-                    className="px-3 py-2 rounded-lg border border-red-300 dark:border-red-900 text-red-700 dark:text-red-300 text-xs font-semibold shrink-0 hover:bg-red-50 dark:hover:bg-red-950/30"
+                    className="oe-btn-standard px-3.5 py-2 border border-danger/40 text-danger text-xs font-semibold shrink-0 hover:bg-danger-container"
                   >
                     Audit
                   </button>
-                </div>
+                </Card>
               ))}
           </div>
         </section>
       )}
 
-      {/* 4-Column Scannable KPI Row */}
-      <section
-        className={`grid grid-cols-1 ${
-          isTenant ? "sm:grid-cols-3" : "sm:grid-cols-2 lg:grid-cols-4"
-        } gap-3.5`}
-      >
-        <button
-          type="button"
-          onClick={() => {
-            triggerRouteLoading();
-            router.push("/tickets?status=open");
-          }}
-          className="text-left p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] hover:border-slate-300 dark:hover:border-zinc-600 transition-colors"
-        >
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">
-            <span className="font-medium">Active Tickets</span>
-            <Wrench className="w-3.5 h-3.5 text-[#007AFF]" />
-          </div>
-          <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-zinc-100">
-            {formatNumber(activeTicketsCount, lang)}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-400 dark:text-zinc-500">
-            Open &amp; working repairs
-          </div>
-        </button>
+      {/* Manager/Admin KPI Row (Residents keep calm uncluttered Home focused on Bill + Report + Message + Recent) */}
+      {isManagerOrAdmin && (
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <button
+            type="button"
+            onClick={() => {
+              triggerRouteLoading();
+              router.push("/tickets?status=open");
+            }}
+            className="text-left p-4 rounded-card border-[1.5px] border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low transition-colors"
+          >
+            <div className="flex items-center justify-between text-xs text-fg-muted">
+              <span className="font-semibold">Active Tickets</span>
+              <Wrench className="w-4 h-4 text-primary" />
+            </div>
+            <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-fg">
+              {formatNumber(activeTicketsCount, lang)}
+            </div>
+            <div className="mt-1 text-xs text-fg-muted">
+              Open &amp; working repairs
+            </div>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            triggerRouteLoading();
-            router.push("/tickets?status=awaiting_approval");
-          }}
-          className="text-left p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] hover:border-slate-300 dark:hover:border-zinc-600 transition-colors"
-        >
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">
-            <span className="font-medium">Pending Approval</span>
-            <Clock className="w-3.5 h-3.5 text-amber-500" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-zinc-100">
-              {formatNumber(pendingApprovalTickets.length, lang)}
-            </span>
-            {!isTenant && pendingApprovalTotal > 0 && (
-              <span className="text-xs font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
-                {formatTaka(pendingApprovalTotal, lang)}
+          <button
+            type="button"
+            onClick={() => {
+              triggerRouteLoading();
+              router.push("/tickets?status=awaiting_approval");
+            }}
+            className="text-left p-4 rounded-card border-[1.5px] border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low transition-colors"
+          >
+            <div className="flex items-center justify-between text-xs text-fg-muted">
+              <span className="font-semibold">Pending Approval</span>
+              <Clock className="w-4 h-4 text-warning" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-2xl font-bold font-mono tabular-nums text-fg">
+                {formatNumber(pendingApprovalTickets.length, lang)}
               </span>
-            )}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-400 dark:text-zinc-500">
-            &gt; ৳2,000 estimates
-          </div>
-        </button>
+              {pendingApprovalTotal > 0 && (
+                <span className="text-xs font-mono font-semibold text-warning tabular-nums">
+                  {formatTaka(pendingApprovalTotal, lang)}
+                </span>
+              )}
+            </div>
+            <div className="mt-1 text-xs text-fg-muted">&gt; ৳2,000 estimates</div>
+          </button>
 
-        {!isTenant && (
           <button
             type="button"
             onClick={() => {
               triggerRouteLoading();
               router.push("/ledger");
             }}
-            className="text-left p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] hover:border-slate-300 dark:hover:border-zinc-600 transition-colors"
+            className="text-left p-4 rounded-card border-[1.5px] border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low transition-colors"
           >
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">
-              <span className="font-medium">Locked Spend</span>
-              <Lock className="w-3.5 h-3.5 text-emerald-500" />
+            <div className="flex items-center justify-between text-xs text-fg-muted">
+              <span className="font-semibold">Locked Spend</span>
+              <Lock className="w-4 h-4 text-success" />
             </div>
-            <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-zinc-100">
+            <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-fg">
               {formatTaka(lockedSpend, lang)}
             </div>
-            <div className="mt-1 text-[11px] text-slate-400 dark:text-zinc-500">
+            <div className="mt-1 text-xs text-fg-muted">
               OTP-certified ledger spend
             </div>
           </button>
-        )}
 
-        {isManagerOrAdmin ? (
           <button
             type="button"
             onClick={() => {
               triggerRouteLoading();
               router.push("/ledger");
             }}
-            className="text-left p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] hover:border-slate-300 dark:hover:border-zinc-600 transition-colors"
+            className="text-left p-4 rounded-card border-[1.5px] border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low transition-colors"
           >
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">
-              <span className="font-medium">Unsettled Petty Cash</span>
-              <Wallet className="w-3.5 h-3.5 text-[#007AFF]" />
+            <div className="flex items-center justify-between text-xs text-fg-muted">
+              <span className="font-semibold">Unsettled Petty Cash</span>
+              <Wallet className="w-4 h-4 text-primary" />
             </div>
-            <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-zinc-100">
+            <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-fg">
               {formatTaka(unsettledPettyCash, lang)}
             </div>
-            <div className="mt-1 text-[11px] text-slate-400 dark:text-zinc-500">
+            <div className="mt-1 text-xs text-fg-muted">
               Manager cash reimbursement
             </div>
           </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              triggerRouteLoading();
-              router.push("/notices");
-            }}
-            className="text-left p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] hover:border-slate-300 dark:hover:border-zinc-600 transition-colors"
-          >
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">
-              <span className="font-medium">Active Notices</span>
-              <Megaphone className="w-3.5 h-3.5 text-[#007AFF]" />
-            </div>
-            <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-zinc-100">
-              {formatNumber(notices.length, lang)}
-            </div>
-            <div className="mt-1 text-[11px] text-slate-400 dark:text-zinc-500">
-              Building announcements
-            </div>
-          </button>
-        )}
-      </section>
+        </section>
+      )}
 
-      {/* Main Split Workspace (2/3 Left + 1/3 Right) */}
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Left (2/3): Recent Activity & Live Tickets */}
-        <div className="lg:col-span-2 rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-200 dark:border-[#26262c] flex items-center justify-between">
+      {/* Recent Repairs & Recent Notices */}
+      <section
+        className={`grid gap-5 ${
+          easyMode ? "grid-cols-1" : "grid-cols-1 lg:grid-cols-3"
+        }`}
+      >
+        {/* Recent Repairs */}
+        <Card
+          variant="default"
+          padding="none"
+          className={`${easyMode ? "" : "lg:col-span-2"} overflow-hidden`}
+        >
+          <div className="px-4 sm:px-5 py-3.5 border-b border-outline-variant flex items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
-                Recent Activity &amp; Live Tickets
+              <h3 className="type-title-md text-fg">
+                {lang === "bn" ? "সাম্প্রতিক মেরামত" : "Recent Repairs"}
               </h3>
-              <p className="text-[11px] text-slate-500 dark:text-zinc-400">
-                Click any ticket to open the Slide-Over Inspector
+              <p className="text-xs text-fg-muted">
+                {lang === "bn"
+                  ? "বিস্তারিত দেখতে যেকোনো মেরামত ট্যাপ করুন"
+                  : "Tap any repair to view progress, photos, or chat"}
               </p>
             </div>
             <Link
               href="/tickets"
-              className="text-xs font-semibold text-[#007AFF] hover:underline inline-flex items-center gap-1"
+              className="min-h-touch inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline shrink-0"
             >
-              <span>All Tickets</span>
+              <span>{lang === "bn" ? "সব দেখুন" : "All Repairs"}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
           {visibleTickets.length === 0 ? (
-            <div className="py-12 px-4 text-center space-y-2">
-              <CheckCircle2 className="w-7 h-7 text-emerald-500 mx-auto" />
-              <div className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                No repair tickets yet
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-zinc-400">
-                Use &ldquo;Report Issue&rdquo; to submit your first maintenance request.
-              </p>
+            <div className="p-5">
+              <EmptyStateCard
+                icon={<CheckCircle2 className="w-6 h-6 text-success" />}
+                title={
+                  lang === "bn" ? "কোনো মেরামত অনুরোধ নেই" : "No repairs yet"
+                }
+                description={
+                  lang === "bn"
+                    ? "কোনো সমস্যা থাকলে উপরের 'সমস্যা জানান' বোতাম ব্যবহার করুন।"
+                    : "Use Report a Problem above whenever your flat or building needs maintenance."
+                }
+              />
             </div>
           ) : (
-            <div className="divide-y divide-slate-100 dark:divide-[#26262c]">
-              {visibleTickets.slice(0, 8).map((tk) => {
+            <div className="divide-y divide-outline-variant/60">
+              {visibleTickets.slice(0, 5).map((tk) => {
                 const cost =
                   tk.totalCost ||
-                  tk.partsCost + (tk.laborCost ?? tk.mozuriCost) + tk.pettyCashCost;
-                const stepIdx = getTicketStepIndex(tk);
+                  tk.partsCost +
+                    (tk.laborCost ?? tk.mozuriCost) +
+                    tk.pettyCashCost;
                 return (
                   <button
                     key={tk.id}
                     type="button"
                     onClick={() => openTicketDrawer(tk.id)}
-                    className="w-full px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-[#19191d] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                    className="w-full px-4 sm:px-5 py-3.5 text-left hover:bg-surface-container-low transition-colors flex flex-col gap-2.5"
                   >
-                    <div className="min-w-0 space-y-1.5 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#1c1c21] border border-slate-200 dark:border-[#26262c] text-[10px] font-mono font-bold text-slate-700 dark:text-zinc-200">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <span className="px-2 py-0.5 rounded-pill bg-surface-container border border-outline-variant text-xs font-mono font-bold text-fg">
                           {tk.flatId === "COMMON" ? "Common" : `Flat ${tk.flatId}`}
                         </span>
-                        <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                        <span className="text-sm font-bold text-fg truncate">
                           {tk.title}
                         </span>
                       </div>
+                      <StatusBadge status={tk.status} isLocked={tk.isLocked} />
+                    </div>
 
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-zinc-400">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-fg-muted">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span>{tk.category}</span>
-                        <span>•</span>
-                        <span>{tk.vendorName || "Unassigned"}</span>
-                        <span>•</span>
+                        <span aria-hidden="true">•</span>
                         <span className="font-mono tabular-nums">
                           {formatShortDate(toMillis(tk.createdAt), lang)}
                         </span>
                       </div>
-                    </div>
-
-                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                      {/* Compact 4-step micro progress bar */}
-                      <div
-                        className="hidden md:flex items-center gap-1"
-                        title="Reported → Approved → Working → Locked"
-                      >
-                        {[0, 1, 2, 3].map((i) => (
-                          <span
-                            key={i}
-                            className={`w-3.5 h-1 rounded-full ${
-                              i <= stepIdx
-                                ? i === 3
-                                  ? "bg-emerald-500"
-                                  : "bg-[#007AFF]"
-                                : "bg-slate-200 dark:bg-[#26262c]"
-                            }`}
-                          />
-                        ))}
-                      </div>
-
-                      <StatusBadge status={tk.status} isLocked={tk.isLocked} />
-
-                      {!isTenant && (
-                        <span className="font-mono text-xs font-semibold text-slate-900 dark:text-zinc-100 tabular-nums min-w-[68px] text-right">
-                          {cost > 0 ? formatTaka(cost, lang) : "—"}
+                      {!isTenant && cost > 0 && (
+                        <span className="font-mono font-bold text-fg tabular-nums">
+                          {formatTaka(cost, lang)}
                         </span>
                       )}
                     </div>
+
+                    <RepairProgressTracker
+                      status={tk.status}
+                      isLocked={tk.isLocked}
+                      lang={lang}
+                      compact
+                    />
                   </button>
                 );
               })}
             </div>
           )}
-        </div>
+        </Card>
 
-        {/* Right (1/3): Cost Breakdown + Latest Building Notices */}
+        {/* Right Column: Cost Breakdown (for Owners/Management) + Recent Notices */}
         <div className="space-y-5">
-          {!isTenant && (
-            <div className="rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] p-4 space-y-3.5">
+          {isManagerOrAdmin && !isTenant && (
+            <Card variant="default" padding="md" className="space-y-3.5">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
-                  Cost Breakdown
-                </h3>
-                <span className="font-mono text-xs font-bold text-[#007AFF] tabular-nums">
+                <h3 className="type-title-md text-fg">Cost Breakdown</h3>
+                <span className="font-mono text-sm font-bold text-primary tabular-nums">
                   {formatTaka(costBreakdown.total, lang)}
                 </span>
               </div>
 
-              {/* Proportional Horizontal Bar */}
-              <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-[#1c1c21] overflow-hidden flex">
+              <div className="h-2.5 w-full rounded-pill bg-surface-container overflow-hidden flex">
                 {costBreakdown.total > 0 ? (
                   <>
                     <div
                       style={{ width: `${costBreakdown.partsPct}%` }}
-                      className="bg-[#007AFF] h-full"
+                      className="bg-primary h-full"
                       title={`Parts: ${costBreakdown.partsPct}%`}
                     />
                     <div
                       style={{ width: `${costBreakdown.laborPct}%` }}
-                      className="bg-emerald-500 h-full"
+                      className="bg-success h-full"
                       title={`Labor: ${costBreakdown.laborPct}%`}
                     />
                     <div
                       style={{ width: `${costBreakdown.pettyPct}%` }}
-                      className="bg-amber-500 h-full"
+                      className="bg-warning h-full"
                       title={`Petty Cash: ${costBreakdown.pettyPct}%`}
                     />
                   </>
                 ) : (
-                  <div className="w-full bg-slate-200 dark:bg-[#26262c]" />
+                  <div className="w-full bg-surface-container-high" />
                 )}
               </div>
 
               <div className="space-y-2 text-xs tabular-nums">
                 <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-slate-600 dark:text-zinc-400">
-                    <span className="w-2 h-2 rounded-full bg-[#007AFF]" />
+                  <span className="flex items-center gap-2 text-fg-muted">
+                    <span className="w-2.5 h-2.5 rounded-full bg-primary" />
                     <span>Parts</span>
                   </span>
-                  <span className="font-mono font-semibold text-slate-900 dark:text-zinc-100">
+                  <span className="font-mono font-bold text-fg">
                     {formatTaka(costBreakdown.parts, lang)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-slate-600 dark:text-zinc-400">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span className="flex items-center gap-2 text-fg-muted">
+                    <span className="w-2.5 h-2.5 rounded-full bg-success" />
                     <span>Labor / Mozuri</span>
                   </span>
-                  <span className="font-mono font-semibold text-slate-900 dark:text-zinc-100">
+                  <span className="font-mono font-bold text-fg">
                     {formatTaka(costBreakdown.labor, lang)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-slate-600 dark:text-zinc-400">
-                    <span className="w-2 h-2 rounded-full bg-amber-500" />
+                  <span className="flex items-center gap-2 text-fg-muted">
+                    <span className="w-2.5 h-2.5 rounded-full bg-warning" />
                     <span>Petty Cash</span>
                   </span>
-                  <span className="font-mono font-semibold text-slate-900 dark:text-zinc-100">
+                  <span className="font-mono font-bold text-fg">
                     {formatTaka(costBreakdown.petty, lang)}
                   </span>
                 </div>
               </div>
-            </div>
+            </Card>
           )}
 
-          {/* Latest Building Notices Preview */}
-          <div className="rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-[#26262c] flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100 flex items-center gap-1.5">
-                <Megaphone className="w-3.5 h-3.5 text-[#007AFF]" />
-                <span>Building Notices</span>
+          {/* Recent Notices */}
+          <Card variant="default" padding="none" className="overflow-hidden">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-outline-variant flex items-center justify-between">
+              <h3 className="type-title-md text-fg flex items-center gap-2">
+                <Megaphone className="w-4 h-4 text-tertiary" aria-hidden="true" />
+                <span>{lang === "bn" ? "সাম্প্রতিক নোটিশ" : "Recent Notices"}</span>
               </h3>
               <Link
                 href="/notices"
-                className="text-xs font-semibold text-[#007AFF] hover:underline"
+                className="min-h-touch inline-flex items-center text-xs font-bold text-primary hover:underline"
               >
-                View all
+                {lang === "bn" ? "সব নোটিশ" : "View all"}
               </Link>
             </div>
 
             {notices.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-400 dark:text-zinc-500">
-                No notices posted yet.
+              <div className="p-6 text-center text-sm text-fg-muted">
+                {lang === "bn"
+                  ? "এখনো কোনো নোটিশ প্রকাশ করা হয়নি।"
+                  : "No notices posted yet."}
               </div>
             ) : (
-              <div className="divide-y divide-slate-100 dark:divide-[#26262c]">
+              <div className="divide-y divide-outline-variant/60">
                 {notices.slice(0, 3).map((notice) => {
                   const urgent = isUrgentNotice(notice.title, notice.body);
                   return (
                     <Link
                       key={notice.id}
                       href="/notices"
-                      className="block p-3.5 hover:bg-slate-50 dark:hover:bg-[#19191d] transition-colors space-y-1"
+                      className="block p-4 hover:bg-tertiary-container/35 transition-colors space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                        <span className="text-sm font-bold text-fg truncate">
                           {notice.title}
                         </span>
                         {urgent && (
-                          <span className="px-1.5 py-0.5 rounded bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-[10px] font-semibold text-red-700 dark:text-red-300 shrink-0">
-                            Urgent
+                          <span className="px-2 py-0.5 rounded-pill bg-danger-container border border-danger/35 text-xs font-bold text-on-danger-container shrink-0">
+                            {lang === "bn" ? "জরুরি" : "Urgent"}
                           </span>
                         )}
                       </div>
-                      <p className="text-[11px] text-slate-500 dark:text-zinc-400 line-clamp-2 leading-relaxed">
+                      <p className="text-xs text-fg-muted line-clamp-2 leading-relaxed">
                         {notice.body}
                       </p>
-                      <div className="text-[10px] font-mono text-slate-400 dark:text-zinc-500 tabular-nums">
+                      <div className="text-xs font-mono text-fg-muted tabular-nums">
                         {formatShortDate(notice.createdAt, lang)}
                       </div>
                     </Link>
@@ -755,7 +741,7 @@ export default function DashboardView() {
                 })}
               </div>
             )}
-          </div>
+          </Card>
         </div>
       </section>
     </div>
