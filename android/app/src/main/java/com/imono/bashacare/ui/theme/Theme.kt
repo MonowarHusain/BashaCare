@@ -132,7 +132,7 @@ fun BashaCareTheme(
     val currentDensity = LocalDensity.current
     val customDensity = Density(
         density = currentDensity.density,
-        fontScale = (currentDensity.fontScale * textScaleLevel).coerceAtMost(1.8f)
+        fontScale = (currentDensity.fontScale * textScaleLevel).coerceAtMost(2.0f)
     )
 
     val colorScheme = if (darkTheme) bashacareDarkColorScheme else bashacareLightColorScheme
