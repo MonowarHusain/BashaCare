@@ -60,10 +60,8 @@ import {
   Printer,
   Receipt,
   ShieldCheck,
-  Square,
   Trash2,
   User,
-  Volume2,
   Wrench,
   X,
   XCircle,
@@ -471,9 +469,6 @@ export default function TicketDrawer() {
   const estLaborNum = Math.max(0, Number(labor) || 0);
   const estPettyNum = Math.max(0, Number(petty) || 0);
   const estTotalPreview = estPartsNum + estLaborNum + estPettyNum;
-
-  const stepIndex = getTicketStepIndex(ticket);
-  const steps = ["Reported", "Approved", "Working", "Locked"];
 
   const statusGuidance = (() => {
     if (isFinalized) {

@@ -22,7 +22,6 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
-  Info,
   KeyRound,
   Lock,
   Megaphone,

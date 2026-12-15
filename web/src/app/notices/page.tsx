@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { collection, deleteDoc, doc, setDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { usePreferences } from "@/context/PreferencesContext";
+import { useSeniorPreferences } from "@/context/SeniorPreferencesContext";
 import { NoticeRecord, useWorkspaceData } from "@/context/WorkspaceDataContext";
 import { useToast } from "@/components/ToastProvider";
 import { getRoleFlags } from "@/lib/rbac";
@@ -13,29 +14,47 @@ import { formatShortDate, toLocaleDigits } from "@/lib/formatters";
 import { useWebSpeech } from "@/lib/webSpeech";
 import AppShell from "@/components/AppShell";
 import ConfirmModal from "@/components/ConfirmModal";
+import Card from "@/components/ui/Card";
+import Button from "@/components/ui/Button";
+import EmptyStateCard from "@/components/ui/EmptyStateCard";
+import AudioReadButton from "@/components/ui/AudioReadButton";
+import AccessibleDialog, {
+  DialogCloseButton,
+} from "@/components/ui/AccessibleDialog";
+import FormField, {
+  oeInputClass,
+  oeTextareaClass,
+} from "@/components/ui/FormField";
+import { DashboardPageSkeleton } from "@/components/ui/BashaCareSkeleton";
 import {
   CheckCheck,
   ChevronDown,
   ChevronUp,
   Eye,
   EyeOff,
-  Loader2,
   Megaphone,
   Plus,
-  Square,
   Trash2,
-  Volume2,
-  X,
 } from "lucide-react";
 
-const URGENT_KEYWORDS = ["urgent", "emergency", "outage", "water", "shutdown", "জরুরি", "বন্ধ"];
+const URGENT_KEYWORDS = [
+  "urgent",
+  "emergency",
+  "outage",
+  "water",
+  "shutdown",
+  "জরুরি",
+  "বন্ধ",
+];
 const CATEGORIES = ["General", "Maintenance", "Water/Utility", "Committee"] as const;
 
 type NoticeFilter = "all" | "urgent" | "unread";
 
 function isUrgentNotice(n: NoticeRecord): boolean {
   if (n.priority === "urgent") return true;
-  return URGENT_KEYWORDS.some((kw) => `${n.title} ${n.body}`.toLowerCase().includes(kw));
+  return URGENT_KEYWORDS.some((kw) =>
+    `${n.title} ${n.body}`.toLowerCase().includes(kw)
+  );
 }
 
 function hasBanglaText(text: string): boolean {
@@ -44,9 +63,16 @@ function hasBanglaText(text: string): boolean {
 
 export default function NoticesPage() {
   const router = useRouter();
-  const { user, profile, activeBuildingId, activeMembership, loading: authLoading, isEmailVerified } =
-    useAuth();
+  const {
+    user,
+    profile,
+    activeBuildingId,
+    activeMembership,
+    loading: authLoading,
+    isEmailVerified,
+  } = useAuth();
   const { lang } = usePreferences();
+  const { easyMode } = useSeniorPreferences();
   const {
     notices,
     seenNoticeIds,
@@ -77,7 +103,9 @@ export default function NoticesPage() {
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Upgraded neural + offline browser speech synthesis
+  const postTitleId = useId();
+  const postDescId = useId();
+
   const {
     isSupported: ttsSupported,
     loadingId: speechLoadingId,
@@ -87,22 +115,21 @@ export default function NoticesPage() {
   } = useWebSpeech(lang);
 
   useEffect(() => {
-    if (!showPostDrawer) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setShowPostDrawer(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [showPostDrawer]);
-
-  useEffect(() => {
     if (!authLoading) {
       if (!user) router.push("/login");
       else if (!isEmailVerified) router.push("/verify-email");
       else if (profile?.mustChangePassword) router.push("/complete-profile");
-      else if (!activeMembership || activeMembership.status !== "approved") router.push("/onboarding");
+      else if (!activeMembership || activeMembership.status !== "approved")
+        router.push("/onboarding");
     }
-  }, [user, profile?.mustChangePassword, authLoading, isEmailVerified, activeMembership, router]);
+  }, [
+    user,
+    profile?.mustChangePassword,
+    authLoading,
+    isEmailVerified,
+    activeMembership,
+    router,
+  ]);
 
   const sortedNotices = useMemo(() => {
     return [...notices].sort((a, b) => {
@@ -138,19 +165,15 @@ export default function NoticesPage() {
     });
   };
 
-  const handleToggleSpeak = (e: React.MouseEvent, notice: NoticeRecord) => {
-    e.stopPropagation();
+  const handleToggleSpeak = (notice: NoticeRecord) => {
     if (!ttsSupported) return;
-
     if (speakingId === notice.id || speechLoadingId === notice.id) {
       stopSpeech();
       return;
     }
-
     if (!seenNoticeIds.has(notice.id)) {
       markNoticesRead([notice.id]);
     }
-
     const text = `${notice.title}. ${notice.body}`;
     const noticeLang = hasBanglaText(text) || lang === "bn" ? "bn" : "en";
     void speak(notice.id, text, noticeLang);
@@ -175,7 +198,9 @@ export default function NoticesPage() {
         createdAt: Date.now(),
       });
       toast.success(
-        lang === "bn" ? "নোটিশ প্রকাশিত হয়েছে।" : "Notice published to all residents."
+        lang === "bn"
+          ? "নোটিশ প্রকাশিত হয়েছে।"
+          : "Notice published to all residents."
       );
       setTitle("");
       setBody("");
@@ -183,7 +208,9 @@ export default function NoticesPage() {
       setCategory("General");
       setShowPostDrawer(false);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Failed to publish notice.");
+      toast.error(
+        err instanceof Error ? err.message : "Failed to publish notice."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -193,14 +220,21 @@ export default function NoticesPage() {
     if (!isAdmin || !deleteTargetId) return;
     try {
       setDeleting(true);
-      if ((speakingId === deleteTargetId || speechLoadingId === deleteTargetId) && ttsSupported) {
+      if (
+        (speakingId === deleteTargetId || speechLoadingId === deleteTargetId) &&
+        ttsSupported
+      ) {
         stopSpeech();
       }
       await deleteDoc(doc(db, "notices", deleteTargetId));
-      toast.success(lang === "bn" ? "নোটিশ মুছে ফেলা হয়েছে।" : "Notice deleted.");
+      toast.success(
+        lang === "bn" ? "নোটিশ মুছে ফেলা হয়েছে।" : "Notice deleted."
+      );
       setDeleteTargetId(null);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete notice.");
+      toast.error(
+        err instanceof Error ? err.message : "Failed to delete notice."
+      );
     } finally {
       setDeleting(false);
     }
@@ -214,32 +248,36 @@ export default function NoticesPage() {
     !activeMembership ||
     activeMembership.status !== "approved"
   ) {
-    return (
-      <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
-        <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
-      </div>
-    );
+    return <DashboardPageSkeleton />;
   }
 
   const filterTabs: { key: NoticeFilter; label: string; count: number }[] = [
     { key: "all", label: lang === "bn" ? "সব" : "All", count: notices.length },
-    { key: "urgent", label: lang === "bn" ? "জরুরি" : "Urgent", count: urgentCount },
-    { key: "unread", label: lang === "bn" ? "অপঠিত" : "Unread", count: unreadNoticesCount },
+    {
+      key: "urgent",
+      label: lang === "bn" ? "জরুরি" : "Urgent",
+      count: urgentCount,
+    },
+    {
+      key: "unread",
+      label: lang === "bn" ? "অপঠিত" : "Unread",
+      count: unreadNoticesCount,
+    },
   ];
 
   return (
     <AppShell
-      title={lang === "bn" ? "নোটিশ বোর্ড" : "Notice Board"}
+      title={lang === "bn" ? "নোটিশ বোর্ড" : "Notices"}
       subtitle={
         lang === "bn"
           ? "ভবন কমিটির আনুষ্ঠানিক ঘোষণা ও সময়সূচি"
-          : "Official committee announcements & schedules"
+          : "Official building announcements & schedules"
       }
     >
       <div className="space-y-4">
         {/* Top Action & Filter Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
             {filterTabs.map((tab) => {
               const active = filter === tab.key;
               return (
@@ -247,18 +285,18 @@ export default function NoticesPage() {
                   key={tab.key}
                   type="button"
                   onClick={() => setFilter(tab.key)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap transition-colors ${
+                  className={`min-h-touch inline-flex items-center gap-2 px-4 py-2 rounded-pill text-xs sm:text-sm font-bold border whitespace-nowrap transition-colors ${
                     active
-                      ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-transparent"
-                      : "bg-white dark:bg-[#141417] text-zinc-600 dark:text-zinc-300 border-black/[0.08] dark:border-white/[0.08] hover:bg-zinc-50 dark:hover:bg-white/[0.04]"
+                      ? "bg-primary text-on-primary border-transparent"
+                      : "bg-surface-container-lowest text-fg-muted border-outline-variant hover:bg-surface-container hover:text-fg"
                   }`}
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-semibold tabular-nums ${
+                    className={`px-2 py-0.5 rounded-pill text-xs font-mono tabular-nums ${
                       active
-                        ? "bg-white/20 dark:bg-black/15"
-                        : "bg-zinc-100 dark:bg-white/[0.08] text-zinc-600 dark:text-zinc-300"
+                        ? "bg-on-primary/20 text-on-primary"
+                        : "bg-surface-container-high text-fg"
                     }`}
                   >
                     {toLocaleDigits(tab.count, lang)}
@@ -268,65 +306,80 @@ export default function NoticesPage() {
             })}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {unreadNoticesCount > 0 && (
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="md"
                 onClick={() => {
                   markNoticesRead();
                   toast.success(
-                    lang === "bn" ? "সব নোটিশ পঠিত হিসেবে চিহ্নিত হয়েছে।" : "All notices marked as read."
+                    lang === "bn"
+                      ? "সব নোটিশ পঠিত হিসেবে চিহ্নিত হয়েছে।"
+                      : "All notices marked as read."
                   );
                 }}
-                className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141417] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.04] text-xs font-medium transition-colors"
+                leftIcon={<CheckCheck className="w-4 h-4 text-primary" />}
               >
-                <CheckCheck className="w-3.5 h-3.5 text-[#007AFF]" />
-                <span>{lang === "bn" ? "সব পঠিত" : "Mark all read"}</span>
-              </button>
+                {lang === "bn" ? "সব পঠিত" : "Mark all read"}
+              </Button>
             )}
 
             {isManagerOrAdmin && (
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="md"
                 onClick={() => setShowPostDrawer(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-lg bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold transition-colors"
+                leftIcon={<Plus className="w-4 h-4" />}
               >
-                <Plus className="w-4 h-4" />
-                <span>{lang === "bn" ? "+ নোটিশ দিন" : "Post Notice"}</span>
-              </button>
+                {lang === "bn" ? "নতুন নোটিশ দিন" : "Post Notice"}
+              </Button>
             )}
           </div>
         </div>
 
         {/* Notices Grid */}
         {dataLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 animate-pulse">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-pulse">
             {[1, 2, 3, 4].map((i) => (
               <div
                 key={i}
-                className="h-32 rounded-xl border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141417]"
+                className="h-36 rounded-card border border-outline-variant bg-surface-container-lowest"
               />
             ))}
           </div>
         ) : filteredNotices.length === 0 ? (
-          <div className="py-12 rounded-xl border border-dashed border-black/[0.1] dark:border-white/[0.1] bg-white dark:bg-[#141417] text-center space-y-2">
-            <Megaphone className="w-7 h-7 text-zinc-400 mx-auto" />
-            <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-              {filter === "unread"
+          <EmptyStateCard
+            icon={<Megaphone className="w-6 h-6 text-tertiary" />}
+            title={
+              filter === "unread"
                 ? lang === "bn"
-                  ? "কোনো অপঠিত নোটিশ নেই।"
-                  : "All caught up — no unread notices."
+                  ? "কোনো অপঠিত নোটিশ নেই"
+                  : "All caught up"
                 : filter === "urgent"
                 ? lang === "bn"
-                  ? "কোনো জরুরি নোটিশ নেই।"
-                  : "No urgent notices right now."
+                  ? "কোনো জরুরি নোটিশ নেই"
+                  : "No urgent notices"
                 : lang === "bn"
-                ? "এখনো কোনো নোটিশ প্রকাশ করা হয়নি।"
-                : "No notices posted yet."}
-            </div>
-          </div>
+                ? "এখনো কোনো নোটিশ নেই"
+                : "No notices posted yet"
+            }
+            description={
+              filter === "unread"
+                ? lang === "bn"
+                  ? "আপনি সব নোটিশ পড়েছেন।"
+                  : "You have read every building notice."
+                : lang === "bn"
+                ? "ভবন কমিটি কোনো ঘোষণা প্রকাশ করলে এখানে দেখা যাবে।"
+                : "Announcements from your building committee will appear here."
+            }
+          />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div
+            className={`grid gap-4 ${
+              easyMode ? "grid-cols-1" : "grid-cols-1 md:grid-cols-2"
+            }`}
+          >
             {filteredNotices.map((n) => {
               const urgent = isUrgentNotice(n);
               const unread = !seenNoticeIds.has(n.id);
@@ -335,49 +388,50 @@ export default function NoticesPage() {
               const isSpeaking = speakingId === n.id;
 
               return (
-                <div
+                <Card
                   key={n.id}
+                  variant={urgent ? "peach" : unread ? "muted" : "default"}
+                  padding="md"
                   onClick={() => handleCardInteract(n)}
-                  className={`cursor-pointer rounded-2xl border bg-white dark:bg-[#1C1C1E] p-5 space-y-3 transition-colors hover:border-[#007AFF] ${
-                    urgent
-                      ? "border-[#D1D1D6] dark:border-[#2C2C2E] border-l-[4px] border-l-red-500"
-                      : "border-[#D1D1D6] dark:border-[#2C2C2E]"
+                  className={`cursor-pointer space-y-3 transition-colors hover:border-primary ${
+                    urgent ? "border-l-[4px] border-l-danger" : ""
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0 flex-wrap">
                       {unread && (
                         <span
-                          className="w-2 h-2 rounded-full bg-[#007AFF] shrink-0"
+                          className="w-2.5 h-2.5 rounded-full bg-primary shrink-0"
+                          aria-label={lang === "bn" ? "অপঠিত" : "Unread"}
                           title="Unread"
                         />
                       )}
                       <h3
-                        className={`text-sm text-zinc-900 dark:text-zinc-50 ${
-                          unread ? "font-semibold" : "font-medium"
+                        className={`text-base text-fg leading-snug ${
+                          unread ? "font-bold" : "font-semibold"
                         }`}
                       >
                         {n.title}
                       </h3>
                       {urgent && (
-                        <span className="px-1.5 py-0.5 rounded bg-red-500/10 border border-red-500/20 text-[10px] font-semibold text-red-600 dark:text-red-400 shrink-0">
+                        <span className="px-2.5 py-0.5 rounded-pill bg-danger-container border border-danger/35 text-xs font-bold text-on-danger-container shrink-0">
                           {lang === "bn" ? "জরুরি" : "Urgent"}
                         </span>
                       )}
                       {n.category && (
-                        <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-white/[0.08] text-[10px] font-medium text-zinc-600 dark:text-zinc-300 shrink-0">
+                        <span className="px-2.5 py-0.5 rounded-pill bg-surface-container border border-outline-variant text-xs font-semibold text-fg-muted shrink-0">
                           {n.category}
                         </span>
                       )}
                     </div>
 
-                    <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 tabular-nums shrink-0">
+                    <span className="text-xs font-mono text-fg-muted tabular-nums shrink-0">
                       {formatShortDate(n.createdAt, lang)}
                     </span>
                   </div>
 
                   <p
-                    className={`text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed whitespace-pre-line ${
+                    className={`text-sm text-fg/90 leading-relaxed whitespace-pre-line ${
                       expanded ? "" : "line-clamp-3"
                     }`}
                   >
@@ -385,220 +439,208 @@ export default function NoticesPage() {
                   </p>
 
                   {/* Card Footer Controls */}
-                  <div className="pt-2 border-t border-black/[0.05] dark:border-white/[0.06] flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
+                  <div
+                    className="pt-2.5 border-t border-outline-variant/60 flex flex-wrap items-center justify-between gap-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
                       {ttsSupported && (
-                        <button
-                          type="button"
-                          onClick={(e) => handleToggleSpeak(e, n)}
-                          className={`min-h-[48px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${
-                            isSpeaking || isLoadingSpeech
-                              ? "border-[#007AFF] bg-[#007AFF]/12 text-[#007AFF] dark:text-[#0A84FF]"
-                              : "border-[#D1D1D6] dark:border-[#2C2C2E] bg-[#F2F2F7] dark:bg-black text-[#111114] dark:text-[#F2F2F7] hover:border-[#007AFF]"
-                          }`}
-                        >
-                          {isLoadingSpeech ? (
-                            <>
-                              <Loader2 className="w-3 h-3 animate-spin" />
-                              <span>{lang === "bn" ? "লোড হচ্ছে..." : "Loading..."}</span>
-                            </>
-                          ) : isSpeaking ? (
-                            <>
-                              <Square className="w-3 h-3 fill-current" />
-                              <span>{lang === "bn" ? "থামুন" : "Stop"}</span>
-                            </>
-                          ) : (
-                            <>
-                              <Volume2 className="w-3.5 h-3.5" />
-                              <span>{lang === "bn" ? "শুনুন" : "Listen"}</span>
-                            </>
-                          )}
-                        </button>
+                        <AudioReadButton
+                          isPlaying={isSpeaking}
+                          isLoading={isLoadingSpeech}
+                          isSupported={ttsSupported}
+                          lang={lang}
+                          listenLabel={lang === "bn" ? "শুনুন" : "Listen"}
+                          stopLabel={lang === "bn" ? "থামুন" : "Stop"}
+                          onPlay={() => handleToggleSpeak(n)}
+                          onStop={stopSpeech}
+                          variant="outline"
+                        />
                       )}
 
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleNoticeRead(n.id);
-                        }}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.05] transition-colors"
+                        onClick={() => toggleNoticeRead(n.id)}
+                        className="min-h-touch inline-flex items-center gap-1.5 px-3 py-1.5 rounded-button text-xs font-semibold text-fg-muted hover:text-fg hover:bg-surface-container transition-colors"
                       >
                         {unread ? (
                           <>
-                            <Eye className="w-3 h-3" />
-                            <span>{lang === "bn" ? "পঠিত করুন" : "Mark read"}</span>
+                            <Eye className="w-4 h-4" />
+                            <span>
+                              {lang === "bn" ? "পঠিত করুন" : "Mark read"}
+                            </span>
                           </>
                         ) : (
                           <>
-                            <EyeOff className="w-3 h-3" />
-                            <span>{lang === "bn" ? "অপঠিত করুন" : "Mark unread"}</span>
+                            <EyeOff className="w-4 h-4" />
+                            <span>
+                              {lang === "bn" ? "অপঠিত করুন" : "Mark unread"}
+                            </span>
                           </>
                         )}
                       </button>
                     </div>
 
                     <div className="flex items-center gap-1">
-                      <span className="inline-flex items-center gap-0.5 text-[11px] text-zinc-400">
+                      <button
+                        type="button"
+                        onClick={() => handleCardInteract(n)}
+                        aria-label={expanded ? "Collapse notice" : "Expand notice"}
+                        className="min-h-touch min-w-[44px] inline-flex items-center justify-center rounded-button text-fg-muted hover:text-fg hover:bg-surface-container"
+                      >
                         {expanded ? (
-                          <ChevronUp className="w-3.5 h-3.5" />
+                          <ChevronUp className="w-4 h-4" />
                         ) : (
-                          <ChevronDown className="w-3.5 h-3.5" />
+                          <ChevronDown className="w-4 h-4" />
                         )}
-                      </span>
+                      </button>
                       {isAdmin && (
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDeleteTargetId(n.id);
-                          }}
-                          className="p-1 rounded-md hover:bg-red-500/10 text-zinc-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+                          onClick={() => setDeleteTargetId(n.id)}
+                          className="min-h-touch min-w-[44px] inline-flex items-center justify-center rounded-button hover:bg-danger-container text-fg-muted hover:text-danger transition-colors"
+                          aria-label="Delete Notice"
                           title="Delete Notice"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       )}
                     </div>
                   </div>
-                </div>
+                </Card>
               );
             })}
           </div>
         )}
       </div>
 
-      {/* Slide-Over Post Notice Drawer */}
-      {showPostDrawer && isManagerOrAdmin && (
-        <div className="fixed inset-0 z-50 flex justify-end">
-          <div
-            className="fixed inset-0 bg-black/40 backdrop-blur-[1px]"
-            onClick={() => setShowPostDrawer(false)}
-          />
-          <aside className="relative z-10 w-full max-w-[460px] h-full bg-white dark:bg-[#141417] border-l border-black/[0.08] dark:border-white/[0.08] flex flex-col shadow-2xl">
-            <div className="px-5 py-4 border-b border-black/[0.08] dark:border-white/[0.08] flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#007AFF]/10 text-[#007AFF] flex items-center justify-center">
-                  <Megaphone className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-                    {lang === "bn" ? "নতুন নোটিশ প্রকাশ করুন" : "Post Building Notice"}
-                  </h3>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Broadcast announcement to all residents
-                  </p>
-                </div>
+      {/* Accessible Slide-Over Post Notice Drawer */}
+      {isManagerOrAdmin && (
+        <AccessibleDialog
+          open={showPostDrawer}
+          onClose={() => !submitting && setShowPostDrawer(false)}
+          titleId={postTitleId}
+          descriptionId={postDescId}
+          variant="drawer"
+          disableBackdropClose={submitting}
+          disableEscape={submitting}
+        >
+          <div className="px-5 py-4 border-b border-outline-variant flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-icon bg-tertiary-container text-on-tertiary-container border border-tertiary/25 flex items-center justify-center shrink-0">
+                <Megaphone className="w-5 h-5" />
               </div>
-              <button
-                type="button"
-                onClick={() => setShowPostDrawer(false)}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="min-w-0">
+                <h3 id={postTitleId} className="type-title-md text-fg truncate">
+                  {lang === "bn" ? "নতুন নোটিশ প্রকাশ করুন" : "Post Building Notice"}
+                </h3>
+                <p id={postDescId} className="text-xs text-fg-muted truncate">
+                  Broadcast announcement to all residents
+                </p>
+              </div>
+            </div>
+            <DialogCloseButton
+              onClick={() => setShowPostDrawer(false)}
+              disabled={submitting}
+            />
+          </div>
+
+          <form
+            id="post-notice-form"
+            onSubmit={handleCreateNotice}
+            className="flex-1 overflow-y-auto p-5 space-y-4"
+          >
+            <FormField id="notice-title-input" label="Title" required>
+              <input
+                id="notice-title-input"
+                type="text"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. Overhead Water Tank Cleaning Schedule"
+                className={oeInputClass}
+              />
+            </FormField>
+
+            <div className="space-y-1.5">
+              <span className="block text-sm font-bold text-fg">Priority</span>
+              <div className="grid grid-cols-2 gap-2">
+                {(["normal", "urgent"] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPriority(p)}
+                    className={`min-h-touch py-2 px-3 rounded-button text-xs font-bold border-[1.5px] capitalize transition-colors ${
+                      priority === p
+                        ? p === "urgent"
+                          ? "border-danger bg-danger-container text-on-danger-container"
+                          : "border-primary bg-secondary-container text-on-secondary-container"
+                        : "border-outline-variant text-fg-muted hover:bg-surface-container"
+                    }`}
+                  >
+                    {p === "urgent" ? "Urgent (Pinned)" : "Normal"}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <form
-              id="post-notice-form"
-              onSubmit={handleCreateNotice}
-              className="flex-1 overflow-y-auto p-5 space-y-4"
+            <div className="space-y-1.5">
+              <span className="block text-sm font-bold text-fg">Category</span>
+              <div className="grid grid-cols-2 gap-2">
+                {CATEGORIES.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategory(cat)}
+                    className={`min-h-touch py-2 px-3 rounded-button text-xs font-bold border-[1.5px] transition-colors ${
+                      category === cat
+                        ? "border-primary bg-secondary-container text-on-secondary-container"
+                        : "border-outline-variant text-fg-muted hover:bg-surface-container"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <FormField
+              id="notice-body-input"
+              label="Announcement Message"
+              required
             >
-              <div>
-                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
-                  Title *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Overhead Water Tank Cleaning Schedule"
-                  className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-                />
-              </div>
+              <textarea
+                id="notice-body-input"
+                rows={6}
+                required
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                placeholder="Write details, dates, timings, or resident instructions (English or বাংলা)..."
+                className={oeTextareaClass}
+              />
+            </FormField>
+          </form>
 
-              <div>
-                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
-                  Priority
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(["normal", "urgent"] as const).map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setPriority(p)}
-                      className={`py-2 px-3 rounded-lg text-xs font-medium border capitalize transition-colors ${
-                        priority === p
-                          ? p === "urgent"
-                            ? "border-red-500 bg-red-500/10 text-red-600 dark:text-red-400"
-                            : "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF]"
-                          : "border-black/[0.08] dark:border-white/[0.08] text-zinc-600 dark:text-zinc-300"
-                      }`}
-                    >
-                      {p === "urgent" ? "Urgent (Pinned)" : "Normal"}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
-                  Category
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {CATEGORIES.map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setCategory(cat)}
-                      className={`py-2 px-3 rounded-lg text-xs font-medium border transition-colors ${
-                        category === cat
-                          ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF]"
-                          : "border-black/[0.08] dark:border-white/[0.08] text-zinc-600 dark:text-zinc-300"
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
-                  Announcement Message *
-                </label>
-                <textarea
-                  rows={6}
-                  required
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  placeholder="Write details, dates, timings, or resident instructions (English or বাংলা)..."
-                  className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-                />
-              </div>
-            </form>
-
-            <div className="px-5 py-3.5 border-t border-black/[0.08] dark:border-white/[0.08] flex items-center justify-end gap-2 bg-[#FBFBFD] dark:bg-[#18181C]">
-              <button
-                type="button"
-                onClick={() => setShowPostDrawer(false)}
-                className="px-3.5 py-2 rounded-lg text-xs font-medium border border-black/[0.08] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300 hover:bg-black/[0.03] dark:hover:bg-white/[0.05]"
-              >
-                {lang === "bn" ? "বাতিল" : "Cancel"}
-              </button>
-              <button
-                type="submit"
-                form="post-notice-form"
-                disabled={submitting}
-                className="px-4 py-2 rounded-lg bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center gap-1.5"
-              >
-                {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>{lang === "bn" ? "প্রকাশ করুন" : "Publish Notice"}</span>
-              </button>
-            </div>
-          </aside>
-        </div>
+          <div className="px-5 py-4 border-t border-outline-variant flex items-center justify-end gap-2.5 bg-surface-container-low shrink-0">
+            <Button
+              variant="outline"
+              size="md"
+              onClick={() => setShowPostDrawer(false)}
+              disabled={submitting}
+            >
+              {lang === "bn" ? "বাতিল" : "Cancel"}
+            </Button>
+            <Button
+              type="submit"
+              form="post-notice-form"
+              variant="primary"
+              size="md"
+              loading={submitting}
+            >
+              {lang === "bn" ? "প্রকাশ করুন" : "Publish Notice"}
+            </Button>
+          </div>
+        </AccessibleDialog>
       )}
 
       <ConfirmModal

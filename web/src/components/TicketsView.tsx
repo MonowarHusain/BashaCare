@@ -48,6 +48,11 @@ type StatusFilter =
 
 type CategoryFilter = "ALL" | "Plumbing" | "Electrical" | "Lift" | "General";
 
+// Work Done remains Active until verified closure (closed/completed/isLocked or rejected)
+function isCompletedRepairRecord(tk: { status: string; isLocked?: boolean }) {
+  return isTicketFinalized(tk.status, tk.isLocked) || tk.status === "rejected";
+}
+
 export default function TicketsView() {
   const searchParams = useSearchParams();
   const { user, profile, activeBuildingId, activeMembership } = useAuth();
@@ -159,19 +164,17 @@ export default function TicketsView() {
     }
   }, [searchParams, visibleTickets, openTicketDrawer]);
 
-  // Work Done remains Active until verified closure (closed/completed/isLocked or rejected)
-  const isCompletedRecord = (tk: (typeof visibleTickets)[number]) =>
-    isTicketFinalized(tk.status, tk.isLocked) || tk.status === "rejected";
-
   const groupCounts = useMemo(() => {
-    const active = visibleTickets.filter((tk) => !isCompletedRecord(tk)).length;
-    const completed = visibleTickets.filter((tk) => isCompletedRecord(tk)).length;
+    const active = visibleTickets.filter((tk) => !isCompletedRepairRecord(tk)).length;
+    const completed = visibleTickets.filter((tk) => isCompletedRepairRecord(tk)).length;
     return { active, completed };
   }, [visibleTickets]);
 
   const statusCounts = useMemo(() => {
     const pool = visibleTickets.filter((tk) =>
-      listGroup === "active" ? !isCompletedRecord(tk) : isCompletedRecord(tk)
+      listGroup === "active"
+        ? !isCompletedRepairRecord(tk)
+        : isCompletedRepairRecord(tk)
     );
     return {
       all: pool.length,
@@ -197,7 +200,7 @@ export default function TicketsView() {
   const filteredTickets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return visibleTickets.filter((tk) => {
-      const completed = isCompletedRecord(tk);
+      const completed = isCompletedRepairRecord(tk);
       if (listGroup === "active" && completed) return false;
       if (listGroup === "completed" && !completed) return false;
 

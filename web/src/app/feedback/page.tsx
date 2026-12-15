@@ -15,6 +15,16 @@ import { useToast } from "@/components/ToastProvider";
 import AppShell from "@/components/AppShell";
 import { StatusBadge } from "@/components/Badges";
 import TicketConversationPanel from "@/components/messaging/TicketConversationPanel";
+import AccessibleDialog, {
+  DialogCloseButton,
+} from "@/components/ui/AccessibleDialog";
+import Button from "@/components/ui/Button";
+import EmptyStateCard from "@/components/ui/EmptyStateCard";
+import FormField, {
+  oeInputClass,
+  oeSelectClass,
+  oeTextareaClass,
+} from "@/components/ui/FormField";
 import { useTicketConversation } from "@/hooks/useTicketConversation";
 import { getRoleFlags } from "@/lib/rbac";
 import { toLocaleDigits } from "@/lib/formatters";
@@ -29,6 +39,7 @@ import {
 import {
   ensureTicketConversation,
   markGeneralThreadRead,
+  mergeMessagesWithOptimistic,
   subscribeConversationMessages,
   subscribeScopedFeedbackThreads,
   updateThreadResolutionStatus,
@@ -48,7 +59,6 @@ import {
   MessagesSquare,
   RotateCcw,
   Search,
-  X,
 } from "lucide-react";
 
 type ThreadFilter = "all" | "ticket" | "general" | "open" | "resolved";
@@ -170,8 +180,9 @@ function FeedbackInboxContent() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
 
-  // Legacy general-thread message stream state
+  // General-thread message stream + optimistic send/retry state
   const [generalMessages, setGeneralMessages] = useState<FeedbackMessage[]>([]);
+  const [generalOptimistic, setGeneralOptimistic] = useState<FeedbackMessage[]>([]);
   const [generalLoading, setGeneralLoading] = useState(false);
   const [generalHasMore, setGeneralHasMore] = useState(false);
   const [generalPageSize, setGeneralPageSize] = useState(DEFAULT_CHAT_PAGE_SIZE);
@@ -313,12 +324,14 @@ function FeedbackInboxContent() {
   useEffect(() => {
     if (!selectedThread?.id || isSelectedTicketThread) {
       setGeneralMessages([]);
+      setGeneralOptimistic([]);
       setGeneralLoading(false);
       setGeneralHasMore(false);
       setGeneralError(null);
       return;
     }
 
+    setGeneralOptimistic([]);
     setGeneralLoading(true);
     setGeneralPageSize(DEFAULT_CHAT_PAGE_SIZE);
     return undefined;
@@ -486,46 +499,112 @@ function FeedbackInboxContent() {
     }
   };
 
-  const handleSendGeneralMessage = useCallback(
-    async (text: string) => {
+  const sendGeneralWithOptimistic = useCallback(
+    async (text: string, existingClientMessageId?: string) => {
       if (!user || !selectedThread || isSelectedTicketThread) return;
       const cleanText = text.trim();
       if (!cleanText) return;
 
+      const clientMessageId =
+        existingClientMessageId ||
+        `gen_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       const now = Date.now();
       const senderRole = normalizeFeedbackRole(normalizedRole);
-      const msgRef = doc(
-        collection(db, "feedback_threads", selectedThread.id, "messages")
-      );
 
-      await setDoc(msgRef, {
-        id: msgRef.id,
+      const optimisticMsg: FeedbackMessage = {
+        id: clientMessageId,
+        clientMessageId,
         senderUid: user.uid,
         senderName: callerDisplayName,
         senderRole,
         text: cleanText,
         createdAt: now,
-      });
+        localStatus: "sending",
+      };
 
-      const nextStatus: FeedbackThreadStatus =
-        !isManagerOrAdmin && selectedThread.status === "resolved"
-          ? "open"
-          : selectedThread.status;
+      setGeneralError(null);
+      setGeneralOptimistic((prev) => [
+        ...prev.filter((m) => m.clientMessageId !== clientMessageId),
+        optimisticMsg,
+      ]);
 
-      const { updateDoc } = await import("firebase/firestore");
-      await updateDoc(doc(db, "feedback_threads", selectedThread.id), {
-        status: nextStatus,
-        lastMessage: cleanText.slice(0, 180),
-        lastMessageAt: now,
-        lastSenderUid: user.uid,
-        lastSenderRole: senderRole,
-        unreadByAdmin: !isManagerOrAdmin,
-        unreadByResident: isManagerOrAdmin,
-        [`readAtByUid.${user.uid}`]: now,
-        updatedAt: now,
-      });
+      try {
+        const msgRef = doc(
+          collection(db, "feedback_threads", selectedThread.id, "messages")
+        );
+
+        await setDoc(msgRef, {
+          id: msgRef.id,
+          clientMessageId,
+          senderUid: user.uid,
+          senderName: callerDisplayName,
+          senderRole,
+          text: cleanText,
+          createdAt: now,
+        });
+
+        const nextStatus: FeedbackThreadStatus =
+          !isManagerOrAdmin && selectedThread.status === "resolved"
+            ? "open"
+            : selectedThread.status;
+
+        const { updateDoc } = await import("firebase/firestore");
+        await updateDoc(doc(db, "feedback_threads", selectedThread.id), {
+          status: nextStatus,
+          lastMessage: cleanText.slice(0, 180),
+          lastMessageAt: now,
+          lastSenderUid: user.uid,
+          lastSenderRole: senderRole,
+          unreadByAdmin: !isManagerOrAdmin,
+          unreadByResident: isManagerOrAdmin,
+          [`readAtByUid.${user.uid}`]: now,
+          updatedAt: now,
+        });
+
+        setGeneralOptimistic((prev) =>
+          prev.filter((m) => m.clientMessageId !== clientMessageId)
+        );
+      } catch (err: unknown) {
+        const errMsg =
+          err instanceof Error ? err.message : "Failed to send message.";
+        setGeneralError(errMsg);
+        setGeneralOptimistic((prev) =>
+          prev.map((m) =>
+            m.clientMessageId === clientMessageId
+              ? { ...m, localStatus: "failed", errorMessage: errMsg }
+              : m
+          )
+        );
+        throw err;
+      }
     },
-    [user, selectedThread, isSelectedTicketThread, normalizedRole, callerDisplayName, isManagerOrAdmin]
+    [
+      user,
+      selectedThread,
+      isSelectedTicketThread,
+      normalizedRole,
+      callerDisplayName,
+      isManagerOrAdmin,
+    ]
+  );
+
+  const handleSendGeneralMessage = useCallback(
+    async (text: string) => sendGeneralWithOptimistic(text),
+    [sendGeneralWithOptimistic]
+  );
+
+  const handleRetryGeneralMessage = useCallback(
+    async (failedMessage: FeedbackMessage) =>
+      sendGeneralWithOptimistic(
+        failedMessage.text,
+        failedMessage.clientMessageId || failedMessage.id
+      ),
+    [sendGeneralWithOptimistic]
+  );
+
+  const mergedGeneralMessages = useMemo(
+    () => mergeMessagesWithOptimistic(generalMessages, generalOptimistic),
+    [generalMessages, generalOptimistic]
   );
 
   const handleToggleThreadStatus = async () => {
@@ -598,11 +677,23 @@ function FeedbackInboxContent() {
                   {copy.repairConversationTitle}
                 </h2>
               </div>
-              {counts.unread > 0 && (
-                <span className="px-2.5 py-0.5 rounded-pill text-xs font-semibold bg-primary-container text-on-primary-container tabular-nums shrink-0">
-                  {copy.unreadBadge(counts.unread)}
-                </span>
-              )}
+              <div className="flex items-center gap-2 shrink-0">
+                {counts.unread > 0 && (
+                  <span className="px-2.5 py-0.5 rounded-pill text-xs font-semibold bg-primary-container text-on-primary-container tabular-nums">
+                    {copy.unreadBadge(counts.unread)}
+                  </span>
+                )}
+                {canStartNewFeedback && (
+                  <button
+                    type="button"
+                    onClick={() => setShowNewModal(true)}
+                    className="lg:hidden min-h-[40px] px-3 rounded-button bg-primary text-on-primary text-xs font-bold inline-flex items-center gap-1"
+                  >
+                    <MessageSquarePlus className="w-3.5 h-3.5" />
+                    <span>{lang === "bn" ? "নতুন" : "New"}</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="relative">
@@ -669,12 +760,23 @@ function FeedbackInboxContent() {
                 ))}
               </div>
             ) : filteredThreads.length === 0 ? (
-              <div className="py-10 px-4 text-center space-y-2.5">
-                <MessagesSquare className="w-8 h-8 mx-auto text-on-surface-variant" />
-                <p className="text-sm font-semibold text-on-surface">
-                  {copy.noThreadsMatch}
-                </p>
-              </div>
+              <EmptyStateCard
+                icon={<MessagesSquare className="w-6 h-6 text-primary" />}
+                title={copy.noThreadsMatch}
+                description={
+                  canStartNewFeedback
+                    ? lang === "bn"
+                      ? "নতুন প্রশ্ন বা মতামত পাঠাতে নিচের বোতামে ট্যাপ করুন।"
+                      : "Start a private conversation with building management anytime."
+                    : undefined
+                }
+                actionLabel={
+                  canStartNewFeedback ? copy.newGeneralMessageCta : undefined
+                }
+                onAction={
+                  canStartNewFeedback ? () => setShowNewModal(true) : undefined
+                }
+              />
             ) : (
               filteredThreads.map((thread) => {
                 const isSelected = thread.id === selectedThreadId;
@@ -906,7 +1008,7 @@ function FeedbackInboxContent() {
                     />
                   ) : (
                     <TicketConversationPanel
-                      messages={generalMessages}
+                      messages={mergedGeneralMessages}
                       currentUid={user.uid}
                       lang={lang}
                       easyMode={easyMode}
@@ -915,6 +1017,7 @@ function FeedbackInboxContent() {
                       error={generalError}
                       maxHeightClass="h-full min-h-[360px]"
                       onSend={handleSendGeneralMessage}
+                      onRetry={handleRetryGeneralMessage}
                       onLoadOlder={() =>
                         setGeneralPageSize((prev) =>
                           Math.min(200, prev + DEFAULT_CHAT_PAGE_SIZE)
@@ -928,134 +1031,136 @@ function FeedbackInboxContent() {
         </section>
       </div>
 
-      {/* New General Feedback / Issue Modal */}
-      {showNewModal && (
-        <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={() => setShowNewModal(false)}
-        >
-          <div
-            className="w-full max-w-lg rounded-2xl border border-outline-variant bg-background shadow-2xl overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-5 py-4 border-b border-outline-variant bg-surface-container-lowest flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-bold text-on-surface">
-                  {copy.newGeneralMessageCta}
-                </h3>
-                <p className="text-xs text-on-surface-variant">
-                  {lang === "bn"
-                    ? "ভবন অ্যাডমিন ও ম্যানেজারের সাথে ব্যক্তিগতভাবে আলোচনা করুন"
-                    : "Start a private conversation with building management"}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowNewModal(false)}
-                className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-xl text-on-surface-variant hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                aria-label={lang === "bn" ? "বন্ধ করুন" : "Close modal"}
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateGeneralThread} className="p-5 space-y-4">
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-on-surface">
-                  {lang === "bn" ? "ধরন নির্বাচন করুন" : "Category"}
-                </label>
-                <select
-                  value={newCategory}
-                  onChange={(e) =>
-                    setNewCategory(e.target.value as FeedbackCategory)
-                  }
-                  className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-lowest px-3.5 text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-focus-ring"
-                >
-                  {GENERAL_CATEGORY_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {lang === "bn" ? opt.labelBn : opt.labelEn}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {assignedFlats.length > 1 && (
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-on-surface">
-                    {lang === "bn" ? "ফ্ল্যাট" : "Flat"}
-                  </label>
-                  <select
-                    value={newFlat}
-                    onChange={(e) => setNewFlat(e.target.value)}
-                    className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-lowest px-3.5 text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-focus-ring"
-                  >
-                    {assignedFlats.map((flat) => (
-                      <option key={flat} value={flat}>
-                        Flat {flat}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-on-surface">
-                  {lang === "bn" ? "বিষয় *" : "Subject *"}
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={140}
-                  value={newSubject}
-                  onChange={(e) => setNewSubject(e.target.value)}
-                  placeholder={
-                    lang === "bn"
-                      ? "যেমন: গ্যারেজ গেটে আলো কম বা জেনারেটর সময়সূচি"
-                      : "e.g., Underground parking lighting or service bill query"
-                  }
-                  className="w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-lowest px-3.5 text-sm text-on-surface placeholder:text-on-surface-variant/75 focus:outline-none focus:ring-2 focus:ring-focus-ring"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-on-surface">
-                  {lang === "bn" ? "বিস্তারিত বার্তা *" : "First Message *"}
-                </label>
-                <textarea
-                  required
-                  rows={4}
-                  value={newFirstMessage}
-                  onChange={(e) => setNewFirstMessage(e.target.value)}
-                  placeholder={
-                    lang === "bn"
-                      ? "আপনার মতামত বা প্রশ্নের বিস্তারিত লিখুন..."
-                      : "Describe your suggestion, upcoming issue, or question..."
-                  }
-                  className="w-full rounded-xl border border-outline-variant bg-surface-container-lowest px-3.5 py-2.5 text-sm text-on-surface placeholder:text-on-surface-variant/75 focus:outline-none focus:ring-2 focus:ring-focus-ring"
-                />
-              </div>
-
-              <div className="pt-2 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowNewModal(false)}
-                  className="min-h-[44px] px-4 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs font-semibold text-on-surface"
-                >
-                  {lang === "bn" ? "বাতিল" : "Cancel"}
-                </button>
-                <button
-                  type="submit"
-                  disabled={creatingThread}
-                  className="min-h-[44px] px-4 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-on-primary text-xs font-semibold inline-flex items-center gap-2 transition-colors"
-                >
-                  {creatingThread && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>{lang === "bn" ? "আলোচনা শুরু করুন" : "Start Conversation"}</span>
-                </button>
-              </div>
-            </form>
+      {/* Accessible New General Feedback / Issue Modal */}
+      <AccessibleDialog
+        open={showNewModal}
+        onClose={() => !creatingThread && setShowNewModal(false)}
+        titleId="new-feedback-modal-title"
+        descriptionId="new-feedback-modal-desc"
+        maxWidthClass="max-w-lg"
+        zIndexClass="z-[75]"
+        disableBackdropClose={creatingThread}
+        disableEscape={creatingThread}
+        className="overflow-hidden"
+      >
+        <div className="px-5 py-4 border-b border-outline-variant bg-surface-container-lowest flex items-center justify-between gap-3">
+          <div>
+            <h3 id="new-feedback-modal-title" className="type-title-md text-fg">
+              {copy.newGeneralMessageCta}
+            </h3>
+            <p id="new-feedback-modal-desc" className="text-xs text-fg-muted">
+              {lang === "bn"
+                ? "ভবন অ্যাডমিন ও ম্যানেজারের সাথে ব্যক্তিগতভাবে আলোচনা করুন"
+                : "Start a private conversation with building management"}
+            </p>
           </div>
+          <DialogCloseButton
+            onClick={() => setShowNewModal(false)}
+            disabled={creatingThread}
+            ariaLabel={lang === "bn" ? "বন্ধ করুন" : "Close modal"}
+          />
         </div>
-      )}
+
+        <form onSubmit={handleCreateGeneralThread} className="p-5 space-y-4">
+          <FormField
+            id="new-feedback-category"
+            label={lang === "bn" ? "ধরন নির্বাচন করুন" : "Category"}
+          >
+            <select
+              id="new-feedback-category"
+              value={newCategory}
+              onChange={(e) => setNewCategory(e.target.value as FeedbackCategory)}
+              className={oeSelectClass}
+            >
+              {GENERAL_CATEGORY_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {lang === "bn" ? opt.labelBn : opt.labelEn}
+                </option>
+              ))}
+            </select>
+          </FormField>
+
+          {assignedFlats.length > 1 && (
+            <FormField
+              id="new-feedback-flat"
+              label={lang === "bn" ? "ফ্ল্যাট" : "Flat"}
+            >
+              <select
+                id="new-feedback-flat"
+                value={newFlat}
+                onChange={(e) => setNewFlat(e.target.value)}
+                className={oeSelectClass}
+              >
+                {assignedFlats.map((flat) => (
+                  <option key={flat} value={flat}>
+                    Flat {flat}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+          )}
+
+          <FormField
+            id="new-feedback-subject"
+            label={lang === "bn" ? "বিষয়" : "Subject"}
+            required
+          >
+            <input
+              id="new-feedback-subject"
+              type="text"
+              required
+              maxLength={140}
+              value={newSubject}
+              onChange={(e) => setNewSubject(e.target.value)}
+              placeholder={
+                lang === "bn"
+                  ? "যেমন: গ্যারেজ গেটে আলো কম বা জেনারেটর সময়সূচি"
+                  : "e.g., Underground parking lighting or service bill query"
+              }
+              className={oeInputClass}
+            />
+          </FormField>
+
+          <FormField
+            id="new-feedback-first-msg"
+            label={lang === "bn" ? "বিস্তারিত বার্তা" : "First Message"}
+            required
+          >
+            <textarea
+              id="new-feedback-first-msg"
+              required
+              rows={4}
+              value={newFirstMessage}
+              onChange={(e) => setNewFirstMessage(e.target.value)}
+              placeholder={
+                lang === "bn"
+                  ? "আপনার মতামত বা প্রশ্নের বিস্তারিত লিখুন..."
+                  : "Describe your suggestion, upcoming issue, or question..."
+              }
+              className={oeTextareaClass}
+            />
+          </FormField>
+
+          <div className="pt-2 flex items-center justify-end gap-2.5">
+            <Button
+              variant="outline"
+              size="md"
+              onClick={() => setShowNewModal(false)}
+              disabled={creatingThread}
+            >
+              {lang === "bn" ? "বাতিল" : "Cancel"}
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="md"
+              loading={creatingThread}
+            >
+              {lang === "bn" ? "আলোচনা শুরু করুন" : "Start Conversation"}
+            </Button>
+          </div>
+        </form>
+      </AccessibleDialog>
     </AppShell>
   );
 }
