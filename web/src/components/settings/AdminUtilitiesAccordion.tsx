@@ -122,43 +122,43 @@ export default function AdminUtilitiesAccordion({
   return (
     <>
       <div className="space-y-2">
-        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+        <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-fg-muted">
           {lang === "bn" ? "অ্যাডমিন সরঞ্জাম" : "Administration"}
         </h2>
-        <section className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] overflow-hidden">
+        <section className="rounded-card bg-surface-container-lowest border border-outline-variant overflow-hidden">
           <button
             type="button"
             onClick={() => setOpen((prev) => !prev)}
-            className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
+            className="w-full min-h-touch px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-surface-container-low/70 transition-colors"
           >
             <div className="flex items-center gap-2.5">
-              <Shield className="w-4 h-4 text-[#007AFF]" />
+              <Shield className="w-4 h-4 text-primary" />
               <div>
-                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                <div className="text-xs font-semibold text-fg">
                   Admin Utilities
                 </div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                <div className="text-[11px] text-fg-muted">
                   Seed/Clear Dhaka demo dataset, sync diagnostics &amp; demo credentials
                 </div>
               </div>
             </div>
             {open ? (
-              <ChevronDown className="w-4 h-4 text-zinc-400 shrink-0" />
+              <ChevronDown className="w-4 h-4 text-fg-muted shrink-0" />
             ) : (
-              <ChevronRight className="w-4 h-4 text-zinc-400 shrink-0" />
+              <ChevronRight className="w-4 h-4 text-fg-muted shrink-0" />
             )}
           </button>
 
           {open && (
-            <div className="border-t border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-5">
+            <div className="border-t border-outline-variant p-4 sm:p-5 space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-2.5">
-                  <Database className="w-4 h-4 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
+                  <Database className="w-4 h-4 text-warning mt-0.5 shrink-0" />
                   <div>
-                    <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                    <h3 className="text-xs font-semibold text-fg">
                       {labels.demoDataTitle}
                     </h3>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    <p className="text-[11px] text-fg-muted mt-0.5">
                       Seeds 8 Auth users, 8 flats, 14 tickets, 6 notices, monthly bills, diesel logs, payroll &amp; maintenance schedules.
                     </p>
                   </div>
@@ -169,7 +169,7 @@ export default function AdminUtilitiesAccordion({
                     type="button"
                     onClick={() => setConfirmAction("seed")}
                     disabled={seeding || clearing}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#007AFF] hover:bg-[#0066D6] disabled:opacity-50 text-white text-xs font-semibold"
+                    className="min-h-touch inline-flex items-center gap-1.5 px-3.5 py-2 rounded-button bg-primary hover:bg-primary-hover disabled:opacity-50 text-on-primary text-xs font-semibold transition-colors"
                   >
                     {seeding ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -183,7 +183,7 @@ export default function AdminUtilitiesAccordion({
                     type="button"
                     onClick={() => setConfirmAction("clear")}
                     disabled={seeding || clearing}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-500/25 bg-red-500/10 hover:bg-red-500/15 disabled:opacity-50 text-red-600 dark:text-red-400 text-xs font-semibold"
+                    className="min-h-touch inline-flex items-center gap-1.5 px-3.5 py-2 rounded-button border border-danger/30 bg-danger/10 hover:bg-danger/15 disabled:opacity-50 text-danger text-xs font-semibold transition-colors"
                   >
                     {clearing ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -196,7 +196,7 @@ export default function AdminUtilitiesAccordion({
               </div>
 
               {seeding && liveProgress && (
-                <div className="p-3 rounded-lg bg-[#007AFF]/10 border border-[#007AFF]/20 text-[#007AFF] dark:text-[#0A84FF] text-xs flex items-center gap-2 font-mono">
+                <div className="p-3 rounded-xl bg-primary/10 border border-primary/25 text-primary text-xs flex items-center gap-2 font-mono">
                   <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                   <span>
                     Users: {liveProgress.usersWritten}/{liveProgress.usersTotal} • Flats:{" "}
@@ -208,10 +208,10 @@ export default function AdminUtilitiesAccordion({
               )}
 
               {actionError && (
-                <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-700 dark:text-red-300 flex items-start gap-2 text-xs">
+                <div className="p-3 rounded-xl bg-danger/10 border border-danger/30 text-danger flex items-start gap-2 text-xs">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                   <div className="flex-1 font-mono break-all">{actionError}</div>
-                  <button type="button" onClick={() => setActionError(null)}>
+                  <button type="button" onClick={() => setActionError(null)} aria-label="Dismiss error">
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -219,10 +219,10 @@ export default function AdminUtilitiesAccordion({
 
               {seedResult && (
                 <div
-                  className={`p-3 rounded-lg border flex items-start gap-2.5 text-xs ${
+                  className={`p-3 rounded-xl border flex items-start gap-2.5 text-xs ${
                     seedResult.errors.length > 0
-                      ? "bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200"
-                      : "bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-200"
+                      ? "bg-warning/10 border-warning/30 text-warning"
+                      : "bg-success/10 border-success/30 text-success"
                   }`}
                 >
                   <CheckCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -237,7 +237,7 @@ export default function AdminUtilitiesAccordion({
                         : ""}
                     </div>
                     {seedResult.errors.length > 0 && (
-                      <ul className="space-y-1 font-mono text-[11px] bg-white/70 dark:bg-black/30 p-2 rounded">
+                      <ul className="space-y-1 font-mono text-[11px] bg-surface-container-lowest p-2 rounded">
                         {seedResult.errors.map((errItem, idx) => (
                           <li key={`${errItem.target}-${idx}`} className="break-all">
                             <strong>{errItem.target}</strong> [{errItem.code}]: {errItem.message}
@@ -246,7 +246,7 @@ export default function AdminUtilitiesAccordion({
                       </ul>
                     )}
                   </div>
-                  <button type="button" onClick={() => setSeedResult(null)}>
+                  <button type="button" onClick={() => setSeedResult(null)} aria-label="Dismiss seed summary">
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -254,10 +254,10 @@ export default function AdminUtilitiesAccordion({
 
               {clearResult && (
                 <div
-                  className={`p-3 rounded-lg border flex items-start gap-2.5 text-xs ${
+                  className={`p-3 rounded-xl border flex items-start gap-2.5 text-xs ${
                     clearResult.errors.length > 0
-                      ? "bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200"
-                      : "bg-zinc-100 dark:bg-white/[0.06] border-black/[0.08] dark:border-white/[0.08] text-zinc-800 dark:text-zinc-200"
+                      ? "bg-warning/10 border-warning/30 text-warning"
+                      : "bg-surface-container-low border-outline-variant text-fg"
                   }`}
                 >
                   <CheckCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -265,32 +265,33 @@ export default function AdminUtilitiesAccordion({
                     Cleared: {clearResult.deletedCount} • Errors: {clearResult.errors.length}
                     {clearResult.skippedCount > 0 ? ` • Skipped: ${clearResult.skippedCount}` : ""}
                   </div>
-                  <button type="button" onClick={() => setClearResult(null)}>
+                  <button type="button" onClick={() => setClearResult(null)} aria-label="Dismiss clear summary">
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
               )}
 
-              <div className="space-y-2.5 pt-2 border-t border-black/[0.06] dark:border-white/[0.06]">
+              <div className="space-y-2.5 pt-2 border-t border-outline-variant">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Users className="w-3.5 h-3.5 text-zinc-500" />
-                    <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                    <Users className="w-3.5 h-3.5 text-fg-muted" />
+                    <span className="text-xs font-semibold text-fg">
                       Demo Login Credentials
                     </span>
                   </div>
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-[11px]">
-                    <span className="text-zinc-500">Password:</span>
-                    <code className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-container-low border border-outline-variant text-[11px]">
+                    <span className="text-fg-muted">Password:</span>
+                    <code className="font-mono font-semibold text-fg">
                       {DEMO_PASSWORD}
                     </code>
                     <button
                       type="button"
                       onClick={() => onCopyValue("demo-pass", DEMO_PASSWORD, "Demo password copied.")}
-                      className="p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                      aria-label="Copy demo password"
+                      className="p-0.5 text-fg-muted hover:text-fg"
                     >
                       {copiedKey === "demo-pass" ? (
-                        <Check className="w-3 h-3 text-emerald-600" />
+                        <Check className="w-3 h-3 text-success" />
                       ) : (
                         <Copy className="w-3 h-3" />
                       )}
@@ -298,9 +299,9 @@ export default function AdminUtilitiesAccordion({
                   </div>
                 </div>
 
-                <div className="overflow-x-auto rounded-lg border border-black/[0.08] dark:border-white/[0.08]">
+                <div className="overflow-x-auto rounded-xl border border-outline-variant">
                   <table className="w-full text-[11px] text-left">
-                    <thead className="bg-[#FBFBFD] dark:bg-[#18181C] text-zinc-500 dark:text-zinc-400 border-b border-black/[0.08] dark:border-white/[0.08] uppercase">
+                    <thead className="bg-surface-container-low text-fg-muted border-b border-outline-variant uppercase">
                       <tr>
                         <th className="py-2 px-3">Username</th>
                         <th className="py-2 px-3">Email</th>
@@ -309,35 +310,35 @@ export default function AdminUtilitiesAccordion({
                         <th className="py-2 px-3">Status</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-black/[0.06] dark:divide-white/[0.06]">
+                    <tbody className="divide-y divide-outline-variant">
                       {DEMO_USERS.map((u) => (
                         <tr key={u.username}>
-                          <td className="py-2 px-3 font-mono font-semibold text-zinc-800 dark:text-zinc-200">
+                          <td className="py-2 px-3 font-mono font-semibold text-fg">
                             <button
                               type="button"
                               onClick={() =>
                                 onCopyValue(`u-${u.username}`, u.username, `Copied ${u.username}`)
                               }
-                              className="inline-flex items-center gap-1 hover:text-[#007AFF]"
+                              className="inline-flex items-center gap-1 hover:text-primary"
                             >
                               <span>{u.username}</span>
                               {copiedKey === `u-${u.username}` ? (
-                                <Check className="w-3 h-3 text-emerald-600" />
+                                <Check className="w-3 h-3 text-success" />
                               ) : (
                                 <Copy className="w-3 h-3 opacity-50" />
                               )}
                             </button>
                           </td>
-                          <td className="py-2 px-3 font-mono text-zinc-500 dark:text-zinc-400">
+                          <td className="py-2 px-3 font-mono text-fg-muted">
                             {u.email}
                           </td>
-                          <td className="py-2 px-3 uppercase font-medium text-zinc-700 dark:text-zinc-300">
+                          <td className="py-2 px-3 uppercase font-medium text-fg">
                             {u.role}
                           </td>
-                          <td className="py-2 px-3 font-mono text-zinc-700 dark:text-zinc-300">
+                          <td className="py-2 px-3 font-mono text-fg">
                             {u.flatId}
                           </td>
-                          <td className="py-2 px-3 uppercase text-zinc-600 dark:text-zinc-400">
+                          <td className="py-2 px-3 uppercase text-fg-muted">
                             {u.status}
                           </td>
                         </tr>

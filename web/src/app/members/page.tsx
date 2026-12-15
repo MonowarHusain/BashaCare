@@ -24,6 +24,11 @@ import AppShell from "@/components/AppShell";
 import { RoleBadge } from "@/components/Badges";
 import ConfirmModal from "@/components/ConfirmModal";
 import InviteMemberDrawer from "@/components/members/InviteMemberDrawer";
+import { Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import { StatusBanner } from "@/components/ui/StatusBanner";
+import { EmptyStateCard } from "@/components/ui/EmptyStateCard";
+import { oeInputClass } from "@/components/ui/FormField";
 import {
   Copy,
   Check,
@@ -31,10 +36,8 @@ import {
   Loader2,
   Phone,
   Mail,
-  AlertCircle,
   CheckCircle,
   UserPlus,
-  X,
   Search,
   Home,
   Clock,
@@ -552,8 +555,8 @@ function MembersPageContent() {
     !isAuthorized
   ) {
     return (
-      <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
-        <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="w-7 h-7 animate-spin text-primary" />
       </div>
     );
   }
@@ -586,60 +589,47 @@ function MembersPageContent() {
     >
       <div className="space-y-5">
         {queryError && (
-          <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-300 flex items-start gap-2.5 text-xs">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <div className="space-y-0.5 break-all">
-              <div className="font-semibold">Firestore Sync Error</div>
-              <p className="font-mono">{queryError}</p>
-            </div>
-          </div>
+          <StatusBanner variant="error" title="Firestore Sync Error" message={queryError} />
         )}
 
         {inviteSuccessBanner && (
-          <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs font-semibold">
-              <CheckCircle className="w-4 h-4 shrink-0" />
-              <span>{inviteSuccessBanner}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setInviteSuccessBanner(null)}
-              className="p-1 rounded-md hover:bg-emerald-500/10"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          <StatusBanner
+            variant="success"
+            message={inviteSuccessBanner}
+            actionLabel={lang === "bn" ? "বন্ধ" : "Dismiss"}
+            onAction={() => setInviteSuccessBanner(null)}
+          />
         )}
 
         {/* Header Control Bar */}
-        <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <Card padding="md" className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-3">
             <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
                 {lang === "bn" ? "সক্রিয় ভবন" : "Active Building"}
               </div>
-              <div className="text-base font-semibold text-zinc-900 dark:text-zinc-50">
+              <div className="text-base font-semibold text-fg">
                 {activeMembership.buildingName}
               </div>
             </div>
 
-            <div className="h-8 w-px bg-black/[0.08] dark:bg-white/[0.08] hidden sm:block" />
+            <div className="h-8 w-px bg-outline-variant hidden sm:block" />
 
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08]">
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-container-low border border-outline-variant">
               <div>
-                <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                <div className="text-[10px] font-medium uppercase tracking-wider text-fg-muted">
                   {t("apartmentCode")}
                 </div>
-                <div className="font-mono text-sm font-semibold tracking-wider text-zinc-900 dark:text-zinc-50">
+                <div className="font-mono text-sm font-semibold tracking-wider text-fg">
                   {activeMembership.apartmentCode || "BSH-XXXX"}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => handleCopyCode(activeMembership.apartmentCode || "")}
-                className="ml-1 inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-white dark:bg-[#1C1C21] border border-black/[0.08] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors"
+                className="ml-1 min-h-touch inline-flex items-center gap-1 px-3 py-1.5 rounded-button text-xs font-semibold bg-surface-container-lowest border border-outline-variant text-fg hover:bg-surface-container-high transition-colors"
               >
-                {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedCode ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copiedCode ? (lang === "bn" ? "কপি" : "Copied") : (lang === "bn" ? "কপি" : "Copy")}</span>
               </button>
             </div>
@@ -647,9 +637,10 @@ function MembersPageContent() {
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
             <div className="relative flex-1 sm:w-64">
-              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
+                aria-label="Search members"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={
@@ -657,25 +648,27 @@ function MembersPageContent() {
                     ? "নাম, ইমেইল, ফোন বা ফ্ল্যাট..."
                     : "Search name, email, phone, flat..."
                 }
-                className="w-full pl-8 pr-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+                className={`${oeInputClass} pl-9`}
               />
             </div>
 
             {isManagerOrAdmin && (
-              <button
+              <Button
                 type="button"
+                variant="primary"
+                size="md"
+                leftIcon={<UserPlus className="w-4 h-4" />}
                 onClick={openInviteDrawer}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#007AFF] hover:bg-[#0066D6] text-white transition-colors shrink-0"
+                className="shrink-0"
               >
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>{lang === "bn" ? "সদস্য আমন্ত্রণ" : "+ Invite Member"}</span>
-              </button>
+                {lang === "bn" ? "সদস্য আমন্ত্রণ" : "Invite Member"}
+              </Button>
             )}
           </div>
-        </div>
+        </Card>
 
         {/* Role Filter Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
           {tabs.map((tab) => {
             const active = activeTab === tab.key;
             return (
@@ -683,20 +676,20 @@ function MembersPageContent() {
                 key={tab.key}
                 type="button"
                 onClick={() => setActiveTab(tab.key)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap border transition-colors ${
+                className={`min-h-touch inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-pill text-xs font-semibold whitespace-nowrap border transition-colors ${
                   active
-                    ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-transparent"
-                    : "bg-white dark:bg-[#141417] text-zinc-600 dark:text-zinc-300 border-black/[0.08] dark:border-white/[0.08] hover:bg-zinc-50 dark:hover:bg-white/[0.04]"
+                    ? "bg-primary text-on-primary border-transparent"
+                    : "bg-surface-container-lowest text-fg-muted border-outline-variant hover:text-fg hover:bg-surface-container-high"
                 }`}
               >
                 <span>{tab.label}</span>
                 <span
                   className={`px-1.5 py-0.2 rounded-full text-[10px] font-semibold tabular-nums ${
                     tab.highlight && !active
-                      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                      ? "bg-warning/15 text-warning"
                       : active
-                      ? "bg-white/20 dark:bg-black/15"
-                      : "bg-zinc-100 dark:bg-white/[0.08] text-zinc-600 dark:text-zinc-300"
+                      ? "bg-white/20 text-on-primary"
+                      : "bg-surface-container-high text-fg-muted"
                   }`}
                 >
                   {toLocaleDigits(tab.count, lang)}
@@ -706,163 +699,226 @@ function MembersPageContent() {
           })}
         </div>
 
-        {/* Pending Join Requests Queue (shown in Pending tab, OR above Directory when All is selected and requests exist) */}
+        {/* Pending Join Requests Queue */}
         {(activeTab === "pending" || (activeTab === "all" && pendingRequests.length > 0)) && (
-          <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] overflow-hidden">
-            <div className="px-4 py-3 border-b border-black/[0.08] dark:border-white/[0.08] flex items-center justify-between bg-[#FBFBFD] dark:bg-[#18181C]">
+          <Card padding="none" className="overflow-hidden">
+            <div className="px-4 py-3 border-b border-outline-variant flex items-center justify-between bg-surface-container-low">
               <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+                <Clock className="w-4 h-4 text-warning" />
+                <h2 className="text-sm font-semibold text-fg">
                   {t("pendingRequests")}
                 </h2>
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                <span className="px-2 py-0.5 rounded-pill text-[11px] font-semibold tabular-nums bg-warning/15 text-warning">
                   {toLocaleDigits(filteredPending.length, lang)}
                 </span>
               </div>
-              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 hidden sm:inline">
+              <span className="text-xs text-fg-muted hidden sm:inline">
                 {t("pendingRequestsSub")}
               </span>
             </div>
 
             {loadingRequests ? (
-              <div className="p-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
-                <Loader2 className="w-5 h-5 animate-spin mx-auto text-[#007AFF] mb-2" />
-                <span>Loading pending applications...</span>
+              <div className="p-6">
+                <StatusBanner variant="loading" message="Loading pending applications..." />
               </div>
             ) : filteredPending.length === 0 ? (
               <div className="p-8 text-center">
-                <CheckCircle className="w-6 h-6 text-emerald-500 mx-auto mb-1.5" />
-                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                <CheckCircle className="w-6 h-6 text-success mx-auto mb-1.5" />
+                <p className="text-xs font-medium text-fg-muted">
                   {t("noPendingRequests")}
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="border-b border-black/[0.08] dark:border-white/[0.08] text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                      <th className="py-2.5 px-4">{t("applicant")}</th>
-                      <th className="py-2.5 px-4">{t("flatRequested")}</th>
-                      <th className="py-2.5 px-4">{t("roleRequested")}</th>
-                      <th className="py-2.5 px-4">{t("appliedDate")}</th>
-                      <th className="py-2.5 px-4 text-right">{t("actions")}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-black/[0.06] dark:divide-white/[0.06]">
-                    {filteredPending.map((req) => {
-                      const canAct =
-                        isAdmin || (isManager && (req.role === "owner" || req.role === "tenant"));
-                      return (
-                        <tr
-                          key={req.id}
-                          className="hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
-                        >
-                          <td className="py-3 px-4">
-                            <div className="flex items-center gap-3">
-                              <div className="w-8 h-8 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center text-[11px] font-semibold shrink-0">
-                                {getInitials(req.fullName)}
+              <>
+                {/* Mobile Pending Cards */}
+                <div className="md:hidden divide-y divide-outline-variant">
+                  {filteredPending.map((req) => {
+                    const canAct =
+                      isAdmin || (isManager && (req.role === "owner" || req.role === "tenant"));
+                    return (
+                      <div key={req.id} className="p-4 space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-9 h-9 rounded-full bg-warning/15 text-warning flex items-center justify-center text-xs font-semibold shrink-0">
+                              {getInitials(req.fullName)}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-semibold text-fg text-sm truncate">
+                                {req.fullName}
                               </div>
-                              <div>
-                                <div className="font-semibold text-zinc-900 dark:text-zinc-100">
-                                  {req.fullName}
-                                </div>
-                                <div className="flex flex-wrap items-center gap-3 text-[11px] text-zinc-500 dark:text-zinc-400">
-                                  <span className="inline-flex items-center gap-1">
-                                    <Mail className="w-3 h-3" />
-                                    {req.email}
-                                  </span>
-                                  {req.phone && (
-                                    <a
-                                      href={`tel:${req.phone}`}
-                                      className="inline-flex items-center gap-1 hover:text-[#007AFF] tabular-nums"
-                                    >
-                                      <Phone className="w-3 h-3" />
-                                      {req.phone}
-                                    </a>
-                                  )}
-                                </div>
+                              <div className="text-xs text-fg-muted truncate">
+                                {req.email || req.phone || "—"}
                               </div>
                             </div>
-                          </td>
-
-                          <td className="py-3 px-4">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-white/[0.08] text-zinc-800 dark:text-zinc-200 font-semibold uppercase tabular-nums">
-                              {toLocaleDigits(req.flatId || "—", lang)}
-                            </span>
-                          </td>
-
-                          <td className="py-3 px-4">
-                            <RoleBadge role={req.role} label={getRoleLabel(req.role)} showIcon={false} />
-                            {dateInputToEpochMs(req.tenantMoveInDate) > 0 && (
-                              <div className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
-                                Move-in: {formatShortDate(dateInputToEpochMs(req.tenantMoveInDate), lang)}
-                              </div>
-                            )}
-                          </td>
-
-                          <td className="py-3 px-4 text-zinc-500 dark:text-zinc-400 tabular-nums">
+                          </div>
+                          <span className="px-2.5 py-0.5 rounded-pill bg-surface-container-high text-fg font-semibold uppercase tabular-nums text-xs shrink-0">
+                            {toLocaleDigits(req.flatId || "—", lang)}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <RoleBadge role={req.role} label={getRoleLabel(req.role)} showIcon={false} />
+                          <span className="text-xs text-fg-muted tabular-nums">
                             {formatShortDate(req.createdAt, lang)}
-                          </td>
+                          </span>
+                        </div>
+                        {canAct ? (
+                          <div className="grid grid-cols-2 gap-2">
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              loading={actionInProgress === req.id}
+                              leftIcon={<Check className="w-3.5 h-3.5" />}
+                              onClick={() => handleApproveRequest(req)}
+                            >
+                              {t("approveBtn")}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={actionInProgress === req.id}
+                              onClick={() => setRejectTarget(req)}
+                            >
+                              {t("rejectBtn")}
+                            </Button>
+                          </div>
+                        ) : (
+                          <span className="inline-block px-2 py-0.5 rounded bg-surface-container-high text-fg-muted text-xs">
+                            Admin Only
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
 
-                          <td className="py-3 px-4 text-right">
-                            {canAct ? (
-                              <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => handleApproveRequest(req)}
-                                  disabled={actionInProgress === req.id}
-                                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium disabled:opacity-50 inline-flex items-center gap-1 transition-colors"
-                                >
-                                  {actionInProgress === req.id ? (
-                                    <Loader2 className="w-3 h-3 animate-spin" />
-                                  ) : (
-                                    <>
-                                      <Check className="w-3 h-3" />
-                                      <span>{t("approveBtn")}</span>
-                                    </>
-                                  )}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setRejectTarget(req)}
-                                  disabled={actionInProgress === req.id}
-                                  className="px-2.5 py-1.5 rounded-lg border border-black/[0.08] dark:border-white/[0.08] text-zinc-600 dark:text-zinc-300 hover:text-red-600 dark:hover:text-red-400 hover:border-red-500/30 text-xs font-medium transition-colors"
-                                >
-                                  {t("rejectBtn")}
-                                </button>
+                {/* Desktop Pending Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="border-b border-outline-variant text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
+                        <th className="py-2.5 px-4">{t("applicant")}</th>
+                        <th className="py-2.5 px-4">{t("flatRequested")}</th>
+                        <th className="py-2.5 px-4">{t("roleRequested")}</th>
+                        <th className="py-2.5 px-4">{t("appliedDate")}</th>
+                        <th className="py-2.5 px-4 text-right">{t("actions")}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-outline-variant">
+                      {filteredPending.map((req) => {
+                        const canAct =
+                          isAdmin || (isManager && (req.role === "owner" || req.role === "tenant"));
+                        return (
+                          <tr
+                            key={req.id}
+                            className="hover:bg-surface-container-low/60 transition-colors"
+                          >
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-3">
+                                <div className="w-8 h-8 rounded-full bg-warning/15 text-warning flex items-center justify-center text-[11px] font-semibold shrink-0">
+                                  {getInitials(req.fullName)}
+                                </div>
+                                <div>
+                                  <div className="font-semibold text-fg">
+                                    {req.fullName}
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-fg-muted">
+                                    {req.email && (
+                                      <span className="inline-flex items-center gap-1">
+                                        <Mail className="w-3 h-3" />
+                                        {req.email}
+                                      </span>
+                                    )}
+                                    {req.phone && (
+                                      <a
+                                        href={`tel:${req.phone}`}
+                                        className="inline-flex items-center gap-1 hover:text-primary tabular-nums"
+                                      >
+                                        <Phone className="w-3 h-3" />
+                                        {req.phone}
+                                      </a>
+                                    )}
+                                  </div>
+                                </div>
                               </div>
-                            ) : (
-                              <span className="inline-block px-2 py-0.5 rounded bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400 text-[11px]">
-                                Admin Only
+                            </td>
+
+                            <td className="py-3 px-4">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-surface-container-high text-fg font-semibold uppercase tabular-nums">
+                                {toLocaleDigits(req.flatId || "—", lang)}
                               </span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            </td>
+
+                            <td className="py-3 px-4">
+                              <RoleBadge role={req.role} label={getRoleLabel(req.role)} showIcon={false} />
+                              {dateInputToEpochMs(req.tenantMoveInDate) > 0 && (
+                                <div className="text-[10px] text-fg-muted mt-0.5 tabular-nums">
+                                  Move-in: {formatShortDate(dateInputToEpochMs(req.tenantMoveInDate), lang)}
+                                </div>
+                              )}
+                            </td>
+
+                            <td className="py-3 px-4 text-fg-muted tabular-nums">
+                              {formatShortDate(req.createdAt, lang)}
+                            </td>
+
+                            <td className="py-3 px-4 text-right">
+                              {canAct ? (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <Button
+                                    type="button"
+                                    variant="primary"
+                                    size="sm"
+                                    loading={actionInProgress === req.id}
+                                    leftIcon={<Check className="w-3.5 h-3.5" />}
+                                    onClick={() => handleApproveRequest(req)}
+                                  >
+                                    {t("approveBtn")}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={actionInProgress === req.id}
+                                    onClick={() => setRejectTarget(req)}
+                                  >
+                                    {t("rejectBtn")}
+                                  </Button>
+                                </div>
+                              ) : (
+                                <span className="inline-block px-2 py-0.5 rounded bg-surface-container-high text-fg-muted text-[11px]">
+                                  Admin Only
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
-          </div>
+          </Card>
         )}
 
         {/* Approved Members Directory */}
         {activeTab !== "pending" && (
-          <div className="rounded-xl bg-white dark:bg-[#141417] border border-black/[0.08] dark:border-white/[0.08] overflow-hidden">
-            <div className="px-4 py-3 border-b border-black/[0.08] dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#FBFBFD] dark:bg-[#18181C]">
+          <Card padding="none" className="overflow-hidden">
+            <div className="px-4 py-3 border-b border-outline-variant flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-surface-container-low">
               <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-[#007AFF]" />
-                <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+                <Users className="w-4 h-4 text-primary" />
+                <h2 className="text-sm font-semibold text-fg">
                   {t("approvedMembers")}
                 </h2>
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums bg-zinc-100 dark:bg-white/[0.08] text-zinc-700 dark:text-zinc-200">
+                <span className="px-2 py-0.5 rounded-pill text-[11px] font-semibold tabular-nums bg-surface-container-high text-fg">
                   {toLocaleDigits(filteredMembers.length, lang)}
                 </span>
               </div>
 
               {activeMembership.isFoundingOwner && (
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#007AFF] dark:text-[#0A84FF]">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
                   <ShieldCheck className="w-3.5 h-3.5" />
                   <span>
                     {lang === "bn"
@@ -874,147 +930,212 @@ function MembersPageContent() {
             </div>
 
             {loadingMembers ? (
-              <div className="p-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
-                <Loader2 className="w-5 h-5 animate-spin mx-auto text-[#007AFF] mb-2" />
-                <span>Loading approved residents...</span>
+              <div className="p-6">
+                <StatusBanner variant="loading" message="Loading approved residents..." />
               </div>
             ) : filteredMembers.length === 0 ? (
-              <div className="p-10 text-center text-xs text-zinc-500 dark:text-zinc-400">
-                {searchQuery ? (
-                  <span>No members match “{searchQuery}”.</span>
-                ) : (
-                  <span>{t("noApprovedMembers")}</span>
-                )}
+              <div className="p-6">
+                <EmptyStateCard
+                  icon={<Users className="w-6 h-6" />}
+                  title={searchQuery ? `No members match “${searchQuery}”.` : t("noApprovedMembers")}
+                />
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="border-b border-black/[0.08] dark:border-white/[0.08] text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                      <th className="py-2.5 px-4">{lang === "bn" ? "সদস্য" : "Member"}</th>
-                      <th className="py-2.5 px-4">{lang === "bn" ? "যোগাযোগ" : "Contact"}</th>
-                      <th className="py-2.5 px-4">{lang === "bn" ? "ভূমিকা" : "Role"}</th>
-                      <th className="py-2.5 px-4">{lang === "bn" ? "ফ্ল্যাট" : "Flat(s)"}</th>
-                      <th className="py-2.5 px-4">{lang === "bn" ? "অবস্থা" : "Status"}</th>
-                      {activeMembership.isFoundingOwner && (
-                        <th className="py-2.5 px-4 text-right">
-                          {lang === "bn" ? "দায়িত্ব" : "Committee"}
-                        </th>
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-black/[0.06] dark:divide-white/[0.06]">
-                    {filteredMembers.map((member) => (
-                      <tr
-                        key={member.uid}
-                        className="hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
-                      >
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-white/[0.08] text-zinc-700 dark:text-zinc-200 border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-center text-xs font-semibold shrink-0">
-                              {getInitials(member.fullName)}
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-sm">
-                                  {member.fullName}
+              <>
+                {/* Mobile Approved Member Cards */}
+                <div className="md:hidden divide-y divide-outline-variant">
+                  {filteredMembers.map((member) => (
+                    <div key={member.uid} className="p-4 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-full bg-surface-container-high text-fg border border-outline-variant flex items-center justify-center text-xs font-semibold shrink-0">
+                            {getInitials(member.fullName)}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-semibold text-fg text-sm flex items-center gap-1.5 flex-wrap">
+                              <span>{member.fullName}</span>
+                              {member.isFoundingOwner && (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-primary/10 text-primary">
+                                  Founding Owner
                                 </span>
-                                {member.isFoundingOwner && (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#007AFF]/10 text-[#007AFF] dark:text-[#0A84FF]">
-                                    Founding Owner
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-                                {member.username
-                                  ? `@${member.username}`
-                                  : member.email
-                                  ? `@${member.email.split("@")[0]}`
-                                  : member.phone || (lang === "bn" ? "মোবাইল ওটিপি" : "Mobile OTP")}
-                              </div>
+                              )}
+                            </div>
+                            <div className="text-xs text-fg-muted truncate">
+                              {member.email || member.phone || "Phone OTP member"}
                             </div>
                           </div>
-                        </td>
+                        </div>
+                        <RoleBadge role={member.role} label={getRoleLabel(member.role)} />
+                      </div>
 
-                        <td className="py-3 px-4">
-                          <div className="space-y-0.5">
-                            <div className="text-zinc-700 dark:text-zinc-300 truncate max-w-[200px]">
-                              {member.email ||
-                                (lang === "bn" ? "মোবাইল ওটিপি সদস্য" : "Phone OTP member")}
-                            </div>
-                            {member.phone ? (
-                              <a
-                                href={`tel:${member.phone}`}
-                                className="inline-flex items-center gap-1 text-[11px] text-[#007AFF] hover:underline tabular-nums"
-                              >
-                                <Phone className="w-3 h-3" />
-                                {member.phone}
-                              </a>
-                            ) : (
-                              <span className="text-[11px] text-zinc-400">—</span>
-                            )}
-                          </div>
-                        </td>
-
-                        <td className="py-3 px-4">
-                          <RoleBadge role={member.role} label={getRoleLabel(member.role)} />
-                        </td>
-
-                        <td className="py-3 px-4">
-                          <div className="flex flex-wrap gap-1">
-                            {member.flatIds.map((f) => (
-                              <span
-                                key={f}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-white/[0.08] text-zinc-800 dark:text-zinc-200 font-semibold uppercase tabular-nums text-[11px]"
-                              >
-                                <Home className="w-2.5 h-2.5 text-zinc-400" />
-                                {toLocaleDigits(f, lang)}
-                              </span>
-                            ))}
-                          </div>
-                        </td>
-
-                        <td className="py-3 px-4">
-                          {member.mustChangePassword ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 text-[11px] font-medium">
-                              <Clock className="w-3 h-3" />
-                              <span>
-                                {lang === "bn" ? "পাসওয়ার্ড অপেক্ষমাণ" : "Password Setup Pending"}
-                              </span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap gap-1">
+                          {member.flatIds.map((f) => (
+                            <span
+                              key={f}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface-container-high text-fg font-semibold uppercase tabular-nums text-xs"
+                            >
+                              <Home className="w-3 h-3 text-fg-muted" />
+                              {toLocaleDigits(f, lang)}
                             </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-[11px] font-medium">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                              <span>{lang === "bn" ? "সক্রিয়" : "Active"}</span>
-                            </span>
-                          )}
-                        </td>
+                          ))}
+                        </div>
+                        {member.phone && (
+                          <a
+                            href={`tel:${member.phone}`}
+                            className="inline-flex items-center gap-1 text-xs text-primary font-semibold tabular-nums"
+                          >
+                            <Phone className="w-3.5 h-3.5" />
+                            {member.phone}
+                          </a>
+                        )}
+                      </div>
 
+                      {activeMembership.isFoundingOwner && !member.isFoundingOwner && (
+                        <div className="pt-1">
+                          <Button
+                            type="button"
+                            variant={member.role === "manager" ? "outline" : "secondary"}
+                            size="sm"
+                            fullWidth
+                            disabled={actionInProgress === member.uid}
+                            onClick={() => setRoleToggleTarget(member)}
+                          >
+                            {member.role === "manager" ? t("demoteToOwner") : t("promoteManager")}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="border-b border-outline-variant text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
+                        <th className="py-2.5 px-4">{lang === "bn" ? "সদস্য" : "Member"}</th>
+                        <th className="py-2.5 px-4">{lang === "bn" ? "যোগাযোগ" : "Contact"}</th>
+                        <th className="py-2.5 px-4">{lang === "bn" ? "ভূমিকা" : "Role"}</th>
+                        <th className="py-2.5 px-4">{lang === "bn" ? "ফ্ল্যাট" : "Flat(s)"}</th>
+                        <th className="py-2.5 px-4">{lang === "bn" ? "অবস্থা" : "Status"}</th>
                         {activeMembership.isFoundingOwner && (
-                          <td className="py-3 px-4 text-right">
-                            {!member.isFoundingOwner && (
-                              <button
-                                type="button"
-                                onClick={() => setRoleToggleTarget(member)}
-                                disabled={actionInProgress === member.uid}
-                                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                                  member.role === "manager"
-                                    ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20"
-                                    : "border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#1C1C21] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.05]"
-                                }`}
-                              >
-                                {member.role === "manager" ? t("demoteToOwner") : t("promoteManager")}
-                              </button>
-                            )}
-                          </td>
+                          <th className="py-2.5 px-4 text-right">
+                            {lang === "bn" ? "দায়িত্ব" : "Committee"}
+                          </th>
                         )}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-outline-variant">
+                      {filteredMembers.map((member) => (
+                        <tr
+                          key={member.uid}
+                          className="hover:bg-surface-container-low/60 transition-colors"
+                        >
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-3">
+                              <div className="w-9 h-9 rounded-full bg-surface-container-high text-fg border border-outline-variant flex items-center justify-center text-xs font-semibold shrink-0">
+                                {getInitials(member.fullName)}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-semibold text-fg text-sm">
+                                    {member.fullName}
+                                  </span>
+                                  {member.isFoundingOwner && (
+                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-primary/10 text-primary">
+                                      Founding Owner
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-fg-muted font-mono truncate">
+                                  {member.username
+                                    ? `@${member.username}`
+                                    : member.email
+                                    ? `@${member.email.split("@")[0]}`
+                                    : member.phone || (lang === "bn" ? "মোবাইল ওটিপি" : "Mobile OTP")}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-4">
+                            <div className="space-y-0.5">
+                              <div className="text-fg truncate max-w-[200px]">
+                                {member.email ||
+                                  (lang === "bn" ? "মোবাইল ওটিপি সদস্য" : "Phone OTP member")}
+                              </div>
+                              {member.phone ? (
+                                <a
+                                  href={`tel:${member.phone}`}
+                                  className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline tabular-nums"
+                                >
+                                  <Phone className="w-3 h-3" />
+                                  {member.phone}
+                                </a>
+                              ) : (
+                                <span className="text-[11px] text-fg-muted">—</span>
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-4">
+                            <RoleBadge role={member.role} label={getRoleLabel(member.role)} />
+                          </td>
+
+                          <td className="py-3 px-4">
+                            <div className="flex flex-wrap gap-1">
+                              {member.flatIds.map((f) => (
+                                <span
+                                  key={f}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface-container-high text-fg font-semibold uppercase tabular-nums text-[11px]"
+                                >
+                                  <Home className="w-2.5 h-2.5 text-fg-muted" />
+                                  {toLocaleDigits(f, lang)}
+                                </span>
+                              ))}
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-4">
+                            {member.mustChangePassword ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-pill bg-warning/10 text-warning border border-warning/25 text-[11px] font-semibold">
+                                <Clock className="w-3 h-3" />
+                                <span>
+                                  {lang === "bn" ? "পাসওয়ার্ড অপেক্ষমাণ" : "Password Setup Pending"}
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-pill bg-success/10 text-success border border-success/25 text-[11px] font-semibold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-success" />
+                                <span>{lang === "bn" ? "সক্রিয়" : "Active"}</span>
+                              </span>
+                            )}
+                          </td>
+
+                          {activeMembership.isFoundingOwner && (
+                            <td className="py-3 px-4 text-right">
+                              {!member.isFoundingOwner && (
+                                <Button
+                                  type="button"
+                                  variant={member.role === "manager" ? "outline" : "secondary"}
+                                  size="sm"
+                                  disabled={actionInProgress === member.uid}
+                                  onClick={() => setRoleToggleTarget(member)}
+                                >
+                                  {member.role === "manager" ? t("demoteToOwner") : t("promoteManager")}
+                                </Button>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
-          </div>
+          </Card>
         )}
       </div>
 
@@ -1076,8 +1197,8 @@ export default function MembersPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
-          <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
+        <div className="min-h-screen bg-background flex items-center justify-center">
+          <Loader2 className="w-7 h-7 animate-spin text-primary" />
         </div>
       }
     >

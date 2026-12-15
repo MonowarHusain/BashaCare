@@ -12,7 +12,10 @@ import {
   getRecentMonthKeys,
   ServiceBill,
 } from "@/types/accounting";
-import { CheckCircle2, Loader2, Receipt, X } from "lucide-react";
+import { CheckCircle2, Receipt } from "lucide-react";
+import { AccessibleDialog, DialogCloseButton } from "@/components/ui/AccessibleDialog";
+import { FormField, oeInputClass, oeSelectClass } from "@/components/ui/FormField";
+import { Button } from "@/components/ui/Button";
 
 export interface BillingFlatOption {
   flatNumber: string;
@@ -214,247 +217,227 @@ export default function GenerateBillsDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="fixed inset-0 bg-black/40 backdrop-blur-[1px]" onClick={onClose} />
-      <aside className="relative z-10 w-full max-w-[520px] h-full bg-white dark:bg-[#141417] border-l border-black/[0.08] dark:border-white/[0.08] flex flex-col shadow-2xl">
-        <div className="px-5 py-4 border-b border-black/[0.08] dark:border-white/[0.08] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#007AFF]/10 text-[#007AFF] flex items-center justify-center">
-              <Receipt className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-                {lang === "bn" ? "মাসিক সার্ভিস চার্জ বিল তৈরি" : "Generate Monthly Bills"}
-              </h3>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Existing paid receipts are locked and never overwritten
-              </p>
-            </div>
+    <AccessibleDialog
+      open={open}
+      onClose={onClose}
+      titleId="generate-bills-title"
+      variant="drawer"
+      maxWidthClass="max-w-[520px]"
+    >
+      <div className="px-5 py-4 border-b border-outline-variant flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-icon bg-secondary-container text-on-secondary-container flex items-center justify-center shrink-0">
+            <Receipt className="w-5 h-5" />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="min-w-0">
+            <h3 id="generate-bills-title" className="text-base font-bold text-fg truncate">
+              {lang === "bn" ? "মাসিক সার্ভিস চার্জ বিল তৈরি" : "Generate Monthly Bills"}
+            </h3>
+            <p className="text-xs text-fg-muted">
+              Existing paid receipts are locked and never overwritten
+            </p>
+          </div>
+        </div>
+        <DialogCloseButton onClick={onClose} />
+      </div>
+
+      <form
+        id="generate-bills-form"
+        onSubmit={handleGenerate}
+        className="flex-1 overflow-y-auto p-5 space-y-5"
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <FormField id="bill-month" label="Billing Month" required>
+            <select
+              id="bill-month"
+              value={monthKey}
+              onChange={(e) => setMonthKey(e.target.value)}
+              className={oeSelectClass}
+            >
+              {monthOptions.map((mk) => (
+                <option key={mk} value={mk}>
+                  {formatMonthKeyLabel(mk, lang)} ({mk})
+                </option>
+              ))}
+            </select>
+          </FormField>
+
+          <FormField id="bill-vacant-discount" label="Vacant Flat Discount (%)">
+            <input
+              id="bill-vacant-discount"
+              type="number"
+              min={0}
+              max={100}
+              value={vacantDiscountPercent}
+              onChange={(e) => setVacantDiscountPercent(e.target.value)}
+              className={`${oeInputClass} tabular-nums`}
+            />
+          </FormField>
         </div>
 
-        <form
-          id="generate-bills-form"
-          onSubmit={handleGenerate}
-          className="flex-1 overflow-y-auto p-5 space-y-5"
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                Billing Month *
-              </label>
-              <select
-                value={monthKey}
-                onChange={(e) => setMonthKey(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-              >
-                {monthOptions.map((mk) => (
-                  <option key={mk} value={mk}>
-                    {formatMonthKeyLabel(mk, lang)} ({mk})
-                  </option>
-                ))}
-              </select>
-            </div>
+        <div className="grid grid-cols-2 gap-3">
+          <FormField id="bill-base" label="Base Service Charge (৳)" required>
+            <input
+              id="bill-base"
+              type="number"
+              required
+              min={0}
+              value={baseCharge}
+              onChange={(e) => setBaseCharge(e.target.value)}
+              className={`${oeInputClass} tabular-nums`}
+            />
+          </FormField>
+          <FormField id="bill-wasa" label="WASA / Water Share (৳)">
+            <input
+              id="bill-wasa"
+              type="number"
+              min={0}
+              value={wasaShare}
+              onChange={(e) => setWasaShare(e.target.value)}
+              className={`${oeInputClass} tabular-nums`}
+            />
+          </FormField>
+          <FormField id="bill-generator" label="Generator Share (৳)">
+            <input
+              id="bill-generator"
+              type="number"
+              min={0}
+              value={generatorShare}
+              onChange={(e) => setGeneratorShare(e.target.value)}
+              className={`${oeInputClass} tabular-nums`}
+            />
+          </FormField>
+          <FormField id="bill-other" label="Other Charge (৳)">
+            <input
+              id="bill-other"
+              type="number"
+              min={0}
+              value={otherCharge}
+              onChange={(e) => setOtherCharge(e.target.value)}
+              className={`${oeInputClass} tabular-nums`}
+            />
+          </FormField>
+        </div>
 
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                Vacant Flat Discount (%)
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={vacantDiscountPercent}
-                onChange={(e) => setVacantDiscountPercent(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                Base Service Charge (৳) *
-              </label>
-              <input
-                type="number"
-                required
-                min={0}
-                value={baseCharge}
-                onChange={(e) => setBaseCharge(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                WASA / Water Share (৳)
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={wasaShare}
-                onChange={(e) => setWasaShare(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                Generator Share (৳)
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={generatorShare}
-                onChange={(e) => setGeneratorShare(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                Other Charge (৳)
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={otherCharge}
-                onChange={(e) => setOtherCharge(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-lg bg-[#FBFBFD] dark:bg-[#0B0B0D] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-zinc-100 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                Flats Checklist ({selectedFlats.size} selected)
-              </span>
-              <div className="flex items-center gap-2 text-[11px]">
-                <button
-                  type="button"
-                  onClick={handleSelectAllUnpaid}
-                  className="text-[#007AFF] hover:underline font-medium"
-                >
-                  Select All
-                </button>
-                <span className="text-zinc-300 dark:text-zinc-700">•</span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedFlats(new Set())}
-                  className="text-zinc-500 hover:underline font-medium"
-                >
-                  Clear
-                </button>
-              </div>
-            </div>
-
-            {flats.length === 0 ? (
-              <div className="p-6 text-center rounded-xl border border-dashed border-black/[0.1] dark:border-white/[0.1] text-xs text-zinc-500">
-                No residential flats found yet. Add flats in /flats or approve members first.
-              </div>
-            ) : (
-              <div className="rounded-xl border border-black/[0.08] dark:border-white/[0.08] divide-y divide-black/[0.06] dark:divide-white/[0.06]">
-                {flats.map((f) => {
-                  const existing = existingByFlat[f.flatNumber];
-                  const isPaid = existing?.status === "paid";
-                  const checked = selectedFlats.has(f.flatNumber);
-                  const isVacant = vacantFlats.has(f.flatNumber);
-                  const previewTotal = computeServiceBillTotal({
-                    baseCharge: numBase,
-                    wasaShare: numWasa,
-                    generatorShare: numGen,
-                    otherCharge: numOther,
-                    isVacant,
-                    vacantDiscountPercent: numDiscount,
-                  });
-
-                  return (
-                    <div
-                      key={f.flatNumber}
-                      className={`px-3 py-2.5 flex items-center justify-between gap-2 text-xs ${
-                        isPaid ? "opacity-60 bg-emerald-500/5" : ""
-                      }`}
-                    >
-                      <label className="flex items-center gap-2.5 min-w-0 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          disabled={isPaid}
-                          checked={checked}
-                          onChange={() => toggleFlat(f.flatNumber)}
-                          className="rounded border-zinc-300 text-[#007AFF] focus:ring-[#007AFF]"
-                        />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
-                              Flat {toLocaleDigits(f.flatNumber, lang)}
-                            </span>
-                            {isPaid && (
-                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-medium">
-                                <CheckCircle2 className="w-2.5 h-2.5" />
-                                Paid (Locked)
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate max-w-[180px]">
-                            {f.residentLabel}
-                          </div>
-                        </div>
-                      </label>
-
-                      <div className="flex items-center gap-2.5 shrink-0">
-                        <button
-                          type="button"
-                          disabled={isPaid}
-                          onClick={() => toggleVacant(f.flatNumber)}
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-medium border transition-colors ${
-                            isVacant
-                              ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-                              : "border-black/[0.08] dark:border-white/[0.08] text-zinc-500 dark:text-zinc-400"
-                          }`}
-                        >
-                          {isVacant ? `Vacant (-${numDiscount}%)` : "Occupied"}
-                        </button>
-                        <span className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums min-w-[70px] text-right">
-                          {isPaid
-                            ? formatTaka(existing.totalDue, lang)
-                            : formatTaka(previewTotal, lang)}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </form>
-
-        <div className="px-5 py-3.5 border-t border-black/[0.08] dark:border-white/[0.08] flex items-center justify-end gap-2 bg-[#FBFBFD] dark:bg-[#18181C]">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3.5 py-2 rounded-lg text-xs font-medium border border-black/[0.08] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300"
-          >
-            {lang === "bn" ? "বাতিল" : "Cancel"}
-          </button>
-          <button
-            type="submit"
-            form="generate-bills-form"
-            disabled={submitting || selectedFlats.size === 0}
-            className="px-4 py-2 rounded-lg bg-[#007AFF] hover:bg-[#0066D6] text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center gap-1.5"
-          >
-            {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            <span>
-              {lang === "bn" ? "বিল প্রকাশ করুন" : `Generate ${selectedFlats.size} Bill(s)`}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-fg">
+              Flats Checklist ({selectedFlats.size} selected)
             </span>
-          </button>
+            <div className="flex items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={handleSelectAllUnpaid}
+                className="text-primary hover:underline font-semibold"
+              >
+                Select All
+              </button>
+              <span className="text-fg-muted">•</span>
+              <button
+                type="button"
+                onClick={() => setSelectedFlats(new Set())}
+                className="text-fg-muted hover:text-fg hover:underline font-medium"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+
+          {flats.length === 0 ? (
+            <div className="p-6 text-center rounded-card border border-dashed border-outline-variant text-xs text-fg-muted">
+              No residential flats found yet. Add flats in /flats or approve members first.
+            </div>
+          ) : (
+            <div className="rounded-card border border-outline-variant bg-surface-container-lowest divide-y divide-outline-variant">
+              {flats.map((f) => {
+                const existing = existingByFlat[f.flatNumber];
+                const isPaid = existing?.status === "paid";
+                const checked = selectedFlats.has(f.flatNumber);
+                const isVacant = vacantFlats.has(f.flatNumber);
+                const previewTotal = computeServiceBillTotal({
+                  baseCharge: numBase,
+                  wasaShare: numWasa,
+                  generatorShare: numGen,
+                  otherCharge: numOther,
+                  isVacant,
+                  vacantDiscountPercent: numDiscount,
+                });
+
+                return (
+                  <div
+                    key={f.flatNumber}
+                    className={`px-3 py-2.5 flex items-center justify-between gap-2 text-xs ${
+                      isPaid ? "opacity-60 bg-success/5" : ""
+                    }`}
+                  >
+                    <label className="flex items-center gap-2.5 min-w-0 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        disabled={isPaid}
+                        checked={checked}
+                        onChange={() => toggleFlat(f.flatNumber)}
+                        className="w-4 h-4 rounded border-outline text-primary focus:ring-primary"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-fg tabular-nums">
+                            Flat {toLocaleDigits(f.flatNumber, lang)}
+                          </span>
+                          {isPaid && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-success/15 text-success text-[10px] font-semibold">
+                              <CheckCircle2 className="w-2.5 h-2.5" />
+                              Paid (Locked)
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-fg-muted truncate max-w-[180px]">
+                          {f.residentLabel}
+                        </div>
+                      </div>
+                    </label>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={isPaid}
+                        onClick={() => toggleVacant(f.flatNumber)}
+                        className={`px-2 py-1 rounded-md text-[10px] font-semibold border transition-colors ${
+                          isVacant
+                            ? "border-warning/40 bg-warning/10 text-warning"
+                            : "border-outline-variant text-fg-muted hover:text-fg"
+                        }`}
+                      >
+                        {isVacant ? `Vacant (-${numDiscount}%)` : "Occupied"}
+                      </button>
+                      <span className="font-semibold text-fg tabular-nums min-w-[70px] text-right">
+                        {isPaid
+                          ? formatTaka(existing.totalDue, lang)
+                          : formatTaka(previewTotal, lang)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
-      </aside>
-    </div>
+      </form>
+
+      <div className="px-5 py-3.5 border-t border-outline-variant flex items-center justify-end gap-2.5 bg-surface-container-low shrink-0">
+        <Button type="button" variant="outline" size="md" onClick={onClose}>
+          {lang === "bn" ? "বাতিল" : "Cancel"}
+        </Button>
+        <Button
+          type="submit"
+          form="generate-bills-form"
+          variant="primary"
+          size="md"
+          disabled={selectedFlats.size === 0}
+          loading={submitting}
+        >
+          {lang === "bn" ? "বিল প্রকাশ করুন" : `Generate ${selectedFlats.size} Bill(s)`}
+        </Button>
+      </div>
+    </AccessibleDialog>
   );
 }

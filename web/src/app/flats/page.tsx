@@ -10,6 +10,12 @@ import { useI18n } from "@/context/I18nContext";
 import { getAssignedFlats, getRoleFlags } from "@/lib/rbac";
 import { getBdMobileError, normalizeBdMobileInput } from "@/lib/phoneValidation";
 import AppShell from "@/components/AppShell";
+import { Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import { StatusBanner } from "@/components/ui/StatusBanner";
+import { EmptyStateCard } from "@/components/ui/EmptyStateCard";
+import { AccessibleDialog, DialogCloseButton } from "@/components/ui/AccessibleDialog";
+import { FormField, oeInputClass } from "@/components/ui/FormField";
 import {
   Building,
   Plus,
@@ -18,7 +24,6 @@ import {
   Calendar,
   Loader2,
   Users,
-  AlertCircle,
 } from "lucide-react";
 
 interface FlatRecord {
@@ -262,8 +267,8 @@ export default function FlatsPage() {
 
   if (authLoading || (!user && !authLoading) || isTenant || profile?.mustChangePassword) {
     return (
-      <div className="min-h-screen bg-[#FBFBFD] dark:bg-[#0B0B0D] flex items-center justify-center">
-        <Loader2 className="w-7 h-7 animate-spin text-[#007AFF]" />
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="w-7 h-7 animate-spin text-primary" />
       </div>
     );
   }
@@ -272,32 +277,34 @@ export default function FlatsPage() {
     <AppShell title={t("flatsTitle")} subtitle={t("flatsSubtitle")}>
       <div className="space-y-5">
         {/* Header */}
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-[#26262c]">
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-outline-variant">
           <div>
-            <div className="flex items-center gap-2">
-              <div className="p-2 rounded-lg bg-[#007AFF] text-white">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-icon bg-secondary-container text-on-secondary-container">
                 <Building className="w-4 h-4" />
               </div>
-              <h2 className="text-xl font-bold text-slate-900 dark:text-zinc-100 tracking-tight">
+              <h2 className="text-xl font-bold text-fg tracking-tight">
                 {t("flatsTitle")}
               </h2>
             </div>
-            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
+            <p className="text-xs text-fg-muted mt-1">
               {t("flatsSubtitle")}
             </p>
           </div>
 
           <div className="flex items-center gap-2">
             {canManageFlats ? (
-              <button
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                leftIcon={<Plus className="w-4 h-4" />}
                 onClick={() => handleOpenEdit()}
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-[#007AFF] hover:bg-[#0062cc] text-white rounded-lg text-xs font-semibold transition-colors"
               >
-                <Plus className="w-4 h-4" />
-                <span>{t("addFlat")}</span>
-              </button>
+                {t("addFlat")}
+              </Button>
             ) : (
-              <span className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-[#1c1c21] border border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-300 text-xs font-semibold">
+              <span className="px-3 py-1.5 rounded-pill bg-surface-container-high border border-outline-variant text-fg-muted text-xs font-semibold">
                 Read-Only Directory
               </span>
             )}
@@ -306,48 +313,89 @@ export default function FlatsPage() {
 
         {/* Visible Firestore Query Error Banner */}
         {queryError && (
-          <div className="p-4 rounded-2xl bg-red-50 border border-red-300 text-red-800 flex items-start gap-3 shadow-sm">
-            <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-            <div className="text-xs space-y-1 break-all">
-              <div className="font-bold text-red-900">Firestore Query Error</div>
-              <p className="font-mono">{queryError}</p>
-            </div>
-          </div>
+          <StatusBanner variant="error" title="Firestore Query Error" message={queryError} />
         )}
 
         {/* Search Bar & Summary */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="relative w-full sm:w-72">
             <input
               type="text"
+              aria-label="Search flats"
               placeholder="Search unit, owner, tenant, phone..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none"
+              className={`${oeInputClass} pl-9`}
             />
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <Search className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2" />
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-slate-600 font-semibold">
-            <Users className="w-4 h-4 text-sky-700" />
-            <span>Total Units: <strong>{flats.length}</strong></span>
+          <div className="flex items-center gap-2 text-xs text-fg-muted font-semibold">
+            <Users className="w-4 h-4 text-primary" />
+            <span>Total Units: <strong className="text-fg">{flats.length}</strong></span>
           </div>
         </div>
 
-        {/* Flats Table */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          {loading ? (
-            <div className="py-16 flex justify-center text-slate-400">
-              <Loader2 className="w-6 h-6 animate-spin text-sky-700" />
+        {/* Flats Table / Mobile Cards */}
+        {loading ? (
+          <StatusBanner variant="loading" message="Loading flat units..." />
+        ) : filteredFlats.length === 0 ? (
+          <EmptyStateCard
+            icon={<Building className="w-6 h-6" />}
+            title={flats.length === 0 ? t("noFlats") : "No flats match your search criteria."}
+          />
+        ) : (
+          <Card padding="none" className="overflow-hidden">
+            {/* Mobile Cards */}
+            <div className="md:hidden divide-y divide-outline-variant">
+              {filteredFlats.map((flat) => (
+                <div key={flat.id} className="p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-1 rounded-pill bg-secondary-container text-on-secondary-container font-bold text-sm tabular-nums">
+                      {flat.flatId}
+                    </span>
+                    {canManageFlats && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleOpenEdit(flat)}
+                      >
+                        Edit
+                      </Button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <div className="text-[10px] uppercase text-fg-muted">{t("owner")}</div>
+                      <div className="font-semibold text-fg">{flat.ownerName || "Unassigned"}</div>
+                      {flat.ownerPhone && (
+                        <div className="text-fg-muted font-mono">{flat.ownerPhone}</div>
+                      )}
+                    </div>
+                    <div>
+                      <div className="text-[10px] uppercase text-fg-muted">{t("activeTenant")}</div>
+                      <div className="font-semibold text-fg">
+                        {flat.tenantName || "Vacant / Owner"}
+                      </div>
+                      {flat.tenantPhone && (
+                        <div className="text-fg-muted font-mono">{flat.tenantPhone}</div>
+                      )}
+                    </div>
+                  </div>
+                  {formatMoveInDateValue(flat.tenantMoveInDate) && (
+                    <div className="text-xs text-fg-muted font-mono">
+                      {t("moveInDate")}: {formatMoveInDateValue(flat.tenantMoveInDate)}
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
-          ) : filteredFlats.length === 0 ? (
-            <div className="py-12 text-center text-xs text-slate-400">
-              {flats.length === 0 ? t("noFlats") : "No flats match your search criteria."}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 uppercase tracking-wider text-[10px]">
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead className="bg-surface-container-low text-fg-muted font-bold border-b border-outline-variant uppercase tracking-wider text-[10px]">
                   <tr>
                     <th className="py-3.5 px-4">{t("flatUnit")}</th>
                     <th className="py-3.5 px-4">{t("owner")}</th>
@@ -358,19 +406,19 @@ export default function FlatsPage() {
                     {canManageFlats && <th className="py-3.5 px-4 text-right">{t("actions")}</th>}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-800">
+                <tbody className="divide-y divide-outline-variant text-fg">
                   {filteredFlats.map((flat) => (
-                    <tr key={flat.id} className="hover:bg-slate-50/60">
-                      <td className="py-3 px-4 font-black text-sky-900 text-sm">
+                    <tr key={flat.id} className="hover:bg-surface-container-low/60 transition-colors">
+                      <td className="py-3 px-4 font-bold text-primary text-sm">
                         {flat.flatId}
                       </td>
-                      <td className="py-3 px-4 font-semibold text-slate-900">
-                        {flat.ownerName || <span className="text-slate-400 font-normal">Unassigned</span>}
+                      <td className="py-3 px-4 font-semibold text-fg">
+                        {flat.ownerName || <span className="text-fg-muted font-normal">Unassigned</span>}
                       </td>
-                      <td className="py-3 px-4 text-slate-600">
+                      <td className="py-3 px-4 text-fg-muted">
                         {flat.ownerPhone ? (
                           <span className="flex items-center gap-1 font-mono">
-                            <Phone className="w-3 h-3 text-slate-400" />
+                            <Phone className="w-3 h-3 text-fg-muted" />
                             {flat.ownerPhone}
                           </span>
                         ) : (
@@ -379,32 +427,34 @@ export default function FlatsPage() {
                       </td>
                       <td className="py-3 px-4">
                         {flat.tenantName ? (
-                          <span className="font-semibold text-slate-900">{flat.tenantName}</span>
+                          <span className="font-semibold text-fg">{flat.tenantName}</span>
                         ) : (
-                          <span className="text-[11px] font-medium text-slate-400">Vacant / Owner Occupied</span>
+                          <span className="text-[11px] font-medium text-fg-muted">Vacant / Owner Occupied</span>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-slate-600">
+                      <td className="py-3 px-4 text-fg-muted">
                         {flat.tenantPhone ? (
                           <span className="flex items-center gap-1 font-mono">
-                            <Phone className="w-3 h-3 text-slate-400" />
+                            <Phone className="w-3 h-3 text-fg-muted" />
                             {flat.tenantPhone}
                           </span>
                         ) : (
                           "—"
                         )}
                       </td>
-                      <td className="py-3 px-4 font-mono text-[11px] text-slate-600">
+                      <td className="py-3 px-4 font-mono text-[11px] text-fg-muted">
                         {formatMoveInDateValue(flat.tenantMoveInDate) || "—"}
                       </td>
                       {canManageFlats && (
                         <td className="py-3 px-4 text-right">
-                          <button
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
                             onClick={() => handleOpenEdit(flat)}
-                            className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold text-[11px] transition-all"
                           >
                             Edit
-                          </button>
+                          </Button>
                         </td>
                       )}
                     </tr>
@@ -412,126 +462,133 @@ export default function FlatsPage() {
                 </tbody>
               </table>
             </div>
-          )}
-        </div>
+          </Card>
+        )}
       </div>
 
       {/* Edit / Add Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-6 border border-slate-200">
-            <h3 className="text-lg font-bold text-slate-900 mb-1">{t("addFlat")}</h3>
-            <p className="text-xs text-slate-500 mb-4">{t("flatsSubtitle")}</p>
-
-            {errorMsg && (
-              <div className="mb-3 p-3 rounded-lg bg-red-50 text-red-700 text-xs font-semibold">
-                {errorMsg}
-              </div>
-            )}
-
-            <form onSubmit={handleSaveFlat} className="space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {t("flatUnit")} *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. 4A or UNIT 5B"
-                  value={modalFlatId}
-                  onChange={(e) => setModalFlatId(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs uppercase font-black focus:ring-2 focus:ring-sky-600 focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">{t("owner")}</label>
-                  <input
-                    type="text"
-                    placeholder="Full Name"
-                    value={modalOwnerName}
-                    onChange={(e) => setModalOwnerName(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">{t("ownerPhone")}</label>
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    maxLength={11}
-                    placeholder="017XXXXXXXX"
-                    value={modalOwnerPhone}
-                    onChange={(e) => setModalOwnerPhone(normalizeBdMobileInput(e.target.value))}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none tabular-nums"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">{t("activeTenant")}</label>
-                  <input
-                    type="text"
-                    placeholder="Full Name"
-                    value={modalTenantName}
-                    onChange={(e) => setModalTenantName(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">{t("tenantPhone")}</label>
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    maxLength={11}
-                    placeholder="017XXXXXXXX"
-                    value={modalTenantPhone}
-                    onChange={(e) => setModalTenantPhone(normalizeBdMobileInput(e.target.value))}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none tabular-nums"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {t("moveInDate")} (Tenant History Boundary)
-                </label>
-                <div className="relative">
-                  <input
-                    type="date"
-                    value={modalMoveInDate}
-                    onChange={(e) => setModalMoveInDate(e.target.value)}
-                    className="w-full px-3 py-2 pl-9 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-sky-600 focus:outline-none"
-                  />
-                  <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                </div>
-                <p className="text-[10px] text-slate-400 mt-1">
-                  * Tenants can only see maintenance tickets created on or after this move-in date.
-                </p>
-              </div>
-
-              <div className="flex gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl"
-                >
-                  {t("cancel")}
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="flex-1 py-2 bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold rounded-xl disabled:opacity-50 flex items-center justify-center gap-1"
-                >
-                  {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : t("saveFlat")}
-                </button>
-              </div>
-            </form>
+      <AccessibleDialog
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        titleId="flat-modal-title"
+        maxWidthClass="max-w-md"
+      >
+        <div className="p-6 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 id="flat-modal-title" className="text-lg font-bold text-fg">
+                {t("addFlat")}
+              </h3>
+              <p className="text-xs text-fg-muted">{t("flatsSubtitle")}</p>
+            </div>
+            <DialogCloseButton onClick={() => setShowModal(false)} />
           </div>
+
+          {errorMsg && <StatusBanner variant="error" message={errorMsg} />}
+
+          <form onSubmit={handleSaveFlat} className="space-y-3.5">
+            <FormField id="flat-unit-input" label={t("flatUnit")} required>
+              <input
+                id="flat-unit-input"
+                type="text"
+                required
+                placeholder="e.g. 4A or UNIT 5B"
+                value={modalFlatId}
+                onChange={(e) => setModalFlatId(e.target.value)}
+                className={`${oeInputClass} uppercase font-bold`}
+              />
+            </FormField>
+
+            <div className="grid grid-cols-2 gap-3">
+              <FormField id="flat-owner-name" label={t("owner")}>
+                <input
+                  id="flat-owner-name"
+                  type="text"
+                  placeholder="Full Name"
+                  value={modalOwnerName}
+                  onChange={(e) => setModalOwnerName(e.target.value)}
+                  className={oeInputClass}
+                />
+              </FormField>
+              <FormField id="flat-owner-phone" label={t("ownerPhone")}>
+                <input
+                  id="flat-owner-phone"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={11}
+                  placeholder="017XXXXXXXX"
+                  value={modalOwnerPhone}
+                  onChange={(e) => setModalOwnerPhone(normalizeBdMobileInput(e.target.value))}
+                  className={`${oeInputClass} tabular-nums`}
+                />
+              </FormField>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <FormField id="flat-tenant-name" label={t("activeTenant")}>
+                <input
+                  id="flat-tenant-name"
+                  type="text"
+                  placeholder="Full Name"
+                  value={modalTenantName}
+                  onChange={(e) => setModalTenantName(e.target.value)}
+                  className={oeInputClass}
+                />
+              </FormField>
+              <FormField id="flat-tenant-phone" label={t("tenantPhone")}>
+                <input
+                  id="flat-tenant-phone"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={11}
+                  placeholder="017XXXXXXXX"
+                  value={modalTenantPhone}
+                  onChange={(e) => setModalTenantPhone(normalizeBdMobileInput(e.target.value))}
+                  className={`${oeInputClass} tabular-nums`}
+                />
+              </FormField>
+            </div>
+
+            <FormField
+              id="flat-move-in-date"
+              label={`${t("moveInDate")} (Tenant History Boundary)`}
+              hint="* Tenants can only see maintenance tickets created on or after this move-in date."
+            >
+              <div className="relative">
+                <input
+                  id="flat-move-in-date"
+                  type="date"
+                  value={modalMoveInDate}
+                  onChange={(e) => setModalMoveInDate(e.target.value)}
+                  className={`${oeInputClass} pl-9`}
+                />
+                <Calendar className="w-4 h-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2" />
+              </div>
+            </FormField>
+
+            <div className="flex gap-2.5 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                fullWidth
+                onClick={() => setShowModal(false)}
+              >
+                {t("cancel")}
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="md"
+                fullWidth
+                loading={submitting}
+              >
+                {t("saveFlat")}
+              </Button>
+            </div>
+          </form>
         </div>
-      )}
+      </AccessibleDialog>
     </AppShell>
   );
 }

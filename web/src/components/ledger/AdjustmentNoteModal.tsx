@@ -4,7 +4,10 @@ import React, { useState } from "react";
 import { doc, setDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useToast } from "@/components/ToastProvider";
-import { FileBadge, X } from "lucide-react";
+import { AccessibleDialog, DialogCloseButton } from "@/components/ui/AccessibleDialog";
+import { FormField, oeInputClass, oeTextareaClass } from "@/components/ui/FormField";
+import { Button } from "@/components/ui/Button";
+import { FileBadge } from "lucide-react";
 
 interface AdjustmentNoteModalProps {
   open: boolean;
@@ -77,22 +80,23 @@ export default function AdjustmentNoteModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white dark:bg-[#141417] rounded-2xl border border-slate-200 dark:border-[#26262c] p-6">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <FileBadge className="w-5 h-5 text-[#007AFF]" />
-            <h3 className="text-base font-bold text-slate-900 dark:text-zinc-100">
+    <AccessibleDialog
+      open={open}
+      onClose={onClose}
+      titleId="adjustment-note-title"
+      maxWidthClass="max-w-md"
+    >
+      <div className="p-6 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-icon bg-secondary-container text-primary flex items-center justify-center shrink-0">
+              <FileBadge className="w-4 h-4" />
+            </div>
+            <h3 id="adjustment-note-title" className="text-base font-bold text-fg">
               {titleLabel}
             </h3>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <DialogCloseButton onClick={onClose} />
         </div>
 
         <form onSubmit={handleSave} className="space-y-3.5">
@@ -102,12 +106,12 @@ export default function AdjustmentNoteModal({
                 key={tp}
                 type="button"
                 onClick={() => setAdjType(tp)}
-                className={`py-2 rounded-lg text-xs font-semibold border capitalize ${
+                className={`min-h-touch py-2 rounded-button text-xs font-semibold border capitalize transition-colors ${
                   adjType === tp
                     ? tp === "credit"
-                      ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300"
-                      : "border-red-500 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300"
-                    : "border-slate-200 dark:border-[#26262c] text-slate-600 dark:text-zinc-400"
+                      ? "border-success bg-success/10 text-success"
+                      : "border-danger bg-danger/10 text-danger"
+                    : "border-outline-variant text-fg-muted hover:text-fg"
                 }`}
               >
                 {tp === "credit" ? "Credit (+)" : "Debit (−)"}
@@ -115,65 +119,51 @@ export default function AdjustmentNoteModal({
             ))}
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-              {amountLabel} *
-            </label>
+          <FormField id="adj-amount" label={amountLabel} required>
             <input
+              id="adj-amount"
               type="number"
               required
               placeholder="e.g. 1500"
               value={adjAmount}
               onChange={(e) => setAdjAmount(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#19191d] text-xs font-mono font-bold text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
+              className={`${oeInputClass} font-mono font-bold tabular-nums`}
             />
-          </div>
+          </FormField>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-              {linkedTicketLabel}
-            </label>
+          <FormField id="adj-ticket-id" label={linkedTicketLabel}>
             <input
+              id="adj-ticket-id"
               type="text"
               placeholder="Optional ticket ID"
               value={adjTicketId}
               onChange={(e) => setAdjTicketId(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#19191d] text-xs font-mono text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
+              className={`${oeInputClass} font-mono`}
             />
-          </div>
+          </FormField>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-              {reasonLabel} *
-            </label>
+          <FormField id="adj-reason" label={reasonLabel} required>
             <textarea
+              id="adj-reason"
               required
               rows={3}
               placeholder="Explain adjustment or petty cash settlement..."
               value={adjReason}
               onChange={(e) => setAdjReason(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#26262c] bg-slate-50 dark:bg-[#19191d] text-xs text-slate-900 dark:text-zinc-100 focus:ring-2 focus:ring-[#007AFF] focus:outline-none"
+              className={oeTextareaClass}
             />
-          </div>
+          </FormField>
 
-          <div className="flex gap-2 pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 py-2 rounded-lg border border-slate-200 dark:border-[#26262c] text-xs font-semibold text-slate-700 dark:text-zinc-300"
-            >
+          <div className="flex gap-2.5 pt-1">
+            <Button type="button" variant="outline" size="md" fullWidth onClick={onClose}>
               {cancelLabel}
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="flex-1 py-2 rounded-lg bg-[#007AFF] hover:bg-[#0062cc] text-white text-xs font-semibold disabled:opacity-50"
-            >
-              {submitting ? "Saving..." : commitLabel}
-            </button>
+            </Button>
+            <Button type="submit" variant="primary" size="md" fullWidth loading={submitting}>
+              {commitLabel}
+            </Button>
           </div>
         </form>
       </div>
-    </div>
+    </AccessibleDialog>
   );
 }
