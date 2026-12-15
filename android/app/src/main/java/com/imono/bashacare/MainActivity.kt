@@ -85,27 +85,10 @@ fun BashaCareMainApp(
     // Determine initial route based on Auth and Membership State
     val isVerified = firebaseUser?.isEmailVerified == true ||
             firebaseUser?.providerData?.any { it.providerId == "google.com" } == true ||
-            firebaseUser?.email?.lowercase()?.endsWith("@bashacare.demo") == true
+            firebaseUser?.email?.lowercase()?.endsWith("@bashacare.demo") == true ||
+            (BuildConfig.USE_EMULATOR && firebaseUser?.email?.lowercase()?.endsWith("@bashacare.test") == true)
 
-    val loadedUser = userDoc
-    val startDestination = when {
-        firebaseUser == null -> "login"
-        !isVerified -> "verify_email"
-        loadedUser == null -> "loading"
-        loadedUser.mustChangePassword -> "complete_profile"
-        loadedUser.memberships.isEmpty() -> "onboarding"
-        else -> {
-            val bId = viewModel.resolveActiveBuildingId(loadedUser)
-            val m = loadedUser.memberships[bId]
-            when {
-                bId.isEmpty() || m == null -> "onboarding"
-                m.status.lowercase() != "approved" -> "pending_approval"
-                m.isPureManagerRole() -> "manager_home"
-                m.isAdminRole() -> if (m.hasResidentialFlat() && roleViewMode == RoleViewMode.RESIDENT) "resident_home" else "manager_home"
-                else -> "resident_home"
-            }
-        }
-    }
+
 
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, firebaseUser?.uid, userDoc) {
@@ -126,13 +109,44 @@ fun BashaCareMainApp(
         }
     }
 
-    LaunchedEffect(firebaseUser, isVerified, userDoc?.mustChangePassword) {
-        if (firebaseUser != null && isVerified && userDoc?.mustChangePassword == true) {
+    LaunchedEffect(firebaseUser?.uid, isVerified, userDoc, roleViewMode) {
+        if (firebaseUser == null) {
             val currentRoute = navController.currentDestination?.route
-            if (currentRoute != null && currentRoute != "complete_profile") {
-                navController.navigate("complete_profile") {
-                    popUpTo(0) { inclusive = true }
-                }
+            if (currentRoute != null && currentRoute != "login" && currentRoute != "register") {
+                navController.navigate("login") { popUpTo(0) { inclusive = true } }
+            }
+            return@LaunchedEffect
+        }
+        if (!isVerified) {
+            val currentRoute = navController.currentDestination?.route
+            if (currentRoute != "verify_email") {
+                navController.navigate("verify_email") { popUpTo(0) { inclusive = true } }
+            }
+            return@LaunchedEffect
+        }
+        val u = userDoc ?: return@LaunchedEffect
+        if (u.mustChangePassword) {
+            val currentRoute = navController.currentDestination?.route
+            if (currentRoute != "complete_profile") {
+                navController.navigate("complete_profile") { popUpTo(0) { inclusive = true } }
+            }
+            return@LaunchedEffect
+        }
+
+        val bId = viewModel.resolveActiveBuildingId(u)
+        val m = u.memberships[bId]
+        val targetRoute = when {
+            u.memberships.isEmpty() || bId.isEmpty() || m == null -> "onboarding"
+            m.status.lowercase() != "approved" -> "pending_approval"
+            m.isPureManagerRole() -> "manager_home"
+            m.isAdminRole() -> if (m.hasResidentialFlat() && roleViewMode == RoleViewMode.RESIDENT) "resident_home" else "manager_home"
+            else -> "resident_home"
+        }
+
+        val currentRoute = navController.currentDestination?.route
+        if (currentRoute == null || currentRoute == "login" || currentRoute == "verify_email") {
+            navController.navigate(targetRoute) {
+                popUpTo(0) { inclusive = true }
             }
         }
     }
@@ -231,15 +245,10 @@ fun BashaCareMainApp(
                 )
             }
             else -> {
-                if (startDestination == "loading") {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                } else {
-            NavHost(
-                navController = navController,
-                startDestination = startDestination
-            ) {
+                NavHost(
+                    navController = navController,
+                    startDestination = "login"
+                ) {
                 composable("login") {
                     LoginScreen(
                         viewModel = viewModel,
@@ -533,9 +542,8 @@ fun BashaCareMainApp(
                     )
                 }
             }
-            }
-            }
         }
     }
+}
 }
 }

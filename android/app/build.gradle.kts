@@ -16,17 +16,29 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        val apiBaseUrl = ((project.findProperty("BASHACARE_API_BASE_URL") as? String)
-            ?.takeIf { it.isNotBlank() }
-            ?: "https://bashacare-web.vercel.app").trimEnd('/')
-
-        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
-
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
+        val useEmulator = (project.findProperty("BASHACARE_USE_EMULATOR") as? String)
+            ?.equals("true", ignoreCase = true) == true
+        val customApiBaseUrl = (project.findProperty("BASHACARE_API_BASE_URL") as? String)
+            ?.trim()
+            ?.trimEnd('/')
+
+        debug {
+            val debugApiBaseUrl = customApiBaseUrl?.takeIf { it.isNotBlank() }
+                ?: if (useEmulator) "http://10.0.2.2:3000" else "https://bashacare-web.vercel.app"
+            buildConfigField("String", "API_BASE_URL", "\"$debugApiBaseUrl\"")
+            buildConfigField("Boolean", "USE_EMULATOR", if (useEmulator) "true" else "false")
+            buildConfigField("String", "FIREBASE_EMULATOR_HOST", if (useEmulator) "\"10.0.2.2\"" else "\"\"")
+        }
         release {
+            val releaseApiBaseUrl = customApiBaseUrl?.takeIf { it.isNotBlank() }
+                ?: "https://bashacare-web.vercel.app"
+            buildConfigField("String", "API_BASE_URL", "\"$releaseApiBaseUrl\"")
+            buildConfigField("Boolean", "USE_EMULATOR", "false")
+            buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

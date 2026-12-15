@@ -5,7 +5,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Android%20(Kotlin)%20%2B%20Web%20(Next.js%2014)-007AFF?style=flat-square)](#11-tech-stack-summary)
 [![Backend](https://img.shields.io/badge/Backend-Firebase%20Spark%20%2B%20Vercel%20Node.js-10B981?style=flat-square)](#7-system-architecture--monorepo-structure)
 [![Accessibility](https://img.shields.io/badge/Accessibility-EN%20%2F%20%E0%A6%AC%E0%A6%BE%E0%A6%82%E0%A6%B2%E0%A6%BE%20%7C%20A--%20A%20A%2B%20%7C%20TTS-F59E0B?style=flat-square)](#6-complete-feature-breakdown)
-[![Tests](https://img.shields.io/badge/Android%20JVM%20Tests-47%20Passed%20(9%20Suites)-16A34A?style=flat-square)](#13-testing-engineering-challenges-solved--future-roadmap)
+[![Tests](https://img.shields.io/badge/Android%20JVM%20Tests-69%20Passed%20(15%20Suites)-16A34A?style=flat-square)](#13-testing-engineering-challenges-solved--future-roadmap)
 
 | Academic Submission Metadata | Details |
 | :--- | :--- |
@@ -84,6 +84,8 @@ All seeded demo resident/manager accounts share the password **`BashaCare@2026`*
 | **Tenant** *(Pending Approval)* | Sajjad Hossain | `7B` | `<ENTER_APARTMENT_CODE>` | `01819-332211` (`01819332211`) | `sajjad.7b@bashacare.demo` (`sajjad_7b`) | `BashaCare@2026` | Pending join request gating (`PendingApprovalScreen`); approve/reject flow |
 
 > **Note:** On a brand-new Firebase project, sign up via `/register` or `/onboarding` -> **Register New Building** to become the Founding Admin (`BSH-XXXX` code auto-generated), then click **Settings -> Admin Utilities -> Seed Dhaka Demo Data** to provision all 8 accounts above plus 8 flats, 14 realistic Dhaka tickets, 6 notices, service bills, diesel logs, payroll, and maintenance schedules in one click.
+
+> **Local Emulator Demo:** For offline evaluation with `firebase emulators:start --only auth,firestore --project demo-bashacare-s1`, run `node web/scripts/seed-emulator.mjs` to create isolated building `bldg_demo` (Code: `DEMO1234`) with `admin@bashacare.test`, `manager@bashacare.test`, `owner@bashacare.test`, and `tenant@bashacare.test` (password: `Password123!`). Never run demo seeders against production buildings.
 
 ### 2-Minute Evaluator Walkthrough
 
@@ -230,22 +232,22 @@ BashaCare/
 │   ├── app/build.gradle.kts          # Compiles API_BASE_URL (https://bashacare-web.vercel.app), Compose, Room, WorkManager
 │   └── app/src/
 │       ├── main/java/com/imono/bashacare/
-│       │   ├── data/local/           # AppDatabase (v3), CacheEntities, CacheDao, PendingSyncDao, PendingMediaQueue, SyncWorker
+│       │   ├── data/local/           # AppDatabase (v4 + legacy quarantine), CacheEntities, CacheDao, PendingSyncDao, PendingMediaQueue, SyncWorker
 │       │   ├── data/model/           # Safe Firestore document mappers (Models.kt, AccountingModels.kt)
 │       │   ├── data/repository/      # Auth, Building, Invite, Notice, Ticket, TicketMedia, Accounting repositories
 │       │   ├── ui/components/        # BashaCarePhotoComponents, TicketPhotoComponents, RepairProgressTracker, IMonoAttribution
 │       │   ├── ui/screens/           # Auth, Onboarding, AdminFusedHome, ResidentScreens, ManagerScreens, ServiceBilling, Operations, BillsLedger, AccountTab
 │       │   ├── ui/viewmodel/         # MainViewModel (state flows, upload stage telemetry, immediate + offline upload orchestration)
-│       │   ├── util/                 # BashaCareImageCompressor, MediaPickerHelper, DomainMath, PhoneValidation, SpeechHelper, ReceiptPdfHelper
+│       │   ├── util/                 # BashaCareImageCompressor, MediaPickerHelper, DomainMath, PhoneValidation, SpeechHelper, PdfService, PaymentSessionManager, FirebaseEmulatorConfig
 │       │   └── worker/               # MediaClosureSyncWorker (Mutex-locked non-blocking background photo & OTP sync)
-│       └── test/java/com/imono/bashacare/  # 9 JUnit test suites (47 tests total)
+│       └── test & androidTest/       # 15 JUnit JVM suites (69 tests incl. sqlite-jdbc) + instrumented Room v3->v4 tests
 ├── web/                              # Next.js 14 App Router Web Portal + Vercel Serverless APIs
-│   ├── next.config.mjs               # Remote ImageKit CDN pattern (`ik.imagekit.io`)
-│   ├── package.json                  # Pinned dependencies (`firebase-admin@12.7.0`, `next@14.2.18`, `resend`, `xlsx`, `jspdf`)
-│   ├── scripts/test-domain.mjs       # Zero-dep Node test suite verifying shared domain calculations & phone regex
+│   ├── next.config.mjs               # ImageKit CDN pattern (`ik.imagekit.io`), `@sparticuz/chromium-min`, bundled Bengali PDF fonts
+│   ├── package.json                  # Pinned dependencies (`firebase-admin@12.7.0`, `next@14.2.18`, `puppeteer-core`, `qrcode`, `resend`, `xlsx`)
+│   ├── scripts/                      # Automated policy, security emulator, ticket chat emulator, PDF E2E & `seed-emulator.mjs`
 │   └── src/
-│       ├── app/                      # App Router pages (/, /login, /register, /dashboard, /tickets, /billing, /operations, /notices, /flats, /ledger, /members, /settings, etc.)
-│       ├── app/api/                  # 11 Node.js serverless endpoints (auth, upload-sign, close-gate, verify-receipt, invite-member, verify-bill-payment, digest, tts)
+│       ├── app/                      # App Router pages (/, /login, /register, /dashboard, /tickets, /billing, /operations, /notices, /flats, /ledger, /members, /settings, /verify/document/[token])
+│       ├── app/api/                  # 21 Node.js serverless endpoints (auth, tickets/otp, tickets/conversation*, documents/pdf|verify|branding, bkash/*, billing, digest, tts)
 │       ├── components/               # AppShell, CommandPalette, CreateTicketModal, TicketDrawer, TicketsView, Ledger/Billing/Operations drawers
 │       ├── context/                  # AuthContext, WorkspaceDataContext, I18nContext, PreferencesContext, SeniorPreferencesContext
 │       └── lib/                      # serverAuth.ts, firebaseAdmin.ts, constants.ts, domainMath.ts, imageCompression.ts, imageUpload.ts, zendSms.ts, exportUtils.ts
@@ -294,23 +296,20 @@ BashaCare/
 
 ---
 
-## 9. Backend REST API Reference (All 11 Endpoints)
+## 9. Backend REST API Reference (21 Serverless Endpoints)
 
-All routes run on the Node.js runtime (`web/src/app/api/**`) using Firebase Admin SDK and native `fetch()`.
+All routes run on the Node.js runtime (`web/src/app/api/**`) using Firebase Admin SDK and native `fetch()`. Highlights across the 21 endpoints:
 
-| Endpoint | Method | Auth / Role Guard | Purpose |
+| Endpoint Group | Method | Auth / Role Guard | Purpose |
 | :--- | :---: | :--- | :--- |
-| `/api/auth/phone-login` | `POST` | Public (Identity Toolkit credential check) | Authenticates 11-digit BD phone + password and returns a Firebase Custom Token (`403 ACCOUNT_NOT_ACTIVATED` if OTP setup pending) |
-| `/api/auth/sms-otp/send` | `POST` | Public (Pre-checks registration & rate limits) | Dispatches 6-digit OTP via ZendSMS (`activate`, `reset_password`, `emergency_login`) with 60s cooldown, 6/day limit & SHA-256 hash |
-| `/api/auth/sms-otp/verify` | `POST` | Public (`crypto.timingSafeEqual` hash verify) | Validates 6-digit OTP (5-attempt cap, 5-min expiry), activates/updates Auth password, links memberships & mints Custom Token |
-| `/api/imagekit/auth` | `GET` | `Authorization: Bearer <idToken>` | Fallback endpoint minting short-lived HMAC-SHA1 ImageKit upload signatures |
-| `/api/upload-sign` | `POST` | Bearer + `requireBuildingRole` (`admin`, `manager`, `owner`, `tenant`) | Primary signing endpoint minting folder-scoped (`/bashacare/{buildingId}/tickets/{ticketId}`) ImageKit HMAC signatures |
-| `/api/tickets/close-gate` | `POST` | Bearer + `requireBuildingRole` (`admin`, `manager`; `admin_override` -> `admin` only) | Handles `mark_work_done`, `verify_otp` (enforcing receipt if `totalCost > 0`), `admin_override`, and Proof/Receipt array updates |
-| `/api/tickets/verify-receipt` | `POST` | Bearer + `requireBuildingRole` (`admin`, `owner`, `tenant` — **`manager` blocked `403`**) | Marks uploaded cash memo(s) as `"verified"` with verifier UID, name & timestamp (`owner`/`tenant` scoped to assigned flats) |
-| `/api/invite-member` | `POST` | Bearer + `requireBuildingRole` (`admin`, `manager` — manager restricted to `owner`/`tenant`) | Invites email (`Basha#XXXX` via Resend) or phone-only members, or merges extra `flatIds[]` onto existing accounts |
-| `/api/verify-bill-payment` | `POST` | Bearer + `requireBuildingRole` (`admin`, `manager`) | Atomically marks `service_bills/{billId}` paid in a Firestore transaction, creates `BC-YYYYMM-FLAT-XXXX`, and emails Resend receipt |
-| `/api/send-monthly-digest` | `POST` | Bearer + `requireBuildingRole` (**`admin` only**) | Generates & dispatches monthly income/expense & flat balance statements via Resend Batch API (`dryRun` HTML preview supported) |
-| `/api/tts` | `POST` | `Authorization: Bearer <idToken>` | Normalizes EN/বাংলা currency, flats & OTP digits; synthesizes audio via Azure AI Speech F0 or Gemini 3.8 Flash-Lite TTS |
+| `/api/auth/*` (`phone-login`, `sms-otp/send`, `sms-otp/verify`) | `POST` | Public / SHA-256 OTP (`timingSafeEqual`) | BD 11-digit phone+password login & ZendSMS OTP recovery/activation minting Firebase Custom Tokens |
+| `/api/upload-sign`, `/api/imagekit/auth` | `POST` / `GET` | Bearer + `requireBuildingRole` | Folder-scoped (`/bashacare/{buildingId}/tickets/{ticketId}`) ImageKit HMAC-SHA1 upload signatures |
+| `/api/tickets/otp` | `POST` / `GET` | Bearer + `requireBuildingRole` (`manager` **blocked `403`** on `GET`) | Server-seals 4-digit completion OTPs inside server-only `ticket_secrets/{id}`; never exposed to Managers |
+| `/api/tickets/close-gate`, `/api/tickets/verify-receipt` | `POST` | `close-gate`: `admin`/`manager`; `verify-receipt`: `admin`/`owner`/`tenant` (`manager` **`403`**) | Dual-gate repair closure (`mark_work_done`, `verify_otp`, `admin_override`) and cash memo audit separation |
+| `/api/tickets/conversation`, `.../message`, `.../read` | `POST` | Bearer + `authorizeTicketConversationCaller` | F1-W 1-to-1 ticket threads (`feedback_threads/ticket_{id}`), `clientMessageId` dedup & per-user `readAtByUid` |
+| `/api/documents/pdf`, `branding`, `verify` | `POST`/`GET`/`PUT` | Bearer + RBAC (`verify` public QR lookup) | F2-W 5 shared bilingual PDFs via Puppeteer/Chromium + HarfBuzz Bengali shaping & QR authenticity verification |
+| `/api/bkash/create`, `callback`, `sandbox-session` | `POST`/`GET` | Bearer + Server verification | Sandbox/simulator tokenized checkout clearly marked `isSandbox: true` (no real-money charges in academic build) |
+| `/api/invite-member`, `/api/verify-bill-payment`, `/api/send-monthly-digest`, `/api/tts` | `POST` | Bearer + `requireBuildingRole` (`digest`: `admin` only) | Member invite/merge, atomic `service_bills` receipt + email, Resend NRB digest, EN/বাংলা Neural TTS |
 
 ---
 
@@ -339,11 +338,11 @@ All routes run on the Node.js runtime (`web/src/app/api/**`) using Firebase Admi
 
 *Composite Indexes (`14` defined in `firebase/firestore.indexes.json`):* Indexed across `tickets` (4), `join_requests`, `flats`, `buildings`, `adjustment_notes`, `memberships` (2), `service_bills`, `building_expenses`, `bills`, and `invitations`.
 
-### 10.2 Android Offline Persistence (`AppDatabase` v3 & `PendingMediaQueue`)
-- **Room Database (`AppDatabase.kt`, `version = 3`):**
+### 10.2 Android Offline Persistence (`AppDatabase` v4 & `PendingMediaQueue`)
+- **Room Database (`AppDatabase.kt`, `version = 4`, `MIGRATION_3_4`):**
   - `tickets_cache` (`TicketEntity`): Caches full ticket metadata **plus** `issuePhotoUrlsJson`, `proofPhotoUrlsJson`, `receiptPhotoUrlsJson`, `receiptPhotoUrl`, `receiptUploadedAt`, `otpVerified`, `otpVerifiedAt`, and receipt verification audit columns so photos render reliably offline and online.
   - `notices_cache` (`NoticeEntity`): Caches building notices offline.
-  - `pending_sync` (`PendingSyncEntity`): Queues offline `CREATE_TICKET`, `UPDATE_TICKET`, `COMPLETE_JOB`, and `CREATE_NOTICE` mutations for `SyncWorker`.
+  - `pending_sync` (`PendingSyncEntity`): Queues offline `CREATE_TICKET`, `UPDATE_TICKET`, `COMPLETE_JOB`, and `CREATE_NOTICE` mutations for `SyncWorker` with `originatingUid`, `originatingBuildingId`, and `isQuarantined` fields so switching accounts never leaks offline writes (`MIGRATION_3_4` quarantines legacy unattributed operations automatically). `SyncWorker` strips `completionOtp`, creates tickets idempotently without overwriting server edits, and retains pending creates until server OTP provisioning succeeds.
 - **Disk Queue (`PendingMediaQueue.kt` -> `filesDir/pending_uploads/queue.json`):** Quote/escape-safe JSON persistence for queued `ISSUE_PHOTO`, `PROOF_PHOTO`, `RECEIPT_PHOTO`, and `OFFLINE_OTP` jobs processed under a shared `Mutex` by `MediaClosureSyncWorker`.
 - **Security Hardening:** `android:allowBackup="false"`, `android:usesCleartextTraffic="false"`, strict `FileProvider` path scoping (`res/xml/file_paths.xml`), and zero server API keys in Android source/APK.
 
@@ -375,7 +374,7 @@ All routes run on the Node.js runtime (`web/src/app/api/**`) using Firebase Admi
    cd web
    npm install
    ```
-2. Create `web/.env.local` using the required variable names below (**never commit real secrets**):
+2. Copy `web/.env.example` to `web/.env.local` and fill in your credentials (**never commit real secrets**). Essential variables:
    ```env
    # Firebase Client SDK
    NEXT_PUBLIC_FIREBASE_API_KEY=
@@ -385,6 +384,7 @@ All routes run on the Node.js runtime (`web/src/app/api/**`) using Firebase Admi
    NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
    NEXT_PUBLIC_FIREBASE_APP_ID=
    NEXT_PUBLIC_APP_URL=http://localhost:3000
+   NEXT_PUBLIC_ENABLE_TICKET_CHAT=true
 
    # Firebase Admin SDK (Vercel / Node.js API Routes)
    FIREBASE_PROJECT_ID=
@@ -396,38 +396,45 @@ All routes run on the Node.js runtime (`web/src/app/api/**`) using Firebase Admi
    IMAGEKIT_PRIVATE_KEY=
    IMAGEKIT_URL_ENDPOINT=
 
-   # ZendSMS OTP Gateway (ZEND_SMS_API_KEY alone auto-resolves sender ID)
-   ZEND_SMS_API_KEY=
-   ZEND_SMS_SENDER_ID=
+   # bKash Tokenized Checkout (Sandbox / Simulator Only)
+   BKASH_ENVIRONMENT=sandbox
+   BKASH_FORCE_SIMULATOR=true
+   BKASH_BASE_URL=https://tokenized.sandbox.bka.sh/v1.2.0-beta
+   BKASH_USERNAME=
+   BKASH_PASSWORD=
+   BKASH_APP_KEY=
+   BKASH_APP_SECRET=
 
-   # Resend Email & NRB Monthly Digest
+   # ZendSMS OTP Gateway & Resend Email
+   ZEND_SMS_API_KEY=
    RESEND_API_KEY=
    RESEND_FROM_EMAIL=
-
-   # Optional Neural TTS Providers
-   AZURE_SPEECH_KEY=
-   AZURE_SPEECH_REGION=
-   GEMINI_API_KEY=
    ```
-3. Run development server & production verification:
+3. Run development server, isolated emulator demo seeding, and production verification:
    ```bash
    npm run dev
    npx tsc --noEmit
    npm run lint
    npm run build
-   node --test scripts/test-domain.mjs
+   node --test scripts/test-domain.mjs scripts/test-security-policy.mjs scripts/test-pdf-policy.mjs scripts/test-ticket-chat-policy.mjs scripts/test-preferences-migration.mjs
+
+   # Optional isolated local Firebase Emulator demo (never touches production):
+   firebase emulators:start --only auth,firestore --project demo-bashacare-s1
+   node scripts/seed-emulator.mjs
    ```
 
-### Step 2: Android App (`android/`)
+### Step 2: Android App (`android/`) & Compatibility
+- **Android Compatibility:** `minSdk = 26` (Android 8.0+), `targetSdk = 35` (Android 15), `compileSdk = 35`, Kotlin `2.1.10`, Compose BOM `2025.02.00` (font scale up to `2.0f` / 200%).
+- **Web Compatibility:** Next.js `14.2.18` (React `18`), Node.js `20+`, desktop/mobile browsers (verified at `390px`, `768px`, `1440px`, Dark Mode, EN/বাংলা, Easy View, 200% zoom).
 1. Place your Firebase Android config file at `android/app/google-services.json` (git-ignored).
-2. Optional override for backend URL in `android/gradle.properties` (defaults to `https://bashacare-web.vercel.app`):
-   ```properties
-   BASHACARE_API_BASE_URL=https://bashacare-web.vercel.app
-   ```
-3. Build Debug APK & execute all JVM unit tests:
+2. By default, both `debug` and `release` builds point to `https://bashacare-web.vercel.app` and live Firebase (`USE_EMULATOR = false`). Pass Gradle flags only for local emulator testing:
    ```bash
    cd android
+   # Production/Staging build (default):
    ./gradlew testDebugUnitTest assembleDebug
+
+   # Isolated Android Emulator + local Web dev build:
+   ./gradlew assembleDebug -PBASHACARE_USE_EMULATOR=true -PBASHACARE_API_BASE_URL=http://10.0.2.2:3000
    ```
    *(On macOS without a global JDK on `PATH`, point `JAVA_HOME` to `/Applications/Android Studio.app/Contents/jbr/Contents/Home`.)*
 
@@ -442,20 +449,18 @@ firebase deploy --only firestore:rules,firestore:indexes
 ## 13. Testing, Engineering Challenges Solved & Future Roadmap
 
 ### Automated Test Verification
-- **Android Unit Test Suite (`./gradlew testDebugUnitTest`): 47 / 47 Passed (9 Test Classes, 0 Failures, 0 Skipped)**
-  | Test Class | Cases | Verified Scope |
-  | :--- | :---: | :--- |
-  | `BashaCareFeatureSimulationTest` | 9 | Auth normalization, multi-building approval, role isolation, `tenantMoveInDate` cutoff, `> ৳2,000` gate, `<= ৳500` petty cash, offline basement queue, bilingual receipts, ticket lifecycle |
-  | `DomainMathTest` | 7 | `getAssignedFlats`, `calculateServiceBillTotal` (vacant discount math), `calculateDieselBurnRateLph`, `calculateCommitteeCashflow` |
-  | `PendingMediaQueueTest` | 7 | `ISSUE_PHOTO` (3), `PROOF_PHOTO` (2), `RECEIPT_PHOTO` (2) caps, `OFFLINE_OTP` deduplication, JSON `{}` / escaped-quote `lastError` reload, `retryJob` counter reset |
-  | `TicketMediaAndRbacTest` | 6 | Legacy/array receipt merging, role predicates, `TicketEntity` photo round-trip preservation, ImageKit URL/error parser, permanent vs transient error classification |
-  | `PhoneValidationTest` | 5 | BTRC prefixes `013`–`019`, Bangla digit (`০-৯`) conversion, rejection of `+88`/invalid prefixes |
-  | `BashaCareImageCompressorTest` | 5 | 2-tier WebP byte caps (`85 KB` / `145 KB`), `inSampleSize`, proportional downscaling, `0.8x` hard-cap scaling |
-  | `SpeechTextNormalizerTest` | 4 | EN/বাংলা currency, flat expansion, and isolated OTP digit tokenization |
-  | `FormatUtilsTest` | 3 | Taka formatting, Bangla digit conversion, date formatting |
-  | `ExampleUnitTest` | 1 | Baseline JUnit check |
-- **Web Domain Test Suite (`node --test web/scripts/test-domain.mjs`): 7 / 7 Passed**
-- **Production Compiles:** `cd web && npx tsc --noEmit && npm run build` (`0` errors) and `cd android && ./gradlew assembleDebug` (`BUILD SUCCESSFUL`).
+- **Android JVM Unit Tests (`./gradlew :app:testDebugUnitTest`): 69 / 69 Passed (15 Test Classes, 0 Failures, 0 Skipped)** — including `RoomMigrationTest` (real `sqlite-jdbc` v3-to-v4 migration + quarantine), `W12IntegrationPolicyTest` (`PdfService` fail-closed HTTP gate & `SyncWorker` OTP retry), `FinalIntegrationAndOwnershipTest`, `SecurityAndBillingRegressionTest`, `BashaCareFeatureSimulationTest`, `DomainMathTest`, `PendingMediaQueueTest`, `TicketMediaAndRbacTest`, `PhoneValidationTest`, `BashaCareImageCompressorTest`, `SpeechTextNormalizerTest`, `FormatUtilsTest`, `MessagingContractTest`, `OtpSecurityTest`, `ExampleUnitTest`.
+- **Android Instrumentation Tests (`./gradlew :app:connectedDebugAndroidTest`): 3 / 3 Passed on Android AVD** — `RealRoomMigrationAndSessionTest` (real Android SQLite v3->v4 schema validation + `PendingSyncDao` quarantine + `PaymentSessionManager` restart/account/building isolation) and `ExampleInstrumentedTest`.
+- **Web Automated & Emulator Suites:**
+  - `cd web && npx tsc --noEmit && npm run lint && npm run build`: **PASS** (`0` TS/ESLint errors, `28/28` pages built).
+  - `node --test`: **24 / 24 Passed** (`test-domain`, `test-security-policy`, `test-pdf-policy`, `test-ticket-chat-policy`, `test-preferences-migration`).
+  - Firebase Auth/Firestore Emulator E2E: **11 / 11** Security Rules (`test-security-emulator.mjs`), **6 / 6** Ticket Chat (`test-ticket-chat-emulator.mjs`), Shared PDF Generator (`11` EN/BN PDFs + live API E2E + QR verify), and Live Bidirectional Messaging / OTP / Close-Gate API E2E.
+
+### Known Limitations (Academic Release Scope)
+- **bKash Sandbox / Simulator Only:** Payment checkout is configured for sandbox/simulator (`BKASH_ENVIRONMENT=sandbox`, `isSandbox: true` watermark/tags) with zero real-money transactions. Production merchant credentials are intentionally omitted.
+- **Cold-Start Serverless Chromium (`@sparticuz/chromium-min`):** On Vercel serverless `/api/documents/pdf`, the first cold request downloads the headless Chromium pack into `/tmp` (`maxDuration = 30`). Warm requests and local desktop Chrome/Brave render sub-second.
+- **Android Interactive Emulator UI Walkthrough:** Backend endpoints, Firestore rules, Room migrations, and policy helpers were runtime-tested, while full interactive Compose APK UI click-through against a live emulator remains manual smoke-test scope.
+- **FCM Push Notifications:** Real-time updates rely on Firestore snapshot listeners in-app rather than background FCM push notifications (listed under Future Enhancements).
 
 ### Key Engineering Challenges Solved
 1. **Teletalk `015` & Non-Masking Carrier SMS Filtering:** Bangladeshi operators drop OTP SMS containing unwhitelisted domains. Removing the URL from ZendSMS copy (`- Developed by iMono`), implementing single-key `sender_id` auto-resolution, and separating Phone+Password login from purpose-driven OTPs eliminated delivery blocks.

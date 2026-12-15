@@ -192,7 +192,9 @@ fun SettingsScreen(
     }
 
     val apartmentCode = activeBuilding?.apartmentCode.orEmpty()
-    val isEmailVerified = firebaseUser?.isEmailVerified == true || firebaseUser?.email?.lowercase()?.endsWith("@bashacare.demo") == true
+    val isEmailVerified = firebaseUser?.isEmailVerified == true ||
+            firebaseUser?.email?.lowercase()?.endsWith("@bashacare.demo") == true ||
+            (com.imono.bashacare.BuildConfig.USE_EMULATOR && firebaseUser?.email?.lowercase()?.endsWith("@bashacare.test") == true)
 
     // Leaf Sheet / Dialog Visibility States
     var showEditProfileSheet by remember { mutableStateOf(false) }

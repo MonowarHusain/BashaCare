@@ -4,6 +4,7 @@ import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
+import com.imono.bashacare.BuildConfig
 import com.imono.bashacare.data.model.User
 import com.imono.bashacare.data.model.UsernameDoc
 import com.imono.bashacare.data.model.toUserSafe
@@ -14,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -227,7 +229,9 @@ class AuthRepository(
     suspend fun reloadUserAndCheckVerified(): Boolean {
         val user = auth.currentUser ?: return false
         user.reload().await()
-        return user.isEmailVerified || user.email?.lowercase()?.endsWith("@bashacare.demo") == true
+        return user.isEmailVerified ||
+                user.email?.lowercase()?.endsWith("@bashacare.demo") == true ||
+                (BuildConfig.USE_EMULATOR && user.email?.lowercase()?.endsWith("@bashacare.test") == true)
     }
 
     private fun isKnownSmsErrorCode(code: String): Boolean {
@@ -498,6 +502,17 @@ class AuthRepository(
             close()
             return@callbackFlow
         }
+        launch {
+            try {
+                val initSnap = db.collection("users").document(uid).get().await()
+                if (initSnap.exists()) {
+                    send(initSnap.toUserSafe())
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("AuthRepository", "getUserFlow initial fetch notice: ${e.message}")
+            }
+        }
+
         val listener = db.collection("users").document(uid)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
