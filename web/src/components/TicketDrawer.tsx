@@ -14,6 +14,9 @@ import IMonoAttribution from "@/components/IMonoAttribution";
 import DocumentPreviewModal from "@/components/documents/DocumentPreviewModal";
 import { StatusBadge as SharedStatusBadge } from "@/components/Badges";
 import TicketConversationPanel from "@/components/messaging/TicketConversationPanel";
+import RepairProgressTracker from "@/components/ui/RepairProgressTracker";
+import AudioReadButton from "@/components/ui/AudioReadButton";
+import StatusBanner from "@/components/ui/StatusBanner";
 import { DocumentGenerateRequest } from "@/types/documents";
 import { isTicketConversationsEnabled } from "@/lib/featureFlags";
 import { getTicketConversationCopy } from "@/lib/ticketConversationCopy";
@@ -119,18 +122,18 @@ export function getTicketStepIndex(ticket: TicketRecord): number {
 export function StatusBadge({ status, isLocked }: { status: string; isLocked?: boolean }) {
   const label =
     isTicketFinalized(status, isLocked)
-      ? "Locked"
+      ? undefined
       : status === "work_done"
       ? "Work Done"
       : status === "awaiting_approval" || status === "pending_approval"
       ? "Awaiting Approval"
       : status === "awaiting_verification"
-      ? "OTP Ready"
+      ? "Work Done"
       : status === "in_progress"
       ? "Working"
       : status === "rejected"
       ? "Rejected"
-      : "Open";
+      : undefined;
   return <SharedStatusBadge status={status} isLocked={isTicketFinalized(status, isLocked)} label={label} />;
 }
 
@@ -177,6 +180,7 @@ export default function TicketDrawer() {
   const [copiedOtp, setCopiedOtp] = useState(false);
   const [revealedOtp, setRevealedOtp] = useState<string>("");
   const [loadingOtp, setLoadingOtp] = useState(false);
+  const [otpError, setOtpError] = useState<string | null>(null);
   const [showOverridePanel, setShowOverridePanel] = useState(false);
   const [overrideReason, setOverrideReason] = useState("");
   const [waiveReceipt, setWaiveReceipt] = useState(false);
@@ -333,12 +337,14 @@ export default function TicketDrawer() {
     if (!activeTicket || !canViewOtp || !isVerificationStage || !user) {
       setRevealedOtp("");
       setLoadingOtp(false);
+      setOtpError(null);
       return;
     }
 
     const loadProtectedOtp = async () => {
       try {
         setLoadingOtp(true);
+        setOtpError(null);
         const token = await user.getIdToken();
         const res = await fetch(
           `/api/tickets/otp?ticketId=${encodeURIComponent(activeTicket.id)}`,
@@ -349,8 +355,12 @@ export default function TicketDrawer() {
           }
         );
         if (!res.ok) {
+          const fallback = activeTicket.completionOtp || "";
           if (!cancelled) {
-            setRevealedOtp(activeTicket.completionOtp || "");
+            setRevealedOtp(fallback);
+            if (!fallback) {
+              setOtpError("Could not retrieve protected verification code.");
+            }
           }
           return;
         }
@@ -361,8 +371,12 @@ export default function TicketDrawer() {
           );
         }
       } catch {
+        const fallback = activeTicket.completionOtp || "";
         if (!cancelled) {
-          setRevealedOtp(activeTicket.completionOtp || "");
+          setRevealedOtp(fallback);
+          if (!fallback) {
+            setOtpError("Network error while loading verification code.");
+          }
         }
       } finally {
         if (!cancelled) setLoadingOtp(false);
@@ -1138,32 +1152,35 @@ export default function TicketDrawer() {
   return (
     <>
       <div
-        className="fixed inset-0 z-[70] bg-black/40 flex justify-end no-print"
+        className="fixed inset-0 z-[70] bg-black/50 backdrop-blur-[1px] flex justify-end no-print"
         onClick={() => !busy && closeTicketDrawer()}
       >
         <aside
-          className="w-full sm:w-[520px] h-full bg-white dark:bg-[#141417] border-l border-slate-200 dark:border-[#26262c] shadow-2xl flex flex-col"
+          role="dialog"
+          aria-modal="true"
+          aria-label={ticket.title}
+          className="w-full sm:w-[540px] max-w-full h-full bg-surface-container-lowest border-l border-outline-variant shadow-2xl flex flex-col text-fg"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Drawer Header */}
-          <div className="px-5 py-4 border-b border-slate-200 dark:border-[#26262c] flex items-start justify-between gap-3 shrink-0">
+          <div className="px-5 py-4 border-b border-outline-variant flex items-start justify-between gap-3 shrink-0">
             <div className="space-y-1.5 min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c1c21] border border-slate-200 dark:border-[#26262c] text-[11px] font-bold font-mono text-slate-800 dark:text-zinc-200">
+                <span className="px-2.5 py-0.5 rounded-pill bg-surface-container border border-outline-variant text-xs font-bold font-mono text-fg">
                   {isCommon ? "Common" : `Flat ${ticket.flatId}`}
                 </span>
                 <StatusBadge status={ticket.status} isLocked={ticket.isLocked} />
                 {ticket.isEmergencyOverride && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-[11px] font-semibold">
-                    <AlertTriangle className="w-3 h-3" />
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-pill bg-danger-container border border-danger/35 text-on-danger-container text-xs font-semibold">
+                    <AlertTriangle className="w-3.5 h-3.5" />
                     <span>Emergency</span>
                   </span>
                 )}
               </div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-zinc-100 leading-snug">
+              <h2 className="type-title-md text-fg leading-snug">
                 {ticket.title}
               </h2>
-              <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono tabular-nums">
+              <div className="text-xs text-fg-muted font-mono tabular-nums">
                 {ticket.category} • {formatShortDate(toMillis(ticket.createdAt), lang)}
                 {ticket.preferredSlot ? ` • ${ticket.preferredSlot}` : ""}
               </div>
@@ -1172,45 +1189,23 @@ export default function TicketDrawer() {
             <button
               type="button"
               onClick={closeTicketDrawer}
-              className="p-1.5 rounded-lg border border-slate-200 dark:border-[#26262c] text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-              aria-label="Close ticket inspector"
+              className="min-h-touch min-w-[48px] inline-flex items-center justify-center rounded-button border border-outline-variant bg-surface-container-lowest hover:bg-surface-container text-fg-muted hover:text-fg transition-colors shrink-0"
+              aria-label="Close repair details"
             >
-              <X className="w-4 h-4" />
+              <X className="w-5 h-5" />
             </button>
           </div>
 
           {/* Scrollable Body */}
           <div className="flex-1 overflow-y-auto p-5 space-y-5">
-            {/* 4-Step Progress Stepper */}
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-[#26262c] bg-slate-50/70 dark:bg-[#19191d] space-y-3">
-              <div className="grid grid-cols-4 gap-1.5">
-                {steps.map((label, idx) => {
-                  const done = idx <= stepIndex;
-                  return (
-                    <div key={label} className="space-y-1.5">
-                      <div
-                        className={`h-1.5 rounded-full transition-colors ${
-                          done
-                            ? idx === 3
-                              ? "bg-emerald-500"
-                              : "bg-[#007AFF]"
-                            : "bg-slate-200 dark:bg-[#26262c]"
-                        }`}
-                      />
-                      <div
-                        className={`text-[10px] font-semibold ${
-                          done
-                            ? "text-slate-900 dark:text-zinc-100"
-                            : "text-slate-400 dark:text-zinc-500"
-                        }`}
-                      >
-                        {label}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
+            {/* 5-Stage Progress Stepper */}
+            <div className="p-4 rounded-card border-[1.5px] border-outline-variant bg-surface-container-low space-y-3">
+              <RepairProgressTracker
+                status={ticket.status}
+                isLocked={ticket.isLocked}
+                lang={lang}
+              />
+              <p className="text-xs text-fg-muted leading-relaxed">
                 {statusGuidance}
               </p>
             </div>
@@ -1218,10 +1213,10 @@ export default function TicketDrawer() {
             {/* Description */}
             {ticket.description && (
               <div className="space-y-1.5">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-                  Description
+                <div className="text-xs font-bold uppercase tracking-wider text-fg-muted">
+                  {lang === "bn" ? "বিবরণ" : "Description"}
                 </div>
-                <p className="text-xs text-slate-700 dark:text-zinc-300 leading-relaxed bg-white dark:bg-[#141417] p-3.5 rounded-xl border border-slate-200 dark:border-[#26262c]">
+                <p className="text-sm text-fg leading-relaxed bg-surface-container-low p-3.5 rounded-card border border-outline-variant">
                   {ticket.description}
                 </p>
               </div>
@@ -1259,56 +1254,65 @@ export default function TicketDrawer() {
             )}
 
             {/* Structured Cost Breakdown & Vendor Card */}
-            <div className="rounded-xl border border-slate-200 dark:border-[#26262c] bg-white dark:bg-[#141417] overflow-hidden">
-              <div className="px-4 py-2.5 border-b border-slate-200 dark:border-[#26262c] bg-slate-50/70 dark:bg-[#19191d] flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                  Cost &amp; Vendor Breakdown
+            <div className="rounded-card border-[1.5px] border-outline-variant bg-surface-container-lowest overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-outline-variant bg-surface-container-low flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-fg-muted">
+                  {lang === "bn" ? "খরচ ও ভেন্ডর বিবরণ" : "Cost & Vendor Breakdown"}
                 </span>
-                <span className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">
+                <span className="text-xs font-mono text-fg-muted">
                   {ticket.chargedTo === "COMMON_FUND" ? "Common Fund" : "Flat Charge"} •{" "}
                   {ticket.paidFrom === "MANAGER_PETTY_CASH" ? "Petty Cash" : "Committee"}
                 </span>
               </div>
-              <div className="p-4 space-y-2.5 text-xs tabular-nums">
+              <div className="p-4 space-y-2.5 text-sm tabular-nums">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-500 dark:text-zinc-400">Parts &amp; Materials</span>
-                  <span className="font-mono font-semibold text-slate-900 dark:text-zinc-100">
+                  <span className="text-fg-muted">
+                    {lang === "bn" ? "যন্ত্রাংশ ও মালামাল" : "Parts & Materials"}
+                  </span>
+                  <span className="font-mono font-semibold text-fg">
                     {formatTaka(ticket.partsCost, lang)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-500 dark:text-zinc-400">Labor / Mozuri</span>
-                  <span className="font-mono font-semibold text-slate-900 dark:text-zinc-100">
+                  <span className="text-fg-muted">
+                    {lang === "bn" ? "মজুরি" : "Labor / Mozuri"}
+                  </span>
+                  <span className="font-mono font-semibold text-fg">
                     {formatTaka(ticket.laborCost ?? ticket.mozuriCost, lang)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-500 dark:text-zinc-400">
-                    Petty Cash <span className="text-[10px]">(≤ ৳500)</span>
+                  <span className="text-fg-muted">
+                    {lang === "bn" ? "পেটি ক্যাশ" : "Petty Cash"}{" "}
+                    <span className="text-xs">(≤ ৳500)</span>
                   </span>
-                  <span className="font-mono font-semibold text-slate-900 dark:text-zinc-100">
+                  <span className="font-mono font-semibold text-fg">
                     {formatTaka(ticket.pettyCashCost, lang)}
                   </span>
                 </div>
-                <div className="pt-2 border-t border-slate-200 dark:border-[#26262c] flex items-center justify-between">
-                  <span className="font-semibold text-slate-900 dark:text-zinc-100">Total Cost</span>
-                  <span className="text-base font-bold font-mono text-[#007AFF]">
+                <div className="pt-2.5 border-t border-outline-variant flex items-center justify-between">
+                  <span className="font-bold text-fg">
+                    {lang === "bn" ? "মোট খরচ" : "Total Cost"}
+                  </span>
+                  <span className="text-lg font-bold font-mono text-primary">
                     {formatTaka(totalCost, lang)}
                   </span>
                 </div>
 
                 {(ticket.vendorName || ticket.vendorPhone) && (
-                  <div className="pt-2.5 mt-1 border-t border-slate-100 dark:border-[#26262c] flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-slate-700 dark:text-zinc-300">
-                      <User className="w-3.5 h-3.5 text-slate-400" />
-                      <span className="font-medium">{ticket.vendorName || "Assigned Technician"}</span>
+                  <div className="pt-2.5 mt-1 border-t border-outline-variant/60 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-fg text-xs">
+                      <User className="w-3.5 h-3.5 text-fg-muted" />
+                      <span className="font-semibold">
+                        {ticket.vendorName || "Assigned Technician"}
+                      </span>
                     </div>
                     {ticket.vendorPhone && (
                       <a
                         href={`tel:${ticket.vendorPhone}`}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#26262c] hover:bg-slate-50 dark:hover:bg-[#1c1c21] text-[11px] font-mono font-semibold text-[#007AFF]"
+                        className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1 rounded-button border border-outline-variant hover:bg-surface-container text-xs font-mono font-semibold text-primary"
                       >
-                        <Phone className="w-3 h-3" />
+                        <Phone className="w-3.5 h-3.5" />
                         <span>{ticket.vendorPhone}</span>
                       </a>
                     )}
@@ -1812,61 +1816,69 @@ export default function TicketDrawer() {
                 workDoneOtpRevealed) && (
               <div
                 id="resident-otp-card"
-                className={`p-4 rounded-xl border border-[#007AFF]/40 bg-[#007AFF]/5 space-y-3 ${
-                  workDoneOtpRevealed ? "ring-2 ring-primary/40" : ""
+                className={`p-4 rounded-card border-[1.5px] border-primary/40 bg-secondary-container/50 space-y-3 ${
+                  workDoneOtpRevealed ? "ring-2 ring-primary/35" : ""
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#007AFF] flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-primary flex items-center gap-1.5">
                     <KeyRound className="w-4 h-4" />
-                    <span>4-Digit Completion OTP</span>
+                    <span>
+                      {lang === "bn" ? "৪-সংখ্যার সমাপ্তি কোড" : "4-Digit Completion Code"}
+                    </span>
                   </span>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     {speech.isSupported && activeOtpValue && (
-                      <button
-                        type="button"
-                        onClick={() => void speech.speakOtp(`drawer_otp_${ticket.id}`, activeOtpValue)}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${
-                          speech.speakingId === `drawer_otp_${ticket.id}` ||
-                          speech.loadingId === `drawer_otp_${ticket.id}`
-                            ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
-                            : "bg-white dark:bg-[#141417] border-slate-200 dark:border-[#26262c] text-slate-700 dark:text-zinc-200 hover:border-[#007AFF]"
-                        }`}
-                      >
-                        {speech.loadingId === `drawer_otp_${ticket.id}` ? (
-                          <>
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                            <span>{lang === "bn" ? "লোড হচ্ছে..." : "Loading..."}</span>
-                          </>
-                        ) : speech.speakingId === `drawer_otp_${ticket.id}` ? (
-                          <>
-                            <Square className="w-3 h-3 fill-current" />
-                            <span>{lang === "bn" ? "থামুন" : "Stop"}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Volume2 className="w-3 h-3" />
-                            <span>{lang === "bn" ? "শুনুন" : "Listen"}</span>
-                          </>
-                        )}
-                      </button>
+                      <AudioReadButton
+                        isPlaying={speech.speakingId === `drawer_otp_${ticket.id}`}
+                        isLoading={speech.loadingId === `drawer_otp_${ticket.id}`}
+                        isSupported={speech.isSupported}
+                        lang={lang}
+                        listenLabel={lang === "bn" ? "কোড শুনুন" : "Listen to Code"}
+                        stopLabel={lang === "bn" ? "থামুন" : "Stop"}
+                        onPlay={() =>
+                          void speech.speakOtp(`drawer_otp_${ticket.id}`, activeOtpValue)
+                        }
+                        onStop={speech.stop}
+                        variant="outline"
+                      />
                     )}
                     <button
                       type="button"
                       disabled={!activeOtpValue}
                       onClick={handleCopyOtp}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-[#141417] border border-slate-200 dark:border-[#26262c] text-[11px] font-semibold text-slate-700 dark:text-zinc-200 hover:border-[#007AFF] disabled:opacity-50"
+                      className="min-h-touch inline-flex items-center gap-1.5 px-3.5 py-2 rounded-button bg-surface-container-lowest border-[1.5px] border-outline-variant text-xs font-bold text-fg hover:bg-surface-container disabled:opacity-50"
                     >
-                      {copiedOtp ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                      <span>{copiedOtp ? "Copied" : "Copy OTP"}</span>
+                      {copiedOtp ? (
+                        <Check className="w-4 h-4 text-success" />
+                      ) : (
+                        <Copy className="w-4 h-4" />
+                      )}
+                      <span>
+                        {copiedOtp
+                          ? lang === "bn"
+                            ? "কপি হয়েছে"
+                            : "Copied"
+                          : lang === "bn"
+                          ? "কোড কপি"
+                          : "Copy Code"}
+                      </span>
                     </button>
                   </div>
                 </div>
-                <div className="py-3 rounded-lg bg-white dark:bg-[#141417] border border-slate-200 dark:border-[#26262c] text-center font-mono text-2xl font-extrabold tracking-[0.35em] text-slate-900 dark:text-zinc-100">
-                  {loadingOtp && !activeOtpValue ? "••••" : formatSpacedOtp(activeOtpValue, lang)}
-                </div>
-                <p className="text-[11px] text-slate-600 dark:text-zinc-400">
-                  Share this code with the Manager at your door ONLY after verifying the repair is complete.
+                {otpError && !activeOtpValue ? (
+                  <StatusBanner variant="error" message={otpError} />
+                ) : (
+                  <div className="py-3.5 rounded-button bg-surface-container-lowest border-[1.5px] border-outline-variant text-center font-mono text-2xl font-extrabold tracking-[0.35em] text-fg">
+                    {loadingOtp && !activeOtpValue
+                      ? "••••"
+                      : formatSpacedOtp(activeOtpValue, lang)}
+                  </div>
+                )}
+                <p className="text-xs text-fg-muted leading-relaxed">
+                  {lang === "bn"
+                    ? "মেরামত কাজ সম্পূর্ণভাবে যাচাই করার পরেই কেবল ম্যানেজারকে এই কোডটি দিন।"
+                    : "Share this code with the Manager ONLY after inspecting and confirming the repair is complete."}
                 </p>
               </div>
             )}
@@ -1874,23 +1886,27 @@ export default function TicketDrawer() {
             {/* 2. Owner / Admin Estimate Approval (> 2,000 BDT) */}
             {canApproveEstimate &&
               (ticket.status === "awaiting_approval" || ticket.status === "pending_approval") && (
-                <div className="p-4 rounded-xl border border-amber-300 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/20 space-y-3">
-                  <div className="text-xs font-bold text-amber-900 dark:text-amber-300">
-                    Estimate Pre-Approval Required ({formatTaka(totalCost, lang)})
+                <div className="p-4 rounded-card border-[1.5px] border-warning/40 bg-warning-container space-y-3">
+                  <div className="text-sm font-bold text-on-warning-container">
+                    {lang === "bn"
+                      ? `খরচের অনুমোদন প্রয়োজন (${formatTaka(totalCost, lang)})`
+                      : `Estimate Pre-Approval Required (${formatTaka(totalCost, lang)})`}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => handleApprovalDecision("in_progress")}
-                      className="flex-1 py-2.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                      className="flex-1 min-h-touch py-2.5 px-4 rounded-button bg-primary hover:bg-primary-hover text-on-primary text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
                     >
                       {busy ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <Loader2 className="w-4 h-4 animate-spin" />
                       ) : (
                         <>
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Approve Estimate</span>
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>
+                            {lang === "bn" ? "খরচ অনুমোদন করুন" : "Approve Estimate"}
+                          </span>
                         </>
                       )}
                     </button>
@@ -1898,10 +1914,10 @@ export default function TicketDrawer() {
                       type="button"
                       disabled={busy}
                       onClick={() => setRejectConfirmOpen(true)}
-                      className="py-2.5 px-3.5 rounded-lg border border-red-300 dark:border-red-900 bg-white dark:bg-[#141417] hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400 text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                      className="min-h-touch py-2.5 px-4 rounded-button border border-danger/45 bg-surface-container-lowest hover:bg-danger-container text-danger hover:text-on-danger-container text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
                     >
-                      <XCircle className="w-3.5 h-3.5" />
-                      <span>Reject</span>
+                      <XCircle className="w-4 h-4" />
+                      <span>{lang === "bn" ? "বাতিল" : "Reject"}</span>
                     </button>
                   </div>
                 </div>
@@ -2263,28 +2279,35 @@ export default function TicketDrawer() {
             {/* 4. Locked Immutable Audit Banner + Large-Print Receipt & WhatsApp Share */}
             {(isFinalized || receiptPhotos.length > 0) && (
               <div
-                className={`p-4 rounded-2xl border space-y-3 print-only-card ${
+                className={`p-4 rounded-feature border-[1.5px] space-y-3 print-only-card ${
                   isFinalized
-                    ? "border-emerald-300 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/25"
-                    : "border-[#D1D1D6] dark:border-[#2C2C2E] bg-white dark:bg-[#1C1C1E]"
+                    ? "border-success/35 bg-success-container"
+                    : "border-outline-variant bg-surface-container-lowest"
                 }`}
               >
                 {isFinalized && (
                   <div className="flex items-start gap-2.5">
-                    <Lock className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                    <Lock className="w-4 h-4 text-success shrink-0 mt-0.5" />
                     <div>
-                      <div className="text-xs font-bold text-emerald-900 dark:text-emerald-300 flex flex-wrap items-center gap-1.5">
+                      <div className="text-sm font-bold text-on-success-container flex flex-wrap items-center gap-1.5">
                         <span>
                           {ticket.closureMethod === "admin_override"
-                            ? "Closed via Admin Override & Locked"
+                            ? lang === "bn"
+                              ? "এডমিন অনুমোদনে বন্ধ ও লক করা হয়েছে"
+                              : "Closed via Admin Override & Locked"
+                            : lang === "bn"
+                            ? "যাচাইকৃত ও স্থায়ীভাবে লকড"
                             : "Verified & Permanently Locked"}
                         </span>
                       </div>
-                      <p className="text-xs text-emerald-800 dark:text-emerald-400 mt-0.5">
+                      <p className="text-xs text-on-success-container/90 mt-0.5">
+                        {lang === "bn"
+                          ? "এই সম্পন্ন মেরামত রেকর্ডটি অপরিবর্তনীয়।"
+                          : "This closed repair record is immutable."}{" "}
                         Flat {ticket.flatId} • {ticket.title} • {formatTaka(totalCost, lang)}
                       </p>
                       {ticket.closureMethod === "admin_override" && ticket.overrideReason && (
-                        <p className="text-[11px] text-amber-800 dark:text-amber-300 mt-1">
+                        <p className="text-xs text-on-warning-container mt-1">
                           Override reason: {ticket.overrideReason}
                         </p>
                       )}
@@ -2296,9 +2319,9 @@ export default function TicketDrawer() {
                   <button
                     type="button"
                     onClick={() => window.print()}
-                    className="min-h-[44px] py-2 px-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-[#D1D1D6] dark:border-[#2C2C2E] hover:border-[#007AFF] text-[#111114] dark:text-[#F2F2F7] text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                    className="min-h-touch py-2 px-3 rounded-button bg-surface-container-lowest border-[1.5px] border-outline-variant hover:bg-surface-container text-fg text-xs font-bold inline-flex items-center justify-center gap-1.5"
                   >
-                    <Printer className="w-4 h-4 text-[#007AFF]" />
+                    <Printer className="w-4 h-4 text-primary" />
                     <span>{lang === "bn" ? "রসিদ প্রিন্ট" : "Print Large Receipt"}</span>
                   </button>
 
@@ -2318,7 +2341,7 @@ export default function TicketDrawer() {
                     )}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[44px] py-2 px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/40 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                    className="min-h-touch py-2 px-3 rounded-button bg-secondary-container border-[1.5px] border-outline-variant hover:bg-secondary-container/80 text-on-secondary-container text-xs font-bold inline-flex items-center justify-center gap-1.5"
                   >
                     <MessageCircle className="w-4 h-4" />
                     <span>{lang === "bn" ? "হোয়াটসঅ্যাপে পাঠান" : "Share on WhatsApp"}</span>
@@ -2344,9 +2367,9 @@ export default function TicketDrawer() {
                         paperSize: "a4",
                       });
                     }}
-                    className="no-print w-full min-h-[44px] py-2 px-3 rounded-xl bg-[#144227] hover:bg-[#0F331E] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                    className="no-print w-full min-h-touch py-2.5 px-4 rounded-button bg-primary hover:bg-primary-hover text-on-primary text-xs font-bold inline-flex items-center justify-center gap-1.5"
                   >
-                    <FileText className="w-3.5 h-3.5" />
+                    <FileText className="w-4 h-4" />
                     <span>
                       {lang === "bn"
                         ? "অফিশিয়াল মেরামত রসিদ PDF"
@@ -2355,7 +2378,7 @@ export default function TicketDrawer() {
                   </button>
                 )}
 
-                <div className="hidden print:flex pt-3 mt-2 border-t border-zinc-200 justify-center">
+                <div className="hidden print:flex pt-3 mt-2 border-t border-outline-variant justify-center">
                   <IMonoAttribution prefixText="Generated by BashaCare" onLightSurface />
                 </div>
               </div>
@@ -2378,20 +2401,23 @@ export default function TicketDrawer() {
       {/* Photo Lightbox Preview Modal */}
       {lightboxUrl && (
         <div
-          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-[2px] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Enlarged repair photo"
+          className="fixed inset-0 z-[75] bg-black/80 backdrop-blur-[2px] flex items-center justify-center p-4"
           onClick={() => setLightboxUrl(null)}
         >
           <div
-            className="relative max-w-3xl w-full rounded-xl overflow-hidden bg-[#141417] border border-white/15"
+            className="relative max-w-3xl w-full rounded-card overflow-hidden bg-surface-container-lowest border border-outline-variant"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               type="button"
               onClick={() => setLightboxUrl(null)}
-              className="absolute top-3 right-3 p-1.5 rounded-lg bg-black/60 text-white hover:bg-black/80"
+              className="absolute top-3 right-3 min-h-touch min-w-[48px] inline-flex items-center justify-center rounded-button bg-black/70 text-white hover:bg-black/90"
               aria-label="Close preview"
             >
-              <X className="w-4 h-4" />
+              <X className="w-5 h-5" />
             </button>
             <TicketPhotoImage
               rawUrl={lightboxUrl}

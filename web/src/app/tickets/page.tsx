@@ -3,6 +3,7 @@
 import React, { Suspense, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { usePreferences } from "@/context/PreferencesContext";
 import AppShell from "@/components/AppShell";
 import TicketsView from "@/components/TicketsView";
 import { TableLedgerSkeleton } from "@/components/ui/BashaCareSkeleton";
@@ -10,6 +11,7 @@ import { TableLedgerSkeleton } from "@/components/ui/BashaCareSkeleton";
 export default function TicketsPage() {
   const router = useRouter();
   const { user, profile, activeMembership, loading: authLoading, isEmailVerified } = useAuth();
+  const { lang } = usePreferences();
 
   useEffect(() => {
     if (!authLoading) {
@@ -37,7 +39,14 @@ export default function TicketsPage() {
   }
 
   return (
-    <AppShell title="Tickets" subtitle="Filter, inspect & verify maintenance jobs">
+    <AppShell
+      title={lang === "bn" ? "মেরামত" : "Repairs"}
+      subtitle={
+        lang === "bn"
+          ? "সক্রিয় ও সম্পন্ন মেরামত তালিকা, যাচাই এবং বার্তা"
+          : "Track active repairs, review completed work, and verify closure"
+      }
+    >
       <Suspense fallback={<TableLedgerSkeleton />}>
         <TicketsView />
       </Suspense>
