@@ -9,7 +9,7 @@
 
 ## 1. AI Tools Used
 - [X] Google Gemini (Antigravity coding & architecture assistant)
-- [ ] ChatGPT
+- [X] ChatGPT
 - [ ] GitHub Copilot
 - [ ] Claude
 - [ ] Cursor
