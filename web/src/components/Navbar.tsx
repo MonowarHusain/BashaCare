@@ -70,11 +70,12 @@ export default function Navbar() {
 
   const navLinks = [
     { href: "/dashboard", label: lang === "bn" ? "হোম" : "Home", icon: LayoutDashboard },
-    { href: "/tickets", label: lang === "bn" ? "টিকিট" : "Tickets", icon: Wrench },
+    { href: "/billing", label: lang === "bn" ? "বিল" : "Bills", icon: ReceiptText },
+    { href: "/tickets", label: lang === "bn" ? "মেরামত" : "Repairs", icon: Wrench },
     ...(!isTenant
       ? [
           { href: "/flats", label: lang === "bn" ? "ফ্ল্যাট" : "Flats", icon: Building },
-          { href: "/ledger", label: lang === "bn" ? "বিল ও খতিয়ান" : "Bills & Ledger", icon: ReceiptText },
+          { href: "/ledger", label: lang === "bn" ? "খতিয়ান" : "Ledger", icon: ReceiptText },
         ]
       : []),
     ...(isManagerOrAdmin
@@ -87,7 +88,7 @@ export default function Navbar() {
     : [];
 
   return (
-    <header className="border-b border-outline-variant bg-surface-container-lowest/95 backdrop-blur sticky top-0 z-50 no-print">
+    <header className="border-b border-outline-variant bg-surface-container-lowest/95 backdrop-blur md:sticky md:top-0 z-50 no-print">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 min-h-[64px] py-2 flex flex-wrap items-center justify-between gap-2">
         {/* Brand Logo & Name */}
         <div className="flex items-center gap-4">
